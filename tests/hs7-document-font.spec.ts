@@ -30,6 +30,7 @@ test("changing the interface font updates a sans project live", async ({ page })
   await page.getByRole("textbox", { name: "Writing editor" }).fill("Body text.");
   // Change the interface font through the real Settings UI (works on the dev server and the built app).
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
   await page.getByRole("button", { name: "Interface font" }).click();
   await page.getByRole("option", { name: "Gill Sans", exact: true }).click();
   await page.locator(".group-title").filter({ hasText: /^Manuscript$/ }).click();

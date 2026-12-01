@@ -17,6 +17,7 @@ const focusStored = (page: Page) =>
 
 async function openShortcuts(page: Page) {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("tab", { name: "Shortcuts", exact: true }).click();
   const section = page.getByRole("region", { name: "Shortcuts" });
   await expect(section).toBeVisible();
   return section;

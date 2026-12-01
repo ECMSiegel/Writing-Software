@@ -1,3 +1,4 @@
+import { paperPx } from "../page/paper";
 import { Extension, Mark, Node, mergeAttributes } from "@tiptap/core";
 
 export const TextFormat = Mark.create({
@@ -108,9 +109,14 @@ export const PageBreak = Node.create({
     ];
   },
 });
+export type PaperId = "letter" | "a4" | "legal" | "a5" | "b5" | "executive";
 export type PageLayout = {
   mode: "continuous" | "pages";
-  paper: "letter" | "a4";
+  paper: PaperId;
+  /** Page margins in px (all four sides). Absent means the single `margin` value. */
+  margins?: { top: number; right: number; bottom: number; left: number };
+  /** Line length in px, for the continuous view. */
+  lineLength?: number;
   margin: number;
   zoom: number;
   /** Space above the first line in continuous view only (top of the document, screen only, never exported), in px. Absent means DEFAULT_PAGE_GAP. */
@@ -125,8 +131,7 @@ export const defaultPageLayout: PageLayout = {
   zoom: 100,
 };
 export function paperGeometry(layout: PageLayout) {
-  const width = layout.paper === "a4" ? 793.7 : 816;
-  const height = layout.paper === "a4" ? 1122.5 : 1056;
+  const { width, height } = paperPx(layout.paper);
   // 24..192px is 0.25in..2in, the same range native print and export accept,
   // so the on-screen margin never disagrees with the exported one.
   const margin = Math.min(192, Math.max(24, layout.margin));

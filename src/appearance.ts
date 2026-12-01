@@ -1,3 +1,7 @@
+import { applyLook, resolveLook } from "./looks/looks";
+import { lookId } from "./settings/defs/look";
+import { onSettingsChange, readSetting } from "./settings/store";
+
 export type Theme = "system" | "light" | "dark";
 export type Palette = "plain" | "color";
 export const SWATCHES = [
@@ -96,7 +100,7 @@ export function writeAppearance(
 }
 
 export function applyAppearance(
-  root: { dataset: DOMStringMap },
+  root: { dataset: DOMStringMap; style?: Pick<CSSStyleDeclaration, "setProperty" | "removeProperty"> },
   value: Appearance,
 ): void {
   if (value.theme === "system") delete root.dataset.theme;
@@ -109,7 +113,30 @@ export function applyAppearance(
     if (swatch === defaultSectionColours[section]) delete root.dataset[attr];
     else root.dataset[attr] = swatch;
   }
+  // The chosen look goes on last: it may set its own mode and colours over the above.
+  applyLook(root, resolveLook(readSetting(lookId)), value.theme);
 }
+
+// Not through the settings list: defs/appearance.ts imports this file, and a cycle would break at load.
+function storedTheme(): Theme {
+  try {
+    return readAppearance(localStorage).theme;
+  } catch {
+    return "system";
+  }
+}
+
+/** Re-apply the look whenever Settings changes it. Returns the stop function. */
+export function watchLook(root: Parameters<typeof applyAppearance>[0]): () => void {
+  let shown = readSetting(lookId);
+  return onSettingsChange(() => {
+    const id = readSetting(lookId);
+    if (id === shown) return;
+    shown = id;
+    applyLook(root, resolveLook(id), storedTheme());
+  });
+}
+if (typeof document !== "undefined") watchLook(document.documentElement);
 
 export function nextTheme(
   current: Theme,

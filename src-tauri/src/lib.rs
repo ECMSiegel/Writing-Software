@@ -7,6 +7,16 @@ mod dropped;
 mod fonts;
 mod store;
 mod sysfonts;
+// MY06 native seams: one file per later feature.
+mod appicon;
+mod backup;
+mod health;
+mod menu;
+mod peek;
+mod search;
+mod shell;
+mod sources;
+mod trash;
 // Layout L1 print probe: the command is registered only in native-smoke builds.
 #[cfg_attr(not(feature = "native-smoke"), allow(dead_code))]
 mod printing;
@@ -272,6 +282,21 @@ pub fn run() {
         fonts::font_remove,
         sysfonts::system_font_families,
         sysfonts::system_font_file,
+        trash::list_trash,
+        trash::restore_project,
+        trash::trash_now,
+        trash::sweep_trash,
+        backup::backup_now,
+        backup::list_backups,
+        search::search_projects,
+        peek::peek_project,
+        health::project_health,
+        sources::folder_sources,
+        shell::open_external,
+        shell::reveal_path,
+        shell::open_in_preview,
+        menu::set_app_menu,
+        appicon::set_dock_icon,
         smoke::smoke_report,
         smoke::diagnostic_profile_identity,
         smoke::smoke_close_window,
@@ -315,6 +340,21 @@ pub fn run() {
         fonts::font_remove,
         sysfonts::system_font_families,
         sysfonts::system_font_file,
+        trash::list_trash,
+        trash::restore_project,
+        trash::trash_now,
+        trash::sweep_trash,
+        backup::backup_now,
+        backup::list_backups,
+        search::search_projects,
+        peek::peek_project,
+        health::project_health,
+        sources::folder_sources,
+        shell::open_external,
+        shell::reveal_path,
+        shell::open_in_preview,
+        menu::set_app_menu,
+        appicon::set_dock_icon,
     ]);
     // The one window-event handler for both builds: remember the latest drop's
     // paths so read_dropped_file can read only those.
@@ -358,6 +398,12 @@ pub fn run() {
         .expect("Could not launch Personal Word")
         .run(|app, event| {
             let _instance_lock = &app.state::<InstanceLock>().0;
+            // A link opened with the app (macOS only): hand the URLs to the page.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = &event {
+                let urls: Vec<String> = urls.iter().map(|u| u.to_string()).collect();
+                let _ = app.emit("folio:open-link", urls);
+            }
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
                 if !app.state::<ExitAllowed>().0.load(Ordering::SeqCst) {
                     api.prevent_exit();

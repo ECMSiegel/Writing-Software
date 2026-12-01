@@ -227,6 +227,35 @@ describe("storage adapter - browser preview", () => {
     expect(projects[0]).toMatchObject({ wordCount: 3, sectionCount: 1 });
   });
 
+  // MY02: every new optional field survives a browser-preview save and load.
+  it("keeps every MY02 field identical through a browser-preview save and load", async () => {
+    const base = newProject("Every new field");
+    const full: Project = {
+      ...base,
+      settings: { theme: "quiet", count: 3, nested: { on: true } },
+      bottomOrder: ["research", "history"],
+      pageLayout: { mode: "pages", paper: "legal", margin: 96, zoom: 100, margins: { top: 96, right: 96, bottom: 96, left: 96 }, lineLength: 640 },
+      documentSettings: {
+        font: "Georgia",
+        margins: { top: 1, right: 1, bottom: 1, left: 1 },
+        pageFooterText: "Short title",
+        pageNumberStyle: "n-of-total",
+        frontMatterEnd: base.order[0],
+        notes: "end",
+        noteNumbering: "per-section",
+        toc: true,
+        hyphenate: false,
+        paragraphLook: "space",
+      },
+      research: {
+        ...base.research!,
+        sources: [{ id: "s1", kind: "book", title: "A Book", authors: ["Ada Lovelace"], snapshot: { assetId: "a".repeat(64), fetchedAt: "2026-01-02T03:04:05.000Z" } }],
+      },
+    };
+    await storage.save({ header: headerOf(full), entries: full.entries, baseRevision: null });
+    expect(await storage.load(full.id)).toEqual(full);
+  });
+
   it("reads and writes the browser library under its separate preview key", async () => {
     const library = { version: 1 as const, folders: [], placement: {}, order: {} };
     await storage.writeLibrary(library);

@@ -1,0 +1,228 @@
+import { useSyncExternalStore, type ReactNode } from "react";
+import type { Project } from "../model";
+
+export type Reach = "app" | "project";
+export type TabId =
+  | "general" | "appearance" | "writing" | "page" | "sidebar" | "shortcuts" | "goals" | "storage";
+export type Control =
+  | { kind: "toggle" }
+  | { kind: "choice"; options: { value: string; label: string }[] }
+  | { kind: "number"; min: number; max: number; step: number; unit?: string }
+  | { kind: "colour" }
+  | { kind: "text" }
+  | { kind: "custom"; render: (p: { value: unknown; set: (v: unknown) => void }) => ReactNode };
+
+export type SettingDef<T> = {
+  id: string;
+  reach: Reach;
+  default: T;
+  parse: (raw: unknown) => T | undefined;
+  label: string;
+  tab: TabId;
+  group: string;
+  order?: number;
+  keywords?: string[];
+  control: Control;
+  /** A setting that exists today keeps its own key and its exact stored text. */
+  legacy?: {
+    key: string;
+    read: (raw: string | null) => T | undefined;
+    write: (value: T, raw: string | null) => string;
+  };
+  project?: { get: (p: Project) => T | undefined; set: (p: Project, value: T) => Project };
+};
+
+/** Where a new app setting is kept: one JSON map under this key, by setting id. */
+export const SETTINGS_MAP_KEY = "folio.workspace.settings";
+
+// Storage is looked up on use, never at import (the unit tests run without a browser).
+let injected: Storage | null = null;
+/** For tests: use this storage instead of the browser's. Pass null to go back. */
+export function useStorage(store: Storage | null): void {
+  injected = store;
+  cache.clear();
+}
+function storage(): Storage | null {
+  try {
+    return injected ?? (typeof localStorage === "undefined" ? null : localStorage);
+  } catch {
+    return null;
+  }
+}
+function getRaw(key: string): string | null {
+  try {
+    return storage()?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const registry = new Map<string, SettingDef<any>>();
+const listeners = new Set<() => void>();
+const cache = new Map<string, { src: unknown; value: unknown }>();
+let binding: { project: Project | null; mutate: ((change: (p: Project) => Project) => void) | null } = {
+  project: null,
+  mutate: null,
+};
+
+export function defineSetting<T>(def: SettingDef<T>): SettingDef<T> {
+  registry.set(def.id, def);
+  return def;
+}
+export function allSettings(): SettingDef<unknown>[] {
+  return [...registry.values()].sort(
+    (a, b) => (a.order ?? 0) - (b.order ?? 0),
+  ) as SettingDef<unknown>[];
+}
+
+/** App tells the store which project is open and how to change it (so saves, revisions and the queue stay in charge). */
+export function bindProject(
+  project: Project | null,
+  mutate: ((change: (p: Project) => Project) => void) | null,
+): void {
+  const changed = binding.project !== project;
+  binding = { project, mutate };
+  if (changed) notify();
+}
+
+function readMap(): Record<string, unknown> {
+  try {
+    const value: unknown = JSON.parse(getRaw(SETTINGS_MAP_KEY) ?? "{}");
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function sourceOf(def: SettingDef<any>, project?: Project | null): unknown {
+  if (def.reach === "project") return project ?? null;
+  return getRaw(def.legacy?.key ?? SETTINGS_MAP_KEY);
+}
+
+function compute<T>(def: SettingDef<T>, project?: Project | null): T {
+  if (def.reach === "project") {
+    const got = project && def.project ? def.project.get(project) : undefined;
+    return got === undefined ? def.default : got;
+  }
+  if (def.legacy) {
+    let got: T | undefined;
+    try {
+      got = def.legacy.read(getRaw(def.legacy.key));
+    } catch {
+      got = undefined;
+    }
+    return got === undefined ? def.default : got;
+  }
+  const raw = readMap()[def.id];
+  const got = raw === undefined ? undefined : def.parse(raw);
+  return got === undefined ? def.default : got;
+}
+
+/** The value now. Equal stored text gives the same object back, so React can compare it. */
+export function readSetting<T>(def: SettingDef<T>, project?: Project | null): T {
+  const p = project === undefined ? binding.project : project;
+  const src = sourceOf(def, p);
+  const hit = cache.get(def.id);
+  if (hit && hit.src === src) return hit.value as T;
+  const value = compute(def, p);
+  cache.set(def.id, { src, value });
+  return value;
+}
+
+function notify(): void {
+  listeners.forEach((l) => l());
+}
+/** Run a function whenever any setting changes (for code outside React, such as applying a look). Returns the stop function. */
+export function onSettingsChange(listener: () => void): () => void {
+  return subscribe(listener);
+}
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function writeSetting<T>(def: SettingDef<T>, next: T | ((prev: T) => T)): void {
+  const resolve = (prev: T): T => (typeof next === "function" ? (next as (p: T) => T)(prev) : next);
+  if (def.reach === "project") {
+    if (def.project && binding.mutate) {
+      const { get, set } = def.project;
+      // Worked out inside mutate, against the project that is open at the moment of the write.
+      binding.mutate((p) => {
+        const had = get(p);
+        return set(p, resolve(had === undefined ? def.default : had));
+      });
+    }
+    return;
+  }
+  const value = resolve(readSetting(def));
+  try {
+    const store = storage();
+    if (store) {
+      if (def.legacy) {
+        store.setItem(def.legacy.key, def.legacy.write(value, getRaw(def.legacy.key)));
+      } else {
+        store.setItem(SETTINGS_MAP_KEY, JSON.stringify({ ...readMap(), [def.id]: value }));
+      }
+    }
+  } catch {
+    // Storage can be blocked; the choice then lasts until the app closes.
+  }
+  cache.delete(def.id);
+  notify();
+}
+
+export function resetSetting<T>(def: SettingDef<T>): void {
+  if (def.reach === "app" && !def.legacy) {
+    const map = readMap();
+    delete map[def.id];
+    try {
+      storage()?.setItem(SETTINGS_MAP_KEY, JSON.stringify(map));
+    } catch {
+      // see writeSetting
+    }
+    cache.delete(def.id);
+    notify();
+    return;
+  }
+  if (def.reach === "app" && def.legacy && def.default === null) {
+    // A default of "nothing stored" (side ruler follows the top) is the key being absent.
+    try {
+      storage()?.removeItem(def.legacy.key);
+    } catch {
+      // see writeSetting
+    }
+    cache.delete(def.id);
+    notify();
+    return;
+  }
+  writeSetting(def, def.default);
+}
+
+export function useSetting<T>(def: SettingDef<T>): [T, (v: T | ((prev: T) => T)) => void] {
+  const value = useSyncExternalStore(
+    subscribe,
+    () => readSetting(def),
+    () => def.default,
+  );
+  const set = (next: T | ((prev: T) => T)) => writeSetting(def, next);
+  return [value, set];
+}
+
+/** The stored shape of most yes/no settings today: JSON `true` or `false` under their own key. */
+export function jsonBool(key: string): NonNullable<SettingDef<boolean>["legacy"]> {
+  return {
+    key,
+    read: (raw) => {
+      try {
+        const v: unknown = JSON.parse(raw ?? "null");
+        return typeof v === "boolean" ? v : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    write: (value) => JSON.stringify(value),
+  };
+}
+export const parseBool = (raw: unknown): boolean | undefined => (typeof raw === "boolean" ? raw : undefined);

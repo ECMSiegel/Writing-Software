@@ -11,32 +11,7 @@ import type { EditorProps } from "@tiptap/pm/view";
 import { cellAround } from "@tiptap/pm/tables";
 import Placeholder from "@tiptap/extension-placeholder";
 import {
-  Bold,
-  Italic,
-  Underline,
-  Strikethrough,
-  List,
-  ListOrdered,
-  Quote,
-  Undo2,
-  Redo2,
-  Scissors,
-  Link as LinkIcon,
-  Unlink,
-  IndentDecrease,
-  IndentIncrease,
-  BetweenHorizontalStart,
-  FileText,
-  AlignJustify,
-  Focus,
-  Settings2,
-  SpellCheck,
   Ellipsis,
-  MessageSquarePlus,
-  Minus,
-  Plus,
-  Image as ImageIcon,
-  Table as TableIcon,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -63,7 +38,6 @@ import "./editor/editor.css";
 import "./editor/toolbar-motion.css";
 import { useDock } from "./components/dock";
 import { documentExtensions } from "./editor/extensions";
-import { insertPageBreak } from "./editor/pageBreakKeys";
 import { paragraphRange } from "./editor/paragraphTarget";
 import { Pagination, menuPositionInCell, paginate, paginationKey } from "./editor/pagination";
 import { TableContextMenu } from "./editor/TableContextMenu";
@@ -77,10 +51,11 @@ import {
   type ProseRules,
 } from "./editor/writingAids";
 import type { ProseIssue } from "./editor/proseCheck";
-import { changeIndent, indentKeys } from "./editor/indent";
-import { NumberInput, PanelButton } from "./editor/ToolbarControls";
-import { Popover } from "./components/Popover";
-import { shortcutHints, visibleLabel } from "./editor/shortcuts";
+import { indentKeys } from "./editor/indent";
+import { PanelButton } from "./editor/ToolbarControls";
+import { FONT_FACES, alwaysVisible, getToolbarGroup, overflowOrder, toolbarOrder, type ToolbarContext, type ToolbarPanel } from "./toolbar/registry";
+import { getAction, hintForLabel, runAction, visibleLabel } from "./actions/registry";
+import { useAppContext, type AppContext, type WriterCommands } from "./actions/context";
 import { resolveChord, type ShortcutOverrides } from "./shortcuts/store";
 import {
   FootnoteBlock,
@@ -88,77 +63,28 @@ import {
   type FootnoteNote,
 } from "./editor/FootnoteArea";
 import { useFootnoteLayout } from "./editor/useFootnoteLayout";
-import { Dropdown, type DropdownOption } from "./components/Dropdown";
-import { ProseIssues } from "./components/ProseIssues";
 import { SideRuler } from "./editor/SideRuler";
 import { PageLabels } from "./editor/PageLabels";
-import { PageHeaderRows } from "./editor/PageHeaderRows";
 import { blankPageClick } from "./editor/blankClick";
 import { editorSettings, exportSettings } from "./research/documentSettingsDefaults";
 import {
-  pageNumberPositionOptions,
   type DocumentSettings,
 } from "./research/types";
 import { type Entry } from "./model";
-import { primaryFamily, sameFont } from "./fonts/names";
-import { loadRecentFonts, pushRecentFont, recentFontOptions, saveRecentFonts } from "./fonts/recent";
-import { BUILT_IN_FONTS, useDocumentFontOptions, useInterfaceFont } from "./fonts/registry";
+import { sameFont } from "./fonts/names";
+import { useDocumentFontOptions, useInterfaceFont } from "./fonts/registry";
 import { documentFontStack } from "./editor/documentFont";
+import { readSetting, writeSetting } from "./settings/store";
+import { rulerSide, rulerTop } from "./settings/defs/page";
 
-type ToolbarPanel = "spacing" | "setup" | "more" | "aids" | "table";
-type ToolbarGroup =
-  | "history"
-  | "zoom"
-  | "paragraph"
-  | "font"
-  | "size"
-  | "marks"
-  | "link"
-  | "insert"
-  | "lists"
-  | "indent"
-  | "spacing"
-  | "view"
-  | "aids"
-  | "setup"
-  | "more"
-  | "right";
+type ToolbarGroup = string;
 
-const TOOLBAR_ORDER: ToolbarGroup[] = [
-  "history",
-  "zoom",
-  "paragraph",
-  "font",
-  "size",
-  "marks",
-  "link",
-  "insert",
-  "lists",
-  "indent",
-  "spacing",
-  "view",
-  "aids",
-  "setup",
-  "more",
-  "right",
-];
+// The groups, their order on the bar and the order they move into More are declared
+// in src/toolbar/groups/*.tsx (see src/toolbar/registry.ts).
+const TOOLBAR_ORDER: ToolbarGroup[] = toolbarOrder();
 /** Groups that move into the More menu first, least important first. */
-const OVERFLOW_ORDER: ToolbarGroup[] = [
-  "aids",
-  "setup",
-  "view",
-  "spacing",
-  "indent",
-  "insert",
-  "lists",
-  "link",
-  "marks",
-  "size",
-  "font",
-  "paragraph",
-  "zoom",
-];
-const ALWAYS_VISIBLE: ToolbarGroup[] = ["history", "right"];
+const OVERFLOW_ORDER: ToolbarGroup[] = overflowOrder();
+const ALWAYS_VISIBLE: ToolbarGroup[] = alwaysVisible();
 type GroupWidths = Partial<Record<ToolbarGroup, number>>;
 type RulerDrag = {
   kind: "margin" | "topGap";
@@ -171,47 +97,19 @@ type RulerDrag = {
   startValue: number;
   nextValue: number;
 };
-const FONT_FACES = [
-  "Futura, system-ui, sans-serif",
-  "Arial, sans-serif",
-  "Helvetica, sans-serif",
-  "Verdana, sans-serif",
-  "Georgia, serif",
-  "Times New Roman, serif",
-  "Courier New, monospace",
-];
-const LINE_PRESETS = [
-  { value: 1, label: "Single" },
-  { value: 1.15, label: "1.15" },
-  { value: 1.5, label: "1.5" },
-  { value: 2, label: "Double" },
-];
 /** The two ruler switches. The side ruler key is absent before this existed: an old "true" turns both on. */
 function readRulerPrefs(): { top: boolean; side: boolean } {
   try {
-    const top = localStorage.getItem(RULER_PREFERENCE_KEY) === "true";
-    const side = localStorage.getItem(SIDE_RULER_PREFERENCE_KEY);
-    return { top, side: side === null ? top : side === "true" };
+    const top = readSetting(rulerTop);
+    const side = readSetting(rulerSide);
+    return { top, side: side === null ? top : side };
   } catch {
     return { top: false, side: false };
   }
 }
 /** Half the ruler marker's width (editor.css .ruler-margin-marker), so its point sits on the margin. */
 const RULER_MARKER_HALF = 6;
-const RULER_PREFERENCE_KEY = "folio.workspace.ruler";
-/** The side ruler's own switch. Absent in storage written before it existed: it then follows RULER_PREFERENCE_KEY. */
-const SIDE_RULER_PREFERENCE_KEY = "folio.workspace.side-ruler";
 const RULER_PREFERENCE_EVENT = "folio-ruler-preference-change";
-
-function withCurrent(
-  options: DropdownOption<string>[],
-  value: string,
-  label: string,
-): DropdownOption<string>[] {
-  return options.some((option) => option.value === value)
-    ? options
-    : [...options, { value, label }];
-}
 
 const NO_SHORTCUT_OVERRIDES: ShortcutOverrides = {};
 
@@ -228,6 +126,7 @@ export function Writer({
   onPageCountChange,
   onPageStatus,
   onEditorReady,
+  onWriterCommands,
   onComment,
   onSelectionChange,
   documentSettings,
@@ -262,6 +161,8 @@ export function Writer({
   /** Called just before an empty source-less note's marker is deleted. */
   onFootnoteDelete?: (id: string) => void;
   onEditorReady?: (editor: Editor | null) => void;
+  /** Hands the app this writer's commands while it is on screen, null when it leaves. */
+  onWriterCommands?: (commands: WriterCommands | null) => void;
   layout?: PageLayout;
   onLayoutChange?: (layout: PageLayout) => void;
   onDocumentSettingsChange?: (patch: Partial<DocumentSettings>) => void;
@@ -297,7 +198,8 @@ export function Writer({
   settingsRef.current = documentSettings;
   const shortcutsRef = useRef(shortcuts);
   shortcutsRef.current = shortcuts;
-  const hints = useMemo(() => shortcutHints(shortcuts), [shortcuts]);
+  const appContext = useAppContext();
+  const actionCtxRef = useRef<AppContext>(appContext);
   const documentFontOptions = useDocumentFontOptions();
   const focusModeRef = useRef(focusMode);
   focusModeRef.current = focusMode;
@@ -368,8 +270,8 @@ export function Writer({
     setRulerPrefs(next);
     try {
       // Both keys are written, so an old "true" is never read as "side follows top" again.
-      localStorage.setItem(RULER_PREFERENCE_KEY, String(next.top));
-      localStorage.setItem(SIDE_RULER_PREFERENCE_KEY, String(next.side));
+      writeSetting(rulerTop, next.top);
+      writeSetting(rulerSide, next.side);
       window.dispatchEvent(new Event(RULER_PREFERENCE_EVENT));
     } catch {
       // The ruler remains available for this writer even when storage is unavailable.
@@ -717,14 +619,12 @@ export function Writer({
       },
       handleKeyDown: (_, event) => {
         const action = resolveChord(event, shortcutsRef.current);
-        if (action === "focusMode") {
+        const boundAction = action ? getAction(action) : undefined;
+        // Every editor action whose key the person may change runs here (keep as
+        // fragment has its own check further down).
+        if (boundAction && boundAction.where === "editor" && !boundAction.fixedChord && action !== "keepAsFragment") {
           event.preventDefault();
-          callbacksRef.current.onToggleFocusMode?.();
-          return true;
-        }
-        if (action === "focusToolbar") {
-          event.preventDefault();
-          focusToolbarRef.current();
+          runAction(boundAction.id, actionCtxRef.current);
           return true;
         }
         const activeEditor = editorRef.current;
@@ -765,14 +665,7 @@ export function Writer({
         }
         if (action === "keepAsFragment" && itemRef.current.kind === "section") {
           event.preventDefault();
-          if (activeEditor) {
-            const range = paragraphRange(activeEditor.state);
-            if (range) {
-              if (activeEditor.state.selection.empty)
-                activeEditor.commands.setTextSelection(range);
-              callbacksRef.current.onExtract(activeEditor);
-            }
-          }
+          runAction(action, actionCtxRef.current);
           return true;
         }
         return false;
@@ -924,6 +817,22 @@ export function Writer({
     onEditorReady?.(editor);
     return () => onEditorReady?.(null);
   }, [editor, onEditorReady]);
+  // Stable hand-up object: each call reads the latest commands through actionCtxRef.
+  const handUp = useRef<WriterCommands>({
+    focusMode: () => actionCtxRef.current.writer?.focusMode(),
+    focusToolbar: () => actionCtxRef.current.writer?.focusToolbar(),
+    keepAsFragment: () => actionCtxRef.current.writer?.keepAsFragment(),
+    canKeepAsFragment: () => !!actionCtxRef.current.writer?.canKeepAsFragment(),
+    canComment: () => !!actionCtxRef.current.writer?.canComment(),
+    link: () => actionCtxRef.current.writer?.link(),
+    comment: () => actionCtxRef.current.writer?.comment(),
+    zoomStep: (d) => actionCtxRef.current.writer?.zoomStep(d),
+  });
+  useEffect(() => {
+    if (!editor) return;
+    onWriterCommands?.(handUp.current);
+    return () => onWriterCommands?.(null);
+  }, [editor, onWriterCommands]);
   useEffect(() => {
     if (!editor) return;
     const read = () => {
@@ -1107,6 +1016,42 @@ export function Writer({
     return () => observer.disconnect();
   }, [editor, barEl]);
   if (!editor) return null;
+  // What actions can reach in this writer: the app's context plus this editor and its chrome.
+  const actionCtx: AppContext = {
+    ...appContext,
+    editor,
+    writer: {
+      focusMode: () => callbacksRef.current.onToggleFocusMode?.(),
+      focusToolbar: () => focusToolbarRef.current(),
+      keepAsFragment: () => {
+        const range = paragraphRange(editor.state);
+        if (!range) return;
+        if (editor.state.selection.empty) editor.commands.setTextSelection(range);
+        callbacksRef.current.onExtract(editor);
+      },
+      // The same guards as the toolbar's Keep as fragment and Comment on selection buttons.
+      canKeepAsFragment: () => itemRef.current.kind === "section" && paragraphRange(editor.state) !== null,
+      canComment: () => paragraphRange(editor.state) !== null,
+      comment: () => {
+        const range = paragraphRange(editor.state);
+        if (!range) return;
+        if (editor.state.selection.empty) editor.commands.setTextSelection(range);
+        onComment?.();
+      },
+      link: () =>
+        onLink(editor.getAttributes("link").href ?? "", (url) =>
+          editor.chain().focus().setLink({ href: url }).run(),
+        ),
+      zoomStep: (direction) => {
+        const steps = [50, 75, 100, 125, 150];
+        const next = direction > 0
+          ? steps.find((n) => n > layout.zoom)
+          : [...steps].reverse().find((n) => n < layout.zoom);
+        if (next) setLayout({ zoom: next });
+      },
+    },
+  };
+  actionCtxRef.current = actionCtx;
   const hidden = OVERFLOW_ORDER.slice(0, overflowCount);
   const closePanel = (name: ToolbarPanel) => {
     const isHidden =
@@ -1169,52 +1114,6 @@ export function Writer({
       .setMark("textFormat", { fontSize: `${Math.min(96, Math.max(8, n))}pt` })
       .run();
   const line = Number(paragraphAttrs.lineHeight ?? defaultLine);
-  const marks = [
-    {
-      label: "Bold (⌘B)",
-      icon: Bold,
-      active: editor.isActive("bold"),
-      run: () => editor.chain().focus().toggleBold().run(),
-    },
-    {
-      label: "Italic (⌘I)",
-      icon: Italic,
-      active: editor.isActive("italic"),
-      run: () => editor.chain().focus().toggleItalic().run(),
-    },
-    {
-      label: "Underline (⌘U)",
-      icon: Underline,
-      active: editor.isActive("underline"),
-      run: () => editor.chain().focus().toggleUnderline().run(),
-    },
-    {
-      label: "Strikethrough",
-      icon: Strikethrough,
-      active: editor.isActive("strike"),
-      run: () => editor.chain().focus().toggleStrike().run(),
-    },
-  ];
-  const lists = [
-    {
-      label: "Bullet list",
-      icon: List,
-      active: editor.isActive("bulletList"),
-      run: () => editor.chain().focus().toggleBulletList().run(),
-    },
-    {
-      label: "Numbered list",
-      icon: ListOrdered,
-      active: editor.isActive("orderedList"),
-      run: () => editor.chain().focus().toggleOrderedList().run(),
-    },
-    {
-      label: "Block quote",
-      icon: Quote,
-      active: editor.isActive("blockquote"),
-      run: () => editor.chain().focus().toggleBlockquote().run(),
-    },
-  ];
   // Inside the More menu every control is a menu row: it takes part in the
   // sliding highlight and shows its shortcut. Elsewhere only the label span
   // (hidden unless the bar is wide enough) is added.
@@ -1225,9 +1124,9 @@ export function Writer({
       <span className="toolbar-label" aria-hidden="true">
         {visibleLabel(label)}
       </span>
-      {inMore && hints[label] && (
+      {inMore && (hintForLabel(label) || (visibleLabel(label) === "Strikethrough" ? "⇧⌘S" : "")) && (
         <span className="popover-shortcut row-trail" aria-hidden="true">
-          {hints[label]}
+          {hintForLabel(label) || (visibleLabel(label) === "Strikethrough" ? "⇧⌘S" : "")}
         </span>
       )}
     </>
@@ -1266,768 +1165,78 @@ export function Writer({
     const lab = (label: string) => toolbarLabel(label, inMore);
     // On the bar an icon button is a 28 x 32 slot; in More it is a labelled row.
     const ic = inMore ? "toolbar-icon" : "toolbar-icon slot-toolbar";
+    const def = getToolbarGroup(id);
+    if (def) {
+      const t: ToolbarContext = {
+        editor,
+        ctx: actionCtx,
+        inMore,
+        icon: (button) => iconButton(button, inMore),
+        panel: (panelId, label, Icon, body, align) => (
+          <PanelButton
+            inMore={inMore}
+            label={label}
+            dialogLabel={label}
+            icon={Icon}
+            {...(align ? { align } : {})}
+            open={panel === panelId}
+            onToggle={() => setPanel(panel === panelId ? null : panelId)}
+            onEscape={() => closePanel(panelId)}
+            buttonRef={(el) => {
+              panelTriggers.current[panelId] = el;
+            }}
+          >
+            {body}
+          </PanelButton>
+        ),
+        mp,
+        ic,
+        lab,
+        setPanel,
+        item,
+        layout,
+        setLayout,
+        documentSettings,
+        onDocumentSettingsChange,
+        paragraphValue,
+        paragraphAttrs,
+        setParagraphFormat,
+        fontValue,
+        documentFontOptions,
+        size,
+        setSize,
+        line,
+        tableActive,
+        fileInputRef,
+        imageButtonRef,
+        altInputRef,
+        pendingFile,
+        altText,
+        setAltText,
+        isInsertingImage,
+        handleFileChange,
+        handleCancelImage,
+        handleCommitImage,
+        focusMode,
+        onToggleFocusMode,
+        proseCheck,
+        onToggleProseCheck,
+        proseIssues,
+        dismissedIssues,
+        setDismissedIssues,
+        proseRules,
+        setProseRules,
+        prosePending,
+        proseUnavailable,
+        prosePage,
+        setProsePage,
+        rulerShown,
+        sideRulerShown,
+        toggleRuler,
+      };
+      return def.render(t);
+    }
     switch (id) {
-      case "history":
-        return (
-          <>
-            <button
-              type="button"
-              className={ic}
-              {...mp}
-              title="Undo"
-              aria-label="Undo"
-              disabled={!editor.can().undo()}
-              onClick={(e) => {
-                editor.chain().focus().undo().run();
-                if (e.detail > 0) editor.view.focus();
-              }}
-            >
-              <Undo2 size={16} aria-hidden="true" />
-              {lab("Undo")}
-            </button>
-            <button
-              type="button"
-              className={ic}
-              {...mp}
-              title="Redo"
-              aria-label="Redo"
-              disabled={!editor.can().redo()}
-              onClick={(e) => {
-                editor.chain().focus().redo().run();
-                if (e.detail > 0) editor.view.focus();
-              }}
-            >
-              <Redo2 size={16} aria-hidden="true" />
-              {lab("Redo")}
-            </button>
-          </>
-        );
-      case "zoom":
-        return (
-          <Dropdown
-            value={String(layout.zoom)}
-            options={withCurrent(
-              [50, 75, 100, 125, 150].map((n) => ({
-                value: String(n),
-                label: `${n}%`,
-              })),
-              String(layout.zoom),
-              `${layout.zoom}%`,
-            )}
-            onChange={(value) => setLayout({ zoom: Number(value) })}
-            label="Editor zoom"
-            width={74}
-          />
-        );
-      case "paragraph":
-        return (
-          <>
-            <Dropdown
-              value={paragraphValue}
-              options={[
-                {
-                  value: "0",
-                  label: "Normal text",
-                  shortcut: hints["Normal text"],
-                },
-                {
-                  value: "1",
-                  label: "Heading 1",
-                  shortcut: hints["Heading 1"],
-                },
-                {
-                  value: "2",
-                  label: "Heading 2",
-                  shortcut: hints["Heading 2"],
-                },
-              ]}
-              onChange={(value) => {
-                if (value === "0") editor.chain().focus().setParagraph().run();
-                else
-                  editor
-                    .chain()
-                    .focus()
-                    .toggleHeading({ level: Number(value) as 1 | 2 })
-                    .run();
-                // Tiptap's focus() defers view.focus() one frame; focus now so keys
-                // typed right after choosing reach the editor, not the dropdown button.
-                editor.view.focus();
-              }}
-              label="Paragraph style"
-              width={104}
-            />
-            {documentSettings?.font === "mono" && (
-              <Dropdown
-                value={paragraphAttrs.paragraphStyle ?? "action"}
-                options={screenplayStyles.map((style) => ({
-                  value: style,
-                  label: style[0].toUpperCase() + style.slice(1),
-                }))}
-                onChange={(style) => {
-                  editor
-                    .chain()
-                    .focus()
-                    .setParagraph()
-                    .updateAttributes("paragraph", screenplayAttributes(style))
-                    .run();
-                  editor.view.focus(); // see Paragraph style: no one-frame focus gap
-                }}
-                label="Screenplay paragraph style"
-                title="Tab advances paragraph style; Shift Tab reverses"
-                width={110}
-              />
-            )}
-          </>
-        );
-      case "font":
-        const fontOptions: DropdownOption<string>[] = FONT_FACES.map((value) => ({
-          value,
-          label: primaryFamily(value),
-          style: { fontFamily: value },
-        }));
-        for (const option of documentFontOptions) {
-          if (!fontOptions.some((existing) => sameFont(existing.value, option.value)))
-            fontOptions.push(option);
-        }
-        const recentFonts = recentFontOptions(loadRecentFonts(), fontOptions);
-        return (
-          <Dropdown
-            value={fontValue}
-            options={[
-              ...(recentFonts.length
-                ? [
-                    { value: "\0recent-heading", label: "Recent", kind: "heading" as const },
-                    ...recentFonts,
-                    { value: "\0recent-divider", label: "", kind: "separator" as const },
-                  ]
-                : []),
-              ...withCurrent(
-                fontOptions,
-                fontValue,
-                BUILT_IN_FONTS.find((f) => sameFont(f.stack, fontValue))?.label ??
-                  primaryFamily(fontValue),
-              ),
-            ]}
-            onChange={(value) => {
-              saveRecentFonts(pushRecentFont(loadRecentFonts(), value));
-              editor
-                .chain()
-                .focus()
-                .setMark("textFormat", { fontFamily: value })
-                .run();
-              editor.view.focus(); // see Paragraph style: no one-frame focus gap
-            }}
-            label="Font family"
-            className="font-family-dropdown"
-          />
-        );
-      case "size":
-        return (
-          <>
-            <button
-              type="button"
-              className={ic}
-              {...mp}
-              title="Decrease font size"
-              aria-label="Decrease font size"
-              onClick={(e) => {
-                setSize(size - 1);
-                if (e.detail > 0) editor.view.focus();
-              }}
-            >
-              <Minus size={16} aria-hidden="true" />
-              {lab("Decrease font size")}
-            </button>
-            <NumberInput
-              label="Font size"
-              value={size}
-              min={8}
-              max={96}
-              step={1}
-              width={38}
-              onCommit={setSize}
-            />
-            <button
-              type="button"
-              className={ic}
-              {...mp}
-              title="Increase font size"
-              aria-label="Increase font size"
-              onClick={(e) => {
-                setSize(size + 1);
-                if (e.detail > 0) editor.view.focus();
-              }}
-            >
-              <Plus size={16} aria-hidden="true" />
-              {lab("Increase font size")}
-            </button>
-          </>
-        );
-      case "marks":
-        return marks.map((t) => iconButton(t, inMore));
-      case "link":
-        return (
-          <>
-            <button
-              type="button"
-              className={ic}
-              {...mp}
-              title="Add link"
-              aria-label="Add link"
-              onClick={() =>
-                onLink(editor.getAttributes("link").href ?? "", (url) =>
-                  editor.chain().focus().setLink({ href: url }).run(),
-                )
-              }
-            >
-              <LinkIcon size={16} aria-hidden="true" />
-              {lab("Add link")}
-            </button>
-            {editor.isActive("link") && (
-              <button
-                type="button"
-                className={ic}
-                {...mp}
-                title="Remove link"
-                aria-label="Remove link"
-                onClick={(e) => {
-                  editor.chain().focus().unsetLink().run();
-                  if (e.detail > 0) editor.view.focus();
-                }}
-              >
-                <Unlink size={16} aria-hidden="true" />
-                {lab("Remove link")}
-              </button>
-            )}
-          </>
-        );
-      case "insert": {
-        return (
-          <>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/png,image/jpeg"
-              style={{ display: "none" }}
-              aria-hidden="true"
-              tabIndex={-1}
-              onChange={handleFileChange}
-            />
-            <span className="toolbar-anchor" data-toolbar-panel="">
-              <button
-                ref={imageButtonRef}
-                type="button"
-                className={ic}
-                {...mp}
-                title="Insert image"
-                aria-label="Insert image"
-                aria-haspopup="dialog"
-                aria-expanded={pendingFile !== null}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <ImageIcon size={16} aria-hidden="true" />
-                {lab("Insert image")}
-              </button>
-              <Popover
-                open={pendingFile !== null}
-                anchor={imageButtonRef}
-                role="dialog"
-                label="Image alternative text"
-                tabIndex={-1}
-                className="toolbar-popover"
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    handleCancelImage();
-                  }
-                }}
-              >
-                <div className="toolbar-popover-body panel">
-                  <span className="toolbar-field-title">
-                    {pendingFile?.name}
-                  </span>
-                  <div className="row">
-                    <span>Alt text</span>
-                    <input
-                      ref={altInputRef}
-                      type="text"
-                      className="toolbar-input"
-                      aria-label="Image alternative text"
-                      placeholder="Description for screen readers"
-                      value={altText}
-                      onChange={(e) => setAltText(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          handleCommitImage();
-                        }
-                      }}
-                    />
-                  </div>
-                  <div className="row">
-                    <span className="row-trail gap-2">
-                    <button
-                      type="button"
-                      className="toolbar-text-button"
-                      onClick={handleCancelImage}
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      className="toolbar-text-button"
-                      disabled={isInsertingImage}
-                      onClick={handleCommitImage}
-                    >
-                      {isInsertingImage ? "Inserting..." : "Insert"}
-                    </button>
-                    </span>
-                  </div>
-                </div>
-              </Popover>
-            </span>
-
-            {!tableActive ? (
-              <button
-                type="button"
-                className={ic}
-                {...mp}
-                title="Insert table"
-                aria-label="Insert table"
-                onClick={() => {
-                  editor
-                    .chain()
-                    .focus()
-                    .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
-                    .run();
-                  // Tiptap's focus() defers view.focus() one frame; focus now so
-                  // keystrokes typed right after the click reach the first cell.
-                  editor.view.focus();
-                }}
-              >
-                <TableIcon size={16} aria-hidden="true" />
-                {lab("Insert table")}
-              </button>
-            ) : (
-              <PanelButton
-                inMore={inMore}
-                label="Table controls"
-                dialogLabel="Table controls"
-                icon={TableIcon}
-                open={panel === "table"}
-                onToggle={() => setPanel(panel === "table" ? null : "table")}
-                onEscape={() => closePanel("table")}
-                buttonRef={(el) => {
-                  panelTriggers.current.table = el;
-                }}
-              >
-                <div className="toolbar-popover-body panel">
-                  <span className="toolbar-field-title">Table controls</span>
-                  <div className="table-controls-grid stack gap-1">
-                    <button
-                      type="button"
-                      className="toolbar-text-button"
-                      onClick={() => editor.chain().focus().addRowAfter().run()}
-                    >
-                      Add row below
-                    </button>
-                    <button
-                      type="button"
-                      className="toolbar-text-button"
-                      onClick={() => editor.chain().focus().deleteRow().run()}
-                    >
-                      Delete row
-                    </button>
-                    <button
-                      type="button"
-                      className="toolbar-text-button"
-                      onClick={() =>
-                        editor.chain().focus().addColumnAfter().run()
-                      }
-                    >
-                      Add column after
-                    </button>
-                    <button
-                      type="button"
-                      className="toolbar-text-button"
-                      onClick={() =>
-                        editor.chain().focus().deleteColumn().run()
-                      }
-                    >
-                      Delete column
-                    </button>
-                    <button
-                      type="button"
-                      className="toolbar-text-button"
-                      onClick={() =>
-                        editor.chain().focus().toggleHeaderRow().run()
-                      }
-                    >
-                      Toggle header row
-                    </button>
-                    <button
-                      type="button"
-                      className="toolbar-text-button is-danger"
-                      onClick={(e) => {
-                        setPanel(null);
-                        editor.chain().focus().deleteTable().run();
-                        if (e.detail > 0) editor.view.focus();
-                      }}
-                    >
-                      Delete table
-                    </button>
-                  </div>
-                </div>
-              </PanelButton>
-            )}
-          </>
-        );
-      }
-      case "lists":
-        return lists.map((t) => iconButton(t, inMore));
-      case "indent":
-        return (
-          <>
-            <button
-              type="button"
-              className={ic}
-              {...mp}
-              title="Decrease indent"
-              aria-label="Decrease indent"
-              onClick={(e) => {
-                changeIndent(editor, -1);
-                if (e.detail > 0) editor.view.focus();
-              }}
-            >
-              <IndentDecrease size={16} aria-hidden="true" />
-              {lab("Decrease indent")}
-            </button>
-            <button
-              type="button"
-              className={ic}
-              {...mp}
-              title="Increase indent"
-              aria-label="Increase indent"
-              onClick={(e) => {
-                changeIndent(editor, 1);
-                if (e.detail > 0) editor.view.focus();
-              }}
-            >
-              <IndentIncrease size={16} aria-hidden="true" />
-              {lab("Increase indent")}
-            </button>
-          </>
-        );
-      case "spacing":
-        return (
-          <PanelButton
-            inMore={inMore}
-            label="Line and paragraph spacing"
-            dialogLabel="Line and paragraph spacing"
-            icon={BetweenHorizontalStart}
-            open={panel === "spacing"}
-            onToggle={() => setPanel(panel === "spacing" ? null : "spacing")}
-            onEscape={() => closePanel("spacing")}
-            buttonRef={(el) => {
-              panelTriggers.current.spacing = el;
-            }}
-          >
-            <div className="toolbar-popover-body panel">
-              <span className="toolbar-field-title">Line spacing</span>
-              <div className="toolbar-presets">
-                {LINE_PRESETS.map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    aria-pressed={line === preset.value}
-                    onClick={() =>
-                      setParagraphFormat("lineHeight", String(preset.value))
-                    }
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-              <div className="row">
-                <span className="row-label">Custom</span>
-                <span className="row-trail">
-                <NumberInput
-                  label="Custom line spacing"
-                  value={line}
-                  min={0.8}
-                  max={5}
-                  step={0.05}
-                  width={64}
-                  onCommit={(n) => setParagraphFormat("lineHeight", String(n))}
-                />
-                </span>
-              </div>
-              <div className="row">
-                <span className="row-label">Space before</span>
-                <span className="row-trail">
-                <NumberInput
-                  label="Space before, points"
-                  value={parseFloat(paragraphAttrs.spaceBefore ?? "0") || 0}
-                  min={0}
-                  max={144}
-                  step={1}
-                  width={64}
-                  onCommit={(n) => setParagraphFormat("spaceBefore", `${n}pt`)}
-                />
-                </span>
-              </div>
-              <div className="row">
-                <span className="row-label">Space after</span>
-                <span className="row-trail">
-                <NumberInput
-                  label="Space after, points"
-                  value={parseFloat(paragraphAttrs.spaceAfter ?? "0") || 0}
-                  min={0}
-                  max={144}
-                  step={1}
-                  width={64}
-                  onCommit={(n) => setParagraphFormat("spaceAfter", `${n}pt`)}
-                />
-                </span>
-              </div>
-            </div>
-          </PanelButton>
-        );
-      case "view":
-        return (
-          <>
-            <button
-              type="button"
-              className={ic}
-              {...mp}
-              title={layout.mode === "pages" ? "Page view" : "Continuous view"}
-              aria-label="Page view"
-              aria-pressed={layout.mode === "pages"}
-              onClick={() =>
-                setLayout({
-                  mode: layout.mode === "pages" ? "continuous" : "pages",
-                })
-              }
-            >
-              {layout.mode === "pages" ? (
-                <FileText size={16} aria-hidden="true" />
-              ) : (
-                <AlignJustify size={16} aria-hidden="true" />
-              )}
-              {lab("Page view")}
-            </button>
-          </>
-        );
-      case "aids": {
-        return (
-          <>
-            <button
-              type="button"
-              className={ic}
-              {...mp}
-              title="Focus mode"
-              aria-label="Focus mode"
-              aria-pressed={focusMode}
-              onClick={() => onToggleFocusMode?.()}
-            >
-              <Focus size={16} aria-hidden="true" />
-              {lab("Focus mode")}
-            </button>
-            <PanelButton
-              inMore={inMore}
-              label="Prose check"
-              dialogLabel="Prose check"
-              icon={SpellCheck}
-              open={panel === "aids"}
-              onToggle={() => setPanel(panel === "aids" ? null : "aids")}
-              onEscape={() => closePanel("aids")}
-              buttonRef={(el) => {
-                panelTriggers.current.aids = el;
-              }}
-            >
-              <div className="toolbar-popover-body panel prose-check-panel">
-                <label className="row">
-                  <span className="row-label">On</span>
-                  <input
-                    type="checkbox"
-                    checked={proseCheck}
-                    onChange={() => onToggleProseCheck?.()}
-                  />
-                </label>
-                <ProseIssues
-                  issues={proseIssues.filter(
-                    (issue) => !dismissedIssues.has(issue.id ?? ""),
-                  )}
-                  rules={proseRules}
-                  pending={prosePending}
-                  unavailable={proseUnavailable}
-                  page={prosePage}
-                  excerpt={(issue) =>
-                    editor.state.doc.textBetween(issue.from, issue.to, " ")
-                  }
-                  onRuleChange={(rule, enabled) =>
-                    setProseRules((current) => ({
-                      ...current,
-                      [rule]: enabled,
-                    }))
-                  }
-                  onPageChange={setProsePage}
-                  onSelect={(issue) =>
-                    editor
-                      .chain()
-                      .focus()
-                      .setTextSelection({ from: issue.from, to: issue.to })
-                      .scrollIntoView()
-                      .run()
-                  }
-                  onDismiss={(issue) =>
-                    setDismissedIssues((current) =>
-                      new Set(current).add(issue.id ?? ""),
-                    )
-                  }
-                />
-              </div>
-            </PanelButton>
-          </>
-        );
-      }
-      case "setup":
-        return (
-          <PanelButton
-            inMore={inMore}
-            label="Page setup"
-            dialogLabel="Page setup"
-            icon={Settings2}
-            align="end"
-            open={panel === "setup"}
-            onToggle={() => setPanel(panel === "setup" ? null : "setup")}
-            onEscape={() => closePanel("setup")}
-            buttonRef={(el) => {
-              panelTriggers.current.setup = el;
-            }}
-          >
-            <div className="toolbar-popover-body panel">
-              <div className="row">
-                <span className="row-label">Paper</span>
-                <span className="row-trail">
-                <Dropdown
-                  value={layout.paper}
-                  options={[
-                    { value: "letter", label: "Letter" },
-                    { value: "a4", label: "A4" },
-                  ]}
-                  onChange={(paper) =>
-                    setLayout({ paper: paper as PageLayout["paper"] })
-                  }
-                  label="Paper size"
-                  width={112}
-                />
-                </span>
-              </div>
-              <div className="row">
-                <span className="row-label">Margins</span>
-                <span className="row-trail">
-                <Dropdown
-                  value={String(layout.margin)}
-                  options={withCurrent(
-                    [
-                      { value: "48", label: "½ inch" },
-                      { value: "72", label: "¾ inch" },
-                      { value: "96", label: "1 inch" },
-                      { value: "120", label: "1¼ inches" },
-                      { value: "144", label: "1½ inches" },
-                      { value: "168", label: "1¾ inches" },
-                      { value: "192", label: "2 inches" },
-                    ],
-                    String(layout.margin),
-                    `${+(layout.margin / 96).toFixed(2)} inch`,
-                  )}
-                  onChange={(value) => setLayout({ margin: Number(value) })}
-                  label="Page margins"
-                  width={112}
-                />
-                </span>
-              </div>
-              {onDocumentSettingsChange && (
-                <>
-                  <label className="row">
-                    <span className="row-label">Page numbers</span>
-                    <input
-                      type="checkbox"
-                      checked={
-                        exportSettings(documentSettings)
-                          .pageNumbers
-                      }
-                      onChange={(e) =>
-                        onDocumentSettingsChange({
-                          pageNumbers: e.target.checked,
-                        })
-                      }
-                    />
-                  </label>
-                  <PageHeaderRows
-                    settings={exportSettings(documentSettings)}
-                    onChange={onDocumentSettingsChange}
-                  />
-                  {(exportSettings(documentSettings).pageNumbers ||
-                    !!exportSettings(documentSettings).pageHeaderText?.trim()) && (
-                    <div className="row">
-                      <span className="row-label">Position</span>
-                      <span className="row-trail">
-                      <Dropdown
-                        value={
-                          documentSettings?.pageNumberPosition ??
-                          "bottom-right"
-                        }
-                        options={pageNumberPositionOptions}
-                        onChange={(pageNumberPosition) =>
-                          onDocumentSettingsChange({ pageNumberPosition })
-                        }
-                        label="Page number position"
-                        width={112}
-                      />
-                      </span>
-                    </div>
-                  )}
-                  <span className="toolbar-field-title">
-                    Shown in PDF and Word exports.
-                  </span>
-                </>
-              )}
-              <div className="toolbar-button-row cluster">
-                <button
-                  type="button"
-                  className="toolbar-text-button"
-                  onClick={(e) => {
-                    setPanel(null);
-                    editor.commands.focus();
-                    insertPageBreak(editor);
-                    if (e.detail > 0) editor.view.focus();
-                  }}
-                >
-                  Insert page break
-                </button>
-                <button
-                  type="button"
-                  className="toolbar-text-button"
-                  aria-pressed={rulerShown}
-                  onClick={() => toggleRuler("top")}
-                >
-                  Ruler
-                </button>
-                <button
-                  type="button"
-                  className="toolbar-text-button"
-                  aria-pressed={sideRulerShown}
-                  onClick={() => toggleRuler("side")}
-                >
-                  Side ruler
-                </button>
-              </div>
-            </div>
-          </PanelButton>
-        );
       case "more":
         return (
           <PanelButton
@@ -2053,48 +1262,6 @@ export function Writer({
               renderGroup(group, true),
             )}
           </PanelButton>
-        );
-      case "right":
-        return (
-          <>
-            <button
-              type="button"
-              className={ic}
-              {...mp}
-              title="Comment on selection"
-              aria-label="Comment on selection"
-              disabled={paragraphRange(editor.state) === null}
-              onClick={() => {
-                const range = paragraphRange(editor.state);
-                if (!range) return;
-                if (editor.state.selection.empty)
-                  editor.commands.setTextSelection(range);
-                onComment?.();
-              }}
-            >
-              <MessageSquarePlus size={16} aria-hidden="true" />
-              {lab("Comment on selection")}
-            </button>
-            {item.kind === "section" && (
-              <button
-                type="button"
-                className={ic + " extract"}
-                aria-label="Keep as fragment"
-                disabled={paragraphRange(editor.state) === null}
-                title="Move selection to Fragments (⌘⇧X)"
-                onClick={() => {
-                  const range = paragraphRange(editor.state);
-                  if (!range) return;
-                  if (editor.state.selection.empty)
-                    editor.commands.setTextSelection(range);
-                  onExtract(editor);
-                }}
-              >
-                <Scissors size={16} aria-hidden="true" />
-                <span>Keep as fragment</span>
-              </button>
-            )}
-          </>
         );
     }
   };

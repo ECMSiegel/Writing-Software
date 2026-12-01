@@ -1,0 +1,9 @@
+import { defineAction } from "../core";
+import { insertPageBreak } from "../../editor/pageBreakKeys";
+
+defineAction({ id: "link", label: "Add link", group: "Insert", where: "editor", order: 10,
+  enabled: (ctx) => !!ctx.writer, run: (ctx) => ctx.writer?.link() });
+defineAction({ id: "insertPageBreak", label: "Insert page break", group: "Insert", where: "editor", order: 20,
+  defaultChord: { key: "Enter", shift: true }, fixedChord: true, listFixed: true,
+  enabled: (ctx) => !!ctx.editor,
+  run: (ctx) => { if (ctx.editor) { ctx.editor.commands.focus(); insertPageBreak(ctx.editor); } } });

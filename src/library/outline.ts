@@ -9,7 +9,8 @@ import {
   type LibraryFolder,
   type LibraryState,
 } from "./folders";
-import type { LibraryFallbackSort, LibrarySort } from "../libraryPreferences";
+import type { LibraryFallbackSort, LibrarySort, PropertyKey } from "../libraryPreferences";
+import { compareValues, valueText, type PropertyValue } from "./properties";
 
 export type OutlineRow = {
   key: ItemKey;
@@ -22,6 +23,8 @@ export type OutlineRow = {
   pinned: boolean;
   folder?: LibraryFolder;
   project?: Summary;
+  /** Projects only: the owner's property values, by property id (empty when none). */
+  values?: Record<string, PropertyValue>;
   /** Folders only: counts over the whole subtree, pinned or not. */
   totals?: { words: number; projects: number; edited?: string };
   /** Pinned rows that live in a folder: that folder's name path ("Essays / Drafts"). */
@@ -33,12 +36,22 @@ type Item = { key: ItemKey; name: string; edited?: string; added?: string; words
 export function buildOutline(input: {
   projects: Summary[];
   lib: LibraryState;
-  sort: LibrarySort;
+  sort: LibrarySort | PropertyKey;
   fallbackSort: LibraryFallbackSort;
   reverse: boolean;
   foldersFirst: boolean;
+  /** Column key ("prop:<id>") to the text a project's value must contain; folders are never hidden. */
+  filters?: Record<string, string>;
 }): { pinned: OutlineRow[]; rows: OutlineRow[] } {
-  const { projects, lib, sort, fallbackSort, reverse, foldersFirst } = input;
+  const { lib, sort, fallbackSort, reverse, foldersFirst } = input;
+  const valuesOf = (id: string): Record<string, PropertyValue> => lib.values?.[id] ?? {};
+  const wanted = Object.entries(input.filters ?? {}).filter(([key, text]) => key.startsWith("prop:") && text !== "");
+  const projects = wanted.length
+    ? input.projects.filter((p) =>
+        wanted.every(([key, text]) =>
+          valueText(valuesOf(p.id)[key.slice(5)]).toLowerCase().includes(text.toLowerCase())),
+      )
+    : input.projects;
   const folderById = new Map(lib.folders.map((f) => [f.id, f]));
   const projectById = new Map(projects.map((p) => [p.id, p]));
   const parentOf = (container: string) => (container === ROOT ? null : container);
@@ -106,7 +119,15 @@ export function buildOutline(input: {
     ];
     const items = keys.map((k) => itemOf(k)!);
     let result: ItemKey[];
-    if (sort === "custom") {
+    if (sort.startsWith("prop:")) {
+      const id = sort.slice(5);
+      const kind = lib.properties?.find((p) => p.id === id)?.kind ?? "text";
+      const valueFor = (item: Item) => (item.key.startsWith("p:") ? valuesOf(item.key.slice(2))[id] : undefined);
+      result = items
+        .sort((a, b) => compareValues(kind, valueFor(a), valueFor(b)) || a.name.localeCompare(b.name))
+        .map((i) => i.key);
+      if (reverse) result.reverse();
+    } else if (sort === "custom") {
       const fallback = items.sort(compareBy(fallbackSort)).map((i) => i.key);
       const saved = savedItems(lib, container);
       if (saved) {
@@ -115,7 +136,7 @@ export function buildOutline(input: {
         result = [...fallback.filter((k) => !listed.has(k)), ...[...new Set(saved)].filter((k) => here.has(k))];
       } else result = fallback;
     } else {
-      result = items.sort(compareBy(sort)).map((i) => i.key);
+      result = items.sort(compareBy(sort as LibraryFallbackSort)).map((i) => i.key);
       if (reverse) result.reverse();
     }
     if (!foldersFirst) return result;
@@ -139,7 +160,7 @@ export function buildOutline(input: {
     const { kind, id } = parseKey(key);
     return kind === "folder"
       ? { key, kind, id, depth, container, pinned: pins.has(key), folder: folderById.get(id), totals: totalsOf(id) }
-      : { key, kind, id, depth, container, pinned: pins.has(key), project: projectById.get(id) };
+      : { key, kind, id, depth, container, pinned: pins.has(key), project: projectById.get(id), values: valuesOf(id) };
   };
 
   const walk = (container: string, depth: number, out: OutlineRow[], liftPins: boolean) => {

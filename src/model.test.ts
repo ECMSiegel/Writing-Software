@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { textOf, words, newProject, validateProject, isValidGoalDeadline } from "./model";
 import { createProjectArchive, readProjectArchive } from "./projectArchive";
 import { headerOf } from "./save-queue";
+import { normalized } from "./organization/groups";
 it("preserves paragraph boundaries in quoted and list fragment exports", () => {
   const paragraph = (text: string) => ({
     type: "paragraph",
@@ -360,4 +361,73 @@ it("keeps headerColours through validation, the archive and the save-queue heade
   const { project } = await readProjectArchive(await createProjectArchive(coloured as never, async () => { throw new Error("no assets"); }));
   expect(project.headerColours).toEqual(coloured.headerColours);
   expect(JSON.parse(JSON.stringify(headerOf(coloured as never))).headerColours).toEqual(coloured.headerColours);
+});
+
+// MY02: every new field is optional. Each row gives a project with one field set to a value that must
+// be accepted and one that must be rejected.
+const withDocumentSettings = (documentSettings: Record<string, unknown>) => ({ ...newProject("Document"), documentSettings });
+const withPageLayout = (pageLayout: Record<string, unknown>) => ({
+  ...newProject("Layout"),
+  pageLayout: { mode: "pages", paper: "letter", margin: 96, zoom: 100, ...pageLayout },
+});
+const withSnapshot = (snapshot: unknown) => {
+  const p = newProject("Snapshot");
+  p.research = { ...p.research!, sources: [{ id: "s1", kind: "book", title: "A Book", authors: [], snapshot: snapshot as never }] };
+  return p;
+};
+const fourSides = { top: 96, right: 96, bottom: 96, left: 96 };
+it.each([
+  ["Project.settings", (v: unknown) => ({ ...newProject("Settings"), settings: v }), { theme: "quiet", count: 3 }, "loose"],
+  ["Project.bottomOrder", (v: unknown) => ({ ...newProject("Bottom"), bottomOrder: v }), ["research", "history"], [1]],
+  ["documentSettings.font", (v: unknown) => withDocumentSettings({ font: v }), "Georgia", ""],
+  ["documentSettings.margins", (v: unknown) => withDocumentSettings({ margins: v }), fourSides, { top: 1, right: 1, bottom: 1 }],
+  ["documentSettings.pageFooterText", (v: unknown) => withDocumentSettings({ pageFooterText: v }), "Short title", 3],
+  ["documentSettings.pageNumberStyle", (v: unknown) => withDocumentSettings({ pageNumberStyle: v }), "n-of-total", "roman"],
+  ["documentSettings.frontMatterEnd", (v: unknown) => withDocumentSettings({ frontMatterEnd: v }), "section-id", 7],
+  ["documentSettings.notes", (v: unknown) => withDocumentSettings({ notes: v }), "end", "margin"],
+  ["documentSettings.noteNumbering", (v: unknown) => withDocumentSettings({ noteNumbering: v }), "per-section", "global"],
+  ["documentSettings.toc", (v: unknown) => withDocumentSettings({ toc: v }), true, "yes"],
+  ["documentSettings.hyphenate", (v: unknown) => withDocumentSettings({ hyphenate: v }), false, 0],
+  ["documentSettings.paragraphLook", (v: unknown) => withDocumentSettings({ paragraphLook: v }), "space", "block"],
+  ["pageLayout.margins", (v: unknown) => withPageLayout({ margins: v }), fourSides, { top: 96, right: 96, bottom: 96 }],
+  ["pageLayout.lineLength", (v: unknown) => withPageLayout({ lineLength: v }), 640, "wide"],
+  ["pageLayout.paper legal", (v: unknown) => withPageLayout({ paper: v }), "legal", "tabloid"],
+  ["Source.snapshot", (v: unknown) => withSnapshot(v), { assetId: "a".repeat(64), fetchedAt: "2026-01-02T03:04:05.000Z" }, { assetId: "not-hex", fetchedAt: "2026-01-02T03:04:05.000Z" }],
+])("accepts a well-formed %s and rejects a malformed one", (_name, make, good, bad) => {
+  expect(() => validateProject(structuredClone(make(good)))).not.toThrow();
+  expect(() => validateProject(structuredClone(make(bad)))).toThrow();
+});
+
+// MY02 round trip: one project carrying every new field comes back identical.
+function everyNewField() {
+  const p = newProject("Every new field");
+  return {
+    ...p,
+    settings: { theme: "quiet", count: 3, nested: { on: true } },
+    bottomOrder: ["research", "history"],
+    pageLayout: { mode: "pages" as const, paper: "legal" as const, margin: 96, zoom: 100, margins: fourSides, lineLength: 640 },
+    documentSettings: {
+      font: "Georgia",
+      margins: { top: 1, right: 1, bottom: 1, left: 1 },
+      pageFooterText: "Short title",
+      pageNumberStyle: "n-of-total" as const,
+      frontMatterEnd: p.order[0],
+      notes: "end" as const,
+      noteNumbering: "per-section" as const,
+      toc: true,
+      hyphenate: false,
+      paragraphLook: "space" as const,
+    },
+    research: {
+      ...p.research!,
+      sources: [{ id: "s1", kind: "book" as const, title: "A Book", authors: ["Ada Lovelace"], snapshot: { assetId: "a".repeat(64), fetchedAt: "2026-01-02T03:04:05.000Z" } }],
+    },
+  };
+}
+it("keeps every new field identical through the archive and normalized()", async () => {
+  const full = everyNewField();
+  expect(() => validateProject(structuredClone(full))).not.toThrow();
+  expect(normalized(full)).toEqual(full);
+  const { project } = await readProjectArchive(await createProjectArchive(full as never, async () => { throw new Error("no assets"); }));
+  expect(project).toEqual(full);
 });

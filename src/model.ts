@@ -38,6 +38,10 @@ export type Project = {
   order: string[];
   entries: Entry[];
   research?: ResearchData;
+  /** Per-project owner settings, keyed by setting id (additive). */
+  settings?: Record<string, unknown>;
+  /** Order of the bottom sidebar rows for this project (additive). */
+  bottomOrder?: string[];
   documentSettings?: Partial<DocumentSettings>;
   templateId?: string;
   pageLayout?: PageLayout;
@@ -175,6 +179,28 @@ export function validateProject(value: unknown): asserts value is Project {
         throw new Error("Invalid writing goals");
     }
   }
+  // MY02: every field below is optional; a project without them validates as before.
+  if (p.settings !== undefined && (!p.settings || typeof p.settings !== "object" || Array.isArray(p.settings)))
+    throw new Error("Invalid project settings.");
+  if (p.bottomOrder !== undefined && (!Array.isArray(p.bottomOrder) || p.bottomOrder.some((id) => typeof id !== "string")))
+    throw new Error("Invalid sidebar order.");
+  if (p.documentSettings !== undefined) {
+    const d = p.documentSettings as Record<string, unknown> | null;
+    if (
+      !d || typeof d !== "object" || Array.isArray(d) ||
+      (d.font !== undefined && (typeof d.font !== "string" || !d.font.trim())) ||
+      (d.margins !== undefined && !isFourSides(d.margins)) ||
+      (d.pageFooterText !== undefined && typeof d.pageFooterText !== "string") ||
+      (d.pageNumberStyle !== undefined && !["n", "n-of-total"].includes(d.pageNumberStyle as string)) ||
+      (d.frontMatterEnd !== undefined && typeof d.frontMatterEnd !== "string") ||
+      (d.notes !== undefined && !["foot", "end"].includes(d.notes as string)) ||
+      (d.noteNumbering !== undefined && !["continuous", "per-section"].includes(d.noteNumbering as string)) ||
+      (d.toc !== undefined && typeof d.toc !== "boolean") ||
+      (d.hyphenate !== undefined && typeof d.hyphenate !== "boolean") ||
+      (d.paragraphLook !== undefined && !["indent", "space"].includes(d.paragraphLook as string))
+    )
+      throw new Error("Invalid document settings.");
+  }
   if (p.research) {
     const r = p.research;
     if (
@@ -203,6 +229,7 @@ export function validateProject(value: unknown): asserts value is Project {
             return value !== undefined && typeof value !== "string";
           }) ||
           (source.pdf !== undefined && !isSourcePdf(source.pdf)) ||
+          (source.snapshot !== undefined && !isSourceSnapshot(source.snapshot)) ||
           (source.cslData !== undefined && (!source.cslData || typeof source.cslData !== "object" || Array.isArray(source.cslData))) ||
           (source.creators !== undefined && (!Array.isArray(source.creators) || source.creators.some((creator) =>
             !creator || typeof creator !== "object" || Array.isArray(creator) || typeof creator.role !== "string" ||
@@ -246,7 +273,7 @@ export function validateProject(value: unknown): asserts value is Project {
   if (
     p.pageLayout &&
     (!["continuous", "pages"].includes(p.pageLayout.mode) ||
-      !["letter", "a4"].includes(p.pageLayout.paper) ||
+      !["letter", "a4", "legal", "a5", "b5", "executive"].includes(p.pageLayout.paper) ||
       !Number.isFinite(p.pageLayout.margin) ||
       !Number.isFinite(p.pageLayout.zoom) ||
       p.pageLayout.zoom < 25 ||
@@ -255,7 +282,10 @@ export function validateProject(value: unknown): asserts value is Project {
         (typeof p.pageLayout.topGap !== "number" ||
           !Number.isFinite(p.pageLayout.topGap) ||
           p.pageLayout.topGap < 0 ||
-          p.pageLayout.topGap > MAX_PAGE_GAP)))
+          p.pageLayout.topGap > MAX_PAGE_GAP)) ||
+      (p.pageLayout.margins !== undefined && !isFourSides(p.pageLayout.margins)) ||
+      (p.pageLayout.lineLength !== undefined &&
+        (typeof p.pageLayout.lineLength !== "number" || !Number.isFinite(p.pageLayout.lineLength) || p.pageLayout.lineLength <= 0)))
   )
     throw new Error("Invalid page settings.");
   if (p.groups !== undefined) {
@@ -337,6 +367,25 @@ function isSourcePdf(value: unknown): boolean {
     typeof pdf.name === "string" &&
     Number.isSafeInteger(pdf.byteLength) &&
     (pdf.byteLength as number) > 0
+  );
+}
+
+function isSourceSnapshot(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const snapshot = value as Record<string, unknown>;
+  return (
+    typeof snapshot.assetId === "string" &&
+    /^[0-9a-f]{64}$/.test(snapshot.assetId) &&
+    typeof snapshot.fetchedAt === "string" &&
+    !Number.isNaN(Date.parse(snapshot.fetchedAt))
+  );
+}
+
+function isFourSides(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const sides = value as Record<string, unknown>;
+  return ["top", "right", "bottom", "left"].every(
+    (side) => typeof sides[side] === "number" && Number.isFinite(sides[side]) && (sides[side] as number) >= 0,
   );
 }
 

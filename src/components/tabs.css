@@ -1,0 +1,52 @@
+/* A row of tabs. The chosen tab is weight and colour with a 1 px rule, no fill; the shared text
+   emphasis in styles.css gives hover and keyboard focus. Spacing comes from .bar and its gap. */
+.tabs {
+  flex: none;
+  overflow-x: auto;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--type-small);
+}
+.tabs [role="tab"] {
+  flex: none;
+  align-self: stretch;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: var(--muted);
+  font: inherit;
+  /* Each tab is a .row: its --edge is the room between the focus ring and the label. The strip's
+     .gap-2 plus these two edges keep labels 16 px apart, and the strip's .flush-start takes the first
+     edge back, so the first label's ink stays on the heading's edge. */
+  --edge: var(--space-1);
+  min-height: 0;
+  padding-block: 0;
+  white-space: nowrap;
+}
+/* The chosen tab is bold: a hidden bold copy of the label reserves its width, so choosing a tab
+   never moves its neighbours. */
+.tabs [role="tab"]::after {
+  content: attr(data-label);
+  font-weight: 600;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+.tabs [role="tab"]:is(:hover, :focus-visible) {
+  color: var(--text);
+}
+/* The ring is drawn inside the tab, so the strip's own scroll (eight tabs do not fit at 850 px)
+   never cuts it; the tab's --edge keeps it clear of the label. */
+.tabs [role="tab"]:focus-visible {
+  outline-offset: calc(var(--focus-offset) * -2);
+}
+.tabs [role="tab"][aria-selected="true"] {
+  font-weight: 600;
+  color: var(--accent);
+  box-shadow: inset 0 -1px 0 var(--accent);
+}

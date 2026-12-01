@@ -134,6 +134,7 @@ async function buildRichProject(page: Page) {
 
 async function openExportSection(page: Page) {
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  await page.getByRole("tab", { name: "Page", exact: true }).click();
   const section = page.locator(".settings-section", { hasText: "Export document" });
   await expect(section).toBeVisible();
   return section;

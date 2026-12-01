@@ -498,14 +498,19 @@ test.describe("dialogs, forms, Settings, versions (T6)", () => {
     await openProjectWithEntry(page, "Layout invariants");
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await expect(page.locator(".project-settings .settings-nav")).toBeVisible();
-    // Every row on the page (General, Goals, Export document), not a chosen few.
-    const rows = await page.locator(".project-settings .settings-field").evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => {
+    // Every row on every tab (Appearance, Page, Goals ...), not a chosen few.
+    const rows: Awaited<ReturnType<typeof measure>> = [];
+    for (const tab of await page.getByRole("tab").allTextContents()) {
+      await page.getByRole("tab", { name: tab, exact: true }).click();
+      rows.push(...(await measure()));
+    }
+    function measure() { return page.locator(".project-settings .settings-field").evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => {
       const r = e.getBoundingClientRect();
       const label = e.querySelector(":scope > .settings-label")?.getBoundingClientRect();
       const control = e.querySelector(":scope > :not(.settings-label)")?.getBoundingClientRect();
       const prev = e.previousElementSibling?.classList.contains("settings-field") ? e.previousElementSibling.getBoundingClientRect() : null;
       return { name: e.querySelector(":scope > .settings-label")?.textContent ?? `(no label) ${e.textContent?.slice(0, 20)}`, h: r.height, labelX: label?.left ?? NaN, controlX: control?.left ?? NaN, controlW: control?.width ?? NaN, gapAbove: prev ? r.top - prev.bottom : null };
-    }));
+    })); }
     console.log("T6 settings rows", JSON.stringify(rows));
     expect(rows.length).toBeGreaterThanOrEqual(10);
     const bad = rows.filter((r) => Math.abs(r.h - 32) > 1 || Number.isNaN(r.labelX) || (r.gapAbove !== null && Math.abs(r.gapAbove - 12) > 1));

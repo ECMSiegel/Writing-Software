@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { Editor } from "@tiptap/react";
 import type { Transaction } from "@tiptap/pm/state";
 import { invoke } from "@tauri-apps/api/core";
@@ -51,11 +51,7 @@ import {
   focusSide,
   openBeside,
   prune,
-  readSplit,
-  readSplitRatio,
   select,
-  writeSplit,
-  writeSplitRatio,
   type Side,
   type Split,
 } from "./split";
@@ -79,15 +75,12 @@ import {
   applyAppearance,
   type Swatch,
   nextTheme,
-  readAppearance,
-  writeAppearance,
 } from "./appearance";
-import { GeneralSettings } from "./settings/GeneralSettings";
-import { ShortcutsSettings } from "./settings/ShortcutsSettings";
-import { readShortcuts, resolveChord, hintFor, writeShortcuts, type ShortcutOverrides } from "./shortcuts/store";
-import { ACTIONS, type ActionId } from "./shortcuts/registry";
+import { resolveChord, setShortcutOverrides, useShortcutOverrides, type ShortcutOverrides } from "./shortcuts/store";
+import { allActions, getAction, hintFor, runAction } from "./actions/registry";
+import { AppContextProvider, type AppContext, type WriterCommands } from "./actions/context";
+import { OverlayHost } from "./app/OverlayHost";
 import { CommandPalette, type PaletteCommand } from "./components/CommandPalette";
-import { readSidebarPreferences, writeSidebarPreferences } from "./sidebarPreferences";
 import { footnoteText } from "./research/citations";
 import { resolveCitationContext, type SectionReferences } from "./research/noteForms";
 import { buildQuoteInsertion, createCommentAnchor, migrateLegacyCommentAnchor, resolveCommentAnchor, withCommentRevisions } from "./editor/commentAnchors";
@@ -101,11 +94,9 @@ import { createPendingPdf } from "./assets/pdf";
 import { BibliographyPage } from "./research/BibliographyPage";
 import { bibliographyItems } from "./research/bibliography";
 import { type ResearchPdf, type Source } from "./research/types";
-import { changedSettings, editorSettings, exportSettings } from "./research/documentSettingsDefaults";
+import { editorSettings, exportSettings } from "./research/documentSettingsDefaults";
 import { writingTemplates, type WritingTemplate } from "./templates";
-import { ExportPanel } from "./export/ExportPanel";
 import { ExportMenu } from "./export/ExportMenu";
-import { TemplatePicker } from "./research/TemplatePicker";
 import { CommentsPanel } from "./organization/CommentsPanel";
 import { FragmentLibrary } from "./organization/FragmentLibrary";
 import { RevisionComparison } from "./organization/RevisionComparison";
@@ -123,18 +114,22 @@ import { setImageSourceResolver } from "./editor/media";
 import { createPendingAsset } from "./assets/assets";
 import type { PendingAsset } from "./assets/types";
 import { createProjectArchive, readProjectArchive } from "./projectArchive";
-import { SettingsNav, scrollToSettingsSection } from "./settings/SettingsNav";
+import SettingsPage, { openSettingsTab } from "./settings/SettingsPage";
+import { bindProject, readSetting, useSetting } from "./settings/store";
+import { appearance as appearanceSetting } from "./settings/defs/appearance";
+import { restoreTabs as restoreTabsSetting } from "./settings/defs/general";
+import { sidebarFloating as floatingSetting, sidebarHover as hoverSetting } from "./settings/defs/sidebar";
+import { focusMode as focusModeSetting, proseCheck as proseCheckSetting } from "./settings/defs/writing";
+import { reader as readerSetting } from "./settings/defs/reader";
+import { asideWidth as asideWidthSetting, splitRatio as splitRatioSetting } from "./settings/defs/page";
+import {
+  appStorage, forgetLastProject, hasJournal, lastProject, loadSplit, readGoalBaseline, readTabs,
+  readTemplates, recoveryEntries, rememberLastProject, saveSplit, writeGoalBaseline, writeTabs, writeTemplates,
+} from "./app/sessionState";
 import { useResearchAsideEntrance } from "./research/asideMotion";
 import { useProjectSwapMotion } from "./research/pageMotion";
 import { turnScissors } from "./research/snipMotion";
 
-function readPreference<T>(key: string, fallback: T): T {
-  try {
-    return JSON.parse(localStorage.getItem(key) ?? "null") ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
 const asideMin = 260;
 const asideMax = 720;
 /** The sidebar's resize clamp (ProjectSidebar.tsx): C3 renders min(prefs.width, floatFit.width). */
@@ -156,6 +151,28 @@ function selectFootnoteMarker(editor: Editor, footnoteId: string) {
   });
   if (at >= 0) editor.chain().focus().setNodeSelection(at).scrollIntoView().run();
 }
+
+// The last few palette commands run, newest first, listed at the top of the palette.
+const RECENT_ACTIONS_KEY = "personal-word.palette.recent";
+function readRecentActions(): string[] {
+  try {
+    const raw: unknown = JSON.parse(appStorage().getItem(RECENT_ACTIONS_KEY) ?? "[]");
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string").slice(0, 5) : [];
+  } catch {
+    return [];
+  }
+}
+function rememberAction(id: string) {
+  try {
+    appStorage().setItem(RECENT_ACTIONS_KEY, JSON.stringify([id, ...readRecentActions().filter((x) => x !== id)].slice(0, 5)));
+  } catch {
+    // The recent list is a convenience.
+  }
+}
+const rank = (recent: string[], paletteId: string) => {
+  const i = recent.indexOf(paletteId.replace(/^action:/, ""));
+  return i < 0 ? 99 : i;
+};
 
 function showBibliography(project: Project): boolean {
   return (
@@ -276,7 +293,7 @@ export default function App() {
   const [split, setSplit] = useState<Split | null>(null);
   const splitRef = useRef<Split | null>(null);
   splitRef.current = split;
-  const [splitRatio, setSplitRatio] = useState(() => readSplitRatio(localStorage));
+  const [splitRatio, setSplitRatio] = useSetting(splitRatioSetting);
   const [splitToolbar, setSplitToolbar] = useState<HTMLElement | null>(null);
   const paneEditors = useRef<Record<Side, Editor | null>>({ left: null, right: null });
   const focusedSide = useRef<Side>("left");
@@ -289,27 +306,22 @@ export default function App() {
   );
   const registerLeft = useCallback((e: Editor | null) => registerEditor("left", e), [registerEditor]);
   const registerRight = useCallback((e: Editor | null) => registerEditor("right", e), [registerEditor]);
+  // The open writers' commands, so the palette can run editor actions. The focused pane's are used.
+  const paneWriters = useRef<Record<Side, WriterCommands | null>>({ left: null, right: null });
+  const writerLeft = useCallback((c: WriterCommands | null) => { paneWriters.current.left = c; }, []);
+  const writerRight = useCallback((c: WriterCommands | null) => { paneWriters.current.right = c; }, []);
   const [tabs, setTabs] = useState<{ id: string; title: string }[]>(() =>
-    readPreference("personal-word.restoreTabs", false)
-      ? readPreference("personal-word.tabs", [])
-      : [],
+    readSetting(restoreTabsSetting) ? readTabs<{ id: string; title: string }>() : [],
   );
-  const [hoverReveal, setHoverReveal] = useState(
-    () => readSidebarPreferences(localStorage).hover,
-  );
+  const [hoverReveal] = useSetting(hoverSetting);
   // Floating sidebar and research (wave 5 C2): a preference plus, when it is on,
   // the measured room beside the document column (C1's useMarginFit). C3 draws it.
-  const [floating, setFloating] = useState(
-    () => readSidebarPreferences(localStorage).floating,
-  );
+  const [floating] = useSetting(floatingSetting);
   // Measured from .workspace, not .app: a pinned panel would otherwise inflate the
   // margin. See decision "Floating fit: measure from .workspace, pass sidebar max".
   const workspaceRef = useRef<HTMLElement | null>(null);
-  const [restoreTabs, setRestoreTabs] = useState(() =>
-    readPreference("personal-word.restoreTabs", false),
-  );
   const [customTemplates, setCustomTemplates] = useState<WritingTemplate[]>(
-    () => readPreference("personal-word.templates", []),
+    () => readTemplates<WritingTemplate>(),
   );
   const locations = useRef<
     Record<
@@ -317,33 +329,15 @@ export default function App() {
       { active: string; mode: "write" | "read"; destination: string }
     >
   >({});
-  const [reader, setReader] = useState(() => {
-    const saved = readPreference<{ font: string; size: number; spacing: number; paged?: boolean }>(
-      "personal-word.reader",
-      { font: "var(--ui-font)", size: 18, spacing: 1.6 },
-    );
-    // Page view (Read and Bibliography) is on unless it was turned off.
-    const paged = saved.paged !== false;
-    // The old "Futura / Avenir" default now means the interface font.
-    return saved.font === "Futura, Avenir, sans-serif"
-      ? { ...saved, paged, font: "var(--ui-font)" }
-      : { ...saved, paged };
-  });
+  const [reader, setReader] = useSetting(readerSetting);
   useEffect(() => {
-    localStorage.setItem("personal-word.tabs", JSON.stringify(tabs));
+    writeTabs(tabs);
   }, [tabs]);
   useEffect(() => {
-    localStorage.setItem(
-      "personal-word.templates",
-      JSON.stringify(customTemplates),
-    );
+    writeTemplates(customTemplates);
   }, [customTemplates]);
+  const [appearance, setAppearance] = useSetting(appearanceSetting);
   useEffect(() => {
-    localStorage.setItem("personal-word.reader", JSON.stringify(reader));
-  }, [reader]);
-  const [appearance, setAppearance] = useState(() => readAppearance(localStorage));
-  useEffect(() => {
-    writeAppearance(localStorage, appearance);
     if (!desktop) return;
     // The Mac title bar follows the choice; System hands control back to macOS.
     void import("@tauri-apps/api/window")
@@ -365,19 +359,10 @@ export default function App() {
   }, [appearance, effectiveSections]);
   const projectIndex = useRef(createProjectIndex());
   const projectSummary = useMemo(() => project ? projectIndex.current.update(null, project) : null, [project]);
-  const [shortcuts, setShortcuts] = useState(() => readShortcuts(localStorage));
-  const changeShortcuts = (next: ShortcutOverrides) => {
-    setShortcuts(next);
-    writeShortcuts(localStorage, next);
-  };
-  const [focusMode, setFocusMode] = useState(() => readPreference("personal-word.focus-mode", false));
-  const [proseCheck, setProseCheck] = useState(() => readPreference("personal-word.prose-check", false));
-  useEffect(() => {
-    localStorage.setItem("personal-word.focus-mode", JSON.stringify(focusMode));
-  }, [focusMode]);
-  useEffect(() => {
-    localStorage.setItem("personal-word.prose-check", JSON.stringify(proseCheck));
-  }, [proseCheck]);
+  const shortcuts = useShortcutOverrides();
+  const changeShortcuts = (next: ShortcutOverrides) => setShortcutOverrides(next);
+  const [focusMode, setFocusMode] = useSetting(focusModeSetting);
+  const [proseCheck, setProseCheck] = useSetting(proseCheckSetting);
   const goalMode = project?.goals?.dayMode ?? "local";
   const goalScope = project?.goals?.scope ?? "manuscript";
   const [goalClockTick, setGoalClockTick] = useState(0);
@@ -411,12 +396,12 @@ export default function App() {
   useEffect(() => {
     if (!project) { setGoalBaseline(null); previousGoalContext.current = null; return; }
     const key = goalBaselineKey(project);
-    const saved = readPreference<{ date: string; words: number; timeZone?: string } | null>(key, null);
+    const saved = readGoalBaseline(key);
     const changedProfile = previousGoalContext.current?.projectId === project.id && previousGoalContext.current.context !== goalContext;
     const sameZone = goalMode === "utc" || saved?.timeZone === undefined || saved.timeZone === goalZone;
     const baseline = !changedProfile && sameZone && saved?.date === goalDay && Number.isSafeInteger(saved.words) && saved.words >= 0
       ? saved : { date: goalDay, words: goalWords(project) };
-    try { localStorage.setItem(key, JSON.stringify({...baseline,timeZone: goalMode === "utc" ? "UTC" : goalZone})); } catch { /* Progress remains available for this session. */ }
+    writeGoalBaseline(key, {...baseline,timeZone: goalMode === "utc" ? "UTC" : goalZone});
     previousGoalContext.current = {projectId: project.id,context: goalContext};
     setGoalBaseline({ projectId: project.id, context: goalContext, ...baseline });
     // Capture only on opening/day/profile changes, never on each writing edit.
@@ -526,17 +511,8 @@ export default function App() {
     left: { current: 1, total: 1 },
     right: { current: 1, total: 1 },
   });
-  const [asideWidth, setAsideWidth] = useState(() =>
-    clampAside(
-      Number(readPreference("personal-word.asidePanelWidth", 390)) || 390,
-    ),
-  );
-  useEffect(() => {
-    localStorage.setItem(
-      "personal-word.asidePanelWidth",
-      JSON.stringify(asideWidth),
-    );
-  }, [asideWidth]);
+  const [storedAsideWidth, setAsideWidth] = useSetting(asideWidthSetting);
+  const asideWidth = clampAside(storedAsideWidth);
   const [error, setError] = useState("");
   const [mirrorError, setMirrorError] = useState("");
   const [notice, setNotice] = useState("");
@@ -557,7 +533,7 @@ export default function App() {
   const [path, setPath] = useState("");
   const [busy, setBusy] = useState(false);
   const [queue] = useState(
-    () => new SaveQueue((p) => storage.save(p), localStorage, setStatus),
+    () => new SaveQueue((p) => storage.save(p), appStorage(), setStatus),
   );
   const apply = useCallback(
     (p: Project) => {
@@ -627,6 +603,9 @@ export default function App() {
     setMode("write");
   };
   // Commits pending edits, then writes project.json and the text copies immediately.
+  useLayoutEffect(() => {
+    bindProject(project, mutate);
+  }, [project, mutate]);
   const saveAll = useCallback(async () => {
     await queue.flush();
     if (current.current) await storage.flushMirrors(current.current.id);
@@ -634,11 +613,7 @@ export default function App() {
   }, [queue]);
   const refreshLibrary = useCallback(async () => {
     const { projects, damaged } = await storage.list();
-    const scan = scanJournals(
-      Object.keys(localStorage)
-        .filter((k) => k.startsWith("folio.recovery."))
-        .map((k) => [k, localStorage.getItem(k)!]),
-    );
+    const scan = scanJournals(recoveryEntries());
     for (const p of scan.recovered)
       if (!projects.some((s) => s.id === p.id))
         projects.unshift({ id: p.id, title: p.title, updatedAt: p.updatedAt });
@@ -655,8 +630,7 @@ export default function App() {
       current.current = p;
       setProject(p);
       const location = locations.current[p.id];
-      const restoredSplit = readSplit(
-        localStorage,
+      const restoredSplit = loadSplit(
         p.id,
         p.entries.map((e) => e.id),
         researchPdfHolderIds(p),
@@ -679,7 +653,7 @@ export default function App() {
       setPreview(null);
       setQuery("");
       setMode(location?.mode ?? "write");
-      localStorage.setItem("folio.lastProject", p.id);
+      rememberLastProject(p.id);
       if (pending) {
         queue.enqueue(p);
         setNotice("Recovered pending edits from the local journal.");
@@ -725,7 +699,7 @@ export default function App() {
                 {
                   label: "Keep disk copy",
                   run: () => {
-                    discardJournal(localStorage, id);
+                    discardJournal(appStorage(), id);
                     queue.open(id, e.disk);
                     enter(e.disk, false);
                   },
@@ -734,7 +708,7 @@ export default function App() {
                   label: "Keep journal copy",
                   primary: true,
                   run: () => {
-                    discardJournal(localStorage, id);
+                    discardJournal(appStorage(), id);
                     queue.open(id, e.disk);
                     enter(
                       {
@@ -766,7 +740,7 @@ export default function App() {
                   primary: true,
                   destructive: true,
                   run: () => {
-                    discardJournal(localStorage, id);
+                    discardJournal(appStorage(), id);
                     queue.open(id, disk);
                     enter(disk, false);
                   },
@@ -778,7 +752,7 @@ export default function App() {
           throw saved ? e : failure;
         }
         if (!p) throw failure;
-        enter(p, p !== saved || !!localStorage.getItem(journalKey(id)));
+        enter(p, p !== saved || hasJournal(id));
         if (!saved)
           setNotice(
             "Opened a local recovery copy. Review your writing, then retry saving.",
@@ -793,8 +767,8 @@ export default function App() {
     void run(async () => {
       await refreshLibrary();
       setPath(await storage.path());
-      const last = localStorage.getItem("folio.lastProject");
-      if (last && readPreference("personal-word.restoreTabs", false))
+      const last = lastProject();
+      if (last && readSetting(restoreTabsSetting))
         await open(last);
     });
   }, [open, refreshLibrary, run]);
@@ -904,13 +878,7 @@ export default function App() {
       title: "Keep a named snapshot",
       label: "Snapshot name",
       value: "",
-      action: async (name) => {
-        await queue.flush();
-        await storage.snapshot(current.current!.id, name);
-        setNotice(`Snapshot “${name}” saved.`);
-        if (versions)
-          setVersions(await storage.versions(current.current!.id, history));
-      },
+      action: (name) => snapshotNow(name),
     });
   const exportCompleteProject = async () => {
     const p = current.current ?? project;
@@ -920,38 +888,14 @@ export default function App() {
     );
     download(p.title + ".json", archive, "application/json");
   };
-  // One place for every app-scope action: the keydown handler and the command
-  // palette both call it. Returns true when the action is handled here (the
-  // handler then swallows the key); editor-scope actions return false.
-  const runAppAction = (id: ActionId): boolean => {
-    if (id === "save") void run(saveAll);
-    else if (id === "toggleSidebar")
-      window.dispatchEvent(new Event("personal-word:toggle-sidebar"));
-    else if (id === "findInProject")
-      document
-        .querySelector<HTMLInputElement>('[aria-label="Search project"]')
-        ?.focus();
-    else if (id === "newSection" && current.current) add("section");
-    else if (id === "snapshot" && current.current) snapshot();
-    else if (id === "exportDocument" && current.current) setExportMenuOpen(true);
-    else if (id === "toggleAppearance")
-      setAppearance((a) => ({
-        ...a,
-        theme: nextTheme(a.theme, window.matchMedia("(prefers-color-scheme: dark)").matches),
-      }));
-    else if (id === "commandPalette") {
-      if (paletteOpen) setPaletteOpen(false);
-      else if (current.current && !modalOpen) {
-        setPaletteAnimate(pointerInput.current);
-        setPaletteOpen(true);
-      }
-    } else return false;
-    return true;
-  };
+  // App-scope keys run through the actions list. Editor-scope keys (focus mode and the like) run
+  // from the editor's own key handler, so they are not run twice here.
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
-      const action = resolveChord(event, shortcuts);
-      if (action && runAppAction(action)) event.preventDefault();
+      const id = resolveChord(event, shortcuts);
+      const action = id ? getAction(id) : undefined;
+      if (!action || action.where === "editor" || action.fixedChord) return;
+      if (runAction(action.id, appCtx())) event.preventDefault();
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
@@ -987,7 +931,7 @@ export default function App() {
     [project, showsBibliography],
   );
   useEffect(() => {
-    if (project) writeSplit(localStorage, project.id, split);
+    if (project) saveSplit(project.id, split);
   }, [split, project?.id]);
   // While split is set, active is always the focused pane's entry.
   const changeSplit = (next: Split | null) => {
@@ -1188,11 +1132,10 @@ export default function App() {
             try {
               await storage.delete(s.id);
             } catch (e) {
-              if (!localStorage.getItem(journalKey(s.id))) throw e;
+              if (!hasJournal(s.id)) throw e;
             }
-            discardJournal(localStorage, s.id);
-            if (localStorage.getItem("folio.lastProject") === s.id)
-              localStorage.removeItem("folio.lastProject");
+            discardJournal(appStorage(), s.id);
+            forgetLastProject(s.id);
             setTabs((tabs) => tabs.filter((t) => t.id !== s.id));
             await refreshLibrary();
           },
@@ -1552,7 +1495,7 @@ export default function App() {
         apply(p);
         setActive(p.order[0]);
         setMode("write");
-        localStorage.setItem("folio.lastProject", p.id);
+        rememberLastProject(p.id);
         await queue.flush();
         // FB4 "New project here": file it in the folder. A library that cannot be read is
         // never written over, and a failure here never undoes the new project.
@@ -2039,6 +1982,7 @@ export default function App() {
           )
         }
         onEditorReady={side === "left" ? registerLeft : registerRight}
+        onWriterCommands={side === "left" ? writerLeft : writerRight}
         onSelectionChange={reattachment ? (editor) => {
           const { from, to, empty } = editor.state.selection;
           const hasText = !empty && !!editor.state.doc.textBetween(from, to, "\n");
@@ -2243,16 +2187,73 @@ export default function App() {
     else if (id !== "history") setMode("write");
     if (id === "history") showVersions();
   };
-  const paletteCommands: PaletteCommand[] = !project ? [] : [
-    ...ACTIONS.filter((a) => a.scope === "app" && a.id !== "commandPalette").map((a) => ({
-      id: "action:" + a.id,
-      label: a.id === "exportDocument" ? "Export..." : a.label,
-      group: "Actions",
-      hint: hintFor(a.id, shortcuts),
-      run: () => { runAppAction(a.id); },
-    })),
-    { id: "new-fragment", label: "New fragment", group: "Actions", run: () => add("fragment") },
-    { id: "new-top-section", label: "Add header", group: "Actions", run: addTopSection },
+  const goTo = (id: string) => {
+    if (id === "bibliography") { setDestination("bibliography"); setMode("write"); }
+    else goToDestination(id);
+  };
+  const snapshotNow = async (name: string) => {
+    await queue.flush();
+    await storage.snapshot(current.current!.id, name);
+    setNotice(`Snapshot “${name}” saved.`);
+    if (versions) setVersions(await storage.versions(current.current!.id, history));
+  };
+  const appCommands = {
+    save: () => void run(saveAll),
+    toggleSidebar: () => window.dispatchEvent(new Event("personal-word:toggle-sidebar")),
+    findInProject: () =>
+      document.querySelector<HTMLInputElement>('[aria-label="Search project"]')?.focus(),
+    newSection: () => { if (current.current) add("section"); },
+    newFragment: () => add("fragment"),
+    addHeader: addTopSection,
+    askSnapshot: () => { if (current.current) snapshot(); },
+    openExport: () => { if (current.current) setExportMenuOpen(true); },
+    toggleAppearance: () =>
+      setAppearance((a) => ({
+        ...a,
+        theme: nextTheme(a.theme, window.matchMedia("(prefers-color-scheme: dark)").matches),
+      })),
+    togglePalette: () => {
+      if (paletteOpen) setPaletteOpen(false);
+      else if (!modalOpen) {
+        setPaletteAnimate(pointerInput.current);
+        setPaletteOpen(true);
+      }
+    },
+  };
+  // Everything an action can reach. Rebuilt each render; the editor is read when asked for.
+  const appCtx = (): AppContext => ({
+    project: current.current ?? project,
+    activeEntryId: active,
+    get editor() { return editorRef.current; },
+    get writer() { return paneWriters.current[focusedSide.current] ?? paneWriters.current.left ?? undefined; },
+    onProjects: !project,
+    mutate: (change) => mutate(change),
+    select: (entryId) => selectEntry(entryId),
+    go: goTo,
+    canGo: (id) => id !== "bibliography" || (!!project && showBibliography(project)),
+    openSettings: (tab) => {
+      goTo("settings");
+      if (tab) openSettingsTab(tab);
+    },
+    notify: (text) => setNotice(text),
+    snapshot: snapshotNow,
+    refreshLibrary,
+    app: appCommands,
+  });
+  const actionCtx = appCtx();
+  const recent = readRecentActions();
+  const paletteCommands: PaletteCommand[] = [
+    ...allActions()
+      .filter((a) => a.id !== "commandPalette" && (!a.enabled || a.enabled(actionCtx)))
+      .map((a) => ({
+        id: "action:" + a.id,
+        label: a.menuLabel ?? a.label,
+        group: a.group,
+        hint: hintFor(a.id),
+        run: () => { rememberAction(a.id); runAction(a.id, appCtx()); },
+      }))
+      .sort((x, y) => rank(recent, x.id) - rank(recent, y.id)),
+    ...(!project ? [] : [
     ...project.order.flatMap((id) => {
       const e = project.entries.find((x) => x.id === id);
       return e ? [{ id: "entry:" + e.id, label: "Go to " + e.title, group: "Sections", run: () => selectEntry(e.id) }] : [];
@@ -2260,22 +2261,7 @@ export default function App() {
     ...project.entries.filter((e) => e.kind === "fragment").map((e) => ({
       id: "entry:" + e.id, label: "Go to " + e.title, group: "Fragments", run: () => selectEntry(e.id),
     })),
-    ...([
-      ["research", "Research"],
-      ["comments", "Comments"],
-      ...(showBibliography(project) ? [["bibliography", "Bibliography"]] : []),
-      ["history", "Snapshots & history"],
-      ["settings", "Settings"],
-      ["read", "Read"],
-    ] as const)
-      .filter(([id]) => id === "settings" || !(project.sidebarHidden ?? []).includes(id))
-      .map(([id, label]) => ({
-        id: "dest:" + id, label: "Go to " + label, group: "Destinations",
-        run: () => {
-          if (id === "bibliography") { setDestination("bibliography"); setMode("write"); }
-          else goToDestination(id);
-        },
-      })),
+    ]),
   ];
   const closeCard = () => {
     setDestination("manuscript");
@@ -2300,65 +2286,36 @@ export default function App() {
     const r = showCard && notice ? cardBox.current?.getBoundingClientRect() : undefined;
     setCardLow(!!r && r.bottom + FLOAT_GAP > window.innerHeight - FLOAT_GAP - 80);
   }, [notice, showCard]);
-  // One element, shown in the Settings destination and in the Projects-screen
-  // dialog, so the two cannot drift apart.
-  const projectSidebarExtras = project ? (
-    <>
-      {([ ["read", "Show Read manuscript"], ["comments", "Show Comments"], ["history", "Show Snapshots & history"] ] as const).map(([id, label]) => (
-        <label className="settings-check cluster gap-2" key={id}>
-          <input
-            type="checkbox"
-            checked={!(project.sidebarHidden ?? []).includes(id)}
-            onChange={(e) => {
-              const hidden = new Set(project.sidebarHidden ?? []);
-              if (e.target.checked) hidden.delete(id);
-              else hidden.add(id);
-              const next = ["read", "comments", "history"].filter((group) => hidden.has(group));
-              mutate((p) => ({ ...p, sidebarHidden: next }));
-              if (!e.target.checked && (destination as string) === id) {
-                setDestination("manuscript");
-                setMode("write");
-              }
-            }}
-          />
-          {label}
-        </label>
-      ))}
-    </>
-  ) : null;
-  const generalSettings = (sidebarExtras?: ReactNode) => (
-    <GeneralSettings
-      appearance={appearance}
-      onAppearance={setAppearance}
-      hoverReveal={hoverReveal}
-      onHoverReveal={(value) => {
-        setHoverReveal(value);
-        writeSidebarPreferences(localStorage, {
-          ...readSidebarPreferences(localStorage),
-          hover: value,
-        });
-      }}
-      floating={floating}
-      onFloating={(value) => {
-        setFloating(value);
-        writeSidebarPreferences(localStorage, { floating: value });
-      }}
-      restoreTabs={restoreTabs}
-      onRestoreTabs={(value) => {
-        setRestoreTabs(value);
-        localStorage.setItem("personal-word.restoreTabs", JSON.stringify(value));
-      }}
+  const settingsPage = (
+    <SettingsPage
+      project={project}
+      mutate={mutate}
       storagePath={path}
       onShowPath={setNotice}
-      sidebarExtras={sidebarExtras}
-    >
-      <section className="settings-section stack gap-4">
-        <ShortcutsSettings overrides={shortcuts} onChange={changeShortcuts} />
-      </section>
-    </GeneralSettings>
+      shortcuts={shortcuts}
+      onShortcuts={changeShortcuts}
+      onRowHidden={(id) => {
+        if ((destination as string) === id) {
+          setDestination("manuscript");
+          setMode("write");
+        }
+      }}
+      goalScope={goalScope}
+      goalMode={goalMode}
+      goalDay={goalDay}
+      baselineWords={goalBaseline?.words ?? scopedWords}
+      onPatchGoal={patchGoal}
+      onPatchGoalPreference={patchGoalPreference}
+      customTemplates={customTemplates}
+      onChooseTemplate={(id) => create(id)}
+      onSaveTemplate={saveTemplate}
+      onDeleteTemplate={(id) => setCustomTemplates((items) => items.filter((t) => t.id !== id))}
+    />
   );
   return (
+    <AppContextProvider value={actionCtx}>
     <div className="app-shell">
+      <OverlayHost />
       <ProjectTabs
         tabs={tabs}
         activeId={project?.id ?? ""}
@@ -2405,7 +2362,7 @@ export default function App() {
             onImportWriting={(file) => void run(() => importWriting(file))}
             dropEnabled={!busy && !importBusy && !importPreview && !nameDialog && !choice}
             onDropError={(message) => setError(message)}
-            settings={generalSettings()}
+            settings={settingsPage}
             damagedJournals={damagedJournals}
             onExportJournal={(d) =>
               download(d.key + ".txt", d.raw, "text/plain")
@@ -2413,7 +2370,7 @@ export default function App() {
             onDiscardJournal={(d) =>
               void run(async () => {
                 discardJournal(
-                  localStorage,
+                  appStorage(),
                   d.key.slice(journalKey("").length),
                 );
                 await refreshLibrary();
@@ -2580,7 +2537,7 @@ export default function App() {
                   <button
                     className="slot"
                     aria-label="Toggle sidebar"
-                    title="Toggle sidebar (⌘\\)"
+                    title={`Toggle sidebar (${hintFor("toggleSidebar")})`}
                     onClick={() =>
                       window.dispatchEvent(
                         new Event("personal-word:reveal-sidebar"),
@@ -2648,7 +2605,7 @@ export default function App() {
                     onError={setError}
                     onExportSettings={() => {
                       goToDestination("settings");
-                      scrollToSettingsSection("Export document");
+                      openSettingsTab("page");
                     }}
                     onExportComplete={exportCompleteProject}
                   />
@@ -2680,84 +2637,7 @@ export default function App() {
                 </nav>
               )}
               {destination === "settings" ? (
-                <div className="project-settings">
-                  <h1>Project settings</h1>
-                  <SettingsNav />
-                  {generalSettings(projectSidebarExtras)}
-                  <section className="settings-section stack gap-4">
-                    <h2>Goals</h2>
-                    <div className="settings-form stack gap-3">
-                      <label className="settings-field row gap-3"><span className="settings-label">Total word goal</span>
-                        <input type="number" min="1" step="1" value={project.goals?.totalWords ?? ""}
-                          onChange={(event) => patchGoal("totalWords", event.target.value)} />
-                      </label>
-                      <label className="settings-field row gap-3"><span className="settings-label">Daily word goal</span>
-                        <input type="number" min="1" step="1" value={project.goals?.dailyWords ?? ""}
-                          onChange={(event) => patchGoal("dailyWords", event.target.value)} />
-                      </label>
-                      <div className="settings-field row gap-3">
-                        <span className="settings-label">Goal scope</span>
-                        <Dropdown
-                          label="Goal scope"
-                          value={goalScope}
-                          options={[
-                            { value: "manuscript", label: "Manuscript" },
-                            { value: "manuscript-and-fragments", label: "Manuscript and fragments" },
-                          ]}
-                          onChange={(value) => patchGoalPreference("scope", value)}
-                        />
-                      </div>
-                      <div className="settings-field row gap-3">
-                        <span className="settings-label">Goal day</span>
-                        <Dropdown
-                          label="Goal day"
-                          value={goalMode}
-                          options={[
-                            { value: "local", label: "Local day" },
-                            { value: "utc", label: "UTC day" },
-                          ]}
-                          onChange={(value) => patchGoalPreference("dayMode", value)}
-                        />
-                      </div>
-                      <label className="settings-field row gap-3"><span className="settings-label">Deadline</span>
-                        <input type="date" value={project.goals?.deadline ?? ""}
-                          onChange={(event) => patchGoal("deadline", event.target.value)} />
-                      </label>
-                    </div>
-                    <p className="settings-help">Current baseline: {goalBaseline?.words.toLocaleString() ?? scopedWords.toLocaleString()} words on {goalDay}.</p>
-                  </section>
-                  <ExportPanel
-                    project={project}
-                    onSettingsChange={(documentSettings) =>
-                      mutate((p) => ({
-                        ...p,
-                        documentSettings: {
-                          ...p.documentSettings,
-                          ...changedSettings(
-                            exportSettings(p.documentSettings),
-                            documentSettings,
-                          ),
-                        },
-                        pageLayout: p.pageLayout
-                          ? {
-                              ...p.pageLayout,
-                              margin: documentSettings.marginInches * 96,
-                            }
-                          : p.pageLayout,
-                      }))
-                    }
-                  />
-                  <TemplatePicker
-                    onChoose={(template) => create(template.id)}
-                    customTemplates={customTemplates}
-                    onSaveCurrent={saveTemplate}
-                    onDeleteCustom={(id) =>
-                      setCustomTemplates((items) =>
-                        items.filter((t) => t.id !== id),
-                      )
-                    }
-                  />
-                </div>
+                settingsPage
               ) : destination === "bibliography" ? (
                 <BibliographyPage
                   items={bibliography}
@@ -3117,7 +2997,6 @@ export default function App() {
                           onRatio={(ratio) => {
                             const next = Math.min(0.75, Math.max(0.25, Math.round(ratio * 1000) / 1000));
                             setSplitRatio(next);
-                            writeSplitRatio(localStorage, next);
                           }}
                         />
                         <section
@@ -3488,5 +3367,6 @@ export default function App() {
         )}
       </div>
     </div>
+    </AppContextProvider>
   );
 }

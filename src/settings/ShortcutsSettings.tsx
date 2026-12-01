@@ -1,8 +1,8 @@
 import "./shortcuts-settings.css";
 import { useEffect, useState } from "react";
 import { isModifierOnly, formatChord, parseChord } from "../shortcuts/chords";
-import { ACTIONS, type ActionId } from "../shortcuts/registry";
-import { chordFor, chordProblem, type ShortcutOverrides } from "../shortcuts/store";
+import { allActions } from "../actions/registry";
+import { chordFor, chordProblem, type ActionId, type ShortcutOverrides } from "../shortcuts/store";
 
 type Props = {
   overrides: ShortcutOverrides;
@@ -47,15 +47,18 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
     <section className="shortcuts-settings" aria-label="Shortcuts">
       <h2>Shortcuts</h2>
       <ul>
-        {ACTIONS.map((action) => (
+        {allActions().filter((action) => !action.fixedChord || action.listFixed).map((action) => (
           <li key={action.id} data-shortcut={action.id}>
             <span>{action.label}</span>
             <kbd className="shortcut-chord">
               {recording === action.id
                 ? "Press keys…"
-                : formatChord(chordFor(action.id, overrides))}
+                : (() => {
+                    const chord = chordFor(action.id, overrides);
+                    return chord ? formatChord(chord) : "";
+                  })()}
             </kbd>
-            {action.readOnly ? null : (
+            {action.fixedChord ? null : (
               <>
                 <button
                   type="button"

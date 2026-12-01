@@ -132,4 +132,34 @@ describe("readProjectArchive", () => {
     await readProjectArchive(withProto);
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
+
+  // MY02: a project carrying every new optional field comes back identical through the archive.
+  it("round trips every MY02 field identically", async () => {
+    const base = project();
+    const full: Project = {
+      ...base,
+      settings: { theme: "quiet", count: 3, nested: { on: true } },
+      bottomOrder: ["research", "history"],
+      pageLayout: { mode: "pages", paper: "legal", margin: 96, zoom: 100, margins: { top: 96, right: 96, bottom: 96, left: 96 }, lineLength: 640 },
+      documentSettings: {
+        font: "Georgia",
+        margins: { top: 1, right: 1, bottom: 1, left: 1 },
+        pageFooterText: "Short title",
+        pageNumberStyle: "n-of-total",
+        frontMatterEnd: base.order[0],
+        notes: "end",
+        noteNumbering: "per-section",
+        toc: true,
+        hyphenate: false,
+        paragraphLook: "space",
+      },
+      research: {
+        sources: [{ id: "s1", kind: "book", title: "A Book", authors: ["Ada Lovelace"], snapshot: { assetId: "a".repeat(64), fetchedAt: "2026-01-02T03:04:05.000Z" } }],
+        notes: [],
+        footnotes: [],
+      },
+    };
+    const { project: back } = await readProjectArchive(await createProjectArchive(full, async () => { throw new Error("no assets"); }));
+    expect(back).toEqual(full);
+  });
 });

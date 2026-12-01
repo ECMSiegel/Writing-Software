@@ -1,0 +1,72 @@
+/* Settings as tabs. Spacing comes from the layout primitives in the JSX (.stack, .row, .cluster,
+   .gap-N); this file only sizes, scrolls and colours. */
+/* The page: tabs stay in view, the chosen tab's content scrolls on its own. */
+.project-settings.settings-page {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.settings-page > * {
+  flex: none;
+}
+.settings-page > .tabs-set {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.settings-page .tabs-set > .tabs-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* A scrolling panel would cut the outside focus ring of a control on its edge. The panel reaches
+     4 px past the content on each side (.flush-start/.flush-end) and takes them back as .row's --edge
+     padding, so the ink stays where it was and the ring has room; inside, --edge is 0 again. */
+  flex-direction: column;
+  align-items: stretch;
+  --edge: var(--space-1);
+}
+.settings-page .tabs-set > .tabs-panel > * {
+  --edge: 0px;
+}
+/* The panel runs down to the footer; the page's own bottom padding would leave a blank band under the cut. */
+.project-settings.settings-page {
+  padding-bottom: 0;
+}
+/* The tab strip is the one rule under the heading, and the tabs-set gap is the space under it: the
+   first section drops its own top rule and space. */
+.settings-page .settings-panel > .settings-section:first-child {
+  border-top: 0;
+  margin-top: 0;
+  padding-top: 0;
+}
+/* The search box is one control height (the field rule in research.css gives the height); it sets
+   its own type size so the dialog's larger input text does not make it taller. */
+.settings-page input[type="search"].settings-search {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 260px;
+  padding-block: 0;
+  font-size: var(--type-body);
+}
+/* A toggle row: its box and label on the left, reach and Reset at the far end. */
+.settings-page .settings-row {
+  justify-content: flex-start;
+}
+.settings-reach {
+  color: var(--muted);
+  font-size: var(--type-small);
+}
+.settings-unit {
+  color: var(--muted);
+  font-size: var(--type-small);
+}
+/* Reset shows on hover or keyboard focus of its row; it takes its room at rest, so nothing moves. */
+.settings-reset {
+  visibility: hidden;
+}
+.settings-row:is(:hover, :focus-within) .settings-reset,
+.settings-field:is(:hover, :focus-within) .settings-reset {
+  visibility: visible;
+}
+.settings-status {
+  color: var(--muted);
+}

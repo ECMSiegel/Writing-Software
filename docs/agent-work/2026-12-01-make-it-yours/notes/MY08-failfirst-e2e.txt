@@ -1,0 +1,71 @@
+
+> personal-word@0.3.0 build
+> tsc -b && vite build
+
+src/actions/defs/edit.ts(15,61): error TS2339: Property 'comment' does not exist on type 'WriterCommands'.
+src/actions/defs/go.ts(22,59): error TS2339: Property 'canGoTo' does not exist on type 'AppContext'.
+src/actions/defs/insert.ts(8,47): error TS2339: Property 'setPageBreak' does not exist on type 'ChainedCommands'.
+src/App.tsx(904,34): error TS2345: Argument of type 'string' is not assignable to parameter of type 'ActionId'.
+src/settings/ShortcutsSettings.tsx(56,31): error TS2345: Argument of type 'Chord | undefined' is not assignable to parameter of type 'Chord'.
+  Type 'undefined' is not assignable to type 'Chord'.
+    Error Context: node_modules/.cache/personal-word-beta/t354-1/my-looks-look-sepia-changes---paper-and-paints-the-page/error-context.md
+
+  3) tests/my-looks.spec.ts:38:3 › look night changes --paper and paints the page ──────────────────
+
+    Error: expect(received).not.toBe(expected) // Object.is equality
+
+    Expected: not "rgb(255, 255, 255)"
+
+      42 |     await expect(page.locator(".library")).toBeVisible();
+      43 |     const value = await paper(page);
+    > 44 |     expect(value).not.toBe("rgb(255, 255, 255)");
+         |                       ^
+      45 |     await expect(page.locator(".library")).toHaveCSS("background-color", value);
+      46 |     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${id}-projects.png` });
+      47 |     await create(page, `Look ${id}`);
+        at /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/tests/my-looks.spec.ts:44:23
+
+    Error Context: node_modules/.cache/personal-word-beta/t354-1/my-looks-look-night-changes---paper-and-paints-the-page/error-context.md
+
+  4) tests/my-looks.spec.ts:38:3 › look high-contrast changes --paper and paints the page ──────────
+
+    Error: expect(received).not.toBe(expected) // Object.is equality
+
+    Expected: not "rgb(255, 255, 255)"
+
+      42 |     await expect(page.locator(".library")).toBeVisible();
+      43 |     const value = await paper(page);
+    > 44 |     expect(value).not.toBe("rgb(255, 255, 255)");
+         |                       ^
+      45 |     await expect(page.locator(".library")).toHaveCSS("background-color", value);
+      46 |     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${id}-projects.png` });
+      47 |     await create(page, `Look ${id}`);
+        at /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/tests/my-looks.spec.ts:44:23
+
+    Error Context: node_modules/.cache/personal-word-beta/t354-1/my-looks-look-high-contras-ebe1d---paper-and-paints-the-page/error-context.md
+
+  5) tests/my-looks.spec.ts:68:1 › a good stored custom look is applied ────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "rgb(17, 34, 51)"
+    Received: "rgb(255, 255, 255)"
+
+      75 |   await page.goto("/");
+      76 |   await expect(page.locator(".library")).toBeVisible();
+    > 77 |   expect(await paper(page)).toBe("rgb(17, 34, 51)");
+         |                             ^
+      78 | });
+      79 |
+        at /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/tests/my-looks.spec.ts:77:29
+
+    Error Context: node_modules/.cache/personal-word-beta/t354-1/my-looks-a-good-stored-custom-look-is-applied/error-context.md
+
+  5 failed
+    tests/my-looks.spec.ts:38:3 › look paper changes --paper and paints the page ───────────────────
+    tests/my-looks.spec.ts:38:3 › look sepia changes --paper and paints the page ───────────────────
+    tests/my-looks.spec.ts:38:3 › look night changes --paper and paints the page ───────────────────
+    tests/my-looks.spec.ts:38:3 › look high-contrast changes --paper and paints the page ───────────
+    tests/my-looks.spec.ts:68:1 › a good stored custom look is applied ─────────────────────────────
+  29 passed (30.8s)
+FINISHED

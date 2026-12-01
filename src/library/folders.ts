@@ -1,3 +1,5 @@
+import { parseProperties, parseValues, type PropertyDef, type PropertyValues } from "./properties";
+
 export type LibraryFolder = {
   id: string;
   name: string;
@@ -13,6 +15,9 @@ export type LibraryState = {
   order: Record<string, string[]>;
   /** Pinned items, at most `PIN_LIMIT`, in pin order. Absent when nothing is pinned. */
   pins?: ItemKey[];
+  /** Columns of the owner's own, and each project's values for them. Absent until one is added. */
+  properties?: PropertyDef[];
+  values?: PropertyValues;
 };
 
 /** "f:<folderId>" or "p:<projectId>": one folder or project in a combined order or the pin list. */
@@ -51,6 +56,8 @@ function copyState(state: LibraryState): LibraryState {
       Object.entries(state.order).map(([key, ids]) => [key, [...ids]]),
     ),
     ...(state.pins ? { pins: [...state.pins] } : {}),
+    ...(state.properties ? { properties: state.properties.map((p) => ({ ...p, ...(p.options ? { options: [...p.options] } : {}) })) } : {}),
+    ...(state.values ? { values: Object.fromEntries(Object.entries(state.values).map(([id, v]) => [id, Object.fromEntries(Object.entries(v).map(([k, x]) => [k, Array.isArray(x) ? [...x] : x]))])) } : {}),
   };
 }
 
@@ -136,7 +143,14 @@ export function parseLibrary(raw: unknown): LibraryState {
     for (const key of raw.pins)
       if (isItemKey(key) && !pins.includes(key) && pins.length < PIN_LIMIT) pins.push(key);
   }
-  return { version: 1, folders, placement, order, ...(pins.length ? { pins } : {}) };
+  const properties = parseProperties(raw.properties);
+  const values = parseValues(raw.values);
+  return {
+    version: 1, folders, placement, order,
+    ...(pins.length ? { pins } : {}),
+    ...(properties.length ? { properties } : {}),
+    ...(Object.keys(values).length ? { values } : {}),
+  };
 }
 
 export function containerOf(state: LibraryState, projectId: string): string {

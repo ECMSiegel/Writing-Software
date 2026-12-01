@@ -442,6 +442,7 @@ div.project-settings {
 }
 /* Every control in a Settings row is one control height, so every row is 32. */
 .project-settings .settings-field > input,
+.project-settings .settings-search,
 .project-settings .settings-field .dropdown-button,
 .project-settings .settings-button {
   box-sizing: border-box;

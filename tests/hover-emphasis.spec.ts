@@ -439,6 +439,7 @@ test("H2 emphasis: no-shift faux bold and no grow on hover", async ({ page }) =>
   await assertEmphasis(page, page.locator("label.settings-check").first(), "settings checkbox label");
 
   // A label around a text/number input is not emphasised: scaling it would grow the input box.
+  await page.getByRole("tab", { name: "Goals", exact: true }).click();
   const numberLabel = page.locator("label.settings-field:has(input[type=number])").first();
   await numberLabel.scrollIntoViewIfNeeded();
   await numberLabel.hover();
@@ -448,6 +449,7 @@ test("H2 emphasis: no-shift faux bold and no grow on hover", async ({ page }) =>
 
   // A checkbox label gets the same treatment from the keyboard (focus-visible on its input).
   await page.mouse.move(720, 892);
+  await page.getByRole("tab", { name: "General", exact: true }).click();
   const box = page.locator("label.settings-check input[type=checkbox]").first();
   await page.keyboard.press("Tab"); // a key press first, so the programmatic focus below is :focus-visible
   await box.focus();

@@ -6,7 +6,6 @@ import "./components/layout.css";
 import "./components/icon-magnify.css";
 import "./components/prose-issues.css";
 import "./settings/appearance-settings.css";
-import "./settings/settings-nav.css";
 import "./editor/side-ruler.css";
 import { applyAppearance, readAppearance } from "./appearance";
 import { initFonts } from "./fonts/registry";

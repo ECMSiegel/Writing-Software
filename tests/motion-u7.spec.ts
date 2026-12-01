@@ -43,6 +43,7 @@ async function probeSeesAnAnimation(page: Page): Promise<string[]> {
 test("changing a Segmented value animates nothing but transform and opacity (no sliding box)", async ({ page }) => {
   await createProject(page);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
   const appearance = page.getByRole("group", { name: "Appearance" });
   expect(await probeSeesAnAnimation(page)).toContain("opacity");
   const dark = appearance.getByRole("button", { name: "Dark", exact: true });

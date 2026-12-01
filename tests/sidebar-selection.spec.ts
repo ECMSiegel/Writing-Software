@@ -386,6 +386,7 @@ test("Option+Down on the last top group leaves the order and says it is already 
 test("a hidden feature row leaves the sidebar, survives reload, and stays per project", async ({ page }) => {
   await createProject(page, "Hidden comments");
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  await page.getByRole("tab", { name: "Sidebar", exact: true }).click();
   const toggle = page.getByLabel("Show Comments");
   await expect(toggle).toBeChecked();
   await toggle.uncheck();

@@ -7,7 +7,7 @@
   min-width: 0;
 }
 .writer .focus-dim {
-  opacity: 0.35;
+  opacity: var(--focus-dim, 0.35);
   transition: opacity var(--duration-fast) var(--ease-out);
 }
 .writer .prose-repeat,
@@ -553,7 +553,7 @@
   display: none;
 }
 .is-paged {
-  background: var(--surface, var(--line));
+  background: var(--desk);
   padding: 16px;
   /* clip, not hidden: hidden makes this box the scroller, and the sticky ruler
      would then have nothing to stick to (.writer-scroll is the real scroller). */
@@ -601,7 +601,7 @@
   z-index: 5;
   margin: 0 -16px;
   padding: 0 16px;
-  background: var(--surface, var(--line));
+  background: var(--desk);
 }
 /* Page sheets (Writer.tsx): real boxes at p * (page height + gap), drawn
    behind the text (earlier in the paper, positioned). A background gradient
@@ -611,7 +611,7 @@
   left: 0;
   right: 0;
   height: var(--page-height);
-  background: var(--paper);
+  background: var(--page);
   pointer-events: none;
 }
 /* Page header text and number (PageLabels.tsx): top, left, right and transform are inline. */

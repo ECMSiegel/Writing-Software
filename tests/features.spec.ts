@@ -10,6 +10,7 @@ test("daily goal shows progress in the status line", async ({ page }) => {
   await page.goto("/");
   await create(page, "Daily writing");
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  await page.getByRole("tab", { name: "Goals", exact: true }).click();
   const goal = page.getByLabel("Daily word goal", { exact: true });
   await expect(goal).toBeVisible();
   await goal.fill("10");
@@ -28,6 +29,7 @@ test("exports the project as Markdown", async ({ page }) => {
   await page.getByLabel("Footnote text", { exact: true }).fill("A supporting note.");
   await page.getByRole("button", { name: "Close research", exact: true }).click();
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  await page.getByRole("tab", { name: "Page", exact: true }).click();
   const button = page.getByRole("button", { name: "Export Markdown", exact: true });
   await expect(button).toBeVisible();
   const downloaded = page.waitForEvent("download");
@@ -105,6 +107,7 @@ test("research notes, footnote insertion, comments, and export route", async ({
     .locator(".group-title")
     .filter({ hasText: /^Settings$/ })
     .click();
+  await page.getByRole("tab", { name: "Page", exact: true }).click();
   await expect(page.getByRole("button", { name: "Export DOCX" })).toBeVisible();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export DOCX" }).click();
@@ -162,6 +165,7 @@ test("invalid extended-year goal deadlines never replace the saved deadline", as
   await page.goto("/");
   await create(page, "Deadline safety");
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  await page.getByRole("tab", { name: "Goals", exact: true }).click();
   const deadline = page.getByLabel("Deadline", { exact: true });
   await deadline.fill("2028-02-29");
   await expect(deadline).toHaveValue("2028-02-29");
@@ -172,6 +176,7 @@ test("invalid extended-year goal deadlines never replace the saved deadline", as
   await page.reload();
   await page.locator(".project-row").filter({ hasText: "Deadline safety" }).getByRole("button").first().click();
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  await page.getByRole("tab", { name: "Goals", exact: true }).click();
   await expect(deadline).toHaveValue("2028-02-29");
   await deadline.fill("");
   await expect(deadline).toHaveValue("");
@@ -181,6 +186,7 @@ test("Settings has no paragraph captions under the startup or goals controls", a
   await page.goto("/");
   await create(page, "No captions");
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  await page.getByRole("tab", { name: "Goals", exact: true }).click();
   await expect(page.getByLabel("Daily word goal", { exact: true })).toBeVisible();
   await expect(page.getByText("Default startup opens Projects.")).toHaveCount(0);
   await expect(page.getByText(/Daily progress starts when you first open/)).toHaveCount(0);
@@ -191,6 +197,7 @@ test("Settings Goals pickers use the interface font and square corners", async (
   await page.goto("/");
   await create(page, "Goal pickers");
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  await page.getByRole("tab", { name: "Goals", exact: true }).click();
   const ui = await page.locator(".project-settings .settings-label").first().evaluate((el) => getComputedStyle(el).fontFamily);
   for (const name of ["Goal scope", "Goal day"]) {
     const control = page.getByLabel(name, { exact: true });

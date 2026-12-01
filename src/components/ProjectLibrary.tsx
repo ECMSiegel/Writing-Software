@@ -9,6 +9,7 @@ import { DropTarget, type DropItem } from "./DropTarget";
 import { Popover, PopoverItem } from "./Popover";
 import { play } from "../motion";
 import {
+  LIBRARY_SORTS,
   readLibraryPreferences,
   writeLibraryPreferences,
   type LibraryColumn,
@@ -486,8 +487,11 @@ export function ProjectLibrary({
     ];
   };
   /** A header click: another column sorts by it in its natural direction; the same one flips. */
-  const sortBy = (column: "name" | LibraryColumn) =>
-    sort === column ? changePrefs({ reverse: !reverse }) : changePrefs({ sort: column, reverse: false });
+  const sortBy = (column: "name" | LibraryColumn) => {
+    // Property columns ("prop:<id>") sort once T361 lets prefs.sort hold them.
+    const next = LIBRARY_SORTS.find((s) => s === column);
+    if (next) changePrefs(sort === next ? { reverse: !reverse } : { sort: next, reverse: false });
+  };
   const wiring = (row: OutlineRow): OutlineRowWiring => {
     if (row.kind === "folder") {
       const f = row.folder!;

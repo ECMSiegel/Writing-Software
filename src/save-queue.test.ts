@@ -526,3 +526,33 @@ describe("journal format meets lockout handling", () => {
     expect(() => recover(null, j, p.id)).toThrow(DamagedJournal);
   });
 });
+
+// MY02: a project carrying every new optional field comes back identical from the recovery journal.
+it("keeps every MY02 field identical through the recovery journal", () => {
+  const j = journal();
+  const base = newProject("Every new field");
+  const full: Project = {
+    ...base,
+    settings: { theme: "quiet", count: 3, nested: { on: true } },
+    bottomOrder: ["research", "history"],
+    pageLayout: { mode: "pages", paper: "legal", margin: 96, zoom: 100, margins: { top: 96, right: 96, bottom: 96, left: 96 }, lineLength: 640 },
+    documentSettings: {
+      font: "Georgia",
+      margins: { top: 1, right: 1, bottom: 1, left: 1 },
+      pageFooterText: "Short title",
+      pageNumberStyle: "n-of-total",
+      frontMatterEnd: base.order[0],
+      notes: "end",
+      noteNumbering: "per-section",
+      toc: true,
+      hyphenate: false,
+      paragraphLook: "space",
+    },
+    research: {
+      ...base.research!,
+      sources: [{ id: "s1", kind: "book", title: "A Book", authors: ["Ada Lovelace"], snapshot: { assetId: "a".repeat(64), fetchedAt: "2026-01-02T03:04:05.000Z" } }],
+    },
+  };
+  new SaveQueue(() => new Promise(() => {}), j, () => {}).enqueue(full);
+  expect(recover(null, j, full.id)).toEqual(full);
+});

@@ -538,12 +538,16 @@ test("the gear opens Settings from the Projects screen; Dark applies at once and
   await gear.click();
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await expect(dialog).toBeVisible();
+  // The dialog has the app-wide tabs only: no Page and no Goals.
+  await expect(dialog.getByRole("tab", { name: "Goals", exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole("tab", { name: "Page", exact: true })).toHaveCount(0);
+  await dialog.getByRole("tab", { name: "Appearance", exact: true }).click();
   await expect(
     dialog.getByRole("group", { name: "Appearance" }),
   ).toBeVisible();
   // Wave 6 T2: the Projects-screen Settings has its own Sidebar section for the two global
   // toggles; project-only things (Show Read manuscript, goals) still stay out.
-  await expect(dialog.getByRole("heading", { name: "Sidebar" })).toHaveCount(1);
+  await expect(dialog.getByRole("tab", { name: "Sidebar", exact: true })).toHaveCount(1);
   await expect(dialog.getByRole("heading", { name: "Goals" })).toHaveCount(0);
   await expect(dialog.getByText("Show Read manuscript")).toHaveCount(0);
   await expect(dialog.getByText("Total word goal")).toHaveCount(0);
@@ -568,6 +572,7 @@ test("the Projects-screen Settings dialog shows the floating row and it toggles 
   await page.locator(".library-display > .library-settings").click();
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await expect(dialog).toBeVisible();
+  await dialog.getByRole("tab", { name: "Sidebar", exact: true }).click();
   const row = dialog.getByLabel("Floating sidebar and research");
   await expect(row).toBeVisible();
   await expect(row).not.toBeChecked();

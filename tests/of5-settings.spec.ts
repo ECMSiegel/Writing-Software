@@ -11,6 +11,7 @@ async function openProjectSettings(page: Page) {
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.locator(".project-settings .settings-nav")).toBeVisible();
+  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
 }
 
 async function openDialogSettings(page: Page) {
@@ -18,6 +19,7 @@ async function openDialogSettings(page: Page) {
   await page.goto("/");
   await page.locator(".library-display > .library-settings").click();
   await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+  await page.getByRole("dialog", { name: "Settings" }).getByRole("tab", { name: "Appearance", exact: true }).click();
 }
 
 const box = async (locator: Locator) => (await locator.boundingBox())!;
@@ -54,12 +56,11 @@ test("Add font sits on the Interface font row, to its right, in the Projects dia
   await expectSharedRow(page, "Projects dialog");
 });
 
-test("project Settings shows exactly one rule between the section strip and General", async ({ page }) => {
+test("project Settings shows exactly one rule between the tab strip and the first heading", async ({ page }) => {
   await openProjectSettings(page);
   const result = await page.evaluate(() => {
     const nav = document.querySelector<HTMLElement>(".project-settings .settings-nav")!;
-    const heading = Array.from(document.querySelectorAll<HTMLElement>(".project-settings .settings-section h2"))
-      .find((h) => (h.textContent ?? "").trim() === "General")!;
+    const heading = document.querySelector<HTMLElement>(".project-settings .settings-panel .settings-section h2")!;
     const navRect = nav.getBoundingClientRect();
     const headRect = heading.getBoundingClientRect();
     const lines: string[] = [];

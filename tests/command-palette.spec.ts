@@ -92,6 +92,7 @@ test("rebinding in Settings > Shortcuts changes the chord the palette shows", as
   await page.setViewportSize({ width: 1100, height: 800 });
   await createProject(page, "Palette rebind");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("tab", { name: "Shortcuts", exact: true }).click();
   const section = page.getByRole("region", { name: "Shortcuts" });
   const row = section.locator('[data-shortcut="snapshot"]');
   await row.getByRole("button", { name: "Change" }).click();

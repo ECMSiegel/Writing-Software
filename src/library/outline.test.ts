@@ -9,6 +9,7 @@ import {
   type LibraryFolder,
   type LibraryState,
 } from "./folders";
+import { parseLibrary } from "./folders";
 import { buildOutline, siblings, type OutlineRow } from "./outline";
 
 const folder = (id: string, parent: string | null, name = id, collapsed?: boolean): LibraryFolder => ({
@@ -197,5 +198,55 @@ describe("buildOutline", () => {
     expect(siblings(out.rows, "a")).toEqual(["p:p1", "p:p2"]);
     expect(siblings(out.rows, "root")).toEqual(["f:a", "p:p3"]);
     expect(siblings(out.rows, "nope")).toEqual([]);
+  });
+});
+
+describe("buildOutline with properties", () => {
+  const withValues = (values: Record<string, Record<string, string | string[]>>) =>
+    parseLibrary({
+      version: 1, folders: [], placement: {}, order: {},
+      properties: [
+        { id: "s", name: "Status", kind: "choice", options: ["Draft", "Done"] },
+        { id: "d", name: "Due", kind: "date" },
+        { id: "t", name: "Tags", kind: "tags" },
+      ],
+      values,
+    });
+  const ps = ["a", "b", "c", "d"].map((id) => proj(id));
+
+  it("gives each project row its values, and none for folders", () => {
+    const l = withValues({ a: { s: "Draft" } });
+    l.folders.push(folder("f", null));
+    const { rows } = buildOutline(input(ps, l));
+    expect(rows.find((r) => r.id === "a")!.values).toEqual({ s: "Draft" });
+    expect(rows.find((r) => r.id === "b")!.values).toEqual({});
+    expect(rows.find((r) => r.id === "f")!.values).toBeUndefined();
+  });
+  it("sorts text and choice by name, empty last", () => {
+    const l = withValues({ a: { s: "Done" }, c: { s: "Draft" }, d: { s: "Aardvark" } });
+    expect(keys(buildOutline(input(ps, l, { sort: "prop:s" })).rows)).toEqual(["p:d", "p:a", "p:c", "p:b"]);
+  });
+  it("sorts dates by date and tags by first tag", () => {
+    const l = withValues({
+      a: { d: "2026-03-01", t: ["zeta", "alpha"] }, b: { d: "2025-12-31", t: ["beta"] }, c: { d: "2026-01-15" },
+    });
+    expect(keys(buildOutline(input(ps, l, { sort: "prop:d" })).rows)).toEqual(["p:b", "p:c", "p:a", "p:d"]);
+    expect(keys(buildOutline(input(ps, l, { sort: "prop:t" })).rows)).toEqual(["p:b", "p:a", "p:c", "p:d"]);
+  });
+  it("filters: every filter's text must be contained, case-insensitively", () => {
+    const l = withValues({
+      a: { s: "Draft", t: ["Poems"] }, b: { s: "Done", t: ["poems", "x"] }, c: { s: "Draft" },
+    });
+    const only = (filters: Record<string, string>) =>
+      keys(buildOutline(input(ps, l, { filters })).rows).sort();
+    expect(only({ "prop:s": "dra" })).toEqual(["p:a", "p:c"]);
+    expect(only({ "prop:s": "dra", "prop:t": "POEM" })).toEqual(["p:a"]);
+    expect(only({ "prop:t": "x" })).toEqual(["p:b"]);
+    expect(only({ "prop:s": "" })).toEqual(["p:a", "p:b", "p:c", "p:d"]);
+    expect(only({})).toEqual(["p:a", "p:b", "p:c", "p:d"]);
+  });
+  it("leaves the old call (no filters) exactly as before", () => {
+    const { rows } = buildOutline(input(ps, lib()));
+    expect(keys(rows)).toEqual(["p:a", "p:b", "p:c", "p:d"]);
   });
 });

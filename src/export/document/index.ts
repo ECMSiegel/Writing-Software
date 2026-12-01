@@ -1,0 +1,162 @@
+import { isTauri } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
+import { save } from "@tauri-apps/plugin-dialog";
+import type { Project } from "../../model";
+import type { AssetId, PendingAsset } from "../../assets/types";
+import { paperPt } from "../../page/paper";
+import {
+  bibliographyItems,
+  type BibliographyItem,
+} from "../../research/bibliography";
+import { resolveCitationContext } from "../../research/noteForms";
+import {
+  defaultDocumentSettings,
+  emptyResearch,
+  type DocumentSettings,
+  type ResearchData,
+} from "../../research/types";
+import { createVisit } from "./blocks";
+import { createImageBlock } from "./images";
+import { createInline } from "./inline";
+import { createFootnotes } from "./notes";
+export type ExportProject = Project & {
+  research?: ResearchData;
+  documentSettings?: Partial<DocumentSettings>;
+};
+export type Inline = {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  lineBreak?: boolean;
+  superscript?: boolean;
+  footnote?: number;
+  link?: string;
+  fontFamily?: string;
+  fontSize?: number;
+  color?: string;
+  highlight?: string;
+};
+export type ListInfo = {
+  kind: "bullet" | "ordered";
+  level: number;
+  number?: number;
+  id: number;
+  start: number;
+};
+export type ImageBlockData = {
+  assetId: AssetId;
+  bytes: Uint8Array;
+  mime: "image/png" | "image/jpeg";
+  /** Size in points, already fitted to the available width/height. */
+  width: number;
+  height: number;
+  alt: string;
+  caption?: Inline[];
+};
+export type TableCellData = {
+  header: boolean;
+  blocks: Block[];
+  colspan?: number;
+  rowspan?: number;
+};
+export type TableBlockData = {
+  columns: number;
+  rows: TableCellData[][];
+  colWidths?: number[];
+};
+export type Block = {
+  runs: Inline[];
+  /** Present when kind is "image". */
+  image?: ImageBlockData;
+  /** Present when kind is "table". */
+  table?: TableBlockData;
+  kind: string;
+  level?: number;
+  align?: string;
+  style?: string;
+  indentLeft?: number;
+  indentRight?: number;
+  firstLineIndent?: number;
+  lineHeight?: number;
+  spaceBefore?: number;
+  spaceAfter?: number;
+  list?: ListInfo;
+};
+export function documentBlocks(
+  project: ExportProject,
+  assets: Map<AssetId, PendingAsset> = new Map(),
+) {
+  const data = project.research ?? emptyResearch();
+  const context = resolveCitationContext({ ...project, research: data });
+  const settings = { ...defaultDocumentSettings, ...project.documentSettings };
+  const { notes, reference } = createFootnotes(data, context);
+  const inline = createInline(reference);
+  const blocks: Block[] = [];
+  const { width: paperWidth, height: paperHeight } = paperPt(
+    project.pageLayout?.paper,
+  );
+  const textWidth = paperWidth - settings.marginInches * 144,
+    textHeight = paperHeight - settings.marginInches * 144;
+  const imageBlock = createImageBlock(assets, textHeight);
+  const visit = createVisit(blocks, textWidth, inline, imageBlock);
+  // Same title set as the Markdown export. The Chicago template leaves the
+  // project title to the writer's own first page; empty titles add nothing.
+  const titleBlock = (title: string, level: number): Block[] =>
+    title.trim() ? [{ kind: "heading", level, runs: [{ text: title }] }] : [];
+  if (project.templateId !== "chicago")
+    blocks.push(...titleBlock(project.title, 1));
+  for (const id of project.order) {
+    const e = project.entries.find((e) => e.id === id && e.kind === "section");
+    if (e) {
+      // On Chicago the first section is the title page, so it carries no heading.
+      if (!(project.templateId === "chicago" && id === project.order[0]))
+        blocks.push(...titleBlock(e.title, 2));
+      visit(e.content);
+    }
+    if (project.templateId === "chicago" && id === project.order[0])
+      blocks.push({ kind: "pageBreak", runs: [] });
+  }
+  return {
+    blocks,
+    notes,
+    settings,
+    bibliography: settings.bibliography
+      ? bibliographyItems(project, settings)
+      : ([] as BibliographyItem[]),
+  };
+}
+export function downloadBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+export const safeFilename = (title: string) =>
+  title.replace(/[\\/:*?"<>|]/g, "_").trim() || "Document";
+
+export async function saveExport(blob: Blob, name: string) {
+  if (isTauri()) {
+    const path = await save({
+      defaultPath: name,
+      filters: [
+        {
+          name: name.endsWith(".pdf") ? "PDF" : name.endsWith(".md") ? "Markdown" : name.endsWith(".txt") ? "Plain text" : "Word document",
+          extensions: [name.split(".").at(-1)!],
+        },
+      ],
+    });
+    if (!path) return false;
+    await invoke("export_bytes", {
+      path,
+      data: Array.from(new Uint8Array(await blob.arrayBuffer())),
+    });
+    return true;
+  }
+  downloadBlob(blob, name);
+  return true;
+}
+

@@ -272,6 +272,7 @@ test("captured quote inserts with its citation and one undo removes both", async
   await expect(editor.locator("[data-footnote-id]")).toHaveCount(0);
   await page.getByRole("button", { name: "Close research" }).click();
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  await page.getByRole("tab", { name: "Page", exact: true }).click();
   const previewPdf = page.getByRole("button", { name: "Preview PDF", exact: true });
   await previewPdf.click();
   await expect(previewPdf).toBeEnabled({ timeout: 30_000 });
@@ -506,6 +507,7 @@ test("Research sidebar lists Bibliography and sources; the Bibliography page ord
   await expect(page.locator(".reader-bibliography p")).toHaveCount(2);
 
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  await page.getByRole("tab", { name: "Page", exact: true }).click();
   const downloaded = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export Markdown", exact: true }).click();
   const stream = await (await downloaded).createReadStream();

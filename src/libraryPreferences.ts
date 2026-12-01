@@ -1,18 +1,27 @@
 // Projects-page display preferences. Stored under a historical key; keep it compatible.
 export const LIBRARY_KEY = "folio.workspace.library";
 export const LIBRARY_SORTS = ["name", "added", "edited", "words", "sections", "custom"] as const;
+export type PropertyKey = `prop:${string}`;
 export type LibrarySort = (typeof LIBRARY_SORTS)[number];
+const isPropertyKey = (value: unknown): value is PropertyKey =>
+  typeof value === "string" && value.startsWith("prop:") && value.length > 5;
 /** The sorts Custom falls back to until the owner sets a hand-made order. */
 export const LIBRARY_FALLBACK_SORTS = ["name", "added", "edited", "words", "sections"] as const;
 export type LibraryFallbackSort = (typeof LIBRARY_FALLBACK_SORTS)[number];
 export const LIBRARY_COLUMNS = ["edited", "words", "sections", "added"] as const;
-export type LibraryColumn = (typeof LIBRARY_COLUMNS)[number];
+/** A built-in column or one of the owner's properties ("prop:<id>"). */
+export type LibraryColumn = (typeof LIBRARY_COLUMNS)[number] | PropertyKey;
 export type LibraryPreferences = {
   sort: LibrarySort;
   fallbackSort: LibraryFallbackSort;
   reverse: boolean;
   foldersFirst: boolean;
+  /** Shown columns, in display order. */
   columns: LibraryColumn[];
+  columnWidths: Record<string, number>;
+  dateStyle: "exact" | "relative";
+  /** Column key ("words", "prop:<id>") to the text a row's value must contain. */
+  filters: Record<string, string>;
 };
 export const defaultLibraryPreferences: LibraryPreferences = {
   sort: "edited",
@@ -20,7 +29,13 @@ export const defaultLibraryPreferences: LibraryPreferences = {
   reverse: false,
   foldersFirst: true,
   columns: [...LIBRARY_COLUMNS],
+  columnWidths: {},
+  dateStyle: "exact",
+  filters: {},
 };
+
+const plain = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 
 export function readLibraryPreferences(
   store: Pick<Storage, "getItem">,
@@ -37,11 +52,20 @@ export function readLibraryPreferences(
       reverse: typeof saved.reverse === "boolean" ? saved.reverse : reverse,
       foldersFirst: typeof saved.foldersFirst === "boolean" ? saved.foldersFirst : foldersFirst,
       columns: Array.isArray(saved.columns)
-        ? [...new Set(saved.columns)].filter((c): c is LibraryColumn => LIBRARY_COLUMNS.some((k) => k === c))
+        ? [...new Set(saved.columns)].filter((c): c is LibraryColumn => isPropertyKey(c) || LIBRARY_COLUMNS.some((k) => k === c))
         : [...columns],
+      columnWidths: Object.fromEntries(
+        Object.entries(plain(saved.columnWidths)).filter(
+          (e): e is [string, number] => typeof e[1] === "number" && Number.isFinite(e[1]) && e[1] > 0,
+        ),
+      ),
+      dateStyle: saved.dateStyle === "relative" ? "relative" : "exact",
+      filters: Object.fromEntries(
+        Object.entries(plain(saved.filters)).filter((e): e is [string, string] => typeof e[1] === "string"),
+      ),
     };
   } catch {
-    return { ...defaultLibraryPreferences, columns: [...LIBRARY_COLUMNS] };
+    return { ...defaultLibraryPreferences, columns: [...LIBRARY_COLUMNS], columnWidths: {}, filters: {} };
   }
 }
 
@@ -50,7 +74,14 @@ export function writeLibraryPreferences(
   prefs: LibraryPreferences,
 ): void {
   try {
-    store.setItem(LIBRARY_KEY, JSON.stringify(prefs));
+    // Leave out a newer field while it still equals its default, so preferences saved
+    // before those fields existed re-serialise identically; reading supplies the default.
+    const { columnWidths, dateStyle, filters, ...rest } = prefs;
+    const out: Record<string, unknown> = { ...rest };
+    if (Object.keys(columnWidths).length > 0) out.columnWidths = columnWidths;
+    if (dateStyle !== defaultLibraryPreferences.dateStyle) out.dateStyle = dateStyle;
+    if (Object.keys(filters).length > 0) out.filters = filters;
+    store.setItem(LIBRARY_KEY, JSON.stringify(out));
   } catch {
     // Storage can be unavailable; the page still works for this session.
   }

@@ -301,3 +301,23 @@ describe("combined order and pins", () => {
     expect(next.placement.a).toBe("fb");
   });
 });
+
+describe("properties survive the other library operations", () => {
+  it("keeps properties and values through folder, pin and order changes", () => {
+    const base = parseLibrary({
+      version: 1, folders: [{ id: "a", name: "A", parent: null }], placement: {}, order: {},
+      properties: [{ id: "n", name: "Notes", kind: "text" }],
+      values: { p1: { n: "hi" } },
+    });
+    for (const next of [
+      renameFolder(base, "a", "B"),
+      setFolderCollapsed(base, "a", true),
+      fileProject(base, "p1", "a"),
+      togglePin(base, "p:p1"),
+      deleteFolder(base, "a"),
+    ]) {
+      expect(next.properties).toEqual(base.properties);
+      expect(next.values).toEqual(base.values);
+    }
+  });
+});

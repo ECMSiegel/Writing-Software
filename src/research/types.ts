@@ -34,6 +34,8 @@ export type Source = {
   lookupNote?: string;
   /** One attached PDF: bytes live in the project's asset store under assetId. */
   pdf?: { assetId: string; name: string; byteLength: number };
+  /** A saved copy of the web page this source came from; bytes live in the asset store under assetId. */
+  snapshot?: { assetId: string; fetchedAt: string };
 };
 export type ResearchNote = {
   id: string;
@@ -84,7 +86,7 @@ export const pageNumberPositionOptions: { value: PageNumberPosition; label: stri
   { value: "bottom-right", label: "Bottom right" },
 ];
 export type DocumentSettings = {
-  font: "serif" | "sans" | "mono";
+  font: "serif" | "sans" | "mono" | (string & {});
   fontSize: number;
   lineSpacing: number;
   marginInches: number;
@@ -98,6 +100,17 @@ export type DocumentSettings = {
   pageFirstDifferent?: boolean;
   bibliographyOrder?: "author" | "cited" | "type";
   bibliographyScope?: "cited" | "all";
+  /** Margins in inches. */
+  margins?: { top: number; right: number; bottom: number; left: number };
+  pageFooterText?: string;
+  pageNumberStyle?: "n" | "n-of-total";
+  /** Id of the first body section; everything before it is front matter. */
+  frontMatterEnd?: string;
+  notes?: "foot" | "end";
+  noteNumbering?: "continuous" | "per-section";
+  toc?: boolean;
+  hyphenate?: boolean;
+  paragraphLook?: "indent" | "space";
 };
 export const defaultDocumentSettings: DocumentSettings = {
   font: "serif",

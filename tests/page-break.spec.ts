@@ -46,6 +46,7 @@ test("Shift+Enter inserts an exported page break while Cmd+Enter stays soft", as
   ).toHaveCount(1);
 
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  await page.getByRole("tab", { name: "Page", exact: true }).click();
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export DOCX", exact: true }).click();
   const download = await downloadPromise;
@@ -83,6 +84,7 @@ for (const [name, markdown] of [
     await expect(page.getByLabel("Page count")).toContainText("1");
 
     await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+    await page.getByRole("tab", { name: "Page", exact: true }).click();
     const downloadPromise = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export DOCX", exact: true }).click();
     const download = await downloadPromise;

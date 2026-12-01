@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { formatChord, parseChord, sameChord } from "./chords";
-import { ACTIONS, RESERVED } from "./registry";
+import { allActions } from "../actions/registry";
 import {
+  RESERVED,
   SHORTCUTS_KEY,
   chordProblem,
   hintFor,
@@ -10,6 +11,10 @@ import {
   writeShortcuts,
 } from "./store";
 
+// The rebindable actions that carry a default chord, in the shape these tests were written for.
+const ACTIONS = allActions()
+  .filter((a) => a.defaultChord && !a.fixedChord)
+  .map((a) => ({ id: a.id, label: a.label, scope: a.where, default: a.defaultChord! }));
 const ev = (o: Partial<KeyboardEvent> & { key: string }) =>
   ({ code: "", metaKey: false, shiftKey: false, altKey: false, ctrlKey: false, ...o }) as KeyboardEvent;
 const memory = (initial?: string) => {
@@ -139,6 +144,47 @@ describe("readShortcuts drops stored overrides that are now refused (T162 repair
       newSection: { key: "j", alt: true },
       focusMode: { key: "F5" },
     });
+  });
+  it("keeps a saved override on a key that is now an editor-library key (T353 repair)", () => {
+    // HEAD only refused clashes among rebindable actions, so these were all saved and honoured.
+    const raw = JSON.stringify({
+      focusMode: { key: "8", meta: true, shift: true },
+      keepAsFragment: { key: "7", meta: true, shift: true },
+      newSection: { key: "b", meta: true, shift: true },
+      findInProject: { key: "0", meta: true, alt: true },
+      toggleSidebar: { key: "1", meta: true, alt: true },
+      toggleAppearance: { key: "2", meta: true, alt: true },
+    });
+    expect(readShortcuts(memory(raw))).toEqual(JSON.parse(raw));
+  });
+  it("still refuses those keys for a new assignment", () => {
+    expect(chordProblem("focusMode", { key: "8", meta: true, shift: true }, {})).toMatch(/taken by/);
+  });
+  // Real presses of the editor-library keys (Shift and Option change the typed key, not the code).
+  const libraryKeys = [
+    { chord: { key: "8", meta: true, shift: true }, press: ev({ key: "*", code: "Digit8", metaKey: true, shiftKey: true }), fixed: "bulletList" },
+    { chord: { key: "7", meta: true, shift: true }, press: ev({ key: "&", code: "Digit7", metaKey: true, shiftKey: true }), fixed: "orderedList" },
+    { chord: { key: "b", meta: true, shift: true }, press: ev({ key: "B", code: "KeyB", metaKey: true, shiftKey: true }), fixed: "blockquote" },
+    { chord: { key: "0", meta: true, alt: true }, press: ev({ key: "º", code: "Digit0", metaKey: true, altKey: true }), fixed: "normalText" },
+    { chord: { key: "1", meta: true, alt: true }, press: ev({ key: "¡", code: "Digit1", metaKey: true, altKey: true }), fixed: "heading1" },
+    { chord: { key: "2", meta: true, alt: true }, press: ev({ key: "™", code: "Digit2", metaKey: true, altKey: true }), fixed: "heading2" },
+  ];
+  it("runs the person's action for a kept override on an editor-library key, whatever the group order (T353 repair 2)", () => {
+    for (const id of ["findInProject", "commandPalette", "focusMode", "keepAsFragment", "newSection", "toggleSidebar"]) {
+      for (const { chord, press } of libraryKeys) {
+        const kept = readShortcuts(memory(JSON.stringify({ [id]: chord })));
+        expect(kept, `${id} kept on ${formatChord(chord)}`).toEqual({ [id]: chord });
+        expect(resolveChord(press, kept), `${id} on ${formatChord(chord)}`).toBe(id);
+      }
+    }
+  });
+  it("leaves the editor-library keys to their own actions when no override claims them, and refuses them for new assignments", () => {
+    for (const { chord, press, fixed } of libraryKeys) {
+      expect(resolveChord(press, {}), formatChord(chord)).toBe(fixed);
+      expect(resolveChord(press, { findInProject: { key: "j", meta: true, alt: true } }), formatChord(chord)).toBe(fixed);
+      for (const id of ["findInProject", "commandPalette"])
+        expect(chordProblem(id, chord, {}), `${id} on ${formatChord(chord)}`).toMatch(/taken by/);
+    }
   });
   it("never throws on corrupt storage", () => {
     expect(readShortcuts(memory("{not json"))).toEqual({});

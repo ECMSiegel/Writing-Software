@@ -41,6 +41,7 @@ async function settings(page: Page) {
   await page.getByLabel("Project title").fill("Font settings");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
 }
 
 /**
@@ -93,6 +94,7 @@ test("interface and document font choices persist and added styles are shared", 
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--ui-font"))).toContain(UI_FONT);
   await expect.poll(() => page.evaluate(() => Array.from(document.fonts).filter((face) => face.family === "Trebuchet MS").length)).toBe(0);
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
   await expectUiFont(page, "Settings after reload");
 
   const fileInput = page.locator('input[type="file"][accept=".ttf,.otf"]');
@@ -162,6 +164,8 @@ test("interface and document font choices persist and added styles are shared", 
   await page.reload();
 
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+
+  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
   await expectUiFont(page, "Settings with three Trebuchet faces added");
   await page.getByRole("button", { name: "Add font..." }).click();
   await fileInput.setInputFiles(fontFiles[0]!);

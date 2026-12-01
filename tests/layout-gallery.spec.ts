@@ -155,7 +155,8 @@ const SURFACES: Surface[] = [
     run: async (page) => {
       await openProjectWithEntry(page, "Gallery project");
       await page.getByRole("button", { name: "Settings", exact: true }).click();
-      // Appearance lives in General; Color shows its Section colours row (test storage only).
+      await page.getByRole("tab", { name: "Appearance", exact: true }).click();
+      // Color shows its Section colours row (test storage only).
       await page.locator(".project-settings").getByRole("radio", { name: "Color", exact: true }).or(
         page.locator(".project-settings").getByRole("button", { name: "Color", exact: true }),
       ).first().click();

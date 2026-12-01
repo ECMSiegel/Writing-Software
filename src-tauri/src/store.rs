@@ -158,9 +158,23 @@ impl Store {
             dirty: HashSet::new(),
         }
     }
-    fn dir(&self, id: &str) -> Result<PathBuf> {
+    pub(crate) fn dir(&self, id: &str) -> Result<PathBuf> {
         Uuid::parse_str(id).map_err(err)?;
         Ok(self.root.join(id))
+    }
+    /// A read-only handle on a project's database for the search, peek and health files.
+    /// It never creates, migrates or writes anything.
+    #[allow(dead_code)]
+    pub(crate) fn read_only(&self, id: &str) -> Result<Connection> {
+        let path = self.dir(id)?.join("project.sqlite3");
+        if !path.is_file() {
+            return Err("Project database is missing.".into());
+        }
+        Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(err)
     }
     fn connect(&self, id: &str, create: bool) -> Result<Connection> {
         let dir = self.dir(id)?;
@@ -2332,5 +2346,100 @@ mod tests {
         s.read(&p.id).unwrap();
         let read = start.elapsed().as_secs_f64() * 1000.0;
         println!("BENCH read (rebuild from entries): {read:.2} ms");
+    }
+    /// MY06: fields Rust does not know by name must survive every path a project takes.
+    fn owner_fields() -> serde_json::Map<String, Value> {
+        let v = serde_json::json!({
+            "settings": {"theme.accent": "#336699", "goal.words": 500, "nested": {"a": [1, 2, {"b": null}]}},
+            "bottomOrder": ["history", "read", "comments", "settings"],
+            "documentSettings": {
+                "font": "Georgia", "margins": {"top": 1, "right": 1.25, "bottom": 1, "left": 1.25},
+                "pageFooterText": "Draft", "pageNumberStyle": "n-of-total", "frontMatterEnd": "abc",
+                "notes": "end", "noteNumbering": "per-section", "toc": true, "hyphenate": true,
+                "paragraphLook": "space"
+            },
+            "pageLayout": {"paper": "legal", "margins": {"top": 0.5, "right": 0.5, "bottom": 0.5, "left": 0.5}, "lineLength": 66.5}
+        });
+        v.as_object().unwrap().clone()
+    }
+    #[test]
+    fn owner_fields_survive_save_load_snapshot_history_and_the_mirror() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::new(t.path().into()).unwrap();
+        let mut p = project();
+        p.extra = owner_fields();
+        s.save(&p).unwrap();
+        assert_eq!(s.read(&p.id).unwrap().extra, owner_fields());
+        assert_eq!(s.load(&p.id).unwrap(), p);
+        let key = s.snapshot(&p.id, "Before").unwrap();
+        assert_eq!(s.version(&p.id, &key, false).unwrap().extra, owner_fields());
+        p.revision += 1;
+        p.entries[0].text = "Changed".into();
+        s.save(&p).unwrap();
+        let history = s.versions(&p.id, true).unwrap();
+        assert!(!history.is_empty());
+        for v in &history {
+            assert_eq!(s.version(&p.id, &v.id, true).unwrap().extra, owner_fields());
+        }
+        let (_, done) = mirror(s, &p.id);
+        done.unwrap();
+        let mirrored: Project =
+            serde_json::from_slice(&fs::read(t.path().join(&p.id).join("project.json")).unwrap()).unwrap();
+        assert_eq!(mirrored, p);
+        let raw: Value =
+            serde_json::from_slice(&fs::read(t.path().join(&p.id).join("project.json")).unwrap()).unwrap();
+        assert_eq!(raw["pageLayout"]["paper"], "legal");
+        assert_eq!(raw["documentSettings"]["paragraphLook"], "space");
+        assert_eq!(raw["bottomOrder"][0], "history");
+    }
+    #[test]
+    fn owner_fields_survive_an_incremental_save_and_a_restart() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::new(t.path().into()).unwrap();
+        let mut p = project();
+        p.extra = owner_fields();
+        s.save(&p).unwrap();
+        let mut next = p.clone();
+        next.revision += 1;
+        next.extra
+            .insert("bottomOrder".into(), serde_json::json!(["settings", "history"]));
+        next.entries.push(section("More"));
+        next.order.push(next.entries[1].id.clone());
+        s.save_changes(&Change {
+            header: next.header(),
+            entries: vec![next.entries[1].clone()],
+            base_revision: Some(p.revision),
+        })
+        .unwrap();
+        drop(s);
+        let mut again = Store::new(t.path().into()).unwrap();
+        let loaded = again.load(&p.id).unwrap();
+        assert_eq!(loaded.extra["bottomOrder"], serde_json::json!(["settings", "history"]));
+        assert_eq!(loaded.extra["pageLayout"]["paper"], "legal");
+        assert_eq!(loaded.extra["documentSettings"], owner_fields()["documentSettings"]);
+        assert_eq!(loaded.extra["settings"], owner_fields()["settings"]);
+    }
+    #[test]
+    fn library_properties_and_values_round_trip_byte_for_byte() {
+        let t = tempfile::tempdir().unwrap();
+        let s = Store::new(t.path().into()).unwrap();
+        let text = r#"{"version":1,"folders":[],"placement":{},"order":{},"pins":[],"properties":[{"id":"p1","name":"Status","kind":"choice","options":["Draft","Done"]},{"id":"p2","name":"Tags","kind":"tags"}],"values":{"11111111-1111-4111-8111-111111111111":{"p1":"Draft","p2":["a","b"]}}}"#;
+        s.write_library(text).unwrap();
+        assert_eq!(s.read_library().unwrap().as_deref(), Some(text));
+        let raw: Value = serde_json::from_str(&s.read_library().unwrap().unwrap()).unwrap();
+        assert_eq!(raw["properties"][0]["options"][1], "Done");
+        assert_eq!(raw["values"]["11111111-1111-4111-8111-111111111111"]["p2"][1], "b");
+    }
+    #[test]
+    fn read_only_connection_reads_and_cannot_write() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::new(t.path().into()).unwrap();
+        let p = project();
+        s.save(&p).unwrap();
+        let db = s.read_only(&p.id).unwrap();
+        let n: i64 = db.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get(0)).unwrap();
+        assert!(n > 0);
+        assert!(db.execute("CREATE TABLE nope (x)", []).is_err());
+        assert!(s.read_only(&Uuid::new_v4().to_string()).is_err());
     }
 }

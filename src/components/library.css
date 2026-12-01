@@ -110,9 +110,15 @@
 .library-settings-body.project-settings > .settings-section:not(:nth-child(2)) > h2 {
   display: none;
 }
+/* The dialog hangs from a fixed top, so the tab strip stays where it is whichever tab is shown
+   (a centred dialog changes height with the tab and the strip would jump). */
 .modal-backdrop .dialog:has(.library-settings-body) {
   width: 560px;
   max-width: calc(100vw - 40px);
+  max-height: calc(90vh - 40px);
+  align-self: flex-start;
+  position: relative;
+  top: 10vh;
 }
 .library .drop-target .library-empty {
   padding-left: var(--space-3);

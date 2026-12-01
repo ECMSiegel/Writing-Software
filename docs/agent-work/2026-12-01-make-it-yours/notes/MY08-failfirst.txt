@@ -1,0 +1,12 @@
+ RUN  v4.1.11 /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor
+ ❯ src/looks/looks.test.ts (0 test)
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/looks/looks.test.ts [ src/looks/looks.test.ts ]
+Error: Cannot find module '../settings/defs/look' imported from /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/looks/looks.test.ts
+ ❯ src/looks/looks.test.ts:3:1
+      1| import { beforeEach, describe, expect, it } from "vitest";
+      2| import { useStorage, writeSetting } from "../settings/store";
+      3| import { lookId } from "../settings/defs/look";
+       | ^
+      4| import { applyAppearance, defaultAppearance, watchLook } from "../appe…
+      5| import {

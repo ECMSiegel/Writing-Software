@@ -1,0 +1,60 @@
+   Compiling folio v0.3.0 (/Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src-tauri)
+warning: unused variable: `url`
+  --> src/shell.rs:18:25
+   |
+18 | pub(crate) fn check_url(url: &str) -> Result<(), String> {
+   |                         ^^^ help: if this is intentional, prefix it with an underscore: `_url`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `roots`
+  --> src/shell.rs:23:39
+   |
+23 | pub(crate) fn check_path(path: &Path, roots: &[PathBuf]) -> Result<PathBuf, String> {
+   |                                       ^^^^^ help: if this is intentional, prefix it with an underscore: `_roots`
+
+warning: `folio` (lib) generated 2 warnings (run `cargo fix --lib -p folio` to apply 2 suggestions)
+warning: `folio` (lib test) generated 2 warnings (2 duplicates)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 29.14s
+     Running unittests src/lib.rs (src-tauri/target/debug/deps/folio_lib-9d63a7413f479f99)
+
+running 4 tests
+test shell::tests::a_link_inside_the_root_that_points_outside_is_refused ... FAILED
+test shell::tests::only_plain_https_links_are_allowed ... FAILED
+test shell::tests::paths_must_exist_and_stay_inside_an_allowed_root ... FAILED
+test shell::tests::preview_names_are_plain_files_with_a_document_extension ... FAILED
+
+failures:
+
+---- shell::tests::a_link_inside_the_root_that_points_outside_is_refused stdout ----
+
+thread 'shell::tests::a_link_inside_the_root_that_points_outside_is_refused' (2024766) panicked at src/shell.rs:143:9:
+assertion failed: check_path(&link.join("b.txt"), &[root.path().to_path_buf()]).is_err()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- shell::tests::only_plain_https_links_are_allowed stdout ----
+
+thread 'shell::tests::only_plain_https_links_are_allowed' (2024767) panicked at src/shell.rs:112:13:
+"http://example.com" should be refused
+
+---- shell::tests::paths_must_exist_and_stay_inside_an_allowed_root stdout ----
+
+thread 'shell::tests::paths_must_exist_and_stay_inside_an_allowed_root' (2024768) panicked at src/shell.rs:127:9:
+assertion failed: check_path(&outside, &roots).is_err()
+
+---- shell::tests::preview_names_are_plain_files_with_a_document_extension stdout ----
+
+thread 'shell::tests::preview_names_are_plain_files_with_a_document_extension' (2024769) panicked at src/shell.rs:151:13:
+"" should be refused
+
+
+failures:
+    shell::tests::a_link_inside_the_root_that_points_outside_is_refused
+    shell::tests::only_plain_https_links_are_allowed
+    shell::tests::paths_must_exist_and_stay_inside_an_allowed_root
+    shell::tests::preview_names_are_plain_files_with_a_document_extension
+
+test result: FAILED. 0 passed; 4 failed; 0 ignored; 0 measured; 80 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`
+EXIT 101

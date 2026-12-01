@@ -1,0 +1,60 @@
+    227|     expect(keys(buildOutline(input(ps, l, { sort: "prop:s" })).rows)).…
+       |                                                                       ^
+    228|   });
+    229|   it("sorts dates by date and tags by first tag", () => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/16]⎯
+
+ FAIL  src/library/outline.test.ts > buildOutline with properties > sorts dates by date and tags by first tag
+AssertionError: expected [ 'p:a', 'p:b', 'p:c', 'p:d' ] to deeply equal [ 'p:b', 'p:c', 'p:a', 'p:d' ]
+
+- Expected
++ Received
+
+  [
++   "p:a",
+    "p:b",
+    "p:c",
+-   "p:a",
+    "p:d",
+  ]
+
+ ❯ src/library/outline.test.ts:233:71
+    231|       a: { d: "2026-03-01", t: ["zeta", "alpha"] }, b: { d: "2025-12-3…
+    232|     });
+    233|     expect(keys(buildOutline(input(ps, l, { sort: "prop:d" })).rows)).…
+       |                                                                       ^
+    234|     expect(keys(buildOutline(input(ps, l, { sort: "prop:t" })).rows)).…
+    235|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/16]⎯
+
+ FAIL  src/library/outline.test.ts > buildOutline with properties > filters: every filter's text must be contained, case-insensitively
+AssertionError: expected [ 'p:a', 'p:b', 'p:c', 'p:d' ] to deeply equal [ 'p:a', 'p:c' ]
+
+- Expected
++ Received
+
+  [
+    "p:a",
++   "p:b",
+    "p:c",
++   "p:d",
+  ]
+
+ ❯ src/library/outline.test.ts:242:39
+    240|     const only = (filters: Record<string, string>) =>
+    241|       keys(buildOutline(input(ps, l, { filters })).rows).sort();
+    242|     expect(only({ "prop:s": "dra" })).toEqual(["p:a", "p:c"]);
+       |                                       ^
+    243|     expect(only({ "prop:s": "dra", "prop:t": "POEM" })).toEqual(["p:a"…
+    244|     expect(only({ "prop:t": "x" })).toEqual(["p:b"]);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/16]⎯
+
+
+ Test Files  3 failed | 4 passed (7)
+      Tests  15 failed | 88 passed (103)
+   Start at  05:46:48
+   Duration  1.34s (transform 782ms, setup 0ms, import 1.08s, tests 215ms, environment 2ms)
+

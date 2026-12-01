@@ -36,6 +36,7 @@ for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await createWithNotice(page);
     await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+    await page.getByRole("tab", { name: "Page", exact: true }).click();
     const pdf = page.getByRole("button", { name: "Export PDF", exact: true });
     await expect(pdf).toBeVisible();
     // Scroll the button to the bottom of its panel, where a bottom toast used to sit.

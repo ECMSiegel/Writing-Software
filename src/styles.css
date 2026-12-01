@@ -10,6 +10,12 @@
   --accent-plain: #0069d9;
   --accent: var(--accent-plain);
   --selection: #dceaff;
+  /* The writing page and the desk behind it: a look may set them apart from --paper and --surface. */
+  --page: var(--paper);
+  --desk: var(--surface);
+  /* Looks (src/looks): 1 is today's size; a look may scale type and row heights. */
+  --type-scale: 1;
+  --density: 1;
   --danger-plain: #b42318;
   --danger: var(--danger-plain);
   --prose-repeat: #b42318;
@@ -17,11 +23,11 @@
   --prose-filler: #005c7a;
   --prose-long: #653e9b;
   --shadow: #00000018;
-  --type-small: 12px;
-  --type-body: 13px;
-  --type-large: 15px;
-  --type-title: 19px;
-  --type-display: 28px;
+  --type-small: calc(12px * var(--type-scale));
+  --type-body: calc(13px * var(--type-scale));
+  --type-large: calc(15px * var(--type-scale));
+  --type-title: calc(19px * var(--type-scale));
+  --type-display: calc(28px * var(--type-scale));
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -52,8 +58,8 @@
   --control-height: 32px;
   /* Layout primitives (src/components/layout.css): bar, row and slot sizes, insets, layers. */
   --bar-height: 40px;
-  --row-height: 32px;
-  --row-height-compact: 28px;
+  --row-height: calc(32px * var(--density));
+  --row-height-compact: calc(28px * var(--density));
   --slot: 24px;
   --slot-toolbar-w: 28px;
   --edge: var(--space-4);

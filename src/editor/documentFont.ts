@@ -3,7 +3,7 @@
 const SANS_FALLBACK = "Futura, system-ui, sans-serif";
 
 export function documentFontStack(
-  font: "serif" | "sans" | "mono" | undefined,
+  font: "serif" | "sans" | "mono" | (string & {}) | undefined,
   interfaceFont: string,
 ): string {
   if (font === "serif") return "Times New Roman, serif";

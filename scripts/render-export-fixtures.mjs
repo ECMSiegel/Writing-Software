@@ -13,8 +13,8 @@ try {
   const [{ createExportFixture }, { exportDocx }, { exportPdf }] =
     await Promise.all([
       server.ssrLoadModule("/src/export/export-fixtures.ts"),
-      server.ssrLoadModule("/src/export/docx.ts"),
-      server.ssrLoadModule("/src/export/pdf.ts"),
+      server.ssrLoadModule("/src/export/docx/index.ts"),
+      server.ssrLoadModule("/src/export/pdf/index.ts"),
     ]);
   const project = createExportFixture();
   const [docx, pdf] = await Promise.all([

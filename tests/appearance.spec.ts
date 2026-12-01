@@ -104,13 +104,14 @@ test("controls show hover, focus, pressed, disabled and selected states", async 
   );
 });
 
-async function openSettings(page: import("@playwright/test").Page, title: string) {
+async function openSettings(page: import("@playwright/test").Page, title: string, tab = "Appearance") {
   await page.goto("/");
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  await page.getByRole("tab", { name: tab, exact: true }).click();
 }
 
 const KEY = "folio.workspace.appearance";
@@ -233,6 +234,7 @@ async function openProject(page: import("@playwright/test").Page, title: string)
 
 async function choosePalette(page: import("@playwright/test").Page, name: "Plain" | "Color") {
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
   await page.getByRole("group", { name: "Palette" }).getByRole("button", { name, exact: true }).click();
 }
 
@@ -251,6 +253,7 @@ test("the Palette row sits under Appearance with no caption and Plain selected",
   await page.emulateMedia({ colorScheme: "light" });
   await openProject(page, "Palette row");
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
   const row = page.locator(".settings-field").filter({ has: page.getByRole("group", { name: "Palette" }) });
   await expect(row.locator(".settings-help")).toHaveCount(0);
   await expect(row.locator(".settings-label")).toHaveText("Palette");
@@ -517,7 +520,7 @@ test("floating sidebar and research: off by default, sits under the hover row, t
   await page.addInitScript(() =>
     localStorage.setItem("personal-word.restoreTabs", "true"),
   );
-  await openSettings(page, "Floating pref");
+  await openSettings(page, "Floating pref", "Sidebar");
   const row = page.getByLabel("Floating sidebar and research");
   await expect(row).toBeVisible();
   await expect(row).not.toBeChecked();
@@ -541,18 +544,20 @@ test("floating sidebar and research: off by default, sits under the hover row, t
   await expect.poll(async () => (await sidebarPrefs(page)).floating).toBe(true);
   // The reload restores the project tab, not the Settings destination: open it again.
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  await page.getByRole("tab", { name: "Sidebar", exact: true }).click();
   await expect(page.getByLabel("Floating sidebar and research")).toBeChecked();
 });
 
 test("settings has a centered column and a dedicated Sidebar section", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
-  await openSettings(page, "Settings layout");
+  await openSettings(page, "Settings layout", "Sidebar");
   const pane = page.locator(".workspace");
   const settings = page.locator(".project-settings");
   const paneBox = (await pane.boundingBox())!;
   const settingsBox = (await settings.boundingBox())!;
   expect(Math.abs((settingsBox.x + settingsBox.width / 2) - (paneBox.x + paneBox.width / 2))).toBeLessThanOrEqual(1);
-  const sidebar = settings.locator(".settings-section").filter({ has: page.getByRole("heading", { name: "Sidebar", exact: true }) });
+  const sidebar = settings.getByRole("tabpanel");
+  await expect(sidebar.getByRole("heading", { name: "Bottom rows", exact: true })).toBeVisible();
   await expect(sidebar.getByLabel("Reveal sidebar on hover")).toBeVisible();
   await expect(sidebar.getByLabel("Floating sidebar and research")).toBeVisible();
   await expect(sidebar.getByLabel("Show Read manuscript")).toBeVisible();
@@ -562,21 +567,26 @@ test("settings has a centered column and a dedicated Sidebar section", async ({ 
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await page.locator(".library-display > .library-settings").click();
   const dialog = page.getByRole("dialog", { name: "Settings" });
-  const dialogSidebar = dialog.locator(".settings-section").filter({ has: page.getByRole("heading", { name: "Sidebar", exact: true }) });
+  await dialog.getByRole("tab", { name: "Sidebar", exact: true }).click();
+  const dialogSidebar = dialog.getByRole("tabpanel");
   await expect(dialogSidebar.getByLabel("Reveal sidebar on hover")).toBeVisible();
   await expect(dialogSidebar.getByLabel("Floating sidebar and research")).toBeVisible();
   await expect(dialog.getByLabel("Show Read manuscript")).toHaveCount(0);
-  // Each section after the first keeps the --space-5 gap between the previous section's
-  // last control and its own heading (the dialog once zeroed section spacing).
-  const gaps = await dialog.locator(".library-settings-body > section").evaluateAll((sections) => {
-    const token = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--space-5"));
-    return sections.slice(1).map((section, i) => {
-      const controls = Array.from(sections[i].querySelectorAll("button, input, select, li"));
-      const lastBottom = Math.max(...controls.map((c) => c.getBoundingClientRect().bottom));
-      const h2 = section.querySelector("h2")!;
-      return { heading: h2.textContent, gap: h2.getBoundingClientRect().top - lastBottom, token };
-    });
-  });
+  // Each section after the first, in every dialog tab that has two or more, keeps the --space-5 gap
+  // between the previous section's last control and its own heading (the dialog once zeroed section spacing).
+  const gaps: { heading: string | null; gap: number; token: number }[] = [];
+  for (const name of await dialog.getByRole("tab").allTextContents()) {
+    await dialog.getByRole("tab", { name, exact: true }).click();
+    gaps.push(...(await dialog.getByRole("tabpanel").locator(":scope section.settings-section").evaluateAll((sections) => {
+      const token = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--space-5"));
+      return sections.slice(1).map((section, i) => {
+        const controls = Array.from(sections[i].querySelectorAll("button, input, select, li"));
+        const lastBottom = Math.max(...controls.map((c) => c.getBoundingClientRect().bottom));
+        const h2 = section.querySelector("h2")!;
+        return { heading: h2.textContent, gap: h2.getBoundingClientRect().top - lastBottom, token };
+      });
+    })));
+  }
   expect(gaps.length).toBeGreaterThanOrEqual(2);
   for (const g of gaps) expect(g.gap, `${g.heading} heading gap ${JSON.stringify(gaps)}`).toBeGreaterThanOrEqual(g.token);
 });

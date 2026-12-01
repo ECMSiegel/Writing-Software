@@ -10,7 +10,11 @@ async function create(page: any, title: string, advanceClock = 0) {
   if (advanceClock) await page.clock.runFor(advanceClock);
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 }
-const settings = (page: any) => page.locator(".group-title").filter({hasText:/^Settings$/}).click();
+// Settings opens on General; the goal controls are on the Goals tab.
+const settings = async (page: any) => {
+  await page.locator(".group-title").filter({hasText:/^Settings$/}).click();
+  await page.getByRole("tab", { name: "Goals", exact: true }).click();
+};
 const manuscript = (page: any) => page.locator(".group-title").filter({hasText:/^Manuscript$/}).click();
 const goalOptionLabel: Record<string, string> = { manuscript: "Manuscript", "manuscript-and-fragments": "Manuscript and fragments", local: "Local day", utc: "UTC day" };
 const pick = async (page: any, control: string, value: string) => {

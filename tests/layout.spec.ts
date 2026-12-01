@@ -148,6 +148,7 @@ test("the sidebar starts with the project title and the hover switch lives in Se
   expect(firstTop).toBeGreaterThanOrEqual(-1);
 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("tab", { name: "Sidebar", exact: true }).click();
   const hover = page.getByLabel("Reveal sidebar on hover");
   await expect(hover).toBeChecked();
   await hover.uncheck();
@@ -162,6 +163,7 @@ test("the sidebar starts with the project title and the hover switch lives in Se
   await strip.focus();
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("tab", { name: "Sidebar", exact: true }).click();
   await expect(page.getByLabel("Reveal sidebar on hover")).not.toBeChecked();
   // Changing the width afterwards keeps hover off.
   await page.getByRole("separator", { name: "Sidebar width" }).focus();

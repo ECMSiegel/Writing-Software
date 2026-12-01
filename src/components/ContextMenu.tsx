@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Check } from "lucide-react";
+import { actionsFor, runAction, type ActionTarget } from "../actions/registry";
+import { useOptionalAppContext } from "../actions/context";
 import "./popover.css";
 import "./dropdown.css";
 import "./context-menu.css";
@@ -15,6 +17,8 @@ export type ContextMenuItem =
       /** Ticked or not. When any item of a menu sets it, every row reserves the check column and
        *  rows that set it are menuitemcheckbox rows (the sort menu's check). */
       checked?: boolean;
+      /** Draw a rule above this row (the first row of the list's own actions). */
+      ruleBefore?: boolean;
     }
   | ContextMenuSwatches;
 
@@ -50,7 +54,8 @@ export function ContextMenu({
   x,
   y,
   label,
-  items,
+  items: given,
+  target,
   viaKeyboard,
   onClose,
 }: {
@@ -58,11 +63,27 @@ export function ContextMenu({
   y: number;
   label: string;
   items: ContextMenuItem[];
+  /** The row this menu is for: the actions list adds its own entries for this kind after `items`. */
+  target?: { kind: ActionTarget; id: string };
   viaKeyboard: boolean;
   /** `restore`: focus goes back to the row (Escape, or an item ran). */
   onClose: (restore: boolean) => void;
 }) {
   const id = useId();
+  const appContext = useOptionalAppContext();
+  const items: ContextMenuItem[] = [
+    ...given,
+    ...(target && appContext
+      ? actionsFor(target.kind)
+          .filter((a) => !a.enabled || a.enabled(appContext))
+          .map((a, i): ContextMenuItem => ({
+            label: a.menuLabel ?? a.label,
+            ruleBefore: i === 0,
+            checked: a.checked ? a.checked(appContext) : undefined,
+            run: () => { runAction(a.id, appContext, { id: target.id }); },
+          }))
+      : []),
+  ];
   const menu = useRef<HTMLDivElement>(null);
   const checkColumn = items.some((it) => it.kind === undefined && it.checked !== undefined);
   const enabled = items.map((it, i) => (it.disabled ? -1 : i)).filter((i) => i >= 0);
@@ -233,8 +254,9 @@ export function ContextMenu({
             </div>
           </Fragment>
         ) : (
+        <Fragment key={it.label}>
+        {it.ruleBefore && <div className="menu-rule" role="separator" />}
         <div
-          key={it.label}
           id={`${id}-${index}`}
           role={it.checked === undefined ? "menuitem" : "menuitemcheckbox"}
           aria-checked={it.checked}
@@ -253,6 +275,7 @@ export function ContextMenu({
           )}
           <span className="row-label">{it.label}</span>
         </div>
+        </Fragment>
         ),
       )}
     </div>

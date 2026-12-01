@@ -4,6 +4,7 @@ import {
   LIBRARY_FALLBACK_SORTS,
   LIBRARY_KEY,
   LIBRARY_SORTS,
+  type LibraryPreferences,
   readLibraryPreferences,
   writeLibraryPreferences,
 } from "./libraryPreferences";
@@ -15,6 +16,9 @@ const defaults = {
   reverse: false,
   foldersFirst: true,
   columns: ["edited", "words", "sections", "added"],
+  columnWidths: {},
+  dateStyle: "exact",
+  filters: {},
 };
 
 describe("library preferences", () => {
@@ -65,10 +69,62 @@ describe("library preferences", () => {
     expect(readLibraryPreferences({ getItem: () => { throw new Error("blocked"); } })).toEqual(defaults);
   });
   it("writes JSON under the key and swallows storage errors", () => {
-    const prefs = { sort: "added", fallbackSort: "edited", reverse: true, foldersFirst: false, columns: ["words"] } as const;
+    const prefs = { sort: "added", fallbackSort: "edited", reverse: true, foldersFirst: false, columns: ["words"], columnWidths: {}, dateStyle: "exact", filters: {} } as const;
+    // The three newer fields equal their defaults, so they are not written (preferences saved before they existed stay byte-identical).
+    const { columnWidths: _w, dateStyle: _d, filters: _f, ...written } = prefs;
     let wrote: [string, string] | null = null;
     writeLibraryPreferences({ setItem: (k, v) => { wrote = [k, v]; } }, { ...prefs, columns: [...prefs.columns] });
-    expect(wrote).toEqual([LIBRARY_KEY, JSON.stringify(prefs)]);
+    expect(wrote).toEqual([LIBRARY_KEY, JSON.stringify(written)]);
     expect(() => writeLibraryPreferences({ setItem: () => { throw new Error("full"); } }, { ...defaults } as never)).not.toThrow();
+  });
+  it("reads a file written before the new fields as today, with defaults for the rest", () => {
+    const old = JSON.stringify({ sort: "words", fallbackSort: "name", reverse: true, foldersFirst: false, columns: ["words", "edited"] });
+    expect(readLibraryPreferences(store(old))).toEqual({
+      sort: "words", fallbackSort: "name", reverse: true, foldersFirst: false, columns: ["words", "edited"],
+      columnWidths: {}, dateStyle: "exact", filters: {},
+    });
+  });
+  it("keeps property columns in saved order", () => {
+    const saved = JSON.stringify({ columns: ["prop:s", "words", "prop:s", "prop:", "bogus", "edited"] });
+    expect(readLibraryPreferences(store(saved)).columns).toEqual(["prop:s", "words", "edited"]);
+  });
+  it("reads widths, date style and filters, dropping bad entries one by one", () => {
+    const saved = JSON.stringify({
+      columnWidths: { words: 90, edited: "wide", added: -4, "prop:s": 120.5, nan: null },
+      dateStyle: "relative",
+      filters: { "prop:s": "dra", x: 3 },
+    });
+    const got = readLibraryPreferences(store(saved));
+    expect(got.columnWidths).toEqual({ words: 90, "prop:s": 120.5 });
+    expect(got.dateStyle).toBe("relative");
+    expect(got.filters).toEqual({ "prop:s": "dra" });
+    expect(readLibraryPreferences(store(JSON.stringify({ dateStyle: "weird", columnWidths: [1], filters: "x" })))).toMatchObject({
+      dateStyle: "exact", columnWidths: {}, filters: {},
+    });
+  });
+  it("writes the new fields and reads them back", () => {
+    let text = "";
+    const prefs = { ...readLibraryPreferences(store(null)), columnWidths: { words: 80 }, dateStyle: "relative" as const, filters: { "prop:s": "a" } };
+    writeLibraryPreferences({ setItem: (_k: string, v: string) => { text = v; } }, prefs);
+    expect(readLibraryPreferences(store(text))).toEqual(prefs);
+  });
+  it("does not write the new fields while they equal their defaults", () => {
+    const old = { sort: "words", fallbackSort: "name", reverse: true, foldersFirst: false, columns: ["words", "edited"] };
+    let text = "";
+    const keep = (_k: string, v: string) => { text = v; };
+    writeLibraryPreferences({ setItem: keep }, readLibraryPreferences(store(JSON.stringify(old))));
+    expect(text).toBe(JSON.stringify(old));
+    expect(Object.keys(JSON.parse(text))).not.toContain("columnWidths");
+  });
+  it.each([
+    ["columnWidths", { words: 80 }],
+    ["dateStyle", "relative"],
+    ["filters", { "prop:s": "a" }],
+  ])("writes %s once it differs from its default and reads it back", (field, value) => {
+    let text = "";
+    const prefs = { ...readLibraryPreferences(store(null)), [field]: value } as LibraryPreferences;
+    writeLibraryPreferences({ setItem: (_k: string, v: string) => { text = v; } }, prefs);
+    expect(JSON.parse(text)[field]).toEqual(value);
+    expect(readLibraryPreferences(store(text))).toEqual(prefs);
   });
 });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Popover } from "../components/Popover";
-import { visibleLabel } from "./shortcuts";
+import { visibleLabel } from "../actions/registry";
 
 /** Number field that lets the user type partial values without the editor overwriting them. */
 export function NumberInput({
