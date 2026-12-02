@@ -2,19 +2,41 @@
 import { useSyncExternalStore } from "react";
 import { appStorage } from "../app/sessionState";
 import { allActions, getAction } from "../actions/registry";
-import { isChord, formatChord, parseChord, sameChord, type Chord } from "./chords";
+import {
+  isChord,
+  formatChord,
+  parseChord,
+  sameChord,
+  type Chord,
+} from "./chords";
 
 export const SHORTCUTS_KEY = "folio.workspace.shortcuts";
 export type ActionId = string;
 export type ShortcutOverrides = Record<string, Chord>;
 
-const cmd = (key: string, shift = false): Chord => ({ key, meta: true, ...(shift ? { shift } : {}) });
+const cmd = (key: string, shift = false): Chord => ({
+  key,
+  meta: true,
+  ...(shift ? { shift } : {}),
+});
 
 /** Browser and macOS chords that can never be assigned. */
 export const RESERVED: Chord[] = [
-  cmd("c"), cmd("v"), cmd("x"), cmd("z"), cmd("z", true), cmd("a"), cmd("q"),
-  cmd("w"), cmd("h"), cmd("m"), cmd(","), cmd("n"), cmd("o"), cmd("p"),
-  cmd("t"), cmd("b"), cmd("i"), cmd("u"),
+  cmd("c"),
+  cmd("v"),
+  cmd("x"),
+  cmd("z"),
+  cmd("z", true),
+  cmd("a"),
+  cmd("q"),
+  cmd("w"),
+  cmd("h"),
+  cmd("m"),
+  cmd(","),
+  cmd("n"),
+  cmd("o"),
+  cmd("p"),
+  cmd("t"),
 ];
 
 // The person's own chords, read once from storage and shared by every surface.
@@ -39,34 +61,56 @@ export function setShortcutOverrides(next: ShortcutOverrides): void {
   listeners.forEach((l) => l());
 }
 export function useShortcutOverrides(): ShortcutOverrides {
-  return useSyncExternalStore(
-    (l) => { listeners.add(l); return () => listeners.delete(l); },
-    getShortcutOverrides,
-  );
+  return useSyncExternalStore((l) => {
+    listeners.add(l);
+    return () => listeners.delete(l);
+  }, getShortcutOverrides);
 }
 
 /** Overrides from storage; anything corrupt, unknown, read-only or now refused is dropped. */
-export function readShortcuts(store: Pick<Storage, "getItem">): ShortcutOverrides {
+export function readShortcuts(
+  store: Pick<Storage, "getItem">,
+): ShortcutOverrides {
   try {
     const raw: unknown = JSON.parse(store.getItem(SHORTCUTS_KEY) ?? "{}");
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-    const out: ShortcutOverrides = {};
-    for (const [id, value] of Object.entries(raw)) {
-      const action = getAction(id);
-      if (action && !action.fixedChord && isChord(value)) {
-        out[id] = value;
-      }
-    }
-    // Drop what chordProblem refused before the actions list (bare keys, reserved chords, clashes
-    // among rebindable actions); keys fixed by the editor library are not counted, so overrides
-    // saved on them survive. Checked against the other stored overrides.
-    for (const [id, chord] of Object.entries(out)) {
-      if (chordProblem(id, chord, out, true)) delete out[id];
-    }
-    return out;
+    return checkOverrides(raw as Record<string, unknown>).kept;
   } catch {
     return {};
   }
+}
+
+/** The actions listed in Settings > Shortcuts: every action except those that need a
+ * right-clicked target (a key cannot supply one). Fixed ones are listed as not editable. */
+export function shortcutActions() {
+  return allActions().filter((a) => !a.target);
+}
+
+/** The one rule for saved overrides, shared by storage and key-set files: what is kept, and why
+ * the rest is refused. Unknown, fixed and target actions and malformed chords are refused; then
+ * what chordProblem refuses (bare keys, reserved chords, clashes among rebindable actions), checked
+ * against the whole set; keys owned by the editor library or a formatting default are not counted,
+ * so overrides saved on them survive and win the press (see resolveChord). */
+export function checkOverrides(raw: Record<string, unknown>): {
+  kept: ShortcutOverrides;
+  refused: string[];
+} {
+  const kept: ShortcutOverrides = {};
+  const refused: string[] = [];
+  for (const [id, value] of Object.entries(raw)) {
+    const action = getAction(id);
+    if (action && !action.fixedChord && !action.target && isChord(value))
+      kept[id] = value;
+    else refused.push(`${id}: action or shortcut is not supported.`);
+  }
+  for (const [id, chord] of Object.entries(kept)) {
+    const problem = chordProblem(id, chord, kept, true);
+    if (problem) {
+      delete kept[id];
+      refused.push(`${id}: ${problem}`);
+    }
+  }
+  return { kept, refused };
 }
 
 export function writeShortcuts(
@@ -80,8 +124,24 @@ export function writeShortcuts(
   }
 }
 
-export function chordFor(id: ActionId, overrides: ShortcutOverrides): Chord | undefined {
-  return overrides[id] ?? getAction(id)?.defaultChord;
+export function chordFor(
+  id: ActionId,
+  overrides: ShortcutOverrides,
+): Chord | undefined {
+  if (overrides[id]) return overrides[id];
+  const action = getAction(id);
+  const chord = action?.defaultChord;
+  // A formatting default that another action's saved key now holds: no key until given a new one.
+  if (
+    chord &&
+    action.group === "Format" &&
+    Object.entries(overrides).some(
+      ([other, c]) => other !== id && sameChord(folded(c), folded(chord)),
+    )
+  ) {
+    return undefined;
+  }
+  return chord;
 }
 
 /** The action a key press triggers, or null. Ctrl counts as Command, as the
@@ -93,13 +153,22 @@ export function resolveChord(
   overrides: ShortcutOverrides,
 ): ActionId | null {
   const pressed = parseChord(event);
-  const folded: Chord = pressed.ctrl && !pressed.meta
-    ? { ...pressed, ctrl: undefined, meta: true }
-    : pressed;
+  const folded: Chord =
+    pressed.ctrl && !pressed.meta
+      ? { ...pressed, ctrl: undefined, meta: true }
+      : pressed;
   const actions = allActions();
-  for (const action of [...actions.filter((a) => !a.fixedChord), ...actions.filter((a) => a.fixedChord)]) {
+  // A key the person chose wins over any default, then the other changeable keys, then fixed ones.
+  const stored = actions.filter((a) => overrides[a.id]);
+  const rest = actions.filter((a) => !overrides[a.id]);
+  for (const action of [
+    ...stored,
+    ...rest.filter((a) => !a.fixedChord),
+    ...rest.filter((a) => a.fixedChord),
+  ]) {
     const chord = chordFor(action.id, overrides);
-    if (chord && (sameChord(chord, pressed) || sameChord(chord, folded))) return action.id;
+    if (chord && (sameChord(chord, pressed) || sameChord(chord, folded)))
+      return action.id;
   }
   return null;
 }
@@ -111,20 +180,28 @@ export function hintFor(id: ActionId, overrides: ShortcutOverrides): string {
 
 /** Ctrl counts as Command when a press is matched (see resolveChord). */
 function folded(chord: Chord): Chord {
-  return chord.ctrl && !chord.meta ? { ...chord, ctrl: undefined, meta: true } : chord;
+  return chord.ctrl && !chord.meta
+    ? { ...chord, ctrl: undefined, meta: true }
+    : chord;
 }
 
 /** Why a chord cannot be given to an action, or null when it can. A chord
  * needs Command, Control or Option (function keys excepted): without one it
  * would swallow ordinary typing. `rebindableOnly` (used when reading saved overrides) ignores
- * clashes with fixed editor keys. */
+ * clashes with fixed keys and with the default keys of formatting actions (they were fixed
+ * editor keys when older overrides were saved, and a stored override is never erased for them). */
 export function chordProblem(
   id: ActionId,
   chord: Chord,
   overrides: ShortcutOverrides,
   rebindableOnly = false,
 ): string | null {
-  if (!chord.meta && !chord.ctrl && !chord.alt && !/^F\d{1,2}$/.test(chord.key)) {
+  if (
+    !chord.meta &&
+    !chord.ctrl &&
+    !chord.alt &&
+    !/^F\d{1,2}$/.test(chord.key)
+  ) {
     return "Add Command, Control or Option to that shortcut.";
   }
   const f = folded(chord);
@@ -132,8 +209,69 @@ export function chordProblem(
     return "That shortcut is reserved by macOS.";
   }
   const other = allActions().find((a) => {
-    const chord = a.id !== id && !(rebindableOnly && a.fixedChord) ? chordFor(a.id, overrides) : undefined;
+    const skip =
+      rebindableOnly &&
+      (a.fixedChord || (a.group === "Format" && !overrides[a.id]));
+    const chord = a.id !== id && !skip ? chordFor(a.id, overrides) : undefined;
     return !!chord && sameChord(folded(chord), f);
   });
   return other ? `That shortcut is taken by ${other.label}.` : null;
+}
+
+export type ShortcutUpdate =
+  | { type: "change"; id: ActionId; chord: unknown }
+  | { type: "reset"; id: ActionId }
+  | { type: "reset-all" }
+  | { type: "replace"; shortcuts: unknown };
+
+export type ShortcutUpdateResult = {
+  next: ShortcutOverrides;
+  applied: number;
+  refused: string[];
+};
+
+/** Computes, validates, and writes every user-initiated shortcut update by one rule. */
+export function updateShortcutSet(
+  update: ShortcutUpdate,
+  current: ShortcutOverrides = getShortcutOverrides(),
+  write: (next: ShortcutOverrides) => void = setShortcutOverrides,
+): ShortcutUpdateResult {
+  // A newly requested key must also yield to formatting actions' default chords.
+  // Saved sets and resets stay lenient so legacy overrides continue to load.
+  if (update.type === "change" && isChord(update.chord)) {
+    const problem = chordProblem(update.id, update.chord, current);
+    if (problem) {
+      return {
+        next: current,
+        applied: 0,
+        refused: [`${update.id}: ${problem}`],
+      };
+    }
+  }
+
+  let candidate: Record<string, unknown>;
+  if (update.type === "replace") {
+    if (
+      !update.shortcuts ||
+      typeof update.shortcuts !== "object" ||
+      Array.isArray(update.shortcuts)
+    ) {
+      return {
+        next: current,
+        applied: 0,
+        refused: ["The shortcut set must be an object."],
+      };
+    }
+    candidate = update.shortcuts as Record<string, unknown>;
+  } else {
+    candidate = { ...current };
+    if (update.type === "change") candidate[update.id] = update.chord;
+    if (update.type === "reset") delete candidate[update.id];
+    if (update.type === "reset-all") candidate = {};
+  }
+
+  const { kept, refused } = checkOverrides(candidate);
+  if (refused.length) return { next: current, applied: 0, refused };
+  write(kept);
+  return { next: kept, applied: Object.keys(kept).length, refused: [] };
 }

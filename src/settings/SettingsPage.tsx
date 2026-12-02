@@ -3,17 +3,22 @@ import type { ReactNode } from "react";
 import { Dropdown } from "../components/Dropdown";
 import { watchScrollFade } from "../components/scrollFade";
 import { Tabs } from "../components/Tabs";
+import { ModalFrame } from "../app/ProjectDialogs";
 import { ExportPanel } from "../export/ExportPanel";
 import { BUILT_IN_FONTS, setInterfaceFont } from "../fonts/registry";
 import type { Project } from "../model";
 import { changedSettings, exportSettings } from "../research/documentSettingsDefaults";
+import { pageLayoutFromExport } from "../page/margins";
 import type { WritingTemplate } from "../templates";
 import { TemplatePicker } from "../research/TemplatePicker";
 import type { ShortcutOverrides } from "../shortcuts/store";
+import { defaultSidebarPreferences, readSidebarPreferences, writeSidebarPreferences } from "../sidebarPreferences";
+import { UpdateBlock } from "../updates/UpdateBlock";
 import { StorageSettings, ThemeSettings } from "./GeneralSettings";
 import { SettingRow, drawsRow } from "./SettingRow";
 import { ShortcutsSettings } from "./ShortcutsSettings";
 import { appearance as appearanceSetting } from "./defs/appearance";
+import { RESET_LABELS } from "./defs/defaults";
 import { allSettings, readSetting, resetSetting, useSetting, writeSetting, type SettingDef, type TabId } from "./store";
 // Loads every file in ./defs, so the whole list exists in the running app.
 import "./registry";
@@ -45,7 +50,11 @@ const NOT_ROWS = new Set([
 ]);
 /** What "Reset all settings" leaves alone, besides every project's own settings: saved things, not settings
  *  (custom looks), and the interface font, which goes back by its own step. Add an id here to keep a setting. */
-const RESET_ALL_KEEPS = new Set(["look.custom", "general.interfaceFont"]);
+const RESET_ALL_KEEPS = new Set(["look.custom", "general.interfaceFont", "prose.ignore", "prose.projectIgnore", "newProject.defaults"]);
+/** "Reset everything" keeps custom looks (saved things) and the ignored words and phrases (typed by the person). */
+const EVERYTHING_KEEPS = new Set(["look.custom", "prose.ignore"]);
+/** Sent after the sidebar's stored width and pin change, so an open sidebar reads them again. */
+const SIDEBAR_PREFS_EVENT = "personal-word:sidebar-prefs-changed";
 /** Blocks that are not plain rows, so a search can still send a person to them. */
 const BLOCKS: { label: string; tab: TabId; keywords: string[]; needsProject?: true }[] = [
   { label: "Theme", tab: "appearance", keywords: ["appearance", "light", "dark", "system", "palette", "color", "colour"] },
@@ -132,12 +141,16 @@ export default function SettingsPage({
   const tab = tabs.some((t) => t.id === asked) ? asked : tabs[0].id;
   const [query, setQuery] = useState("");
   const [resetNote, setResetNote] = useState("");
+  const [askReset, setAskReset] = useState(false);
   const undo = useRef<(() => void) | null>(null);
   const needle = query.trim().toLowerCase();
 
   const resetAll = () => {
-    // Every app setting goes back to its default. Custom looks are saved things, not settings: they stay.
-    const defs = allSettings().filter((def) => def.reach === "app" && !RESET_ALL_KEEPS.has(def.id));
+    // Only what Settings shows goes back to its default (not the hidden values, not file-button rows). Custom looks
+    // and the saved new-project defaults are saved things, not rows' values: they stay.
+    const defs = allSettings().filter(
+      (def) => def.reach === "app" && !RESET_ALL_KEEPS.has(def.id) && !NOT_ROWS.has(def.id) && !def.buttonsOnly && drawsRow(def),
+    );
     const before = defs.map((def) => [def, readSetting(def)] as const);
     const font = document.documentElement.style.getPropertyValue("--ui-font");
     for (const def of defs) resetSetting(def);
@@ -150,7 +163,38 @@ export default function SettingsPage({
       if (font) setInterfaceFont(font);
       setResetNote("");
     };
-    setResetNote("All settings reset. Your custom looks and every project's own settings were kept.");
+    setResetNote(RESET_LABELS.allDone);
+  };
+
+  // Everything the app keeps as a setting (hidden values too) goes back, with the shortcuts; the look the person
+  // made, and the writing, projects and templates, are not settings and stay. Undo brings all of it back.
+  const resetEverything = () => {
+    setAskReset(false);
+    const defs = allSettings().filter((def) => def.reach === "app" && !EVERYTHING_KEEPS.has(def.id));
+    const before = defs.map((def) => [def, readSetting(def)] as const);
+    const font = document.documentElement.style.getPropertyValue("--ui-font");
+    const priorShortcuts = shortcuts;
+    // The sidebar's width and pin sit in the sidebar's own stored object (not a setting); the open sidebar is told.
+    const priorSidebar = readSidebarPreferences(localStorage);
+    for (const def of defs) resetSetting(def);
+    setInterfaceFont(BUILT_IN_FONTS[0]!.stack);
+    onShortcuts({});
+    const setSidebar = (width: number, pinned: boolean) => {
+      writeSidebarPreferences(localStorage, { width, pinned });
+      window.dispatchEvent(new Event(SIDEBAR_PREFS_EVENT));
+    };
+    setSidebar(defaultSidebarPreferences.width, defaultSidebarPreferences.pinned);
+    undo.current = () => {
+      for (const [def, value] of before) {
+        if (value === null) resetSetting(def);
+        else writeSetting(def, value);
+      }
+      if (font) setInterfaceFont(font);
+      onShortcuts(priorShortcuts);
+      setSidebar(priorSidebar.width, priorSidebar.pinned);
+      setResetNote("");
+    };
+    setResetNote(RESET_LABELS.done);
   };
 
   const sidebarRows: ReactNode = project ? (
@@ -186,18 +230,27 @@ export default function SettingsPage({
     </section>
   ) : null;
 
+  // Every goal is this project's own: the same mark and Reset as the other rows.
+  const goalTrail = (atDefault: boolean, reset: () => void) => (
+    <span className="row-trail cluster gap-3">
+      <span className="settings-reach">This project</span>
+      <button type="button" className="settings-text-action settings-reset" disabled={atDefault} onClick={reset}>Reset</button>
+    </span>
+  );
   const goals: ReactNode = project ? (
     <section className="settings-section stack gap-4">
       <h2>Goals</h2>
       <div className="settings-form stack gap-3">
-        <label className="settings-field row gap-3"><span className="settings-label">Total word goal</span>
-          <input type="number" min="1" step="1" value={project.goals?.totalWords ?? ""}
+        <div className="settings-field row gap-3"><span className="settings-label">Total word goal</span>
+          <input type="number" min="1" step="1" aria-label="Total word goal" value={project.goals?.totalWords ?? ""}
             onChange={(event) => onPatchGoal("totalWords", event.target.value)} />
-        </label>
-        <label className="settings-field row gap-3"><span className="settings-label">Daily word goal</span>
-          <input type="number" min="1" step="1" value={project.goals?.dailyWords ?? ""}
+          {goalTrail(project.goals?.totalWords === undefined, () => onPatchGoal("totalWords", ""))}
+        </div>
+        <div className="settings-field row gap-3"><span className="settings-label">Daily word goal</span>
+          <input type="number" min="1" step="1" aria-label="Daily word goal" value={project.goals?.dailyWords ?? ""}
             onChange={(event) => onPatchGoal("dailyWords", event.target.value)} />
-        </label>
+          {goalTrail(project.goals?.dailyWords === undefined, () => onPatchGoal("dailyWords", ""))}
+        </div>
         <div className="settings-field row gap-3">
           <span className="settings-label">Goal scope</span>
           <Dropdown
@@ -209,6 +262,7 @@ export default function SettingsPage({
             ]}
             onChange={(value) => onPatchGoalPreference("scope", value)}
           />
+          {goalTrail(goalScope === "manuscript", () => onPatchGoalPreference("scope", "manuscript"))}
         </div>
         <div className="settings-field row gap-3">
           <span className="settings-label">Goal day</span>
@@ -221,11 +275,13 @@ export default function SettingsPage({
             ]}
             onChange={(value) => onPatchGoalPreference("dayMode", value)}
           />
+          {goalTrail(goalMode === "local", () => onPatchGoalPreference("dayMode", "local"))}
         </div>
-        <label className="settings-field row gap-3"><span className="settings-label">Deadline</span>
-          <input type="date" value={project.goals?.deadline ?? ""}
+        <div className="settings-field row gap-3"><span className="settings-label">Deadline</span>
+          <input type="date" aria-label="Deadline" value={project.goals?.deadline ?? ""}
             onChange={(event) => onPatchGoal("deadline", event.target.value)} />
-        </label>
+          {goalTrail(!project.goals?.deadline, () => onPatchGoal("deadline", ""))}
+        </div>
       </div>
       <p className="settings-help">Current baseline: {baselineWords.toLocaleString()} words on {goalDay}.</p>
     </section>
@@ -241,9 +297,8 @@ export default function SettingsPage({
             ...p.documentSettings,
             ...changedSettings(exportSettings(p.documentSettings), documentSettings),
           },
-          pageLayout: p.pageLayout
-            ? { ...p.pageLayout, margin: documentSettings.marginInches * 96 }
-            : p.pageLayout,
+          // Margins are one set: the screen follows the export margins.
+          pageLayout: pageLayoutFromExport(p.pageLayout, documentSettings),
         }))
       }
     />
@@ -254,18 +309,22 @@ export default function SettingsPage({
     switch (id) {
       case "general":
         return (
-          <section className="settings-section stack gap-4">
-            <h2>Reset</h2>
-            <div className="settings-actions cluster gap-2">
-              <button type="button" className="settings-button" onClick={resetAll}>Reset all settings</button>
-            </div>
-            {resetNote && (
-              <p className="settings-status cluster gap-2" role="status">
-                {resetNote}
-                <button type="button" className="settings-text-action" onClick={() => undo.current?.()}>Undo</button>
-              </p>
-            )}
-          </section>
+          <>
+            <UpdateBlock />
+            <section className="settings-section stack gap-4">
+              <h2>Reset</h2>
+              <div className="settings-actions cluster gap-2">
+                <button type="button" className="settings-button" onClick={resetAll}>{RESET_LABELS.all}</button>
+                <button type="button" className="settings-button" onClick={() => setAskReset(true)}>{RESET_LABELS.everything}</button>
+              </div>
+              {resetNote && (
+                <p className="settings-status cluster gap-2" role="status">
+                  {resetNote}
+                  <button type="button" className="settings-text-action" onClick={() => undo.current?.()}>Undo</button>
+                </p>
+              )}
+            </section>
+          </>
         );
       case "appearance":
         return <ThemeSettings appearance={appearance} onAppearance={setAppearance} />;
@@ -342,6 +401,15 @@ export default function SettingsPage({
   }, [needle, tab, project]);
   return (
     <div className={`settings-page stack gap-4${project ? " project-settings" : ""}`}>
+      {askReset && (
+        <ModalFrame title={RESET_LABELS.title} onCancel={() => setAskReset(false)}>
+          <p className="dialog-body">{RESET_LABELS.body}</p>
+          <div className="dialog-actions cluster gap-4">
+            <button type="button" onClick={() => setAskReset(false)}>{RESET_LABELS.cancel}</button>
+            <button type="button" className="primary destructive" onClick={resetEverything}>{RESET_LABELS.confirm}</button>
+          </div>
+        </ModalFrame>
+      )}
       {heading}
       {search}
       <Tabs

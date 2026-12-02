@@ -67,7 +67,7 @@ export function SettingRow({ def }: { def: SettingDef<any> }) {
     field = (
       <>
         <NumberField label={def.label} value={value} min={control.min} max={control.max} step={control.step} set={(v) => set(v)} />
-        {control.unit && <span className="settings-unit">{control.unit}</span>}
+        {control.unit && <span className="settings-unit row">{control.unit}</span>}
       </>
     );
   } else if (control.kind === "colour") {
@@ -75,17 +75,21 @@ export function SettingRow({ def }: { def: SettingDef<any> }) {
   } else {
     field = <input type="text" aria-label={def.label} value={String(value ?? "")} onChange={(e) => set(e.target.value)} />;
   }
+  // A row that holds only buttons has neither reach mark nor Reset.
+  const buttonsOnly = def.buttonsOnly === true;
   const trail = (
-    <span className="row-trail cluster gap-3">
-      <span className="settings-reach">{def.reach === "project" ? "This project" : "Every project"}</span>
-      <button
-        type="button"
-        className="settings-text-action settings-reset"
-        disabled={same(value, def.default)}
-        onClick={() => resetSetting(def)}
-      >
-        Reset
-      </button>
+    <span className="row-trail row gap-3">
+      {!buttonsOnly && <span className="settings-reach">{def.reach === "project" ? "This project" : "Every project"}</span>}
+      {!buttonsOnly && (
+        <button
+          type="button"
+          className="settings-text-action settings-reset"
+          disabled={same(value, def.default)}
+          onClick={() => resetSetting(def)}
+        >
+          Reset
+        </button>
+      )}
     </span>
   );
   if (control.kind === "toggle") {
@@ -101,7 +105,7 @@ export function SettingRow({ def }: { def: SettingDef<any> }) {
   }
   return (
     <div className="settings-field row gap-3" data-setting={def.id}>
-      <span className="settings-label">{def.label}</span>
+      <span className="settings-label row">{def.label}</span>
       {field}
       {trail}
     </div>

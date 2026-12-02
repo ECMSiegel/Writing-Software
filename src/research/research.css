@@ -46,8 +46,9 @@
   outline: 1px solid var(--accent);
   outline-offset: 1px;
 }
-.research-panel input[type="text"],
-.research-panel input:not([type]),
+/* A text field in a Settings row (Export document's Page header text) keeps the shared field look instead. */
+.research-panel input[type="text"]:not(.settings-field > input),
+.research-panel input:not([type]):not(.settings-field > input),
 .research-panel textarea {
   width: 100%;
   min-width: 0;
@@ -433,7 +434,7 @@ div.project-settings {
   color: var(--text);
 }
 /* Dropdowns and the date field fill the 260 px control column, as the old grid did. */
-.project-settings .settings-field > :is(.dropdown, input:not([type="number"])) {
+.project-settings .settings-field > :is(.dropdown, input:not([type="number"]):not([type="checkbox"])) {
   flex: 0 1 260px;
   min-width: 0;
 }
@@ -441,7 +442,7 @@ div.project-settings {
   width: 100%;
 }
 /* Every control in a Settings row is one control height, so every row is 32. */
-.project-settings .settings-field > input,
+.project-settings .settings-field > input:not([type="checkbox"]),
 .project-settings .settings-search,
 .project-settings .settings-field .dropdown-button,
 .project-settings .settings-button {

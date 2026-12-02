@@ -1,6 +1,7 @@
 import { Dropdown } from "../../components/Dropdown";
 import { hintForLabel, runAction } from "../../actions/registry";
 import { screenplayStyles, screenplayAttributes } from "../../editor/formatting";
+import { onScreenFace } from "../../editor/documentFont";
 import { defineToolbarGroup } from "../core";
 
 defineToolbarGroup({
@@ -39,7 +40,7 @@ defineToolbarGroup({
           label="Paragraph style"
           width={104}
         />
-        {documentSettings?.font === "mono" && (
+        {onScreenFace(documentSettings) === "mono" && (
           <Dropdown
             value={paragraphAttrs.paragraphStyle ?? "action"}
             options={screenplayStyles.map((style) => ({

@@ -1,0 +1,9 @@
+{
+  "id": "Q036",
+  "at": "2026-12-01T20:43:34+00:00",
+  "by": "agent-2624",
+  "task": "T380",
+  "text": "T380 is blocked: MY33 requires storing fetched HTML as a project asset, but the shared contract accepts only PNG/JPEG and PDF and Rust validates those types. The plan explicitly says to stop and ask if non-image data is refused or Rust validates asset types. May MY33 extend asset storage to safely support text/html, with a coordinated file reservation for src-tauri/src/store.rs and the project archive paths (currently MY28 owns store.rs), or should it use a different approved storage design?",
+  "status": "resolved",
+  "resolution": "Owner 2026-12-01: allow HTML in the file store. Conditions in team/DECISIONS.md, owner answer (11)."
+}

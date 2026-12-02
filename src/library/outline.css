@@ -14,6 +14,11 @@
   --col-words: 6em;
   --col-sections: 7.5em;
   --col-added: 7.5em;
+  /* A custom column starts narrower than a built-in, and the name never shrinks below its own track
+     minimum (small enough that a deep row, whose indent takes width from the name, never pushes the
+     columns out of line), so a second or third column cannot squeeze the names to "Es...". */
+  --col-prop: 7.5em;
+  --col-name: 6em;
 }
 
 /* Two classes: layout.css loads after this file, and .row would otherwise win `display`. */
@@ -67,6 +72,18 @@
 .outline .col-added {
   grid-column: added;
 }
+.outline .col-prop {
+  min-width: 0;
+}
+/* A project row's cells sit beside its open button (a button cannot hold inputs): same grid row,
+   and everything but the property fields lets a click through so the whole row still opens it. */
+.outline .project-row > .outline-cell {
+  grid-row: 1;
+  pointer-events: none;
+}
+.outline .project-row > .outline-cell.col-prop {
+  pointer-events: auto;
+}
 .outline .delete-entry {
   grid-column: trash;
   /* With .flush-end the trash ink, not its slot, sits on the row's end edge. */
@@ -77,6 +94,7 @@
    tracks, so the whole row (bar the trash) opens the project. */
 .outline .outline-open {
   grid-column: icon / trash;
+  grid-row: 1;
   display: grid;
   grid-template-columns: subgrid;
   align-items: center;
@@ -135,6 +153,11 @@
 .outline .outline-cell.col-edited {
   color: var(--text);
 }
+.outline .outline-cell.col-prop:focus-within {
+  position: relative;
+  z-index: var(--layer-popover);
+  overflow: visible;
+}
 
 /* Header: small muted labels; the sorted one in the text colour with its arrow. Column labels
    are right-aligned like their values; the arrow sits on the side away from the shared edge. */
@@ -143,6 +166,7 @@
   justify-content: flex-end;
   align-self: stretch;
   min-width: 0;
+  position: relative;
 }
 .outline .outline-heading.col-name {
   justify-content: flex-start;
@@ -172,6 +196,71 @@
 .outline .outline-sort[data-active] {
   color: var(--text);
 }
+.outline .outline-filter-note {
+  font-size: var(--type-small);
+  color: var(--muted);
+}
+.outline .outline-filter-mark {
+  color: var(--accent);
+  font-size: var(--type-small);
+}
+/* The resize edge: 8 px centred on the boundary between two headers (owner-approved exception to the
+   24 px hit-area rule, 2026-12-01: resizing also has a keyboard path). It reaches 4 px into each
+   header and no further; z-index lifts it over the next header, which paints later. */
+.outline .outline-resize {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: -4px;
+  width: 8px;
+  padding: 0;
+  z-index: 1;
+  cursor: col-resize;
+  opacity: 0;
+  background: linear-gradient(var(--accent), var(--accent)) center / 2px 100% no-repeat;
+}
+.outline .outline-resize:hover,
+.outline .outline-resize:focus-visible {
+  opacity: 1;
+}
+.outline .outline-property-input {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  font: inherit;
+  text-align: end;
+}
+.outline .outline-property-input:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+.outline .outline-property-date-input {
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--paper);
+  font-family: var(--ui-font);
+  font-size: var(--type-small);
+  text-align: start;
+}
+.outline .outline-property-date-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.outline .outline-property-dropdown {
+  display: flex;
+  width: 100%;
+}
+.outline .outline-property-dropdown .dropdown-button {
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--paper);
+  font-family: var(--ui-font);
+  font-size: var(--type-small);
+  text-align: end;
+}
 
 /* Narrow windows: no header; rows show Name and Edited only. */
 @media (max-width: 700px) {
@@ -182,6 +271,9 @@
     grid-template-columns: var(--outline-template-narrow);
   }
   .outline .outline-row :is(.col-words, .col-sections, .col-added) {
+    display: none;
+  }
+  .outline .outline-row .col-prop {
     display: none;
   }
 }

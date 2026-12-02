@@ -58,6 +58,13 @@ function beforeCsp(html: string): string | null {
 }
 
 describe("buildPrintHtml", () => {
+  it("uses the selected paper size from the shared six-paper list", () => {
+    const html = buildPrintHtml(hostileProject(), {
+      geometry: { paper: "legal", marginInches: 1 },
+    });
+    expect(html).toContain("min-height: 862pt");
+  });
+
   it("escapes imported text, titles and note ids so no markup or script escapes", () => {
     const html = buildPrintHtml(hostileProject(), {
       geometry: { paper: "letter", marginInches: 1 },
@@ -88,19 +95,31 @@ describe("probe fixtures", () => {
   it("are schema-valid projects whose image asset ids are the SHA-256 of the embedded bytes", async () => {
     const fixtures = await buildProbeFixtures({ hostilePort: 9 });
     const positive = fixtures.filter((f) => f.kind === "positive");
-    expect(positive.map((f) => f.name).sort()).toEqual(["a4", "letter", "note-flow"]);
+    expect(positive.map((f) => f.name).sort()).toEqual([
+      "a4",
+      "letter",
+      "note-flow",
+    ]);
     for (const f of positive) {
       expect(() => validateProject(f.request.snapshot)).not.toThrow();
       expect(f.request.layoutVersion).toBe("native-v2");
     }
     const letter = positive.find((f) => f.name === "letter")!;
-    const ids = [...letter.request.pagesHtml.matchAll(/data-asset-id="([0-9a-f]{64})"/g)].map((m) => m[1]);
+    const ids = [
+      ...letter.request.pagesHtml.matchAll(/data-asset-id="([0-9a-f]{64})"/g),
+    ].map((m) => m[1]);
     expect(ids.length).toBe(1);
-    const srcs = [...letter.request.pagesHtml.matchAll(/src="data:image\/png;base64,([^"]+)"/g)].map((m) => m[1]);
+    const srcs = [
+      ...letter.request.pagesHtml.matchAll(
+        /src="data:image\/png;base64,([^"]+)"/g,
+      ),
+    ].map((m) => m[1]);
     expect(srcs.length).toBe(1);
     const bytes = Uint8Array.from(atob(srcs[0]), (c) => c.charCodeAt(0));
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-    expect(Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("")).toBe(ids[0]);
+    expect(
+      Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join(""),
+    ).toBe(ids[0]);
     expect(JSON.stringify(letter.request.snapshot)).toContain(ids[0]);
   });
 });

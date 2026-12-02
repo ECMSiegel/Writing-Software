@@ -1,0 +1,9 @@
+{
+  "id": "Q039",
+  "at": "2026-12-01T22:55:30+00:00",
+  "by": "agent-16d8",
+  "task": "T374",
+  "text": "T374 is blocked: The remaining MY27 acceptance gaps require edits in src/export/pdf/index.ts and src/Writer.tsx. team.py owner confirms the PDF path is reserved by active T375 (agent-14b6), and Writer.tsx is reserved by T362 in review (agent-7aef). I cannot finish or verify the visible editor and PDF integration until the coordinator routes/releases those paths. Existing MY27 core and DOCX implementation is already present; do not redo it. Coordinator question: route narrow integration edits after owner paths clear, or tell me which reservation to coordinate with first.",
+  "status": "resolved",
+  "resolution": "See team/DECISIONS.md, owner answers 2026-12-01 (16), and coordinator message #1353."
+}

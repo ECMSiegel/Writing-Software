@@ -5,13 +5,12 @@ import type { paperGeometry } from "./formatting";
 type Props = {
   pages: number;
   geometry: ReturnType<typeof paperGeometry>;
-  margin: number;
   settings: DocumentSettings;
   templateId: string | undefined;
 };
 
 /** The page header text and number, drawn in one corner of every page sheet. */
-export function PageLabels({ pages, geometry, margin, settings, templateId }: Props) {
+export function PageLabels({ pages, geometry, settings, templateId }: Props) {
   const position = pageLabelPosition(settings);
   const atTop = position.startsWith("top");
   const centred = position.endsWith("center");
@@ -29,12 +28,14 @@ export function PageLabels({ pages, geometry, margin, settings, templateId }: Pr
             data-position={position}
             aria-hidden="true"
             style={{
-              top: atTop ? sheetTop + margin / 2 : sheetTop + geometry.height - margin / 2,
+              top: atTop
+                ? sheetTop + geometry.margins.top / 2
+                : sheetTop + geometry.height - geometry.margins.bottom / 2,
               ...(position.endsWith("left")
-                ? { left: margin }
+                ? { left: geometry.margins.left }
                 : centred
                   ? { left: "50%" }
-                  : { right: margin }),
+                  : { right: geometry.margins.right }),
               transform: centred ? "translate(-50%, -50%)" : "translateY(-50%)",
             }}
           >

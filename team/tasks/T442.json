@@ -1,0 +1,57 @@
+{
+  "id": "T442",
+  "title": "MIY MY64b -- test-slot.sh: a run stopped while waiting must never remove another run's lock",
+  "description": "From the Opus audit of T426 (section 'Opus audit, 2026-12-01' in docs/agent-work/2026-12-01-make-it-yours/notes/MY64.md has the reproduction with a slow-mkdir wrapper on scratch lock folders). In scripts/test-slot.sh: release() removes a lock folder ONLY when its owner.txt ends with pid=<this script's pid> (drop the 'no owner.txt counts as mine' case); set held only AFTER mkdir succeeds. Also: clear_port records the listeners on the slot's port BEFORE the command starts and never kills those. Proof with the audit's scratch test (never the real lock folders). Replace the script with one mv of a complete new file; keep the command line and variable names. bash 3.2; never rm -rf. Tooling only. Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "scripts/test-slot.sh",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY64b.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T04:41:16+00:00",
+  "claimed_at": "2026-12-02T04:41:56+00:00",
+  "updated_at": "2026-12-02T05:02:35+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-9ce2",
+    "at": "2026-12-02T05:02:35+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus agent-9ce2). Read all of scripts/test-slot.sh (bash 3.2, bash -n OK). release() (122-132) removes a lock only when owner.txt matches pid=$$ at end of line; held is set only after mkdir succeeds (try, 150-153); listeners are recorded at 180 after the slot is taken and before the command, and clear_port kills only new_listeners. old-scratch vs new-scratch differ in exactly these three changes plus -h text. Ran on my own scratch copy (scratchpad locks, ports 1492/1493, slow-mkdir wrapper, TERM at 1.5 s): both foreign empty locks survive (plain and --slot1); foreign owner pid=99999 survives; normal run, exit 7 and a TERMed sleep each exit 0/7/143 and leave no lock; four concurrent runs: two held slots 2 and 1, the other two waited and got them only after release (no sharing). Listener: pre-started server on 127.0.0.1:1492 survived; one the command started on ::1:1492 was cleared ('clearing leftover listener(s) ... 12930'). (My first listener attempt on 127.0.0.2 never bound; the ::1 run is the evidence.) Notes, not blocking: (1) As documented, a signal while a mkdir that SUCCEEDS is running (or before owner.txt is written) leaks this run's own lock with no owner.txt: reproduced with the slow wrapper (cases D/E). Real window is a few ms per poll. The -h recovery says 'check the run named in owner.txt', which will not exist in that case: suggest wording 'if owner.txt is missing, check pgrep -fl test-slot shows no run waiting or holding this slot'. (2) A listener someone else starts on the slot's port during the run counts as new and is killed (e.g. the owner starting tauri dev on 1420 mid slot-1 run); -h says 'your own dev server on 1420 is never touched', true only if it was already running. (3) A test server leaked by a KILLed run is now never cleared by later runs; with reuseExistingServer false and --strictPort the next run fails loudly on the port, and the lsof recovery covers it."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T04:41:16+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:41:56+00:00",
+      "agent": "agent-7803",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:43:35+00:00",
+      "agent": "agent-7803",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:48:52+00:00",
+      "agent": "agent-7803",
+      "event": "review requested",
+      "note": "release() only removes a lock whose owner.txt ends pid=$$; held set after mkdir; clear_port spares pre-existing listeners. Slow-mkdir race: old copy lost a foreign lock (exit=143, GONE), new copy exit=143 both SURVIVED (plain and --slot1). Normal/failing(7)/TERMed(143) runs release; pre-started listener survives, command-started cleared. bash -n OK; real smoke printed slot=1 port=1420 out=dist. Details: notes/MY64b.md"
+    },
+    {
+      "at": "2026-12-02T05:02:35+00:00",
+      "agent": "agent-9ce2",
+      "event": "approved",
+      "note": "APPROVE (Opus agent-9ce2). Read all of scripts/test-slot.sh (bash 3.2, bash -n OK). release() (122-132) removes a lock only when owner.txt matches pid=$$ at end of line; held is set only after mkdir succeeds (try, 150-153); listeners are recorded at 180 after the slot is taken and before the command, and clear_port kills only new_listeners. old-scratch vs new-scratch differ in exactly these three changes plus -h text. Ran on my own scratch copy (scratchpad locks, ports 1492/1493, slow-mkdir wrapper, TERM at 1.5 s): both foreign empty locks survive (plain and --slot1); foreign owner pid=99999 survives; normal run, exit 7 and a TERMed sleep each exit 0/7/143 and leave no lock; four concurrent runs: two held slots 2 and 1, the other two waited and got them only after release (no sharing). Listener: pre-started server on 127.0.0.1:1492 survived; one the command started on ::1:1492 was cleared ('clearing leftover listener(s) ... 12930'). (My first listener attempt on 127.0.0.2 never bound; the ::1 run is the evidence.) Notes, not blocking: (1) As documented, a signal while a mkdir that SUCCEEDS is running (or before owner.txt is written) leaks this run's own lock with no owner.txt: reproduced with the slow wrapper (cases D/E). Real window is a few ms per poll. The -h recovery says 'check the run named in owner.txt', which will not exist in that case: suggest wording 'if owner.txt is missing, check pgrep -fl test-slot shows no run waiting or holding this slot'. (2) A listener someone else starts on the slot's port during the run counts as new and is killed (e.g. the owner starting tauri dev on 1420 mid slot-1 run); -h says 'your own dev server on 1420 is never touched', true only if it was already running. (3) A test server leaked by a KILLed run is now never cleared by later runs; with reuseExistingServer false and --strictPort the next run fails loudly on the port, and the lsof recovery covers it."
+    }
+  ]
+}

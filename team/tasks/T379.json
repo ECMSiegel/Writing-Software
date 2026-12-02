@@ -1,0 +1,95 @@
+{
+  "id": "T379",
+  "title": "MIY MY32 -- Automatic backups to a folder you choose, with a readable copy",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY32 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY32.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src-tauri/capabilities/default.json",
+    "src-tauri/src/backup.rs",
+    "src/app/overlays/BackupTimer.tsx",
+    "src/native/backup.test.ts",
+    "src/native/backup.ts",
+    "src/settings/BackupBlock.tsx",
+    "src/settings/defs/backup.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY32.md",
+    "tests/my-backups.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/my32-shots"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:45+00:00",
+  "claimed_at": "2026-12-01T21:42:18+00:00",
+  "updated_at": "2026-12-02T01:05:39+00:00",
+  "handoff": {
+    "by": "agent-e52e",
+    "at": "2026-12-01T21:40:07+00:00",
+    "text": "REJECT (Opus review, agent-e52e). Verified: TSC clean (exit 0); UNIT(backup.test.ts) 3/3; CARGO backup 4/4 inside the full run (112 passed, 1 failed = search timing test, not this task); the old \"Choose to keep 5, 10 or 30\" failure is fixed (fixture now uses 5); capabilities diff is exactly +\"dialog:allow-open\"; tempdirs only; no test files in settings/defs or app/overlays; defaults: folder \"\" = off, keep 10, and BackupTimer does nothing with folder empty (today's behaviour unchanged); screenshots light/dark inspected, fine.\nAnswers: (1) Pruning is confined to <chosen>/<safe title> (<id8>)/ and only to entries named exactly YYYY-MM-DD HHmm that are real directories (no symlinks) holding a regular marker file whose projectId equals this full id. Documents folder, a folder holding other projects' backups, or user folders: untouched. The projects root and folders inside it are refused. Titles cannot escape: / \\ : and control chars become spaces, and the \" (id8)\" suffix means the name can never be \"..\". Remaining risk is only a filesystem race (TOCTOU), acceptable. (2) The SQLite file is not copied at all; the backup copies the portable mirrors (project.json, manuscript.txt, fragments.txt) after sync_mirrors flushes this project, and loading a project marks stale mirrors dirty (store.rs:361), so the copy matches the last saved revision; each mirror is written by atomic rename. WAL is not involved. (3) The marker is written last; on any copy error the folder this call created is removed; a crash leaves an unmarked folder that is never listed or pruned. A failed backup returns before pruning.\nRequired changes:\n1. Images are never backed up. backup.rs:307 copies from <project>/assets, but the store writes images to <project>/attachments/<assetId>.png|jpg (store.rs:424-440). In real storage `assets` does not exist, copy_images returns Ok and copies nothing. The test passes only because its hand-made fixture creates assets/. Copy from `attachments` (into `attachments` in the backup, so project.json plus the folder can be re-imported), and build the test fixture through Store (save a project with an image) so the test fails against the current code.\n2. T352 ruling (3) is not met: never allow / or the home folder. checked_folder accepts both, and backup_now/list_backups then pass them to allow_backup_folder, which makes reveal_path accept anything in the home folder. Refuse \"/\" and the home folder (canonical compare with dirs/home env) in checked_folder, with a cargo test.\n3. The pruning test cannot fail where it matters: its \"unrelated\" folder is outside the project folder, so it was never a candidate. Add cases INSIDE <title> (<id8>)/: a dated folder without a marker, a dated folder with another project's marker, a dated symlink to a folder, and a non-date name with a valid marker; all must survive. Also a test that keep 3 is refused by backup_at.\n4. BackupTimer has no back-off: a failure (e.g. drive unplugged) notifies again every hour, on every project switch and on every close; one failing project also stops the loop for the others. After a failure for a folder, do not retry or notify again for that folder until a day has passed or the folder setting changes; handle each project's error inside the loop.\nNotes (not blocking): (a) backup.rs:151-152 builds a sorted list that is never used, and an error there reports failure for a backup that already succeeded: delete it. (b) Exclude `target` from pruning so a clock moved backwards cannot delete the backup just made. (c) After a project rename, backups under the old title folder are never pruned (safe direction; total can exceed keep). (d) Folder names use UTC time (2026-12-01 1405 shown at 09:05 EST): owner question below. (e) Preview wrapper accepts keep=2, native refuses it; make preview refuse values other than 5/10/30. (f) Commands are sync, so a large copy runs on the main thread; consider `async` later. (g) The close backup runs after queue.flush in App onClose, good; two triggers racing on the same project can make the second prune hit NotFound and report an error: treat NotFound in remove_dir_all as success.\nRulings: keep argument on backup_now ACCEPTED (values other than 5/10/30 refused in both the command and backup_at; verified). \"Choose...\", \"Back up now\", \"Show in Finder\" typed inside BackupBlock: ACCEPTED as text of a custom setting control, not actions; if MY21 later wants them in the palette they move to src/actions/defs.\nOwner questions: (Q1) dated folder names in UTC or local time? Recommend local time (the owner reads these in Finder). (Q2) should source PDFs stored in attachments/ also be copied? Recommend yes, they are the owner's files and the backup should restore the project whole. Both are unproven natively: no native run; the folder picker and real backups remain CLAIMED."
+  },
+  "review": {
+    "by": "agent-0b13",
+    "at": "2026-12-02T01:05:39+00:00",
+    "verdict": "approved",
+    "note": "Approved after fresh re-review. Focused offline Cargo backup tests 12/12; preview Vitest 5/5; TSC, rustfmt and scoped diff-check pass. Fresh built preview Playwright backup settings spec 2/2; light/dark screenshots refreshed and inspected. Attachment copying, root/home refusal, retention validation, pruning protections and backdated-clock behavior are covered. Native Mac WebKit and owner’s real folder selection remain unverified."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:45+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:40:26+00:00",
+      "agent": "agent-47d1",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:40:42+00:00",
+      "agent": "agent-47d1",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:15:08+00:00",
+      "agent": "agent-47d1",
+      "event": "review requested",
+      "note": "Implemented selected-folder project backups with readable copies, retention pruning, daily and close triggers, Storage controls, and native/dialog capability. Verified valid fail-first against the MY06 stub; Vitest 3/3; Cargo backup-filtered suite 7/7; rustfmt; TypeScript build check exit 0; Vite build; Playwright light/dark UI 2/2 with inspected screenshots. Native WebKit remains unverified. Coordinator approved adding keep to the native command; see MY32.md."
+    },
+    {
+      "at": "2026-12-01T21:40:07+00:00",
+      "agent": "agent-e52e",
+      "event": "rejected",
+      "note": "REJECT (Opus review, agent-e52e). Verified: TSC clean (exit 0); UNIT(backup.test.ts) 3/3; CARGO backup 4/4 inside the full run (112 passed, 1 failed = search timing test, not this task); the old \"Choose to keep 5, 10 or 30\" failure is fixed (fixture now uses 5); capabilities diff is exactly +\"dialog:allow-open\"; tempdirs only; no test files in settings/defs or app/overlays; defaults: folder \"\" = off, keep 10, and BackupTimer does nothing with folder empty (today's behaviour unchanged); screenshots light/dark inspected, fine.\nAnswers: (1) Pruning is confined to <chosen>/<safe title> (<id8>)/ and only to entries named exactly YYYY-MM-DD HHmm that are real directories (no symlinks) holding a regular marker file whose projectId equals this full id. Documents folder, a folder holding other projects' backups, or user folders: untouched. The projects root and folders inside it are refused. Titles cannot escape: / \\ : and control chars become spaces, and the \" (id8)\" suffix means the name can never be \"..\". Remaining risk is only a filesystem race (TOCTOU), acceptable. (2) The SQLite file is not copied at all; the backup copies the portable mirrors (project.json, manuscript.txt, fragments.txt) after sync_mirrors flushes this project, and loading a project marks stale mirrors dirty (store.rs:361), so the copy matches the last saved revision; each mirror is written by atomic rename. WAL is not involved. (3) The marker is written last; on any copy error the folder this call created is removed; a crash leaves an unmarked folder that is never listed or pruned. A failed backup returns before pruning.\nRequired changes:\n1. Images are never backed up. backup.rs:307 copies from <project>/assets, but the store writes images to <project>/attachments/<assetId>.png|jpg (store.rs:424-440). In real storage `assets` does not exist, copy_images returns Ok and copies nothing. The test passes only because its hand-made fixture creates assets/. Copy from `attachments` (into `attachments` in the backup, so project.json plus the folder can be re-imported), and build the test fixture through Store (save a project with an image) so the test fails against the current code.\n2. T352 ruling (3) is not met: never allow / or the home folder. checked_folder accepts both, and backup_now/list_backups then pass them to allow_backup_folder, which makes reveal_path accept anything in the home folder. Refuse \"/\" and the home folder (canonical compare with dirs/home env) in checked_folder, with a cargo test.\n3. The pruning test cannot fail where it matters: its \"unrelated\" folder is outside the project folder, so it was never a candidate. Add cases INSIDE <title> (<id8>)/: a dated folder without a marker, a dated folder with another project's marker, a dated symlink to a folder, and a non-date name with a valid marker; all must survive. Also a test that keep 3 is refused by backup_at.\n4. BackupTimer has no back-off: a failure (e.g. drive unplugged) notifies again every hour, on every project switch and on every close; one failing project also stops the loop for the others. After a failure for a folder, do not retry or notify again for that folder until a day has passed or the folder setting changes; handle each project's error inside the loop.\nNotes (not blocking): (a) backup.rs:151-152 builds a sorted list that is never used, and an error there reports failure for a backup that already succeeded: delete it. (b) Exclude `target` from pruning so a clock moved backwards cannot delete the backup just made. (c) After a project rename, backups under the old title folder are never pruned (safe direction; total can exceed keep). (d) Folder names use UTC time (2026-12-01 1405 shown at 09:05 EST): owner question below. (e) Preview wrapper accepts keep=2, native refuses it; make preview refuse values other than 5/10/30. (f) Commands are sync, so a large copy runs on the main thread; consider `async` later. (g) The close backup runs after queue.flush in App onClose, good; two triggers racing on the same project can make the second prune hit NotFound and report an error: treat NotFound in remove_dir_all as success.\nRulings: keep argument on backup_now ACCEPTED (values other than 5/10/30 refused in both the command and backup_at; verified). \"Choose...\", \"Back up now\", \"Show in Finder\" typed inside BackupBlock: ACCEPTED as text of a custom setting control, not actions; if MY21 later wants them in the palette they move to src/actions/defs.\nOwner questions: (Q1) dated folder names in UTC or local time? Recommend local time (the owner reads these in Finder). (Q2) should source PDFs stored in attachments/ also be copied? Recommend yes, they are the owner's files and the backup should restore the project whole. Both are unproven natively: no native run; the folder picker and real backups remain CLAIMED."
+    },
+    {
+      "at": "2026-12-01T21:42:18+00:00",
+      "agent": "agent-499c",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:42:24+00:00",
+      "agent": "agent-499c",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T23:41:10+00:00",
+      "agent": "agent-499c",
+      "event": "review requested",
+      "note": "Re-review repair complete. Rust now backs up every regular attachment (images and source PDFs), refuses root/home destinations, uses local-time folder names with UTC madeAt markers, and preserves the new backup during backdated-clock pruning. BackupTimer retries/notifies at most once per folder per day and catches each project error independently. Verified: native backup focused Cargo 12/12; preview unit 5/5; npx tsc -b clean; npm run build; backup Playwright spec 2/2 light/dark with fresh screenshots inspected; rustfmt and diff checks clean. No native Mac/WebKit run; owner should hand-test folder selection/backup before final acceptance."
+    },
+    {
+      "at": "2026-12-02T01:05:39+00:00",
+      "agent": "agent-0b13",
+      "event": "approved",
+      "note": "Approved after fresh re-review. Focused offline Cargo backup tests 12/12; preview Vitest 5/5; TSC, rustfmt and scoped diff-check pass. Fresh built preview Playwright backup settings spec 2/2; light/dark screenshots refreshed and inspected. Attachment copying, root/home refusal, retention validation, pruning protections and backdated-clock behavior are covered. Native Mac WebKit and owner’s real folder selection remain unverified."
+    }
+  ]
+}

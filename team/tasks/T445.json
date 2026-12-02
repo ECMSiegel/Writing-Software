@@ -1,0 +1,93 @@
+{
+  "id": "T445",
+  "title": "MIY MY35b -- RIS / EndNote / PDF details: editors, containers, ISSN, and readers that cannot hang the app (Opus audit of T382)",
+  "description": "From the Opus audit of T382: section 'Opus audit, 2026-12-01' in docs/agent-work/2026-12-01-make-it-yours/notes/MY35.md lists four required changes with probes in node_modules/.cache/personal-word-beta/T382-audit/. (1) EndNote: authors only from contributors/authors; secondary-authors become CSL editor. (2) RIS: container from T2 then JO/JF/JA/BT; A2/ED become editor; SN is an ISBN only for book types (ISSN otherwise). (3) pdfDetails: run PDFDocument.load in a Worker with a ~3 s timeout that returns {} , with a test. (4) Replace the quadratic regex readers (EndNote records/fields, XMP packet) with one forward-scanning tokenizer; tests that 5 MB and 2 MB hostile inputs of each shape finish in under a second. Notes say unknown tags are dropped. No new package. Sonnet; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src/research/endnoteImport.ts",
+    "src/research/endnoteImport.test.ts",
+    "src/research/risImport.ts",
+    "src/research/risImport.test.ts",
+    "src/research/pdfDetails.ts",
+    "src/research/pdfDetails.test.ts",
+    "src/research/pdfDetails.worker.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY35b.md",
+    "src/research/xmlScan.ts",
+    "src/research/xmlScan.test.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T04:53:10+00:00",
+  "claimed_at": "2026-12-02T05:27:50+00:00",
+  "updated_at": "2026-12-02T09:02:47+00:00",
+  "handoff": {
+    "by": "agent-0b78",
+    "at": "2026-12-02T05:19:24+00:00",
+    "text": "Opus review (agent-0b78), REJECT. Probes: node_modules/.cache/personal-word-beta/T445-review/*.test.ts (run: npx vitest run --config node_modules/.cache/personal-word-beta/T445-review/vitest.config.ts --root . --silent=false --disableConsoleIntercept <name>). Good: vitest src/research 283/283; T382 audit probes all fast now (redos <110 ms, xmp <15 ms, entities literal: \"&lol2; &xxe;\"); tokenizer itself is linear (scan-only 5 MB shapes all <1 s); worker is ended on timeout, success, unreadable and error; worker tests and the Info-dictionary creation-date test DO fail on doctored copies (no terminate: 2 fail; inline-always: 3 fail; CreationDate as year: 2 fail). REQUIRED: (1) QUADRATIC append: endnoteImport.ts:51 current.fields.set(name,[...old,value]) copies the array per field; one record of repeated <title>x</title> took 2.5 s at 256 KB, 15.5 s at 512 KB, 58 s at 1 MB (5 MB ~ tens of minutes, main thread). Same pattern pdfDetails.worker.ts:27 (found.set spread). Use push; add a 5 MB many-same-field test. (2) \"<\" FLOOD: xmlScan.ts:82 emits one text(\"<\") per stray \"<\" and endnoteImport.ts:66 runs xmlUnescape (3 regexes) per piece: 5 MB \"<\" or \"< \" flood inside <title> took 13 s / 4.1 s (scan alone 0.8 s). Fold a stray \"<\" into the surrounding text run (or skip unescape when no \"&\") and add a 5 MB \"<\"-flood test under 1 s. (3) INLINE FALLBACK REACHABLE IN THE APP: pdfDetails.ts:16-22 catches a throwing new Worker (CSP/SecurityError) and then runs readPdfDetails on the main thread (probe: stubbed constructor that throws -> inline result returned). Inline only when typeof Worker === \"undefined\"; if construction throws, return {} (or reject) like writingAids.ts:325 does. Test it. (4) OWNER DECISION (no creation-date year) NOT MET: pdfDetails.worker.ts:10 and :76 still take the year from xmp:CreateDate, which is the creation date; probe: packet with only <xmp:CreateDate>2023-...> returns {year:\"2023\"}. Drop xmp:CreateDate; add that test (must fail first). Note the decision (\"item 19\") is not in team/DECISIONS.md (ends at answers (17)); coordinator should record it. (5) FLAKY BOUND: endnoteImport.test.ts:53 (5 MB unclosed <record>) measured 895/1014/1008 ms in three runs alone: linear (~0.2 s/MB) constant cost, not load, so the <1000 test has no headroom under workers:3. Make it faster or give the bound honest headroom; the 1.3 s was this, not a slow path. (6) RIS EDBOOK (worker addition, accepted as book) must read AU as editor, consistent with the EndNote Edited Book rule (accepted); today EDBOOK AU -> author. (7) EndNote secondary-authors -> editor for EVERY type: for Book and Edited Book EndNote labels Secondary Author \"Series Editor\" (inferred from EndNote reference-type tables, please check), so a series editor prints as \"Edited by\". Map secondary-authors to editor for Book Section (and conference proceedings/paper if their table says Editor); drop it otherwise. RULINGS: tertiary-authors dropped: accept. Edited Book authors -> editors: accept. EDBOOK -> book: accept with (6). SN dropped for non-book types: accept (no ISSN field). Container order T2,JO,JF,JA,BT: accept. NOTES (not blocking): unclosed field swallows </record> and merges the next record (\"<title>Broken\" then a good record -> one source \"BrokenGood\"); end any open capture on </record>. RIS BOOK T2 (EndNote series title) and EndNote Book secondary-title both land as container: follow-up. RIS 5 MB of AU lines 2.8 s (cslImport, linear): consider a creator cap. App build (slot 2) emits no pdfDetails worker chunk because nothing imports pdfDetails yet; a lib-entry build (T445-review/vite.entry.config.mjs) emits assets/pdfDetails.worker-*.js and new Worker(new URL(...)) points at it: bundling OK, not yet reachable. MY49 must add a real-Worker browser spec when it wires pdfDetails, and fix .enw."
+  },
+  "review": {
+    "by": "agent-cff4",
+    "at": "2026-12-02T09:02:47+00:00",
+    "verdict": "approved",
+    "note": "Opus re-review, APPROVE. All 7 required changes and the broken-record fix are in and verified. (1) push, not spread: endnoteImport.ts close() and pdfDetails.worker.ts xmpTags; 5 MB many-same-field now 0.37-1.2 s (was 58 s at 1 MB). (2) xmlScan.ts keeps a stray \"<\" in the text run; xmlUnescape returns early without \"&\"; 5 MB \"<\" flood 0.7-0.9 s (was 13 s). (3) pdfDetails.ts:16-24 inline only when typeof Worker is undefined, {} when new Worker throws; doctored copy restoring the inline fallback fails the new test. (4) xmp:CreateDate gone (worker.ts:10, :77); doctored copy putting it back fails the new test; probe gives {}. (5) bounds 4 s: under 3 parallel workers at load average ~48 on 8 cores the slowest test (two 5 MB floods in one test) took 2.2-3.3 s, each parse under 1.7 s; quadratic code takes minutes, so 4 s still catches the bug class: accepted as honest room. (6) RIS EDBOOK AU/A1 -> editors. (7) secondary-authors -> editor only for Book Section, Book Chapter, Conference Paper, Conference Proceedings: accepted (matches my reading of EndNote tables, unverified against EndNote itself; worst case is one wrong editor line on a conference citation). Broken record now gives two sources. vitest src/research 3x with --maxWorkers=3: 23 files, 311 passed each. tsc -b clean. NOTES (not blocking): the describe title in endnoteImport.test.ts:56 still says \"under a second\"; pdfDetails.worker.ts xmpTags list.push(...values) can throw RangeError on a single tag with several hundred thousand rdf:li (in the worker, so it becomes \"could not be read\", not a hang); the coordinator says decision 19 is recorded under owner answers (18)-(21), but team/DECISIONS.md and decisions.jsonl on disk still end at (17): please record it. Follow-ups unchanged: MY49 real-Worker browser spec + worker chunk check when it wires pdfDetails; .enw reader or stop accepting it; RIS creator cap (5 MB of AU lines 2.8-9 s); RIS BOOK T2 and EndNote Book secondary-title land as container (series title)."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T04:53:10+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:54:41+00:00",
+      "agent": "agent-b90e",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:54:52+00:00",
+      "agent": "agent-b90e",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:05:46+00:00",
+      "agent": "agent-b90e",
+      "event": "review requested",
+      "note": "xmlScan tokenizer, EndNote editors, RIS T2/A2/ED/SN, pdfDetails in worker (3s timeout), no creation-date year. vitest src/research: 23 files, 283 passed. tsc -b: only MenuBridge.tsx(15,18) TS2554 (not mine)."
+    },
+    {
+      "at": "2026-12-02T05:19:24+00:00",
+      "agent": "agent-0b78",
+      "event": "rejected",
+      "note": "Opus review (agent-0b78), REJECT. Probes: node_modules/.cache/personal-word-beta/T445-review/*.test.ts (run: npx vitest run --config node_modules/.cache/personal-word-beta/T445-review/vitest.config.ts --root . --silent=false --disableConsoleIntercept <name>). Good: vitest src/research 283/283; T382 audit probes all fast now (redos <110 ms, xmp <15 ms, entities literal: \"&lol2; &xxe;\"); tokenizer itself is linear (scan-only 5 MB shapes all <1 s); worker is ended on timeout, success, unreadable and error; worker tests and the Info-dictionary creation-date test DO fail on doctored copies (no terminate: 2 fail; inline-always: 3 fail; CreationDate as year: 2 fail). REQUIRED: (1) QUADRATIC append: endnoteImport.ts:51 current.fields.set(name,[...old,value]) copies the array per field; one record of repeated <title>x</title> took 2.5 s at 256 KB, 15.5 s at 512 KB, 58 s at 1 MB (5 MB ~ tens of minutes, main thread). Same pattern pdfDetails.worker.ts:27 (found.set spread). Use push; add a 5 MB many-same-field test. (2) \"<\" FLOOD: xmlScan.ts:82 emits one text(\"<\") per stray \"<\" and endnoteImport.ts:66 runs xmlUnescape (3 regexes) per piece: 5 MB \"<\" or \"< \" flood inside <title> took 13 s / 4.1 s (scan alone 0.8 s). Fold a stray \"<\" into the surrounding text run (or skip unescape when no \"&\") and add a 5 MB \"<\"-flood test under 1 s. (3) INLINE FALLBACK REACHABLE IN THE APP: pdfDetails.ts:16-22 catches a throwing new Worker (CSP/SecurityError) and then runs readPdfDetails on the main thread (probe: stubbed constructor that throws -> inline result returned). Inline only when typeof Worker === \"undefined\"; if construction throws, return {} (or reject) like writingAids.ts:325 does. Test it. (4) OWNER DECISION (no creation-date year) NOT MET: pdfDetails.worker.ts:10 and :76 still take the year from xmp:CreateDate, which is the creation date; probe: packet with only <xmp:CreateDate>2023-...> returns {year:\"2023\"}. Drop xmp:CreateDate; add that test (must fail first). Note the decision (\"item 19\") is not in team/DECISIONS.md (ends at answers (17)); coordinator should record it. (5) FLAKY BOUND: endnoteImport.test.ts:53 (5 MB unclosed <record>) measured 895/1014/1008 ms in three runs alone: linear (~0.2 s/MB) constant cost, not load, so the <1000 test has no headroom under workers:3. Make it faster or give the bound honest headroom; the 1.3 s was this, not a slow path. (6) RIS EDBOOK (worker addition, accepted as book) must read AU as editor, consistent with the EndNote Edited Book rule (accepted); today EDBOOK AU -> author. (7) EndNote secondary-authors -> editor for EVERY type: for Book and Edited Book EndNote labels Secondary Author \"Series Editor\" (inferred from EndNote reference-type tables, please check), so a series editor prints as \"Edited by\". Map secondary-authors to editor for Book Section (and conference proceedings/paper if their table says Editor); drop it otherwise. RULINGS: tertiary-authors dropped: accept. Edited Book authors -> editors: accept. EDBOOK -> book: accept with (6). SN dropped for non-book types: accept (no ISSN field). Container order T2,JO,JF,JA,BT: accept. NOTES (not blocking): unclosed field swallows </record> and merges the next record (\"<title>Broken\" then a good record -> one source \"BrokenGood\"); end any open capture on </record>. RIS BOOK T2 (EndNote series title) and EndNote Book secondary-title both land as container: follow-up. RIS 5 MB of AU lines 2.8 s (cslImport, linear): consider a creator cap. App build (slot 2) emits no pdfDetails worker chunk because nothing imports pdfDetails yet; a lib-entry build (T445-review/vite.entry.config.mjs) emits assets/pdfDetails.worker-*.js and new Worker(new URL(...)) points at it: bundling OK, not yet reachable. MY49 must add a real-Worker browser spec when it wires pdfDetails, and fix .enw."
+    },
+    {
+      "at": "2026-12-02T05:27:50+00:00",
+      "agent": "agent-230e",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:27:53+00:00",
+      "agent": "agent-230e",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T08:45:16+00:00",
+      "agent": "agent-230e",
+      "event": "review requested",
+      "note": "Repair: push appends, stray < folded, no inline fallback on Worker error, no CreateDate year, bounds 4s, EDBOOK editors, secondary-author editors only for Book Section/conference, open field ends at </record>. vitest src/research x3: 303 passed; tsc -b clean."
+    },
+    {
+      "at": "2026-12-02T09:02:47+00:00",
+      "agent": "agent-cff4",
+      "event": "approved",
+      "note": "Opus re-review, APPROVE. All 7 required changes and the broken-record fix are in and verified. (1) push, not spread: endnoteImport.ts close() and pdfDetails.worker.ts xmpTags; 5 MB many-same-field now 0.37-1.2 s (was 58 s at 1 MB). (2) xmlScan.ts keeps a stray \"<\" in the text run; xmlUnescape returns early without \"&\"; 5 MB \"<\" flood 0.7-0.9 s (was 13 s). (3) pdfDetails.ts:16-24 inline only when typeof Worker is undefined, {} when new Worker throws; doctored copy restoring the inline fallback fails the new test. (4) xmp:CreateDate gone (worker.ts:10, :77); doctored copy putting it back fails the new test; probe gives {}. (5) bounds 4 s: under 3 parallel workers at load average ~48 on 8 cores the slowest test (two 5 MB floods in one test) took 2.2-3.3 s, each parse under 1.7 s; quadratic code takes minutes, so 4 s still catches the bug class: accepted as honest room. (6) RIS EDBOOK AU/A1 -> editors. (7) secondary-authors -> editor only for Book Section, Book Chapter, Conference Paper, Conference Proceedings: accepted (matches my reading of EndNote tables, unverified against EndNote itself; worst case is one wrong editor line on a conference citation). Broken record now gives two sources. vitest src/research 3x with --maxWorkers=3: 23 files, 311 passed each. tsc -b clean. NOTES (not blocking): the describe title in endnoteImport.test.ts:56 still says \"under a second\"; pdfDetails.worker.ts xmpTags list.push(...values) can throw RangeError on a single tag with several hundred thousand rdf:li (in the worker, so it becomes \"could not be read\", not a hang); the coordinator says decision 19 is recorded under owner answers (18)-(21), but team/DECISIONS.md and decisions.jsonl on disk still end at (17): please record it. Follow-ups unchanged: MY49 real-Worker browser spec + worker chunk check when it wires pdfDetails; .enw reader or stop accepting it; RIS creator cap (5 MB of AU lines 2.8-9 s); RIS BOOK T2 and EndNote Book secondary-title land as container (series title)."
+    }
+  ]
+}

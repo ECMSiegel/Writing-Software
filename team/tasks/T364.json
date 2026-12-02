@@ -1,0 +1,196 @@
+{
+  "id": "T364",
+  "title": "MIY MY17 -- Accent, page and desk colour, text size, density, own header colours",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY17 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY17.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357",
+    "T354"
+  ],
+  "files": [
+    "src/appearance.ts",
+    "src/components/ContextMenu.tsx",
+    "src/looks/controls.test.ts",
+    "src/looks/controls.ts",
+    "src/model.ts",
+    "src/settings/defs/appearance-extra.ts",
+    "src/styles.css",
+    "tests/my-appearance.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY17.md",
+    "src/components/ProjectSidebar.tsx",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY17-shots/",
+    "src/editor/editor.css",
+    "docs/design-system.md",
+    "src/settings/appearanceRace.test.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:42+00:00",
+  "claimed_at": "2026-12-02T13:48:21+00:00",
+  "updated_at": "2026-12-02T14:09:15+00:00",
+  "handoff": {
+    "by": "agent-035c",
+    "at": "2026-12-02T13:47:20+00:00",
+    "text": "REJECT (Opus review 2, two small items; full ruling in notes/MY17.md 'Opus review 2'). Review-1 items 2,3,4,6,7,8 done and accepted; 5 done; 1 fixed for paragraphs only. Required: (1) blockquotes, links, placeholder and rules on a custom page keep app colours (probed: white-in-dark blockquote #ededf0 on #ffffff). Add :root --page-text: var(--text); --page-muted: var(--muted) in styles.css, and replace the editor.css 'color: inherit' box rule with '.is-paged .editor-paper :is(.writing-surface, .footnote-area, .page-footnotes) { --text: var(--page-text); --muted: var(--page-muted); }'; extend the 4.5:1 tests to a blockquote. (2) custom section/header tints must follow a Mac light/dark switch: the scheme listener re-runs the tint loop, and ProjectSidebar re-renders on matchMedia change. Rulings: extra rule changes nothing at defaults but is replaced as above; Read page view and Bibliography share the sheet markup (PagedSheet.tsx:96-115) so page colour reaches them: accepted, fix the note and add a design-system line; exports untouched. Tests: tsc clean; vitest 213 + known T380; slot 109/110, the one failure (sidebar-context-menu:182) passes alone (15/15); both T12 tests pass. Recommendation: give this to a Sonnet worker despite Decision 13 (scope is two CSS lines plus a listener); coordinator's call."
+  },
+  "review": {
+    "by": "agent-2194",
+    "at": "2026-12-02T14:09:15+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus review 3; notes/MY17.md 'Opus review 3'). tsc clean; vitest 215/215; slot (my-appearance, my-looks, appearance, my-defaults, features, layout-invariants, sidebar-context-menu) 113/113; retaken shots read. (1) Token re-scope accepted: no cycle, looks' own --text flows to the sheet at defaults, custom page wins. (2) Tint repaint accepted: no stale project colours (applyAppearance replaces the remembered sections on every project change); sidebar listener removed on unmount. Follow-ups: Manuscript header menu stays open behind the native picker (cosmetic); hard-coded font sizes ignore Interface text size (fragments.css, organization.css, editor.css 112/260/366/892/980); editor.css:815 is 11px (pre-existing); owner hand checks in the native app: colour panel opens from header menu and Settings, System accent follows the Mac."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:42+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:43:59+00:00",
+      "agent": "agent-ae2d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:31:08+00:00",
+      "agent": "agent-16d8",
+      "event": "reclaimed from agent-ae2d",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:31:28+00:00",
+      "agent": "agent-16d8",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:33:40+00:00",
+      "agent": "agent-16d8",
+      "event": "handoff",
+      "note": "Reclaimed stale T364 solely for the visible T358 Undo notice issue. Added white-space: nowrap to the existing .notice button rule. No other MY17 implementation done; handing remaining task back for reassignment. Screenshot verification remains pending serial build/preview availability. Note at docs/agent-work/2026-12-01-make-it-yours/notes/MY17.md. Registered MY17 paths left untouched except src/styles.css and note."
+    },
+    {
+      "at": "2026-12-01T22:54:11+00:00",
+      "agent": "agent-e3f0",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:54:31+00:00",
+      "agent": "agent-e3f0",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T23:39:13+00:00",
+      "agent": "agent-e3f0",
+      "event": "blocked",
+      "note": "Q042: Implementation is complete aside from the owner-gated text.scale=0.9 decision in Q040. Playwright also ran zero tests because the sandbox rejects the local dev-server bind with listen EPERM at 127.0.0.1:1497; coordinator was asked for a host-side browser route. Focused unit tests, TypeScript, and diff checks pass. Resume on Q040 and browser route."
+    },
+    {
+      "at": "2026-12-02T00:02:49+00:00",
+      "agent": "agent-e3f0",
+      "event": "unblocked",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T00:10:42+00:00",
+      "agent": "agent-e3f0",
+      "event": "blocked",
+      "note": "Q045: All implementation and independent validation are complete: focused unit 4/4, TypeScript pass, Playwright 2/2 with four visually inspected screenshots. The only remaining work is Q040: owner decision whether text.scale=0.9 should use a 12 px floor or be removed because it drops existing 12 px UI text below the required minimum. Resume after Q040 is answered."
+    },
+    {
+      "at": "2026-12-02T00:19:21+00:00",
+      "agent": "agent-e3f0",
+      "event": "handoff",
+      "note": "Implementation and validation are complete: focused Vitest 4/4, tsc passes, Playwright 2/2 and four light/dark compact/roomy screenshots reviewed. Only Q040 remains: owner choice whether to retain 0.9 text scale with a 12px floor or raise minimum to 1.0; Q045 is a duplicate block question. No answer received. Resume after owner resolves Q040."
+    },
+    {
+      "at": "2026-12-02T00:21:08+00:00",
+      "agent": "agent-0b13",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T00:40:35+00:00",
+      "agent": "agent-0b13",
+      "event": "handoff",
+      "note": "This task has a prior implementation and verification recorded in notes/MY17.md. I have not changed any T364 paths. Concrete next action: read the open Q040 answer when it arrives, then claim/start T364 and apply the owner ruling on the 0.9 scale versus 12 px minimum; otherwise do not redo the already recorded controls/screenshots. Coordinator was previously asked to relay the ruling. Paths: src/appearance.ts: uncommitted edits | src/components/ContextMenu.tsx: uncommitted edits | src/looks/controls.test.ts: uncommitted edits | src/looks/controls.ts: uncommitted edits | src/model.ts: uncommitted edits | src/settings/defs/appearance-extra.ts: uncommitted edits | src/styles.css: uncommitted edits | tests/my-appearance.spec.ts: uncommitted edits | docs/agent-work/2026-12-01-make-it-yours/notes/MY17.md: uncommitted edits | src/components/ProjectSidebar.tsx: uncommitted edits | docs/agent-work/2026-12-01-make-it-yours/notes/MY17-shots/: uncommitted edits"
+    },
+    {
+      "at": "2026-12-02T09:33:50+00:00",
+      "agent": "agent-47cf",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:33:55+00:00",
+      "agent": "agent-47cf",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:44:55+00:00",
+      "agent": "agent-47cf",
+      "event": "review requested",
+      "note": "Takeover: verified prior work; added 0.9 'Smaller' text size with 12px clamp (max(12px,...) on --type-small/--type-body); controls no longer override a look's own scale/density at defaults (test failed first); custom-colour button is a 24x24 swatch slot so T12 passes. tsc clean; vitest 210 pass, 1 known T380 fail; playwright my-appearance 2/2, layout T12 and sidebar T12 pass."
+    },
+    {
+      "at": "2026-12-02T10:50:06+00:00",
+      "agent": "agent-0327",
+      "event": "rejected",
+      "note": "REJECT (Opus review 1). Full ruling in notes/MY17.md 'Opus review 1'. Saved data OK (hex survives Rust opaque extras; validateProject strict #rrggbb before --tint); defaults write nothing; 0.9 keeps all UI text >= 12px (probed). Required: (1) page text unreadable: white-in-dark = #ededf0 text on white sheet, page #222222 in light = dark text on dark (probed); stop setting color-scheme on root, set --page-text/--page-muted/--page-scheme, Writer chain adds one editor.css line. (2) Settings colour well shows a grey dash (global input padding); use the 24x24 swatch slot. (3) conic-gradient chip breaks 'no gradients': empty 1px --muted outlined square. (4) header Custom: menuitemradio + aria-checked (test sidebar-context-menu.spec.ts:266 8->9), visually-hidden input + showPicker, commit only on native change (one input event closed the menu and saved, probed), input outside the menu; update design-system.md:242. (5) custom accent/header hex kept at 4.5:1 per theme by mixing toward white/black, unit test. (6) Custom seeds #ffffff: seed with the current token. (7) my-appearance screenshots only when MY_SHOTS. (8) appearance-extra.ts:108 use setTimeout(apply) so followMac's applyLook does not wipe the controls. Rulings: dropdown+well accepted; sidebar-prefs listener accepted (no loop); sidebar-context-menu 98/135/182 already pass (claim stale); styles.css .dialog hunk is not MY17's (Decision 12)."
+    },
+    {
+      "at": "2026-12-02T10:51:06+00:00",
+      "agent": "agent-b2b7",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T10:51:07+00:00",
+      "agent": "agent-b2b7",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T11:05:26+00:00",
+      "agent": "agent-b2b7",
+      "event": "review requested",
+      "note": "Repair 1: all 8 review items done; tsc clean; vitest 213 pass + known archive fail; playwright 106 pass, 1 fail = sidebar-context-menu T12 awaiting 8->9 edit held by T458 (msg #1653)."
+    },
+    {
+      "at": "2026-12-02T13:47:20+00:00",
+      "agent": "agent-035c",
+      "event": "rejected",
+      "note": "REJECT (Opus review 2, two small items; full ruling in notes/MY17.md 'Opus review 2'). Review-1 items 2,3,4,6,7,8 done and accepted; 5 done; 1 fixed for paragraphs only. Required: (1) blockquotes, links, placeholder and rules on a custom page keep app colours (probed: white-in-dark blockquote #ededf0 on #ffffff). Add :root --page-text: var(--text); --page-muted: var(--muted) in styles.css, and replace the editor.css 'color: inherit' box rule with '.is-paged .editor-paper :is(.writing-surface, .footnote-area, .page-footnotes) { --text: var(--page-text); --muted: var(--page-muted); }'; extend the 4.5:1 tests to a blockquote. (2) custom section/header tints must follow a Mac light/dark switch: the scheme listener re-runs the tint loop, and ProjectSidebar re-renders on matchMedia change. Rulings: extra rule changes nothing at defaults but is replaced as above; Read page view and Bibliography share the sheet markup (PagedSheet.tsx:96-115) so page colour reaches them: accepted, fix the note and add a design-system line; exports untouched. Tests: tsc clean; vitest 213 + known T380; slot 109/110, the one failure (sidebar-context-menu:182) passes alone (15/15); both T12 tests pass. Recommendation: give this to a Sonnet worker despite Decision 13 (scope is two CSS lines plus a listener); coordinator's call."
+    },
+    {
+      "at": "2026-12-02T13:48:21+00:00",
+      "agent": "agent-2258",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T13:48:23+00:00",
+      "agent": "agent-2258",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T13:59:12+00:00",
+      "agent": "agent-2258",
+      "event": "review requested",
+      "note": "Repair 2 (Opus worker): (1) styles.css :root --page-text: var(--text); --page-muted: var(--muted); editor.css color:inherit rule replaced by '.is-paged .editor-paper :is(.writing-surface, .footnote-area, .page-footnotes) { --text: var(--page-text); --muted: var(--page-muted); }'. No var() cycle (--page-text declared only on :root; boxes inherit its resolved value); probed in browser: surface --text/--muted equal root at defaults, hr/quote border equal root --muted. (2) controls.ts paintCustomTints/repaintCustomTints (keeps last sections, so project header colours repaint; in controls.ts to avoid an appearance.ts<->appearance-extra.ts import cycle); appearance.ts calls it; appearance-extra scheme listener runs apply() then repaintCustomTints(); ProjectSidebar re-renders on matchMedia change. Optional chip outline done ([data-setting] .swatch-chip, styles.css). Read note corrected; design-system.md paragraph before '## Sidebar'. Fail-first: unit 'expected 1.2876841352348778 to be >= 4.5'; browser: blockquote #ededf0 on #ffffff 1.17, link 1.17, placeholder 2.44, hr/quote border 2.44 (<3), header tint 3.27 after dark switch. After: tsc clean; vitest 215 passed; slot of 7 specs 119 passed."
+    },
+    {
+      "at": "2026-12-02T14:09:15+00:00",
+      "agent": "agent-2194",
+      "event": "approved",
+      "note": "APPROVE (Opus review 3; notes/MY17.md 'Opus review 3'). tsc clean; vitest 215/215; slot (my-appearance, my-looks, appearance, my-defaults, features, layout-invariants, sidebar-context-menu) 113/113; retaken shots read. (1) Token re-scope accepted: no cycle, looks' own --text flows to the sheet at defaults, custom page wins. (2) Tint repaint accepted: no stale project colours (applyAppearance replaces the remembered sections on every project change); sidebar listener removed on unmount. Follow-ups: Manuscript header menu stays open behind the native picker (cosmetic); hard-coded font sizes ignore Interface text size (fragments.css, organization.css, editor.css 112/260/366/892/980); editor.css:815 is 11px (pre-existing); owner hand checks in the native app: colour panel opens from header menu and Settings, System accent follows the Mac."
+    }
+  ]
+}

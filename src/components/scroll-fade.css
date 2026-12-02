@@ -16,3 +16,18 @@
   -webkit-mask-image: linear-gradient(to bottom, transparent, var(--text) var(--space-4), var(--text) calc(100% - var(--space-4)), transparent);
   mask-image: linear-gradient(to bottom, transparent, var(--text) var(--space-4), var(--text) calc(100% - var(--space-4)), transparent);
 }
+
+/* Horizontal (MY09b): a sideways strip (the Settings tab row below about 900 px) fades the side
+   that is cut. useScrollFade(ref, "x") sets data-scroll-left / data-scroll-right. */
+[data-scroll-right]:not([data-scroll-left]):not(:has(.popover, .modal-backdrop)) {
+  -webkit-mask-image: linear-gradient(to right, var(--text) calc(100% - var(--space-4)), transparent);
+  mask-image: linear-gradient(to right, var(--text) calc(100% - var(--space-4)), transparent);
+}
+[data-scroll-left]:not([data-scroll-right]):not(:has(.popover, .modal-backdrop)) {
+  -webkit-mask-image: linear-gradient(to left, var(--text) calc(100% - var(--space-4)), transparent);
+  mask-image: linear-gradient(to left, var(--text) calc(100% - var(--space-4)), transparent);
+}
+[data-scroll-left][data-scroll-right]:not(:has(.popover, .modal-backdrop)) {
+  -webkit-mask-image: linear-gradient(to right, transparent, var(--text) var(--space-4), var(--text) calc(100% - var(--space-4)), transparent);
+  mask-image: linear-gradient(to right, transparent, var(--text) var(--space-4), var(--text) calc(100% - var(--space-4)), transparent);
+}

@@ -7,9 +7,14 @@ export type Line = {
   align?: string;
   indent?: number;
   image?: ImageBlockData;
+  /** Keep on the same page as the next line (a captioned image and its caption). */
+  keepNext?: boolean;
+  /** A table row, or a block of rows joined by merged cells; `top`/`height` place each cell inside it. */
   row?: {
-    colWidth: number;
-    cells: { items: Line[] }[];
+    colWidths: number[];
+    cells: { items: Line[]; col: number; span: number; top: number; height: number }[];
+    table: number;
+    header: boolean;
   };
 };
 
@@ -23,7 +28,9 @@ export function paginate(
   let current = { lines: [] as Line[], notes: [] as number[] };
   let used = 0;
   const drawn = new Set<number>();
-  for (const line of lines) {
+  const headers = new Map<number, Line[]>();
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     if (line === "break") {
       if (current.lines.length) {
         current.notes.forEach((n) => drawn.add(n));
@@ -41,12 +48,24 @@ export function paginate(
       throw new Error(
         "A footnote is too long to fit on one PDF page. Export DOCX for flowing footnotes.",
       );
-    if (used + line.height + noteHeight(ids) > height && current.lines.length) {
+    if (line.row?.header) headers.set(line.row.table, [...(headers.get(line.row.table) ?? []), line]);
+    // A keepNext line needs room for the next line too, or both move on (never off an empty page).
+    const next = line.keepNext ? lines[i + 1] : undefined;
+    const extra = next && next !== "break" ? next.height : 0;
+    if (used + line.height + extra + noteHeight(ids) > height && current.lines.length) {
+      const before = current.lines.at(-1);
       current.notes.forEach((n) => drawn.add(n));
       pages.push(current);
       current = { lines: [], notes: [] };
       used = 0;
       ids = add;
+      // A table that carries on to the next page starts it with its header row again.
+      const repeat = line.row && !line.row.header && before?.row?.table === line.row.table ? headers.get(line.row.table) : undefined;
+      const repeatHeight = repeat?.reduce((sum, l) => sum + l.height, 0) ?? 0;
+      if (repeat && repeatHeight + line.height + noteHeight(ids) <= height) {
+        current.lines.push(...repeat.map((l) => ({ ...l, notes: [] })));
+        used = repeatHeight;
+      }
     }
     current.lines.push(line);
     current.notes = ids;

@@ -1,0 +1,80 @@
+{
+  "id": "T367",
+  "title": "MIY MY20 -- Trash",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY20 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY20.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src-tauri/src/trash.rs",
+    "src/actions/defs/trash.ts",
+    "src/app/overlays/TrashSweep.tsx",
+    "src/library/Trash.tsx",
+    "src/library/trash.css",
+    "src/library/trash.test.ts",
+    "src/native/trash.ts",
+    "src/settings/defs/trash.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY20.md",
+    "src-tauri/Cargo.toml",
+    "src-tauri/src/lib.rs"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:43+00:00",
+  "claimed_at": "2026-12-01T20:29:00+00:00",
+  "updated_at": "2026-12-01T21:26:02+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-85cc",
+    "at": "2026-12-01T21:26:02+00:00",
+    "verdict": "approved",
+    "note": "APPROVED (Opus). trash.rs read line by line: no remove_dir/remove_dir_all/remove_file/truncate/overwrite on project data; the only writes are create_new deleted-at.txt inside an existing real folder; exits from set-aside are restore (rename to a missing live id, refused if it exists) or NSFileManager trashItemAtURL; a refused hand-over returns Err and leaves the folder (tested with injected fake). Ids parsed as UUID (no traversal); set-aside folder and date file checked with symlink_metadata (symlinked folders refused). Sweep: trash.days 0|7|30|90, default 30 (plan), u32 so no negative, 0 never moves; a missing date is stamped with now and never moved that launch; modified time is display-only, so a backup tool touching folders cannot trigger a hand-over; corrupt date stops the sweep with an error, nothing moved. CARGO(trash) 8/8 pass; UNIT trash+native 15/15 pass; Cargo.lock unchanged; only NSFileManager added for this task (NSApplication line is T385). Rulings: lib.rs two-line registration of trash_mark accepted (new command, T352 ruling covers only new parameters). Test fix (fake trash folder created) is a test bug fix, not a hidden defect; both new tests can fail (overwrite of date; trash_mark not called). Nothing mounted on the Projects page (MY48). Follow-ups, non-blocking: (1) one unreadable set-aside folder or bad date makes list_trash fail as a whole and the sweep error every launch: MY48 or a repair should skip and flag per folder; (2) project.delete Undo run has no try/catch: a failed restore gives no notice (MY48); (3) preview setAsidePreviewProject overwrites an existing trash copy of the same id where native refuses; (4) .trash-item display:grid overrides .row flex (Decision 11.2); (5) list normalises non-hyphenated/uppercase UUID folder names, then restore looks for a different name (errors, harmless). Mac Trash hand-over never run natively: CLAIMED."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:43+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:47:00+00:00",
+      "agent": "agent-0f8c",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:47:12+00:00",
+      "agent": "agent-0f8c",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:29:00+00:00",
+      "agent": "agent-0c54",
+      "event": "reclaimed from agent-0f8c",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:29:10+00:00",
+      "agent": "agent-0c54",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:15:22+00:00",
+      "agent": "agent-0c54",
+      "event": "review requested",
+      "note": "MY20 Trash: NSFileManager feature added (Cargo.lock identical, cargo check Finished); new trash_mark(id) command (registered in lib.rs) writes deleted-at.txt, called from setAsideProject after storage.delete; fixed test bug in sweep_dates_legacy... (fake trash dir was never created). cargo test: 112 passed, 1 failed (search:: timing test, not trash), all 7 trash:: pass. vitest trash+native 12 passed; layoutPrimitives 3 passed. Mac Trash call compiled and unit-tested with a fake only. Details in notes/MY20.md."
+    },
+    {
+      "at": "2026-12-01T21:26:02+00:00",
+      "agent": "agent-85cc",
+      "event": "approved",
+      "note": "APPROVED (Opus). trash.rs read line by line: no remove_dir/remove_dir_all/remove_file/truncate/overwrite on project data; the only writes are create_new deleted-at.txt inside an existing real folder; exits from set-aside are restore (rename to a missing live id, refused if it exists) or NSFileManager trashItemAtURL; a refused hand-over returns Err and leaves the folder (tested with injected fake). Ids parsed as UUID (no traversal); set-aside folder and date file checked with symlink_metadata (symlinked folders refused). Sweep: trash.days 0|7|30|90, default 30 (plan), u32 so no negative, 0 never moves; a missing date is stamped with now and never moved that launch; modified time is display-only, so a backup tool touching folders cannot trigger a hand-over; corrupt date stops the sweep with an error, nothing moved. CARGO(trash) 8/8 pass; UNIT trash+native 15/15 pass; Cargo.lock unchanged; only NSFileManager added for this task (NSApplication line is T385). Rulings: lib.rs two-line registration of trash_mark accepted (new command, T352 ruling covers only new parameters). Test fix (fake trash folder created) is a test bug fix, not a hidden defect; both new tests can fail (overwrite of date; trash_mark not called). Nothing mounted on the Projects page (MY48). Follow-ups, non-blocking: (1) one unreadable set-aside folder or bad date makes list_trash fail as a whole and the sweep error every launch: MY48 or a repair should skip and flag per folder; (2) project.delete Undo run has no try/catch: a failed restore gives no notice (MY48); (3) preview setAsidePreviewProject overwrites an existing trash copy of the same id where native refuses; (4) .trash-item display:grid overrides .row flex (Decision 11.2); (5) list normalises non-hyphenated/uppercase UUID folder names, then restore looks for a different name (errors, harmless). Mac Trash hand-over never run natively: CLAIMED."
+    }
+  ]
+}

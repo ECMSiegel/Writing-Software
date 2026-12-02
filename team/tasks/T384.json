@@ -1,0 +1,131 @@
+{
+  "id": "T384",
+  "title": "MIY MY37 -- Check for updates; what's new",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY37 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY37.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "docs/changelog.md",
+    "src/app/overlays/WhatsNew.tsx",
+    "src/updates/UpdateBlock.tsx",
+    "src/updates/changelog.ts",
+    "src/updates/check.test.ts",
+    "src/updates/check.ts",
+    "tests/my-updates.spec.ts",
+    "src/app/sessionState.ts",
+    "src/settings/GeneralSettings.tsx",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY37.md",
+    "src/settings/SettingsPage.tsx",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/my37-updates-light.png",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/my37-updates-dark.png",
+    "src/updates/updates.css",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/my37-whatsnew-light.png",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/my37-whatsnew-dark.png"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:47+00:00",
+  "claimed_at": "2026-12-02T04:40:01+00:00",
+  "updated_at": "2026-12-02T05:02:57+00:00",
+  "handoff": {
+    "by": "agent-6b4d",
+    "at": "2026-12-02T04:37:27+00:00",
+    "text": "REJECT (Opus agent-6b4d). The network behaviour is right. It contacts only https://api.github.com/repos/ECMSiegel/Personal-Word/releases/latest, only when Check for updates is pressed: there is no automatic check and no setting, which matches the plan. It sends only the lookup fetch's UA and Accept headers: no version, nothing about the person and no writing. The version comparison happens locally. Errors come back as status text and nothing throws. It never downloads anything: it only opens a github.com/ECMSiegel/Personal-Word/releases/ page on a click. No package, crate or capability was added: the Cargo.toml and capabilities diffs belong to other tasks. What's New does not block launch, shows once per version and is never shown on a first install, and Escape and Close both work with focus landing on Close. The SettingsPage.tsx edit is two lines (import plus mount in the general bespoke slot). That is acceptable because there is no setting to declare. Unit tests pass 4/4 and my-updates.spec.ts passes 2/2 on the built preview. Required:\n1. The What's New dialog overflows the window. At 1440x1000 the 0.3.0 section is taller than the viewport: .modal-backdrop is fixed and centred and .dialog has no max height, so the title and the first notes lines are cut off and cannot be scrolled to. A shorter window would lose Close too. Fix: put the notes (.update-notes in WhatsNew.tsx) in a scroll region so the whole dialog fits inside the window. Reuse an existing scroll primitive if one fits; if a max-block-size/overflow rule is needed, ask the orchestrator for the layout-budget entry. Do not touch styles.css (Decision 12). Add to my-updates.spec.ts: at viewport 1440x800 the dialog's bounding box lies inside the viewport, and the heading and Close are both visible.\n2. UpdateBlock.tsx: 'Open the download page' is a direct child of .stack, so it stretches to full width (see my37-updates-light.png). Wrap it like the Reset button: <div className=\"settings-actions cluster gap-2\">.\n3. check.ts: give update-specific error text. Natively, offline currently shows lookup.rs's \"Couldn't reach that address. Check the web address and your connection.\", but the person typed no address. Map failures to: unreachable -> \"Couldn't reach GitHub -- check the connection and try again\"; an HTTP status -> \"GitHub answered with HTTP <n> -- try again later\". Keep the preview's browser message as it is. Add a unit test for each.\n4. tests/my-updates.spec.ts: rename the env gate MY37_SHOTS to MY_SHOTS (Decision 14). Retake the light and dark screenshots after items 1 and 2, including one of the What's New dialog.\nNotes: GeneralSettings.tsx is reserved by T384 but T384 does not touch it (its diff is the look task's). The coordinator can release it and SettingsPage.tsx now, because the repair touches only UpdateBlock.tsx, WhatsNew.tsx, check.ts, check.test.ts and the spec. Owner question (do not decide): the bundled changelog section shows raw markdown (**, backticks, [text](link)) and internal wording (\"CLAIMED\", task ids). Recommended answer: strip the markdown markers to plain text in changelogSection; the wording is MY60's docs job. Also: lookup.rs's USER_AGENT says \"PersonalWord/0.1 (citation lookup)\" for the update call as well; cosmetic, leave it."
+  },
+  "review": {
+    "by": "agent-9ce2",
+    "at": "2026-12-02T05:02:57+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus agent-9ce2, second review). All four required changes are done. (1) WhatsNew.tsx:10-14 Notes is a scroll region (overflow-y auto, max-height calc(100vh - 21rem), scroll fade). my37-whatsnew-light/dark.png at 1440x800 show the title and Close on screen with the notes fading at the bottom. The spec asserts the box is inside 800 px, the heading and Close are in the viewport, and the notes overflow. (2) UpdateBlock.tsx:49-53 the button is wrapped in settings-actions cluster gap-2. my37-updates-light/dark.png show it at its natural width. (3) check.ts:42-48 HTTP status -> 'GitHub answered with HTTP <n> -- try again later', otherwise 'Couldn't reach GitHub -- check the connection and try again', browser-preview message kept. fetchText (lookup.ts:95-117) sets status natively from 'HTTP nnn' and in the browser from response.status. Unit tests cover all three. (4) MY_SHOTS is used, and the four screenshots were retaken. Network: the only caller of checkForUpdate is UpdateBlock runCheck (button click). RELEASE_API is the only URL. No other api.github reference in src or src-tauri. Ran: npx vitest run src/updates 8/8. tests/my-updates.spec.ts in slot 2 after a fresh npx vite build --outDir: 2 passed (node_modules/.cache/personal-word-beta/T384-review2.log). RULING on the inline max-height: accepted as is. max-height and overflow are not spacing properties in layoutPrimitives.test.ts SPACING_PROP (line 84). Moving them to src/updates/updates.css would need a budget entry of 0 and would change no count. The size holds at the native minimum: tauri.conf minHeight 600. The dialog chrome measures about 295 px in the 800 px shot against 336 px (21rem) reserved, so the dialog fits at 600, and a third title line still fits. Optional tidy, not required: move the three inline styles to updates.css with a 0 budget entry. Notes, not blocking: (a) the notes scroller cannot take focus, so in WebKit a keyboard user on Close may not be able to scroll the notes. Not proven natively. Adding tabIndex=0 would also take first focus from Close, because ModalFrame focuses [tabindex='0'] too, so it needs a decision (for example tabIndex 0 plus an aria-label, and accept that focus starts on the notes). (b) The markdown strip was review 1's owner question and is implemented as the recommended answer; DECISIONS.md has no owner answer yet. (c) The changelog's internal wording (CLAIMED, task ids) is MY60's job."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:47+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:48:53+00:00",
+      "agent": "agent-0b13",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:49:10+00:00",
+      "agent": "agent-0b13",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:52:50+00:00",
+      "agent": "agent-0b13",
+      "event": "handoff",
+      "note": "Returning the untouched claim: T368 was just rejected for missing PDF/saved-page asset copies, and the review path is now available to repair first. I will return to T384 through next after submitting that repair."
+    },
+    {
+      "at": "2026-12-01T22:53:44+00:00",
+      "agent": "agent-0b13",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:53:55+00:00",
+      "agent": "agent-0b13",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T23:20:23+00:00",
+      "agent": "agent-0b13",
+      "event": "blocked",
+      "note": "Q041: MY37 implementation and first-run E2E are complete, but the required General-tab UpdateBlock integration cannot proceed because src/settings/SettingsPage.tsx remains reserved by T362 in review. I asked the coordinator in message #1145 to release or assign that path and will resume once routed."
+    },
+    {
+      "at": "2026-12-02T00:08:11+00:00",
+      "agent": "agent-0b13",
+      "event": "unblocked",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T00:15:16+00:00",
+      "agent": "agent-0b13",
+      "event": "review requested",
+      "note": "Mounted UpdateBlock in General settings before Reset; added opt-in light/dark screenshot capture and recorded evidence in MY37.md. Verification: updater Vitest 4/4; built preview build passed; MY37 Playwright 2/2 against stubbed GitHub; tsc -b passed; focused Prettier and diff checks passed. SettingsPage whole-file Prettier is pre-existing baseline debt."
+    },
+    {
+      "at": "2026-12-02T04:37:27+00:00",
+      "agent": "agent-6b4d",
+      "event": "rejected",
+      "note": "REJECT (Opus agent-6b4d). The network behaviour is right. It contacts only https://api.github.com/repos/ECMSiegel/Personal-Word/releases/latest, only when Check for updates is pressed: there is no automatic check and no setting, which matches the plan. It sends only the lookup fetch's UA and Accept headers: no version, nothing about the person and no writing. The version comparison happens locally. Errors come back as status text and nothing throws. It never downloads anything: it only opens a github.com/ECMSiegel/Personal-Word/releases/ page on a click. No package, crate or capability was added: the Cargo.toml and capabilities diffs belong to other tasks. What's New does not block launch, shows once per version and is never shown on a first install, and Escape and Close both work with focus landing on Close. The SettingsPage.tsx edit is two lines (import plus mount in the general bespoke slot). That is acceptable because there is no setting to declare. Unit tests pass 4/4 and my-updates.spec.ts passes 2/2 on the built preview. Required:\n1. The What's New dialog overflows the window. At 1440x1000 the 0.3.0 section is taller than the viewport: .modal-backdrop is fixed and centred and .dialog has no max height, so the title and the first notes lines are cut off and cannot be scrolled to. A shorter window would lose Close too. Fix: put the notes (.update-notes in WhatsNew.tsx) in a scroll region so the whole dialog fits inside the window. Reuse an existing scroll primitive if one fits; if a max-block-size/overflow rule is needed, ask the orchestrator for the layout-budget entry. Do not touch styles.css (Decision 12). Add to my-updates.spec.ts: at viewport 1440x800 the dialog's bounding box lies inside the viewport, and the heading and Close are both visible.\n2. UpdateBlock.tsx: 'Open the download page' is a direct child of .stack, so it stretches to full width (see my37-updates-light.png). Wrap it like the Reset button: <div className=\"settings-actions cluster gap-2\">.\n3. check.ts: give update-specific error text. Natively, offline currently shows lookup.rs's \"Couldn't reach that address. Check the web address and your connection.\", but the person typed no address. Map failures to: unreachable -> \"Couldn't reach GitHub -- check the connection and try again\"; an HTTP status -> \"GitHub answered with HTTP <n> -- try again later\". Keep the preview's browser message as it is. Add a unit test for each.\n4. tests/my-updates.spec.ts: rename the env gate MY37_SHOTS to MY_SHOTS (Decision 14). Retake the light and dark screenshots after items 1 and 2, including one of the What's New dialog.\nNotes: GeneralSettings.tsx is reserved by T384 but T384 does not touch it (its diff is the look task's). The coordinator can release it and SettingsPage.tsx now, because the repair touches only UpdateBlock.tsx, WhatsNew.tsx, check.ts, check.test.ts and the spec. Owner question (do not decide): the bundled changelog section shows raw markdown (**, backticks, [text](link)) and internal wording (\"CLAIMED\", task ids). Recommended answer: strip the markdown markers to plain text in changelogSection; the wording is MY60's docs job. Also: lookup.rs's USER_AGENT says \"PersonalWord/0.1 (citation lookup)\" for the update call as well; cosmetic, leave it."
+    },
+    {
+      "at": "2026-12-02T04:40:01+00:00",
+      "agent": "agent-67d0",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:40:07+00:00",
+      "agent": "agent-67d0",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:48:08+00:00",
+      "agent": "agent-67d0",
+      "event": "review requested",
+      "note": "Repair of the 4 required changes plus markdown strip. Notes scroll inside What's new (title and Close in view at 1440x800); download button wrapped in settings-actions cluster; update-specific errors (3 new unit tests seen failing first); MY37_SHOTS->MY_SHOTS, 4 screenshots retaken in notes/. Checks: vitest src/updates 8 passed; my-updates.spec.ts 2 passed; layoutPrimitives clean for my files; tsc -b only error is src/actions/defs/view.ts togglePageView (not mine)."
+    },
+    {
+      "at": "2026-12-02T05:02:57+00:00",
+      "agent": "agent-9ce2",
+      "event": "approved",
+      "note": "APPROVE (Opus agent-9ce2, second review). All four required changes are done. (1) WhatsNew.tsx:10-14 Notes is a scroll region (overflow-y auto, max-height calc(100vh - 21rem), scroll fade). my37-whatsnew-light/dark.png at 1440x800 show the title and Close on screen with the notes fading at the bottom. The spec asserts the box is inside 800 px, the heading and Close are in the viewport, and the notes overflow. (2) UpdateBlock.tsx:49-53 the button is wrapped in settings-actions cluster gap-2. my37-updates-light/dark.png show it at its natural width. (3) check.ts:42-48 HTTP status -> 'GitHub answered with HTTP <n> -- try again later', otherwise 'Couldn't reach GitHub -- check the connection and try again', browser-preview message kept. fetchText (lookup.ts:95-117) sets status natively from 'HTTP nnn' and in the browser from response.status. Unit tests cover all three. (4) MY_SHOTS is used, and the four screenshots were retaken. Network: the only caller of checkForUpdate is UpdateBlock runCheck (button click). RELEASE_API is the only URL. No other api.github reference in src or src-tauri. Ran: npx vitest run src/updates 8/8. tests/my-updates.spec.ts in slot 2 after a fresh npx vite build --outDir: 2 passed (node_modules/.cache/personal-word-beta/T384-review2.log). RULING on the inline max-height: accepted as is. max-height and overflow are not spacing properties in layoutPrimitives.test.ts SPACING_PROP (line 84). Moving them to src/updates/updates.css would need a budget entry of 0 and would change no count. The size holds at the native minimum: tauri.conf minHeight 600. The dialog chrome measures about 295 px in the 800 px shot against 336 px (21rem) reserved, so the dialog fits at 600, and a third title line still fits. Optional tidy, not required: move the three inline styles to updates.css with a 0 budget entry. Notes, not blocking: (a) the notes scroller cannot take focus, so in WebKit a keyboard user on Close may not be able to scroll the notes. Not proven natively. Adding tabIndex=0 would also take first focus from Close, because ModalFrame focuses [tabindex='0'] too, so it needs a decision (for example tabIndex 0 plus an aria-label, and accept that focus starts on the notes). (b) The markdown strip was review 1's owner question and is implemented as the recommended answer; DECISIONS.md has no owner answer yet. (c) The changelog's internal wording (CLAIMED, task ids) is MY60's job."
+    }
+  ]
+}

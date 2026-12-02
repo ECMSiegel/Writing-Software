@@ -1,4 +1,6 @@
+import { paintCustomTints } from "./looks/controls";
 import { applyLook, resolveLook } from "./looks/looks";
+import { applyAppearanceExtras } from "./settings/defs/appearance-extra";
 import { lookId } from "./settings/defs/look";
 import { onSettingsChange, readSetting } from "./settings/store";
 
@@ -14,7 +16,11 @@ export const SWATCHES = [
   "indigo",
   "purple",
 ] as const;
-export type Swatch = (typeof SWATCHES)[number];
+export type Swatch = (typeof SWATCHES)[number] | `#${string}`;
+const CUSTOM_SWATCH = /^#[0-9a-f]{6}$/i;
+export function isSwatch(value: unknown): value is Swatch {
+  return typeof value === "string" && (SWATCHES.includes(value as (typeof SWATCHES)[number]) || CUSTOM_SWATCH.test(value));
+}
 export type SectionColours = {
   manuscript: Swatch;
   fragments: Swatch;
@@ -37,10 +43,6 @@ export const defaultAppearance: Appearance = {
   palette: "plain",
   sections: defaultSectionColours,
 };
-
-function isSwatch(value: unknown): value is Swatch {
-  return typeof value === "string" && SWATCHES.includes(value as Swatch);
-}
 
 export function parseAppearance(raw: string | null): Appearance {
   let data: unknown = null;
@@ -110,11 +112,19 @@ export function applyAppearance(
   for (const section of ["manuscript", "fragments", "research"] as const) {
     const attr = `tint${section[0].toUpperCase()}${section.slice(1)}`;
     const swatch = value.sections[section];
-    if (swatch === defaultSectionColours[section]) delete root.dataset[attr];
-    else root.dataset[attr] = swatch;
+    if (CUSTOM_SWATCH.test(swatch)) {
+      delete root.dataset[attr];
+    } else {
+      root.style?.removeProperty(`--tint-${section}`);
+      if (swatch === defaultSectionColours[section]) delete root.dataset[attr];
+      else root.dataset[attr] = swatch;
+    }
   }
+  // Custom hexes are painted for the mode showing; the Mac light/dark listener repaints them.
+  paintCustomTints(root, value.sections, value.theme);
   // The chosen look goes on last: it may set its own mode and colours over the above.
   applyLook(root, resolveLook(readSetting(lookId)), value.theme);
+  if (typeof HTMLElement !== "undefined" && root instanceof HTMLElement) applyAppearanceExtras(root, root.dataset.theme);
 }
 
 // Not through the settings list: defs/appearance.ts imports this file, and a cycle would break at load.

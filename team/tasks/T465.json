@@ -1,0 +1,60 @@
+{
+  "id": "T465",
+  "title": "MIY MY74 -- Wave 1 gate: three unit tests left failing by approved tasks",
+  "description": "Found by the wave 1 gate's full unit run (log node_modules/.cache/personal-word-beta/GATE1-vitest.log: 3 failed, 2207 passed). No task's own test subset included these files. (1) src/adversarial-wp1.test.ts:322 'handles deep valid nesting without call stack overflow' now throws 'Section content is nested too deeply to save.' because T431 (Opus-approved) added a JSON depth cap of 123 that mirrors the Rust save check (serde_json 127 minus 4 wrappers). The cap is deliberate. Update the test to state the real rule: nesting up to the cap is accepted without a stack overflow, and deeper nesting is refused with that clear RangeError (never a call-stack crash); keep the test's purpose (no stack overflow on very deep input). (2) src/adversarial-wp3-fragments.test.ts:642 expects the message 'Project archive lists the same image twice' and the code now says 'Project archive lists the same asset twice.' since archives carry PDFs and page copies too (T380, approved): update the expected text; check the rest of that file for other 'image' wordings that changed. (3) src/designTokens.test.ts 'has a Light override and the same colour token names in light and dark': T364 (approved) added --page-text and --page-muted to :root in src/styles.css as var(--text)/var(--muted) defaults, so the dark list has two names the Light override lacks. Decide the right fix by reading the test and the stylesheet: either declare the same two defaults in the Light override block (they resolve to that block's --text/--muted) or, if the test's intent is literal colour tokens only, keep them out of both lists in a principled way; do not weaken the test for other tokens. Any change to src/styles.css must leave the layout budget at 106 (no spacing) and the sheet colours unchanged: tests/my-appearance.spec.ts must still pass (run it in a slot). Run the three test files and then the WHOLE unit suite `npm test`: 0 failures. Sonnet; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "src/adversarial-wp1.test.ts",
+    "src/adversarial-wp3-fragments.test.ts",
+    "src/designTokens.test.ts",
+    "src/styles.css",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY74.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T15:06:39+00:00",
+  "claimed_at": "2026-12-02T15:07:03+00:00",
+  "updated_at": "2026-12-02T15:15:30+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-921a",
+    "at": "2026-12-02T15:15:30+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus). (1) adversarial-wp1: 59 quotes = doc 1 + content 2 + 2x59 + paragraph + content + text object = 123 = MAX_JSON_DEPTH, accepted; 60 = 125 and 20000 refused with the exact RangeError. Arithmetic is right. App paths: readProjectArchive (projectArchive.ts:51-62) calls validateProject straight after JSON.parse for plain and archive files; Storage.load (storage.ts:103-107) validates first; native load cannot return over-cap content (serde limit). In validateProject, jsonDepthOk runs before any recursion into content. I found no app walker that reaches over-cap content before validation; I did not audit every template or drop-import path, so that is read, not proven. (2) wp3: message now \"same asset twice\", matching archives that carry PDFs and page copies. (3) designTokens: exclusion is principled. styles.css:14-18 declares --page: var(--paper), --desk: var(--surface), --page-text: var(--text), --page-muted: var(--muted) once in :root; all four are the same kind of var() alias that follows the theme in force, and looks/controls.ts:63-64 overrides page-text/muted inline. They need no per-theme copies. Ran: npm test 164 files, 2210 passed, exit 0; npx tsc -b exit 0."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T15:06:39+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T15:07:03+00:00",
+      "agent": "agent-d95a",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T15:07:03+00:00",
+      "agent": "agent-d95a",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T15:12:25+00:00",
+      "agent": "agent-d95a",
+      "event": "review requested",
+      "note": "Fixed 3 tests (wp1 depth cap, wp3 'asset twice', designTokens page-text/page-muted filter). tsc clean; npm test 2210 passed 0 failed; slot my-appearance+my-looks 24 passed 6 skipped"
+    },
+    {
+      "at": "2026-12-02T15:15:30+00:00",
+      "agent": "agent-921a",
+      "event": "approved",
+      "note": "APPROVE (Opus). (1) adversarial-wp1: 59 quotes = doc 1 + content 2 + 2x59 + paragraph + content + text object = 123 = MAX_JSON_DEPTH, accepted; 60 = 125 and 20000 refused with the exact RangeError. Arithmetic is right. App paths: readProjectArchive (projectArchive.ts:51-62) calls validateProject straight after JSON.parse for plain and archive files; Storage.load (storage.ts:103-107) validates first; native load cannot return over-cap content (serde limit). In validateProject, jsonDepthOk runs before any recursion into content. I found no app walker that reaches over-cap content before validation; I did not audit every template or drop-import path, so that is read, not proven. (2) wp3: message now \"same asset twice\", matching archives that carry PDFs and page copies. (3) designTokens: exclusion is principled. styles.css:14-18 declares --page: var(--paper), --desk: var(--surface), --page-text: var(--text), --page-muted: var(--muted) once in :root; all four are the same kind of var() alias that follows the theme in force, and looks/controls.ts:63-64 overrides page-text/muted inline. They need no per-theme copies. Ran: npm test 164 files, 2210 passed, exit 0; npx tsc -b exit 0."
+    }
+  ]
+}

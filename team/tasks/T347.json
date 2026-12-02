@@ -1,0 +1,90 @@
+{
+  "id": "T347",
+  "title": "MIY MY01 -- Record the baseline and write the rules down",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY01 (wave 0). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY01.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "AGENTS.md",
+    "docs/agent-work/2026-12-01-make-it-yours/BASELINE.md",
+    "docs/design-system.md",
+    "src/export/defaults.test.ts",
+    "tests/my-defaults.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY01.md",
+    "src/export/__snapshots__/defaults.test.ts.snap"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:37+00:00",
+  "claimed_at": "2026-12-01T10:27:20+00:00",
+  "updated_at": "2026-12-01T10:29:44+00:00",
+  "handoff": {
+    "by": "agent-6180",
+    "at": "2026-12-01T10:26:48+00:00",
+    "text": "Everything except tests/my-defaults.spec.ts is right (BASELINE totals match the logs; snapshot test passes twice, deterministic; fail-first logs real; Writer.tsx and export-fixtures.ts clean; all four plan differences read correctly; the six Decision 11 corrections (a)-(f) are each true to the rule documents and the checklist lines are sourced). Reject only because the guard will break on later ADDITIONS, and no feature task may edit it (PLAN line 14). Fix in tests/my-defaults.spec.ts: 1. Toolbar overflow: line 8 runs at 1600 px; measured in the built app the bar is 1330 px with 1101 px of groups, 229 px spare. MY32-style align (4 buttons), colour (2) and outline groups (PLAN lines 355, 364) exceed that, so 'aids' then 'setup' move into More, are excluded by '.toolbar-group:not(.in-more)' (line 99), and line 108 fails 'toolbar groups missing'. Run the toolbar test (only that test, e.g. test.use inside a describe) at a viewport wide enough to leave ~1000 px spare (2560 x 900 gives ~1190 px), and check in the notes that nothing is in More. 2. Line 17 anchors on 'Bold (⌘B)', a hard-coded hint that MY07 must remove from Writer.tsx (PLAN line 197/201: hints come from hintFor; Undo may also gain one). Anchor on the bare name and match by prefix at line 106: label === anchor || label.startsWith(anchor + ' ') -- use 'Bold' for marks. 3. Lines 69-70 read --row-height and --type-body as raw strings; a later look or density task that declares the same value through var()/calc() would fail. Resolve them through the probe like the colours (probe.style.height = 'var(--row-height)' -> computed height; probe.style.fontSize = 'var(--type-body)' -> computed font-size), expected '32px' and '13px'. 4. (Small) use create() from tests/pages-helpers.ts instead of the local newProject (Decision 14). Then rebuild, re-run the spec (5 pass), redo the TOOLBAR_ORDER-swap fail-first once, and update notes/MY01.md. No other file needs to change."
+  },
+  "review": {
+    "by": "agent-f0ad",
+    "at": "2026-12-01T10:29:44+00:00",
+    "verdict": "approved",
+    "note": "Repair 1 checked. 1. Only tests/my-defaults.spec.ts and notes/MY01.md changed; src/Writer.tsx and export-fixtures.ts have no diff. 2. All four reject items fixed as claimed: toolbar test at 2560x900; Bold matched by prefix; --row-height/--type-body resolved through the probe; setup via create() from pages-helpers. 3. Fail-first redone and real (t347-ff.log: test 4 fails on the size/font swap). 4. Reviewer run after npm run build: 5 passed (4.8s); lock released. Note: the 'nothing in More' check (line 105) only bites while More is open, because hidden groups render inside its panel. The 'toolbar groups missing' check (line 113) is what catches overflow, so this is harmless and needs no change."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:37+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:00:41+00:00",
+      "agent": "agent-44c1",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:00:41+00:00",
+      "agent": "agent-44c1",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:21:17+00:00",
+      "agent": "agent-44c1",
+      "event": "review requested",
+      "note": "BASELINE.md written: tsc clean; unit 100 files/1446 tests (101/1448 with new test); cargo 75 passed 1 ignored; build ok; browser suite 877 tests: 792 passed, 84 skipped, 1 failed (sb-motion-projects.spec.ts:125, passes alone, not on intermittent list). Node v25.5.0. New: tests/my-defaults.spec.ts (5 pass), src/export/defaults.test.ts (2 pass, snapshot in src/export/__snapshots__/). Fail-first evidence (toolbar order swap in Writer.tsx; fixture textAlign) in docs/agent-work/2026-12-01-make-it-yours/notes/MY01.md; both temp edits undone, git diff clean. design-system.md has Before you touch the interface section with Decision 11 corrections; AGENTS.md has step 5 rules."
+    },
+    {
+      "at": "2026-12-01T10:26:48+00:00",
+      "agent": "agent-6180",
+      "event": "rejected",
+      "note": "Everything except tests/my-defaults.spec.ts is right (BASELINE totals match the logs; snapshot test passes twice, deterministic; fail-first logs real; Writer.tsx and export-fixtures.ts clean; all four plan differences read correctly; the six Decision 11 corrections (a)-(f) are each true to the rule documents and the checklist lines are sourced). Reject only because the guard will break on later ADDITIONS, and no feature task may edit it (PLAN line 14). Fix in tests/my-defaults.spec.ts: 1. Toolbar overflow: line 8 runs at 1600 px; measured in the built app the bar is 1330 px with 1101 px of groups, 229 px spare. MY32-style align (4 buttons), colour (2) and outline groups (PLAN lines 355, 364) exceed that, so 'aids' then 'setup' move into More, are excluded by '.toolbar-group:not(.in-more)' (line 99), and line 108 fails 'toolbar groups missing'. Run the toolbar test (only that test, e.g. test.use inside a describe) at a viewport wide enough to leave ~1000 px spare (2560 x 900 gives ~1190 px), and check in the notes that nothing is in More. 2. Line 17 anchors on 'Bold (⌘B)', a hard-coded hint that MY07 must remove from Writer.tsx (PLAN line 197/201: hints come from hintFor; Undo may also gain one). Anchor on the bare name and match by prefix at line 106: label === anchor || label.startsWith(anchor + ' ') -- use 'Bold' for marks. 3. Lines 69-70 read --row-height and --type-body as raw strings; a later look or density task that declares the same value through var()/calc() would fail. Resolve them through the probe like the colours (probe.style.height = 'var(--row-height)' -> computed height; probe.style.fontSize = 'var(--type-body)' -> computed font-size), expected '32px' and '13px'. 4. (Small) use create() from tests/pages-helpers.ts instead of the local newProject (Decision 14). Then rebuild, re-run the spec (5 pass), redo the TOOLBAR_ORDER-swap fail-first once, and update notes/MY01.md. No other file needs to change."
+    },
+    {
+      "at": "2026-12-01T10:27:20+00:00",
+      "agent": "agent-3a71",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:27:20+00:00",
+      "agent": "agent-3a71",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:28:47+00:00",
+      "agent": "agent-3a71",
+      "event": "review requested",
+      "note": "Repaired tests/my-defaults.spec.ts only: (1) toolbar test at 2560x900 plus assert nothing in More; (2) anchor 'Bold' matched by prefix; (3) --row-height/--type-body resolved via probe (32px/13px); (4) uses create() from pages-helpers. Fail-first redone (font/size swap fails, undone, Writer.tsx diff empty). Spec 5/5 pass, tsc -b clean. Notes: MY01.md Repair 1."
+    },
+    {
+      "at": "2026-12-01T10:29:44+00:00",
+      "agent": "agent-f0ad",
+      "event": "approved",
+      "note": "Repair 1 checked. 1. Only tests/my-defaults.spec.ts and notes/MY01.md changed; src/Writer.tsx and export-fixtures.ts have no diff. 2. All four reject items fixed as claimed: toolbar test at 2560x900; Bold matched by prefix; --row-height/--type-body resolved through the probe; setup via create() from pages-helpers. 3. Fail-first redone and real (t347-ff.log: test 4 fails on the size/font swap). 4. Reviewer run after npm run build: 5 passed (4.8s); lock released. Note: the 'nothing in More' check (line 105) only bites while More is open, because hidden groups render inside its panel. The 'toolbar groups missing' check (line 113) is what catches overflow, so this is harmless and needs no change."
+    }
+  ]
+}

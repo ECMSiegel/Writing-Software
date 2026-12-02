@@ -1,0 +1,38 @@
+{
+  "id": "T407",
+  "title": "MIY MY55 -- Footer of your choice, health popover, start where you stopped",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY55 (wave 3). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY55.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "available",
+  "owner": null,
+  "priority": 3,
+  "depends_on": [
+    "T406",
+    "T390",
+    "T396"
+  ],
+  "files": [
+    "src/App.tsx",
+    "src/app/resume.test.ts",
+    "src/app/resume.ts",
+    "src/components/PaneFooter.tsx",
+    "src/components/pane-footer.css",
+    "src/settings/defs/footer.ts",
+    "src/settings/defs/launch.ts",
+    "tests/my-shell.spec.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:52+00:00",
+  "claimed_at": null,
+  "updated_at": "2026-12-01T09:14:52+00:00",
+  "handoff": null,
+  "review": null,
+  "log": [
+    {
+      "at": "2026-12-01T09:14:52+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    }
+  ]
+}

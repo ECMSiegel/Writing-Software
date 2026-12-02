@@ -1,4 +1,13 @@
-import { Paragraph, TextRun } from "docx";
+import {
+  EndnotePosition,
+  FootnotePosition,
+  NoteNumberRestart,
+  NumberFormat,
+  Paragraph,
+  TextRun,
+  type IEndnotePropertiesOptions,
+  type IFootnotePropertiesOptions,
+} from "docx";
 import type { Inline } from "../document";
 
 // A footnote's text may hold blank-line paragraph breaks (the model, Markdown and plain
@@ -23,11 +32,11 @@ export function noteParagraphs(parts: Inline[]): Inline[][] {
   return kept.length ? kept : [[]];
 }
 
-// Footnote bodies for the Word document, keyed by note number.
-export const footnotesFor = (notes: { number: number; parts: Inline[] }[]) =>
+// Footnote bodies for Word, keyed by the reference id used in each marker.
+export const footnotesFor = (notes: { number: number; referenceId?: number; parts: Inline[] }[]) =>
   Object.fromEntries(
     notes.map((n) => [
-      n.number,
+      n.referenceId ?? n.number,
       {
         children: noteParagraphs(n.parts).map(
           (para) =>
@@ -42,3 +51,59 @@ export const footnotesFor = (notes: { number: number; parts: Inline[] }[]) =>
       },
     ]),
   );
+
+/** Word endnote bodies use the same paragraph formatting as footnotes. */
+export const endnotesFor = (
+  notes: { referenceId?: number; number: number; parts: Inline[]; sectionId?: string }[],
+  sectionTitles: Record<string, string> = {},
+  numbering: "continuous" | "per-section" = "continuous",
+) => {
+  const firstBySection = new Set<string>();
+  return Object.fromEntries(
+    notes.map((note) => {
+      const children: Paragraph[] = [];
+      if (numbering === "per-section" && note.sectionId && !firstBySection.has(note.sectionId)) {
+        firstBySection.add(note.sectionId);
+        const title = sectionTitles[note.sectionId]?.trim();
+        if (title)
+          children.push(
+            new Paragraph({
+              heading: "Heading2",
+              children: [new TextRun({ text: title, bold: true })],
+            }),
+          );
+      }
+      children.push(
+        ...noteParagraphs(note.parts).map(
+          (para) =>
+            new Paragraph({
+              spacing: { line: 240 },
+              children: para.map(
+                (part) => new TextRun({ text: part.text, italics: part.italic, size: 20 }),
+              ),
+            }),
+        ),
+      );
+      return [note.referenceId ?? note.number, { children }];
+    }),
+  );
+};
+
+export function footnoteProperties(numbering: "continuous" | "per-section"): IFootnotePropertiesOptions | undefined {
+  if (numbering === "continuous") return undefined;
+  return {
+    position: FootnotePosition.PAGE_BOTTOM,
+    restart: NoteNumberRestart.EACH_SECTION,
+  };
+}
+
+export function endnoteProperties(numbering: "continuous" | "per-section"): IEndnotePropertiesOptions {
+  return {
+    position: EndnotePosition.DOCUMENT_END,
+    // Word's own default for endnotes is lower-case roman (i, ii, iii).
+    numberFormat: { type: NumberFormat.DECIMAL },
+    restart: numbering === "per-section"
+      ? NoteNumberRestart.EACH_SECTION
+      : NoteNumberRestart.CONTINUOUS,
+  };
+}

@@ -1,8 +1,10 @@
 import {
   AlignmentType,
   ExternalHyperlink,
+  EndnoteReferenceRun,
   FootnoteReferenceRun,
   Paragraph,
+  ShadingType,
   TextRun,
 } from "docx";
 import type { Block, Inline } from "../document";
@@ -67,10 +69,20 @@ export async function embeddedFonts(
   }));
 }
 
+// Colour and highlight as Word takes them: a run colour and cell-style shading behind the run.
+const tint = (r: Inline) => ({
+  color: r.color?.slice(1),
+  shading: r.highlight
+    ? { type: ShadingType.CLEAR, color: "auto", fill: r.highlight.slice(1) }
+    : undefined,
+});
+
 export const run = (r: Inline) =>
   r.lineBreak
     ? new TextRun({ break: 1 })
-    : r.footnote
+    : r.endnote
+      ? new EndnoteReferenceRun(r.endnote)
+      : r.footnote
       ? new FootnoteReferenceRun(r.footnote)
       : r.link && /^(https?|mailto):/i.test(r.link)
         ? new ExternalHyperlink({
@@ -87,6 +99,7 @@ export const run = (r: Inline) =>
                 italics: r.italic,
                 underline: r.underline ? {} : undefined,
                 strike: r.strike,
+                ...tint(r),
               }),
             ],
           })
@@ -102,6 +115,7 @@ export const run = (r: Inline) =>
             underline: r.underline ? {} : undefined,
             strike: r.strike,
             superScript: r.superscript,
+            ...tint(r),
           });
 
 // One Word paragraph from a block; settings supply the default spacing and indents.
@@ -109,6 +123,7 @@ export const createParagraph = (s: DocumentSettings) => (b: Block, inCell: boole
     new Paragraph({
       children: b.image ? [imageRun(b)] : b.runs.map(run),
       pageBreakBefore: b.kind === "pageBreak",
+      keepNext: b.keepNext || undefined,
       numbering: b.list
         ? {
             reference: `personal-word-${b.list.kind}-${b.list.id}`,
@@ -121,7 +136,9 @@ export const createParagraph = (s: DocumentSettings) => (b: Block, inCell: boole
           ? AlignmentType.CENTER
           : b.align === "right"
             ? AlignmentType.RIGHT
-            : AlignmentType.LEFT,
+            : b.align === "justify"
+              ? AlignmentType.JUSTIFIED
+              : AlignmentType.LEFT,
       indent: {
         left: (b.indentLeft ?? 0) * 20,
         right: (b.indentRight ?? 0) * 20,

@@ -1,0 +1,417 @@
+import { describe, expect, it, vi } from "vitest";
+import type { Project } from "../model";
+import type { Footnote, Source } from "./types";
+import { citationCheck } from "./citationCheck";
+import { CitationCheckPanel } from "./CitationCheckPanel";
+
+const sources: Source[] = [
+  {
+    id: "book",
+    kind: "book",
+    title: "A Book",
+    authors: ["Ada Writer"],
+    publisher: "Press",
+    year: "2020",
+  },
+  {
+    id: "chapter",
+    kind: "chapter",
+    title: "A Chapter",
+    authors: ["Bea Writer"],
+    creators: [
+      { role: "author", given: "Bea", family: "Writer" },
+      { role: "editor", given: "Cam", family: "Editor" },
+    ],
+    container: "Collected Essays",
+    publisher: "Press",
+    year: "2021",
+  },
+  {
+    id: "journal",
+    kind: "journal",
+    title: "A Journal Article",
+    authors: ["Cal Scholar"],
+    journal: "Journal of Examples",
+    volume: "4",
+    year: "2022",
+  },
+];
+
+const projectFor = (
+  projectSources: Source[] = sources,
+  footnotes: Footnote[] = [],
+  references: string[] = [],
+) =>
+  ({
+    id: "project",
+    title: "Test project",
+    createdAt: "2026-01-01",
+    updatedAt: "2026-01-01",
+    revision: 1,
+    order: ["section"],
+    entries: [
+      {
+        id: "section",
+        kind: "section",
+        title: "Section one",
+        content: {
+          type: "doc",
+          content: references.map((id) => ({
+            type: "paragraph",
+            content: [{ type: "footnoteReference", attrs: { id } }],
+          })),
+        },
+        text: "",
+        updatedAt: "2026-01-01",
+        origin: null,
+      },
+    ],
+    research: { sources: projectSources, notes: [], footnotes },
+  }) as Project;
+
+describe("citationCheck", () => {
+  it("reports missing locators for cited books, chapters, and journal articles", () => {
+    const project = projectFor(
+      sources,
+      [
+        { id: "book-note", text: "", sourceId: "book" },
+        { id: "chapter-note", text: "", sourceId: "chapter" },
+        { id: "journal-note", text: "", sourceId: "journal" },
+      ],
+      ["book-note", "book-note", "chapter-note", "journal-note"],
+    );
+
+    expect(citationCheck(project)).toEqual([
+      expect.objectContaining({
+        kind: "missing-page",
+        sourceId: "book",
+        footnoteId: "book-note",
+        entryId: "section",
+      }),
+      expect.objectContaining({
+        kind: "missing-page",
+        sourceId: "chapter",
+        footnoteId: "chapter-note",
+        entryId: "section",
+      }),
+      expect.objectContaining({
+        kind: "missing-page",
+        sourceId: "journal",
+        footnoteId: "journal-note",
+        entryId: "section",
+      }),
+    ]);
+  });
+
+  it("accepts a locator and reports incomplete or manual citations once per source", () => {
+    const incomplete: Source = {
+      id: "incomplete",
+      kind: "book",
+      title: "Missing details",
+      authors: [],
+    };
+    const manual: Source = {
+      id: "manual",
+      kind: "other",
+      title: "Manual source",
+      authors: ["Dee Writer"],
+      year: "2023",
+    };
+    const project = projectFor(
+      [incomplete, manual],
+      [
+        { id: "i", text: "", sourceId: "incomplete", locator: "12" },
+        { id: "m", text: "", sourceId: "manual", locator: "13" },
+      ],
+      ["i", "m"],
+    );
+
+    expect(citationCheck(project)).toEqual([
+      expect.objectContaining({
+        kind: "incomplete-source",
+        sourceId: "incomplete",
+      }),
+      expect.objectContaining({
+        kind: "incomplete-source",
+        sourceId: "manual",
+      }),
+    ]);
+  });
+
+  it("counts only manuscript-referenced notes as citations and flags empty referenced notes", () => {
+    const project = projectFor(
+      [sources[0]],
+      [
+        { id: "text-only", text: "A note without a citation" },
+        { id: "empty", text: "  " },
+        { id: "unused-citation", text: "", sourceId: "book", locator: "12" },
+      ],
+      ["empty"],
+    );
+
+    expect(citationCheck(project)).toEqual([
+      expect.objectContaining({ kind: "uncited-source", sourceId: "book" }),
+      expect.objectContaining({
+        kind: "note-without-source",
+        footnoteId: "empty",
+      }),
+    ]);
+  });
+  it("accepts a named editor as the name of an edited volume", () => {
+    const edited: Source = {
+      id: "edited",
+      kind: "book",
+      title: "Edited Volume",
+      authors: [],
+      creators: [{ role: "editor", given: "Cam", family: "Editor" }],
+      publisher: "Press",
+      year: "2019",
+    };
+    const project = projectFor(
+      [edited],
+      [{ id: "e", text: "", sourceId: "edited", locator: "7" }],
+      ["e"],
+    );
+
+    expect(citationCheck(project)).toEqual([]);
+  });
+
+  it("does not flag a complete anonymous work with no author or editor", () => {
+    const anonymous: Source = {
+      id: "anonymous",
+      kind: "book",
+      title: "Anonymous Report",
+      authors: [],
+      publisher: "City Council",
+      year: "2018",
+    };
+    const project = projectFor(
+      [anonymous],
+      [{ id: "an", text: "", sourceId: "anonymous", locator: "9" }],
+      ["an"],
+    );
+
+    expect(citationCheck(project)).toEqual([]);
+  });
+
+  it("does not flag missing fields when both manual notes are typed", () => {
+    const typed: Source = {
+      id: "typed",
+      kind: "other",
+      title: "Hand typed",
+      authors: [],
+      manualFull: "Hand full note.",
+      manualShort: "Hand short note.",
+    };
+    const project = projectFor(
+      [typed],
+      [{ id: "t", text: "", sourceId: "typed", locator: "3" }],
+      ["t"],
+    );
+
+    expect(citationCheck(project)).toEqual([]);
+  });
+
+  it("counts an access date as dated for a website", () => {
+    const site: Source = {
+      id: "site",
+      kind: "website",
+      title: "A Page",
+      authors: ["Eve Writer"],
+      website: "Example Site",
+      url: "https://example.com/page",
+      accessed: "2026-03-04",
+    };
+    const project = projectFor(
+      [site],
+      [{ id: "s", text: "", sourceId: "site" }],
+      ["s"],
+    );
+
+    expect(citationCheck(project)).toEqual([]);
+  });
+
+  it("flags a journal article with no journal name", () => {
+    const noJournal: Source = {
+      id: "no-journal",
+      kind: "journal",
+      title: "Untitled Journal Piece",
+      authors: ["Fay Scholar"],
+      year: "2020",
+      volume: "5",
+    };
+    const project = projectFor(
+      [noJournal],
+      [{ id: "nj", text: "", sourceId: "no-journal", locator: "5" }],
+      ["nj"],
+    );
+
+    expect(citationCheck(project)).toEqual([
+      expect.objectContaining({
+        kind: "incomplete-source",
+        sourceId: "no-journal",
+      }),
+    ]);
+  });
+
+  it("flags a website with no url", () => {
+    const noUrl: Source = {
+      id: "no-url",
+      kind: "website",
+      title: "Page Without Link",
+      authors: ["Gil Writer"],
+      website: "Example",
+      year: "2024",
+    };
+    const project = projectFor(
+      [noUrl],
+      [{ id: "nu", text: "", sourceId: "no-url" }],
+      ["nu"],
+    );
+
+    expect(citationCheck(project)).toEqual([
+      expect.objectContaining({
+        kind: "incomplete-source",
+        sourceId: "no-url",
+      }),
+    ]);
+  });
+
+  it("does not flag an empty footnote record that the manuscript no longer references", () => {
+    const project = projectFor(
+      [],
+      [{ id: "orphan-empty", text: "  " }],
+      [],
+    );
+
+    expect(citationCheck(project)).toEqual([]);
+  });
+
+  it("reports a manuscript marker whose footnote record is missing", () => {
+    const project = projectFor([], [], ["gone"]);
+
+    expect(citationCheck(project)).toEqual([
+      expect.objectContaining({
+        kind: "note-without-source",
+        footnoteId: "gone",
+        entryId: "section",
+      }),
+    ]);
+  });
+
+  it("reports a referenced footnote whose source was deleted", () => {
+    const project = projectFor(
+      [],
+      [{ id: "orphan", text: "", sourceId: "deleted-book", locator: "4" }],
+      ["orphan"],
+    );
+
+    expect(citationCheck(project)).toEqual([
+      expect.objectContaining({
+        kind: "note-without-source",
+        footnoteId: "orphan",
+        entryId: "section",
+        text: "This footnote's source was deleted.",
+      }),
+    ]);
+  });
+
+  it("never changes a frozen project it checks", () => {
+    const project = projectFor(
+      sources,
+      [
+        { id: "book-note", text: "", sourceId: "book" },
+        { id: "gone-source", text: "", sourceId: "deleted-book" },
+      ],
+      ["book-note", "gone-source", "missing-record"],
+    );
+    const before = JSON.stringify(project);
+    deepFreeze(project);
+
+    expect(() => citationCheck(project)).not.toThrow();
+    expect(JSON.stringify(project)).toBe(before);
+  });
+});
+
+describe("CitationCheckPanel", () => {
+  it("uses distinct row keys for two missing locators on the same source", () => {
+    const issue = (footnoteId: string) => ({
+      kind: "missing-page" as const,
+      sourceId: "book",
+      footnoteId,
+      entryId: "section",
+      text: "Add a page number.",
+    });
+    const root = CitationCheckPanel({
+      issues: [issue("fn-one"), issue("fn-two")],
+      onGo: () => {},
+      onExportAnyway: () => {},
+      onCancel: () => {},
+    });
+    const rows = elements(root).filter((element) => element.type === "li");
+    expect(rows).toHaveLength(2);
+    expect(new Set(rows.map((row) => row.key)).size).toBe(2);
+  });
+
+  it("offers navigation, export anyway, and cancel actions", () => {
+    const issue = {
+      kind: "missing-page" as const,
+      sourceId: "book",
+      footnoteId: "fn",
+      entryId: "section",
+      text: "Add a page number.",
+    };
+    const onGo = vi.fn();
+    const onExportAnyway = vi.fn();
+    const onCancel = vi.fn();
+    const root = CitationCheckPanel({
+      issues: [issue],
+      onGo,
+      onExportAnyway,
+      onCancel,
+    });
+    const buttons = elements(root).filter(
+      (element) => element.type === "button",
+    );
+    const button = (label: string) =>
+      buttons.find((element) => element.props?.children === label);
+
+    (button("Go to citation")?.props?.onClick as (() => void) | undefined)?.();
+    (button("Export anyway")?.props?.onClick as (() => void) | undefined)?.();
+    (button("Cancel")?.props?.onClick as (() => void) | undefined)?.();
+    expect(buttons.map((element) => element.props?.children)).toEqual([
+      "Go to citation",
+      "Export anyway",
+      "Cancel",
+    ]);
+    expect(onGo).toHaveBeenCalledWith(issue);
+    expect(onExportAnyway).toHaveBeenCalledOnce();
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+});
+
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    Object.values(value).forEach(deepFreeze);
+  }
+  return value;
+}
+
+type ElementLike = {
+  type?: unknown;
+  key?: unknown;
+  props?: Record<string, unknown>;
+};
+function elements(node: unknown): ElementLike[] {
+  if (Array.isArray(node)) return node.flatMap(elements);
+  if (
+    !node ||
+    typeof node !== "object" ||
+    !("type" in node) ||
+    !("props" in node)
+  )
+    return [];
+  const element = node as ElementLike;
+  return [element, ...elements(element.props?.children)];
+}

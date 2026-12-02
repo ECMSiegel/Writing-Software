@@ -15,6 +15,10 @@ export type FootnoteNote = {
   sourced: boolean;
 };
 
+export function noteAreaLabel(placement: "foot" | "end" = "foot") {
+  return placement === "end" ? "Notes" : "Footnotes";
+}
+
 type NoteHandlers = {
   editingId: string | null;
   onEdit: (id: string) => void;

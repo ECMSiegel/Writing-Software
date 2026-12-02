@@ -103,7 +103,7 @@ test("right-click on a section opens the menu at the pointer; Escape returns foc
   const at = await rightClick(page, row, 30);
   await expect(menu(page)).toBeVisible();
   await expect(menu(page)).toHaveAccessibleName(`${first} actions`);
-  expect(await itemNames(page)).toEqual(["Open", "Open beside", "Rename", "Move up", "Move down", "New section below", "Delete"]);
+  expect(await itemNames(page)).toEqual(["Open", "Open beside", "Rename", "Move up", "Move down", "New section below", "Delete", "Copy Link", "Duplicate", "Merge with next section"]);
   const box = await menuBox(page);
   expect(Math.abs(box.left - at.x)).toBeLessThanOrEqual(1.5);
   expect(Math.abs(box.top - at.y)).toBeLessThanOrEqual(1.5);
@@ -151,7 +151,7 @@ test("Shift+F10 and the ContextMenu key open it on the focused row; arrows, Home
   const active = () => menu(page).locator('[role="menuitem"][data-highlighted]');
   await expect(active()).toHaveText("Open");
   await page.keyboard.press("End");
-  await expect(active()).toHaveText("Delete");
+  await expect(active()).toHaveText("Merge with next section");
   await page.keyboard.press("Home");
   await expect(active()).toHaveText("Open");
   // Down skips the disabled Move up.
@@ -172,6 +172,8 @@ test("Shift+F10 and the ContextMenu key open it on the focused row; arrows, Home
   await page.keyboard.press("ContextMenu");
   await expect(menu(page)).toBeVisible();
   await expect(item(page, "Move down")).toHaveAttribute("aria-disabled", "true");
+  // The last section has nothing to merge with.
+  expect(await itemNames(page)).toEqual(["Open", "Open beside", "Rename", "Move up", "Move down", "New section below", "Delete", "Copy Link", "Duplicate"]);
   await item(page, "Move up").click();
   expect(await rowTitles(page, "manuscript")).toEqual([first, second]);
   await expect(status(page)).toHaveText(`Moved ${first} to position 1 of 2`);
@@ -199,7 +201,7 @@ test("Open, Open beside, Rename and Delete from a section and a fragment", async
 
   // Rename (the fragment's own items match a section's)
   await rightClick(page, mainRow(page, "fragments", "Loose idea"));
-  expect(await itemNames(page)).toEqual(["Open", "Open beside", "Rename", "Move up", "Move down", "Delete"]);
+  expect(await itemNames(page)).toEqual(["Open", "Open beside", "Rename", "Move up", "Move down", "Delete", "Duplicate"]);
   await expect(item(page, "Move up")).toHaveAttribute("aria-disabled", "true");
   await expect(item(page, "Move down")).toHaveAttribute("aria-disabled", "true");
   await item(page, "Rename").click();
@@ -208,13 +210,11 @@ test("Open, Open beside, Rename and Delete from a section and a fragment", async
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(mainRow(page, "fragments", "Better idea")).toBeVisible();
 
-  // Delete: App's confirm, then the safety snapshot
+  // Delete is immediate after the safety snapshot and offers Undo.
   await rightClick(page, mainRow(page, "fragments", "Better idea"));
   await item(page, "Delete").click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("A safety snapshot is kept first");
-  await dialog.getByRole("button", { name: "Delete fragment" }).click();
-  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await expect(page.locator('[data-group="fragments"]')).not.toContainText("Better idea");
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
@@ -247,9 +247,9 @@ test("group heading: Collapse/Expand, Move up, Move down", async ({ page }) => {
   await item(page, "Move up").click();
   expect(await groupNames(page)).toEqual(["fragments", "research", "manuscript"]);
 
-  // Bottom rows (Read, Comments, History, Settings) keep the browser's default: no menu.
+  // Bottom rows (Read, Comments, History, Settings) have a menu with only Move up / Move down.
   await rightClick(page, page.locator(".sidebar-bottom-groups .group-title").first());
-  await expect(menu(page)).toHaveCount(0);
+  expect(await itemNames(page)).toEqual(["Move up", "Move down"]);
 });
 
 test("T12: in Color, every built-in heading menu ends with a rule and one colour row after its items", async ({ page }) => {
@@ -265,7 +265,7 @@ test("T12: in Color, every built-in heading menu ends with a rule and one colour
     expect(kids.slice(-2)).toEqual(["rule", "group"]);
     expect(kids.filter((k) => k === "menuitem")).toHaveLength(names.length);
     const radios = menu(page).getByRole("group", { name: "Colour" }).getByRole("menuitemradio");
-    await expect(radios).toHaveCount(8);
+    await expect(radios).toHaveCount(9); // eight swatches plus a Custom slot
     await expect(radios.and(page.locator('[aria-checked="true"]'))).toHaveAccessibleName(current);
     await page.keyboard.press("Escape");
     await expect(menu(page)).toHaveCount(0);
@@ -309,7 +309,7 @@ test("research rows: source, PDF, note and Bibliography items; moves are announc
   await expect(page.locator(".research-panel")).toBeVisible();
 });
 
-test("Delete source confirms, snapshots, and refuses while a footnote is linked", async ({ page }) => {
+test("Delete source snapshots, and refuses while a footnote is linked", async ({ page }) => {
   await createProject(page, "Delete research source");
   await seedResearch(page);
 
@@ -331,8 +331,8 @@ test("Delete source confirms, snapshots, and refuses while a footnote is linked"
   await rightClick(page, mainRow(page, "research", "Beta source"));
   expect(await itemNames(page)).toEqual(["Open", "Move up", "Move down", "Delete source"]);
   await item(page, "Delete source").click();
-  await expect(page.getByRole("dialog")).toContainText('Delete source “Beta source”?');
-  await page.getByRole("dialog").getByRole("button", { name: "Delete source", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await expect(mainRow(page, "research", "Beta source")).toHaveCount(0);
   await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
   await expect(page.locator(".versions").getByRole("button", { name: /Before deleting source “Beta source”/ })).toBeVisible();
@@ -347,7 +347,7 @@ test("Delete source closes a pane showing that source's PDF", async ({ page }) =
 
   await rightClick(page, mainRow(page, "research", "Alpha source"));
   await item(page, "Delete source").click();
-  await page.getByRole("dialog").getByRole("button", { name: "Delete source", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(mainRow(page, "research", "Alpha source")).toHaveCount(0);
   await expect(page.locator(".split-pane")).toHaveCount(1);
   await expect(page.getByText("This PDF is not stored in this project.")).toHaveCount(0);
@@ -518,3 +518,17 @@ for (const mode of ["light", "dark"] as const) {
     });
   }
 }
+
+test("Split section at cursor shows only in the menu of the section that is open in the editor", async ({ page }) => {
+  await createProject(page, "Split in menu");
+  await addSection(page, "Second section");
+  const [first, second] = await rowTitles(page, "manuscript");
+  // The new section is the open one; give it some text and a caret inside it.
+  await page.getByRole("textbox", { name: "Writing editor" }).fill("Some words to split");
+  await rightClick(page, mainRow(page, "manuscript", second));
+  expect(await itemNames(page)).toContain("Split section at cursor");
+  await page.keyboard.press("Escape");
+  // A section that is not open has no cursor to split at.
+  await rightClick(page, mainRow(page, "manuscript", first));
+  expect(await itemNames(page)).not.toContain("Split section at cursor");
+});

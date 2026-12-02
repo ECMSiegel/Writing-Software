@@ -7,7 +7,7 @@ defineToolbarGroup({
   order: 130,
   overflowRank: 1,
   render: (t) => {
-    const { editor, ic, mp, lab, panel: panelButton, focusMode, onToggleFocusMode, proseCheck, onToggleProseCheck, proseIssues, dismissedIssues, setDismissedIssues, proseRules, setProseRules, prosePending, proseUnavailable, prosePage, setProsePage } = t;
+    const { editor, ic, mp, lab, panel: panelButton, focusMode, onToggleFocusMode, proseCheck, onToggleProseCheck, proseIssues, dismissedIssues, setDismissedIssues, prosePending, proseUnavailable, prosePage, setProsePage } = t;
     return (
       <>
         <button
@@ -36,18 +36,11 @@ defineToolbarGroup({
               issues={proseIssues.filter(
                 (issue) => !dismissedIssues.has(issue.id ?? ""),
               )}
-              rules={proseRules}
               pending={prosePending}
               unavailable={proseUnavailable}
               page={prosePage}
               excerpt={(issue) =>
                 editor.state.doc.textBetween(issue.from, issue.to, " ")
-              }
-              onRuleChange={(rule, enabled) =>
-                setProseRules((current) => ({
-                  ...current,
-                  [rule]: enabled,
-                }))
               }
               onPageChange={setProsePage}
               onSelect={(issue) =>

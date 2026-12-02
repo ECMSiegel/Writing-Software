@@ -90,14 +90,19 @@ const NodeSelectionCaretKeys = Extension.create({
   },
 });
 
-/** Shared schema for the writer, imported document validation, and export parsing. */
-export function documentExtensions() {
+/**
+ * Shared schema for the writer, imported document validation, and export parsing.
+ * `smart: false` leaves out Typography (smart quotes and dashes typed as you go). It only
+ * affects input rules, so the schema and any stored text are the same either way.
+ */
+export function documentExtensions(opts?: { smart?: boolean }) {
+  const smart = opts?.smart ?? true;
   return [
     StarterKit.configure({ link: { openOnClick: false } }),
     PageBreakKeys,
     SelectAllSync,
     NodeSelectionCaretKeys,
-    Typography,
+    ...(smart ? [Typography] : []),
     TextFormat,
     ParagraphFormat,
     PageBreak,

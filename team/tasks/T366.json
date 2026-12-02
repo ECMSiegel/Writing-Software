@@ -1,0 +1,62 @@
+{
+  "id": "T366",
+  "title": "MIY MY19 -- A switch for smart quotes and dashes",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY19 (wave 1). Worker model: Haiku. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY19.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src/editor/extensions.ts",
+    "src/settings/defs/typing.ts",
+    "tests/my-typing.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY19.md",
+    "src/editor/extensions.test.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:42+00:00",
+  "claimed_at": "2026-12-01T16:46:03+00:00",
+  "updated_at": "2026-12-01T18:56:42+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-fe23",
+    "at": "2026-12-01T18:56:42+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus). Writer wiring for MY19 is present in src/Writer.tsx (made by T359): documentExtensions({smart: smartTyping}) in the editorExtensions memo, deps [smartTyping], useEditor deps [smartTyping], and onUpdate keeps initialContentRef at the latest JSON so a remount keeps the writing (Writer is keyed per entry, so the ref never carries another entry). Checks: vitest src/editor/extensions.test.ts 4/4 (schema node and mark lists identical on/off); E2E tests/my-typing.spec.ts both pass ('switch off' and 'switch on'). Reviewer ad-hoc run: type with smart on, switch off in Settings, return: earlier curly text unchanged and new typing straight; switch back on and reload: the straight text stays straight. Existing punctuation is never rewritten (Typography is input rules only, no schema). Rulings (Decision 18): unit test in src/editor/extensions.test.ts instead of src/model.test.ts ACCEPTED (beside its file, Decision 14); step 3 Learn Spelling not checked ACCEPTED as an owner hand-test item. Notes: switching remounts the editor, so editor undo history is lost at the switch (Settings replaces the pane anyway); tsc errors at review time are in other tasks' files (src/export/document/index.ts)."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:42+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:46:03+00:00",
+      "agent": "agent-5d95",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:46:45+00:00",
+      "agent": "agent-5d95",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:49:53+00:00",
+      "agent": "agent-5d95",
+      "event": "review requested",
+      "note": "MY19 core done: documentExtensions({smart}) leaves Typography out when off; src/settings/defs/typing.ts adds typing.smart (default true, toggle on Writing tab). Unit src/editor/extensions.test.ts: fail first (1 failed, 3 passed), now 4 passed. E2E tests/my-typing.spec.ts: switch-off test fails (curly output) until Writer.tsx passes the option (msg sent to coordinator); default-on test passes. npx tsc -b reports errors only in other tasks' test files (groups.test.ts). Notes in docs/agent-work/2026-12-01-make-it-yours/notes/MY19.md."
+    },
+    {
+      "at": "2026-12-01T18:56:42+00:00",
+      "agent": "agent-fe23",
+      "event": "approved",
+      "note": "APPROVE (Opus). Writer wiring for MY19 is present in src/Writer.tsx (made by T359): documentExtensions({smart: smartTyping}) in the editorExtensions memo, deps [smartTyping], useEditor deps [smartTyping], and onUpdate keeps initialContentRef at the latest JSON so a remount keeps the writing (Writer is keyed per entry, so the ref never carries another entry). Checks: vitest src/editor/extensions.test.ts 4/4 (schema node and mark lists identical on/off); E2E tests/my-typing.spec.ts both pass ('switch off' and 'switch on'). Reviewer ad-hoc run: type with smart on, switch off in Settings, return: earlier curly text unchanged and new typing straight; switch back on and reload: the straight text stays straight. Existing punctuation is never rewritten (Typography is input rules only, no schema). Rulings (Decision 18): unit test in src/editor/extensions.test.ts instead of src/model.test.ts ACCEPTED (beside its file, Decision 14); step 3 Learn Spelling not checked ACCEPTED as an owner hand-test item. Notes: switching remounts the editor, so editor undo history is lost at the switch (Settings replaces the pane anyway); tsc errors at review time are in other tasks' files (src/export/document/index.ts)."
+    }
+  ]
+}

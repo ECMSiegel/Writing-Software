@@ -86,7 +86,10 @@ export const pageNumberPositionOptions: { value: PageNumberPosition; label: stri
   { value: "bottom-right", label: "Bottom right" },
 ];
 export type DocumentSettings = {
+  /** The EXPORT typeface (Word and PDF). The editor follows it only until `screenFont` is set. */
   font: "serif" | "sans" | "mono" | (string & {});
+  /** The typeface shown in the editor. Absent: the editor follows `font` as it always has. Never exported. */
+  screenFont?: "serif" | "sans" | "mono" | (string & {});
   fontSize: number;
   lineSpacing: number;
   marginInches: number;

@@ -178,7 +178,9 @@ export function SourceForm({ source, patch, idPrefix, onError, onAttachPdf, onOp
                       <span className="source-pdf-name">{source.pdf.name}</span>
                       <span className="source-pdf-size">{source.pdf.byteLength < 1024
                         ? `${source.pdf.byteLength} B`
-                        : `${(source.pdf.byteLength / 1024).toFixed(1)} KB`}</span>
+                        : source.pdf.byteLength < 1024 * 1024
+                          ? `${(source.pdf.byteLength / 1024).toFixed(1)} KB`
+                          : `${(source.pdf.byteLength / (1024 * 1024)).toFixed(1)} MB`}</span>
                       <div className="item-actions">
                         <button type="button" onClick={() => onOpenPdf?.(source.id)}>Open beside</button>
                         <button type="button" className="is-danger" onClick={() => patch({ pdf: undefined })}>Remove PDF</button>

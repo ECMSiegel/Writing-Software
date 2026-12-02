@@ -3,6 +3,15 @@ import type { Block, Inline } from "../document";
 import type { DocumentSettings } from "../../research/types";
 import type { Line } from "./geometry";
 
+// A wrapped line also says whether it ends its paragraph (or a forced break) and how much room it had,
+// which a justified paragraph needs; table code copies lines with a spread, so both survive.
+type WrappedLine = Line & { last?: boolean; room?: number };
+
+const hexRgb = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+};
+
 // Measuring, wrapping and drawing text lines.
 export function createText(
   s: DocumentSettings,
@@ -34,15 +43,17 @@ export function createText(
     hanging = false,
     leftIndent = 0,
     rightIndent = 0,
-  ): Line[] {
-    const result: Line[] = [];
+  ): WrappedLine[] {
+    const result: WrappedLine[] = [];
     const indent = () =>
       leftIndent +
       (hanging ? (result.length ? 36 : 0) : result.length ? 0 : firstIndent);
     let line: Inline[] = [],
       w = 0;
-    const push = () => {
+    const push = (last = false) => {
       result.push({
+        last,
+        room: width - indent() - rightIndent,
         runs: line,
         height:
           Math.max(lineSize, ...line.map((r) => r.fontSize ?? lineSize)) *
@@ -55,13 +66,13 @@ export function createText(
     };
     for (const r of runs) {
       if (r.lineBreak) {
-        push();
+        push(true);
         continue;
       }
       for (const token of r.text.split(/(\s+)/)) {
         if (!token) continue;
         if (token.includes("\n")) {
-          push();
+          push(true);
           continue;
         }
         const item = { ...r, text: token };
@@ -92,17 +103,29 @@ export function createText(
         }
       }
     }
-    if (line.length || !result.length) push();
+    if (line.length || !result.length) push(true);
+    else if (result.length) result[result.length - 1].last = true;
     return result;
   }
   const drawTextLine = (
     page: PDFPage,
-    line: Line,
+    line: WrappedLine,
     baseX: number,
     y: number,
     available: number,
   ) => {
     const lineWidth = line.runs.reduce((w, r) => w + measure(r), 0);
+    // Justify: spread the spare room over the gaps between words. A paragraph's last line,
+    // a line cut by a break, and a line with no gap stay as they are.
+    const isGap = (r: Inline) => !r.text.trim() && !r.lineBreak;
+    let end = line.runs.length;
+    while (end > 0 && isGap(line.runs[end - 1])) end--;
+    const gaps = line.runs.slice(0, end).filter(isGap).length;
+    const trimmed = line.runs.slice(0, end).reduce((w, r) => w + measure(r), 0);
+    const extra =
+      line.align === "justify" && !line.last && gaps > 0
+        ? Math.max(0, (line.room ?? available - (line.indent ?? 0)) - trimmed) / gaps
+        : 0;
     let x =
       baseX +
       (line.indent ?? 0) +
@@ -111,16 +134,24 @@ export function createText(
         : line.align === "right"
           ? available - lineWidth
           : 0);
-    for (const r of line.runs) {
+    line.runs.forEach((r, i) => {
       const fs = runSize(r);
+      const w = measure(r) + (extra && i < end && isGap(r) ? extra : 0);
+      if (r.highlight)
+        page.drawRectangle({
+          x,
+          y: y - fs * 0.25,
+          width: w,
+          height: fs * 1.2,
+          color: hexRgb(r.highlight),
+        });
       page.drawText(r.text, {
         x,
         y: y + (r.superscript ? 4 : 0),
         size: fs,
         font: font(r),
-        color: rgb(0, 0, 0),
+        color: r.color ? hexRgb(r.color) : rgb(0, 0, 0),
       });
-      const w = measure(r);
       if (r.underline || r.strike)
         page.drawLine({
           start: { x, y: y + (r.strike ? size * 0.32 : -2) },
@@ -128,7 +159,7 @@ export function createText(
           thickness: 0.5,
         });
       x += w;
-    }
+    });
   };
   return { runSize, measure, marker, wrap, drawTextLine };
 }

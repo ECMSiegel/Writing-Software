@@ -1,0 +1,8 @@
+/* Focus mode options (MY39). The attributes are set on the document root by writingAids.ts only
+   while Focus mode is on. Hiding uses visibility, so nothing moves. Only a page with an editor
+   (.writer) hides them: Read, Comments and Settings keep them, since Focus can only be turned off
+   from the editor. */
+:root[data-focus-hide-sidebar]:has(.writer) .sidebar-shell,
+:root[data-focus-hide-footer]:has(.writer) .pane-footer {
+  visibility: hidden;
+}

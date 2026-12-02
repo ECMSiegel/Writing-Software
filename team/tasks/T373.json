@@ -1,0 +1,164 @@
+{
+  "id": "T373",
+  "title": "MIY MY26 -- Four margins and six paper sizes",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY26 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY26.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357",
+    "T371"
+  ],
+  "files": [
+    "src/editor/formatting.ts",
+    "src/editor/pagination.ts",
+    "src/export/ExportPanel.tsx",
+    "src/export/docx/page.ts",
+    "src/export/pdf/geometry.ts",
+    "src/page/margins.test.ts",
+    "src/page/margins.ts",
+    "src/settings/defs/pageGeometry.ts",
+    "src/toolbar/groups/setup.tsx",
+    "tests/my-page-setup.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY26.md",
+    "src/components/PagedSheet.tsx",
+    "src/editor/useFootnoteLayout.ts",
+    "src/editor/editor.css",
+    "src/export/pdf/index.ts",
+    "src/export/docx/tables.ts",
+    "src/Writer.tsx",
+    "src/editor/SideRuler.tsx",
+    "src/editor/PageLabels.tsx",
+    "src/editor/pagination.test.ts",
+    "src/export/pdf/labels.ts",
+    "tests/ruler.spec.ts",
+    "tests/editor-toolbar.spec.ts",
+    "docs/limitations.md",
+    "tests/w9-side-ruler.spec.ts",
+    "tests/of3-rulers.spec.ts",
+    "src/export/docx/page.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY26-shots",
+    "src-tauri/src/printing.rs",
+    "src/print/nativePdf.ts",
+    "src/print/nativePdf.test.ts",
+    "src/export/pdf/notes.ts",
+    "src/export/document/index.ts",
+    "src/export/docx/index.ts",
+    "src/export/pdf/notes.test.ts",
+    "src/export/document.test.ts",
+    "src/export/docx.test.ts",
+    "src/styles.css",
+    "src/components/layout.css",
+    "src/export/notes.test.ts",
+    "src/settings/SettingsPage.tsx",
+    "src/toolbar/core.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:44+00:00",
+  "claimed_at": "2026-12-02T08:54:55+00:00",
+  "updated_at": "2026-12-02T09:32:46+00:00",
+  "handoff": {
+    "by": "agent-8556",
+    "at": "2026-12-02T08:46:00+00:00",
+    "text": "REJECT (Opus, first review). Full rulings in notes/MY26.md 'Review 1'. Required: (1) pageGeometry.ts declares no setting -> store.test.ts:159 fails; move helpers to src/page/margins.ts, delete pageGeometry.ts. (2) editor.css:529 continuous bottom padding 32px -> --page-margin-bottom changes every project (Decision 1); restore 32px. (3) Margin presets dropdown 'Page margins' removed (owner kept presets 2026-11-04); breaks layout-invariants.spec.ts:337 and native-smoke.js:978; restore it above the four fields. (4) Layout: Page setup rows 28 vs 33 px, 231 px gap from More, Settings Margins row 366 px tall with blank gap (layout-invariants :202 :220 :465; export-margins shots). (5) Asymmetric export: pdf/index.ts:132 passes leftMargin as footnote vertical base (pdf/notes.ts:57); document/index.ts:106-107 and docx/index.ts:38 still use marginInches; coordinator moves these from unowned T374 to T373, with a fail-first test. (6) Export->screen tie missing: SettingsPage.tsx:279-281 writes only pageLayout.margin, so export edits do not move the screen and next ruler drag overwrites them; apply the line in MY26.md; unlinked ExportPanel edit keeps marginInches=top; spec must assert it. Accepted: App.tsx single mutate (no conflict with existing epoch guard at :2085); paper point sizes; Rust/save round-trip. Owner question: ruler markers now move one side while Link shows checked; recommend linked by default moves all four (stored pageLayout.marginsLinked). editor-toolbar:287 is T425 (inferred: runAction before writer registration)."
+  },
+  "review": {
+    "by": "agent-4fac",
+    "at": "2026-12-02T09:32:46+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus, second review). Review 1 items 1-6 done and checked in code; tsc clean; vitest only known endnotes-order + T380 archive asset fixture; slot run of 9 specs + my-prose + writing-aids: 146 pass, 3 expected fails (editor-toolbar:287 T425; layout-invariants T6 rows of other tasks, no margin row; T12 T364). marginsLinked accepted (old projects linked = cc94462 behaviour; Rust extra map; model.ts:288; archive covered by model.test.ts:409 once T380 fixes the fixture). T421 keeps SettingsPage.tsx:11 and :281. Follow-up (non-blocking, next holder of src/page/margins.ts + ExportPanel.tsx): Export panel Link box never writes pageLayout.marginsLinked; pageLayoutFromExport should set marginsLinked:false when export sides differ, and the panel should read the box from it. Details in notes/MY26.md Review 2."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:44+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T00:06:38+00:00",
+      "agent": "agent-bf0a",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T00:06:40+00:00",
+      "agent": "agent-bf0a",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T00:55:27+00:00",
+      "agent": "agent-bf0a",
+      "event": "blocked",
+      "note": "Q048: Waiting for the owner’s required Q046 decision on whether screen ruler margins remain linked to export margins; the approved MY26 plan has no default. Full asymmetric export validation also needs a handoff of T374’s blocked document/index/footnote paths. Implementation, focused checks, screenshots, and notes are otherwise ready; do not run the disputed ruler case before the owner answer."
+    },
+    {
+      "at": "2026-12-02T03:54:40+00:00",
+      "agent": "agent-b0eb",
+      "event": "reclaimed from agent-bf0a",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T03:54:53+00:00",
+      "agent": "agent-b0eb",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:38:25+00:00",
+      "agent": "agent-b0eb",
+      "event": "handoff",
+      "note": "T373 MY26 handoff from agent-b0eb. Owner ruling is recorded in team/DECISIONS.md: screen and export margins are tied, four sides preserved. Implementation is partial and has not been submitted for review.\n\nCompleted this turn: added screen-px to export-inch conversion, sync from Writer layout changes to document settings (reported to coordinator; Writer is under coordinator-managed restoration), 0.0625-inch margin input steps, six-paper support in the experimental native print path, focused unit coverage, and updated MY26 notes/limitations.\nVerification before the restoration incident: focused Vitest 47/47 and a separate 11/11 passed; TypeScript passed; Vite production preview build passed. Playwright did not start under sandbox (127.0.0.1:1421 EPERM); elevated retry was canceled before taking a slot after coordinator warning #1477. Cargo test remains unrun.\nCoordinator warning #1477: shared files including src/Writer.tsx and tests/ruler.spec.ts were overwritten by a separate restore. I stopped editing those paths, stopped the queued preview run, and reported exactly which files I had edited since 22:40. Coordinator direction: do not edit those files until released. Notes/MY26.md records this incident and the exact SettingsPage reverse-sync line for T421.\nNext: wait for coordinator confirmation that shared-file restoration is complete; inspect the actual T373 diff; restore/verify the Writer screen-to-export sync and ruler assertions only after release; run the acceptance batch and affected Rust printing test through scripts/test-slot.sh; then submit T373 for review. Export-settings-to-screen synchronization remains a T421 follow-up.\n\nRegistered paths:\nsrc/editor/formatting.ts: uncommitted edits\nsrc/editor/pagination.ts: uncommitted edits\nsrc/export/ExportPanel.tsx: uncommitted edits\nsrc/export/docx/page.ts: uncommitted edits\nsrc/export/pdf/geometry.ts: uncommitted edits\nsrc/page/margins.test.ts: uncommitted edits\nsrc/page/margins.ts: uncommitted edits\nsrc/settings/defs/pageGeometry.ts: uncommitted edits\nsrc/toolbar/groups/setup.tsx: uncommitted edits\ntests/my-page-setup.spec.ts: uncommitted edits\ndocs/agent-work/2026-12-01-make-it-yours/notes/MY26.md: uncommitted edits\nsrc/components/PagedSheet.tsx: uncommitted edits\nsrc/editor/useFootnoteLayout.ts: uncommitted edits\nsrc/editor/editor.css: uncommitted edits\nsrc/export/pdf/index.ts: uncommitted edits\nsrc/export/docx/tables.ts: uncommitted edits\nsrc/Writer.tsx: uncommitted edits\nsrc/editor/SideRuler.tsx: uncommitted edits\nsrc/editor/PageLabels.tsx: uncommitted edits\nsrc/editor/pagination.test.ts: uncommitted edits\nsrc/export/pdf/labels.ts: uncommitted edits\ntests/ruler.spec.ts: uncommitted edits\ntests/editor-toolbar.spec.ts: uncommitted edits\ndocs/limitations.md: uncommitted edits\ntests/w9-side-ruler.spec.ts: uncommitted edits\ntests/of3-rulers.spec.ts: uncommitted edits\nsrc/export/docx/page.test.ts: uncommitted edits\ndocs/agent-work/2026-12-01-make-it-yours/notes/MY26-shots: uncommitted edits\nsrc-tauri/src/printing.rs: uncommitted edits\nsrc/print/nativePdf.ts: uncommitted edits\nsrc/print/nativePdf.test.ts: uncommitted edits"
+    },
+    {
+      "at": "2026-12-02T05:06:49+00:00",
+      "agent": "agent-d17c",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:06:51+00:00",
+      "agent": "agent-d17c",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:25:25+00:00",
+      "agent": "agent-d17c",
+      "event": "review requested",
+      "note": "Takeover repair: ruler edit now one mutate (pageLayout + documentSettings.margins) so Cmd-Z works; stale specs updated for tied margins. tsc clean; vitest only known endnotes failure; browser 82 passed, ruler:419 fixed and passes alone; editor-toolbar:287 Reduce Motion fails in setPageView (T425 page view). Prose cleanup in Writer not done (blocked by core.ts/T387). See notes/MY26.md."
+    },
+    {
+      "at": "2026-12-02T08:46:00+00:00",
+      "agent": "agent-8556",
+      "event": "rejected",
+      "note": "REJECT (Opus, first review). Full rulings in notes/MY26.md 'Review 1'. Required: (1) pageGeometry.ts declares no setting -> store.test.ts:159 fails; move helpers to src/page/margins.ts, delete pageGeometry.ts. (2) editor.css:529 continuous bottom padding 32px -> --page-margin-bottom changes every project (Decision 1); restore 32px. (3) Margin presets dropdown 'Page margins' removed (owner kept presets 2026-11-04); breaks layout-invariants.spec.ts:337 and native-smoke.js:978; restore it above the four fields. (4) Layout: Page setup rows 28 vs 33 px, 231 px gap from More, Settings Margins row 366 px tall with blank gap (layout-invariants :202 :220 :465; export-margins shots). (5) Asymmetric export: pdf/index.ts:132 passes leftMargin as footnote vertical base (pdf/notes.ts:57); document/index.ts:106-107 and docx/index.ts:38 still use marginInches; coordinator moves these from unowned T374 to T373, with a fail-first test. (6) Export->screen tie missing: SettingsPage.tsx:279-281 writes only pageLayout.margin, so export edits do not move the screen and next ruler drag overwrites them; apply the line in MY26.md; unlinked ExportPanel edit keeps marginInches=top; spec must assert it. Accepted: App.tsx single mutate (no conflict with existing epoch guard at :2085); paper point sizes; Rust/save round-trip. Owner question: ruler markers now move one side while Link shows checked; recommend linked by default moves all four (stored pageLayout.marginsLinked). editor-toolbar:287 is T425 (inferred: runAction before writer registration)."
+    },
+    {
+      "at": "2026-12-02T08:54:55+00:00",
+      "agent": "agent-8bb6",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T08:55:05+00:00",
+      "agent": "agent-8bb6",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:25:28+00:00",
+      "agent": "agent-8bb6",
+      "event": "review requested",
+      "note": "Repair 1: pageGeometry.ts removed; 32px continuous bottom; presets back; layout rows fixed; four margins in PDF notes, images, Word tables; export edits move screen (SettingsPage); ruler follows Link margins (pageLayout.marginsLinked); prose-rules cleanup done. tsc clean; vitest only known endnotes failure; browser 87 passed, only editor-toolbar:287 (T425) fails; layout-invariants T6 rows of other tasks and T12 remain. See notes/MY26.md Repair 1."
+    },
+    {
+      "at": "2026-12-02T09:32:46+00:00",
+      "agent": "agent-4fac",
+      "event": "approved",
+      "note": "APPROVE (Opus, second review). Review 1 items 1-6 done and checked in code; tsc clean; vitest only known endnotes-order + T380 archive asset fixture; slot run of 9 specs + my-prose + writing-aids: 146 pass, 3 expected fails (editor-toolbar:287 T425; layout-invariants T6 rows of other tasks, no margin row; T12 T364). marginsLinked accepted (old projects linked = cc94462 behaviour; Rust extra map; model.ts:288; archive covered by model.test.ts:409 once T380 fixes the fixture). T421 keeps SettingsPage.tsx:11 and :281. Follow-up (non-blocking, next holder of src/page/margins.ts + ExportPanel.tsx): Export panel Link box never writes pageLayout.marginsLinked; pageLayoutFromExport should set marginsLinked:false when export sides differ, and the panel should read the box from it. Details in notes/MY26.md Review 2."
+    }
+  ]
+}

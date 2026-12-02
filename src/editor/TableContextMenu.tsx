@@ -45,6 +45,8 @@ export function TableContextMenu({
     editor.commands.focus();
   };
 
+  const canAddRow = editor.can().addRowAfter();
+
   const run = (command: () => void) => {
     command();
     close();
@@ -70,7 +72,7 @@ export function TableContextMenu({
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             const items = Array.from(
-              event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+              event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)'),
             );
             const at = items.indexOf(document.activeElement as HTMLElement);
             const step = event.key === "ArrowDown" ? 1 : -1;
@@ -86,7 +88,8 @@ export function TableContextMenu({
       >
         <PopoverItem
           role="menuitem"
-          autoFocus
+          disabled={!canAddRow}
+          autoFocus={canAddRow}
           onClick={() =>
             run(() => {
               editor.chain().focus().addRowAfter().run();
@@ -97,6 +100,7 @@ export function TableContextMenu({
         </PopoverItem>
         <PopoverItem
           role="menuitem"
+          autoFocus={!canAddRow /* focus goes to the first item that is enabled */}
           onClick={() =>
             run(() => {
               editor.chain().focus().deleteRow().run();
@@ -107,6 +111,7 @@ export function TableContextMenu({
         </PopoverItem>
         <PopoverItem
           role="menuitem"
+          disabled={!editor.can().addColumnAfter()}
           onClick={() =>
             run(() => {
               editor.chain().focus().addColumnAfter().run();
@@ -124,6 +129,28 @@ export function TableContextMenu({
           }
         >
           Delete column
+        </PopoverItem>
+        <PopoverItem
+          role="menuitem"
+          disabled={!editor.can().mergeCells()}
+          onClick={() =>
+            run(() => {
+              editor.chain().focus().mergeCells().run();
+            })
+          }
+        >
+          Merge cells
+        </PopoverItem>
+        <PopoverItem
+          role="menuitem"
+          disabled={!editor.can().splitCell()}
+          onClick={() =>
+            run(() => {
+              editor.chain().focus().splitCell().run();
+            })
+          }
+        >
+          Split cell
         </PopoverItem>
         <PopoverItem
           role="menuitem"

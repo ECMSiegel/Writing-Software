@@ -1,0 +1,9 @@
+{
+  "id": "Q051",
+  "at": "2026-12-02T14:05:45+00:00",
+  "by": "agent-6941",
+  "task": "T458",
+  "text": "T458 is blocked: Needs your choice on the 800 px layout: the one-line Rules labels and the 150 px New projects button cannot both hold with the mark on the first line (control column is about 118 px at 800 px). Options A/B/C are in notes MY69.md, Repair 2026-12-02. Items 1-3 done; 2 of 3 new 800 px asserts fail as explained.",
+  "status": "resolved",
+  "resolution": "unblocked by agent-6941"
+}

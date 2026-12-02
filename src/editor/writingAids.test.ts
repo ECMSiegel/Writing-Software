@@ -1,18 +1,20 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { Editor, type JSONContent } from "@tiptap/react";
-import { EditorState } from "@tiptap/pm/state";
+import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { documentExtensions } from "./extensions";
-import { FocusMode, ProseCheck, focusModeKey, proseCheckKey, MAX_PROSE_DECORATIONS, createLatestOnlyRequestQueue, defaultProseRules, isCurrentProseResponse, isLatestProseResponse, proseDecorationsFor } from "./writingAids";
+import { FocusMode, ProseCheck, applyFocusRoot, focusModeKey, proseCheckKey, MAX_PROSE_DECORATIONS, createLatestOnlyRequestQueue, defaultProseRules, isCurrentProseResponse, isLatestProseResponse, proseDecorationsFor } from "./writingAids";
 import { findProseIssues } from "./proseCheck";
+import { focusDim, focusHideFooter, focusHideSidebar, focusHideToolbar, focusUnit } from "../settings/defs/focus";
+import { allSettings } from "../settings/registry";
 
 const editors: Editor[] = [];
-function makeEditor(content: JSONContent, focus = true, prose = true) {
+function makeEditor(content: JSONContent, focus = true, prose = true, unit: "paragraph" | "sentence" | undefined = undefined) {
   const editor = new Editor({
     element: null,
     content,
     extensions: [
       ...documentExtensions(),
-      FocusMode.configure({ enabled: () => focus }),
+      FocusMode.configure(unit ? { enabled: () => focus, unit: () => unit } : { enabled: () => focus }),
       ProseCheck.configure({ enabled: () => prose }),
     ],
   });
@@ -144,5 +146,78 @@ describe("writer-only decorations", () => {
     state = state.apply(state.tr.delete(insertAt, insertAt + newParagraph.nodeSize));
     const afterRemoval = proseCheckKey.getState(state)!;
     expect([...afterRemoval.changedBlockIds].every(id => new Set(afterRemoval.blockIds.values()).has(id))).toBe(true);
+  });
+});
+
+describe("focus mode options (MY39)", () => {
+  const text = "One is here. Two is here. Three is here.";
+  const doc = { type: "doc", content: [
+    { type: "paragraph", content: [{ type: "text", text }] },
+    { type: "paragraph", content: [{ type: "text", text: "Other." }] },
+  ] };
+  const at = (pos: number, unit: "paragraph" | "sentence" = "sentence") => {
+    const { state } = makeEditor(doc, true, false, unit);
+    return state.apply(state.tr.setSelection(TextSelection.create(state.doc, pos)));
+  };
+  const ranges = (state: EditorState) => focusModeKey.getState(state)!.find().map((d) => [d.from, d.to]);
+  it("sentence mode dims the rest of the paragraph and the other paragraphs, not the caret's sentence", () => {
+    const set = focusModeKey.getState(at(15))!; // inside "Two is here."
+    // Text starts at 1. "One is here. " is 13 chars (1..14), "Two is here. " is 13 (14..27), "Three is here." (27..41).
+    expect(set.find().map((d) => [d.from, d.to]).sort((a, b) => a[0] - b[0])).toEqual([[1, 14], [27, 41], [42, 50]]);
+  });
+  it("sentence mode follows the caret into another sentence", () => {
+    expect(focusModeKey.getState(at(30))!.find().map((d) => [d.from, d.to]).sort((a, b) => a[0] - b[0])).toEqual([[1, 27], [42, 50]]);
+  });
+  it("a footnote marker after a full stop stays with the sentence it belongs to", () => {
+    const noted = { type: "doc", content: [{ type: "paragraph", content: [
+      { type: "text", text: "One is here." },
+      { type: "footnoteReference", attrs: { id: "note-1" } },
+      { type: "text", text: " Two is here." },
+    ] }] };
+    const caretAt = (pos: number) => {
+      const { state } = makeEditor(noted, true, false, "sentence");
+      return state.apply(state.tr.setSelection(TextSelection.create(state.doc, pos)));
+    };
+    // Caret in "One": the marker (pos 13..14) is bright with its sentence, so only " Two is here." dims.
+    expect(ranges(caretAt(4))).toEqual([[14, 27]]);
+    // Caret in "Two": the marker is dimmed with the first sentence.
+    expect(ranges(caretAt(20))).toEqual([[1, 14]]);
+  });
+  it("paragraph mode is unchanged by the new option", () => {
+    const { state } = makeEditor(doc, true, false, "paragraph");
+    expect(ranges(state)).toEqual([[42, 50]]);
+  });
+  it("sentence mode never changes the saved text", () => {
+    const { state } = makeEditor(doc, true, false, "sentence");
+    const next = at(15);
+    expect(next.doc.toJSON()).toEqual(state.doc.toJSON());
+  });
+  it("the settings default to today's focus mode", () => {
+    expect([focusUnit.default, focusDim.default, focusHideToolbar.default, focusHideSidebar.default, focusHideFooter.default]).toEqual(["paragraph", 0.35, true, false, false]);
+    const ids = allSettings().map((d) => d.id);
+    for (const id of ["focus.unit", "focus.dim", "focus.hideToolbar", "focus.hideSidebar", "focus.hideFooter"]) expect(ids).toContain(id);
+    for (const def of [focusUnit, focusDim, focusHideToolbar, focusHideSidebar, focusHideFooter]) {
+      expect(def.tab).toBe("writing");
+      expect(def.group).toBe("Focus mode");
+      expect(def.control.kind).not.toBe("custom");
+    }
+  });
+  it("the dim strength is kept between 0.1 and 0.6", () => {
+    expect(focusDim.parse(0.05)).toBe(0.1);
+    expect(focusDim.parse(0.9)).toBe(0.6);
+    expect(focusDim.parse(0.4)).toBe(0.4);
+    expect(focusDim.parse("x")).toBeUndefined();
+  });
+  it("the document root gets focus attributes only while focus mode is on", () => {
+    const attrs = new Set<string>();
+    const vars = new Map<string, string>();
+    const root = { style: { setProperty: (k: string, v: string) => void vars.set(k, v) }, setAttribute: (k: string) => void attrs.add(k), removeAttribute: (k: string) => void attrs.delete(k), hasAttribute: (k: string) => attrs.has(k), getPropertyValue: (k: string) => vars.get(k) };
+    applyFocusRoot(root, { on: false, dim: 0.5, hideToolbar: true, hideSidebar: true, hideFooter: true });
+    expect(root.hasAttribute("data-focus-on")).toBe(false);
+    expect(root.getPropertyValue("--focus-dim")).toBe("0.5");
+    applyFocusRoot(root, { on: true, dim: 0.35, hideToolbar: false, hideSidebar: true, hideFooter: false });
+    expect(root.hasAttribute("data-focus-on")).toBe(true);
+    expect(root.hasAttribute("data-focus-hide-sidebar")).toBe(true);
+    expect(root.hasAttribute("data-focus-hide-footer")).toBe(false);
   });
 });

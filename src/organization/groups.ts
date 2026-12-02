@@ -9,6 +9,7 @@ import type { Swatch } from "../appearance";
  * native manuscript mirror follow the sidebar with no change of their own.
  */
 export const builtInGroups = ["manuscript", "fragments", "research"] as const;
+export const builtInBottomRows = ["read", "comments", "history", "settings"] as const;
 export type BuiltInGroup = (typeof builtInGroups)[number];
 export const defaultGroupTitles: Record<BuiltInGroup, string> = {
   manuscript: "Manuscript",
@@ -42,6 +43,16 @@ export function topGroupOrder(p: Project): string[] {
   const known = [...builtInGroups, ...customGroupIds(p)];
   const listed = (p.sidebarOrder ?? []).filter((id, i, all) => known.includes(id) && all.indexOf(id) === i);
   return [...listed, ...known.filter((id) => !listed.includes(id))];
+}
+
+/** Bottom destinations in saved order, followed by any visible rows not saved yet.
+ * Settings is permanent, even if an old preference marks it hidden. */
+export function bottomRows(p: Project, hidden: readonly string[] = []): string[] {
+  const listed = (p.bottomOrder ?? []).filter(
+    (id, i, all) => (builtInBottomRows as readonly string[]).includes(id) && all.indexOf(id) === i,
+  );
+  const ordered = [...listed, ...builtInBottomRows.filter((id) => !listed.includes(id))];
+  return ordered.filter((id) => id === "settings" || !hidden.includes(id));
 }
 
 /** Manuscript and the custom sections, in sidebar order. */

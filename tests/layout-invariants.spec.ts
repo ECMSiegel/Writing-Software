@@ -198,22 +198,35 @@ test.describe("format bar and toolbar popovers (T3)", () => {
     expect(Math.abs(bar.x + bar.width - 24 - last.right), JSON.stringify({ bar, last })).toBeLessThanOrEqual(1);
   });
 
-  for (const name of ["Prose check", "Line and paragraph spacing", "Page setup"]) {
+  for (const name of ["Line and paragraph spacing", "Page setup"]) {
     test(`T3: ${name} panel rows are even and share a trailing edge`, async ({ page }) => {
       await page.setViewportSize({ width: 1600, height: 900 });
       await openProjectWithEntry(page, "Layout invariants");
       await page.getByRole("button", { name, exact: true }).click();
       const panel = page.locator(".panel:visible").last();
-      // Prose check's rule rows sit in its "Prose issues" region, a stack inside the panel.
       const rows = panel.locator(":scope > .row, :scope > .stack > .row");
       await expectEvenRows(rows);
-      // Rows end in checkboxes and inputs, which ink() cannot measure: compare each row's last box
-      // (text-only rows, such as Prose check's summary line, have no trailing control).
+      // Rows end in checkboxes and inputs, which ink() cannot measure: compare each row's last box.
       const rights = await rows.evaluateAll((els) => els.filter((e) => e.lastElementChild).map((e) => e.lastElementChild!.getBoundingClientRect().right));
       expect(rights.length).toBeGreaterThan(1);
       expect(Math.max(...rights) - Math.min(...rights), `trail rights ${rights.join(", ")}`).toBeLessThanOrEqual(1);
     });
   }
+
+  // MY40: the rule switches moved to Settings > Writing, so the popover keeps one control row (On)
+  // above the "Prose issues" summary line (a text-only row in a stack inside the panel).
+  test("T3: Prose check panel rows are even and the On box ends at the panel's content edge", async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await openProjectWithEntry(page, "Layout invariants");
+    await page.getByRole("button", { name: "Prose check", exact: true }).click();
+    const panel = page.locator(".panel:visible").last();
+    await expectEvenRows(panel.locator(":scope > .row, :scope > .stack > .row"));
+    const on = panel.getByRole("checkbox", { name: "On", exact: true });
+    await expect(panel.locator(":scope > .row").last().locator(":scope > :last-child")).toHaveJSProperty("type", "checkbox");
+    const edge = await panel.evaluate((p) => p.getBoundingClientRect().right - parseFloat(getComputedStyle(p).paddingRight) - parseFloat(getComputedStyle(p).borderRightWidth));
+    const right = await on.evaluate((e) => e.getBoundingClientRect().right);
+    expect(Math.abs(right - edge), `On box ends at ${right}, panel content edge ${edge}`).toBeLessThanOrEqual(1);
+  });
 
   // Rework (REVIEW-4 finding 2): the More list's own control margin must not reach a panel opened from More.
   for (const name of ["Line and paragraph spacing", "Page setup"]) {
@@ -291,48 +304,18 @@ test.describe("format bar and toolbar popovers (T3)", () => {
     for (const g of m.gaps) expect(Math.abs(g - 4), `row gaps ${m.gaps}`).toBeLessThanOrEqual(0.5);
   });
 
-  // Rework 2 (REVIEW-7 / coordinator item 2): Prose check opened from More keeps still, even rule rows.
-  test("T3: Prose check opened from More keeps 28 px rule rows that do not move on hover or focus", async ({ page }) => {
+  test("T3: prose rule switches live in the Writing settings", async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 900 });
     await openProjectWithEntry(page, "Layout invariants");
     await page.getByRole("button", { name: "More formatting", exact: true }).click();
-    const more = page.locator(".toolbar-popover.is-more:visible");
-    await more.getByRole("button", { name: "Prose check", exact: true }).click();
-    await more.getByRole("checkbox", { name: "On", exact: true }).check();
-    const panel = more.locator(".prose-check-panel");
-    await expect(panel.locator(".toolbar-field-title.row")).not.toHaveText(/Analyzing/);
-    await page.waitForTimeout(400);
-    const rows = panel.locator(":scope > label.row, .prose-issues-panel > label.row");
-    await expect(rows).toHaveCount(5);
-    await expectEvenRows(rows);
-    const heights = await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
-    for (const h of heights) expect(Math.abs(h - 28), `row heights ${heights}`).toBeLessThanOrEqual(0.5);
-    // In the More list's content coordinates: hovering a row may scroll the list into view, which is not a move.
-    const boxes = () => rows.evaluateAll((els) => els.map((e) => { const r = e.querySelector("input")!.getBoundingClientRect(); const s = e.closest(".is-more")!; return [r.left + s.scrollLeft, r.top + s.scrollTop, r.right + s.scrollLeft]; }));
-    const probe = () => more.evaluate((m) => { const r = m.getBoundingClientRect(); const p = m.querySelector(".prose-check-panel")!.getBoundingClientRect(); return JSON.stringify({ more: [r.left, r.width, m.clientWidth, m.scrollWidth, m.scrollTop], panel: [p.left, p.width] }); });
-    await page.mouse.move(5, 890);
-    const rest = await boxes();
-    const restProbe = await probe();
-    expect(await more.evaluate((m) => m.scrollWidth - m.clientWidth), `More list scrolls sideways: ${restProbe}`).toBeLessThanOrEqual(1);
-    test.info().annotations.push({ type: "rest", description: restProbe });
-    const rights = rest.map((b) => b[2]);
-    expect(Math.max(...rights) - Math.min(...rights), `checkbox column ${rights}`).toBeLessThanOrEqual(0.5);
-    for (let i = 0; i < 5; i++) {
-      const row = rows.nth(i);
-      await row.locator(".row-label").hover();
-      await page.waitForTimeout(250);
-      const hovered = await boxes();
-      await row.locator("input").focus();
-      await page.keyboard.press("Shift+Tab");
-      await page.keyboard.press("Tab");
-      await page.mouse.move(5, 890);
-      await page.waitForTimeout(250);
-      const focused = await boxes();
-      for (const [label, now] of [["hover", hovered], ["focus", focused]] as const)
-        for (let j = 0; j < 5; j++)
-          for (let k = 0; k < 3; k++)
-            expect(Math.abs(now[j][k] - rest[j][k]), `row ${i} ${label}: checkbox ${j} moved ${JSON.stringify(rest[j])} -> ${JSON.stringify(now[j])}; more ${await probe()}`).toBeLessThanOrEqual(0.5);
-    }
+    await page.locator(".toolbar-popover.is-more:visible").getByRole("button", { name: "Prose check", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Prose issues" }).getByRole("checkbox")).toHaveCount(0);
+    await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+    const settings = page.locator(".settings-page");
+    await settings.getByRole("tab", { name: "Writing", exact: true }).click();
+    const rules = settings.locator('[data-setting="prose.rules"]');
+    for (const name of ["Repeated words", "Possible passive voice", "Filler words", "Long sentences", "Adverbs ending in -ly", "Common clichés", "Repeated sentence openers"])
+      await expect(rules.getByRole("checkbox", { name, exact: true })).toBeVisible();
   });
 
   // Rework (REVIEW-4 finding 3): keyboard focus on a checkbox emphasises its row's label (the shared rule).
@@ -355,8 +338,6 @@ test.describe("format bar and toolbar popovers (T3)", () => {
     await page.getByRole("button", { name: "Prose check", exact: true }).click();
     await check(page.getByRole("checkbox", { name: "On", exact: true }));
     await page.getByRole("checkbox", { name: "On", exact: true }).check();
-    for (const name of ["Repeated words", "Possible passive voice", "Filler words", "Long sentences"])
-      await check(page.getByRole("region", { name: "Prose issues" }).getByRole("checkbox", { name, exact: true }));
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Page setup", exact: true }).click();
     await check(page.getByRole("checkbox", { name: "Page numbers", exact: true }));
@@ -506,19 +487,41 @@ test.describe("dialogs, forms, Settings, versions (T6)", () => {
     }
     function measure() { return page.locator(".project-settings .settings-field").evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => {
       const r = e.getBoundingClientRect();
-      const label = e.querySelector(":scope > .settings-label")?.getBoundingClientRect();
-      const control = e.querySelector(":scope > :not(.settings-label)")?.getBoundingClientRect();
+      const labelEl = e.querySelector(":scope > .settings-label");
+      const label = labelEl?.getBoundingClientRect();
+      const controlEl = e.querySelector(":scope > :not(.settings-label)");
+      const control = controlEl?.getBoundingClientRect();
       const prev = e.previousElementSibling?.classList.contains("settings-field") ? e.previousElementSibling.getBoundingClientRect() : null;
-      return { name: e.querySelector(":scope > .settings-label")?.textContent ?? `(no label) ${e.textContent?.slice(0, 20)}`, h: r.height, labelX: label?.left ?? NaN, controlX: control?.left ?? NaN, controlW: control?.width ?? NaN, gapAbove: prev ? r.top - prev.bottom : null };
+      // A control is a stack or list only by design: a column flex box (.stack), a one-column grid, a list element or
+      // role="list". Children that merely wrapped onto a second line (a cluster that ran out of room) do not count.
+      const kids = controlEl ? [...controlEl.children].map((k) => k.getBoundingClientRect()).filter((k) => k.height > 0) : [];
+      const cs = controlEl ? getComputedStyle(controlEl) : null;
+      const column = !!cs && cs.display.includes("flex") && cs.flexDirection === "column";
+      const oneColumnGrid = !!cs && cs.display.includes("grid") && cs.gridTemplateColumns.trim().split(/\s+/).length === 1;
+      const isList = !!controlEl && (controlEl.tagName === "UL" || controlEl.tagName === "OL" || controlEl.getAttribute("role") === "list");
+      const firstLine = kids[0] ?? control;
+      return {
+        name: labelEl?.textContent ?? `(no label) ${e.textContent?.slice(0, 20)}`,
+        h: r.height, labelX: label?.left ?? NaN, controlX: control?.left ?? NaN, controlW: control?.width ?? NaN,
+        gapAbove: prev ? r.top - prev.bottom : null,
+        stackOrList: column || oneColumnGrid || isList,
+        topOffset: label && firstLine ? firstLine.top - label.top : null,
+      };
     })); }
     console.log("T6 settings rows", JSON.stringify(rows));
     expect(rows.length).toBeGreaterThanOrEqual(10);
-    const bad = rows.filter((r) => Math.abs(r.h - 32) > 1 || Number.isNaN(r.labelX) || (r.gapAbove !== null && Math.abs(r.gapAbove - 12) > 1));
-    expect(bad, "rows not 32 tall, without a .settings-label, or not 12 below the previous row").toEqual([]);
+    // The general rule: a single-line row is exactly 32 px; a row may be taller only when its control is a stack or
+    // list, and then its label and the first control line share a top edge (1 px). Every row sits 12 px below the last.
+    const bad = rows.filter((r) => {
+      if (Number.isNaN(r.labelX) || (r.gapAbove !== null && Math.abs(r.gapAbove - 12) > 1)) return true;
+      if (Math.abs(r.h - 32) <= 1) return false;
+      return !(r.stackOrList && r.h > 32 && r.topOffset !== null && Math.abs(r.topOffset) <= 1);
+    });
+    expect.soft(bad, "a row is 32 tall, or taller only with a stack or list control whose first line shares the label's top edge; every row sits 12 below the last").toEqual([]);
     const spread = (xs: number[]) => Math.max(...xs) - Math.min(...xs);
-    expect(spread(rows.map((r) => r.labelX)), "label column").toBeLessThanOrEqual(1);
-    expect(spread(rows.map((r) => r.controlX)), "control column").toBeLessThanOrEqual(1);
-    expect(Math.abs(rows[0].controlX - rows[0].labelX - 192), "180 px label column + 12 px gap").toBeLessThanOrEqual(1);
+    expect.soft(spread(rows.map((r) => r.labelX)), "label column").toBeLessThanOrEqual(1);
+    expect.soft(spread(rows.map((r) => r.controlX)), "control column").toBeLessThanOrEqual(1);
+    expect.soft(Math.abs(rows[0].controlX - rows[0].labelX - 192), "180 px label column + 12 px gap").toBeLessThanOrEqual(1);
   });
 
   // Buttons of a dialog's action row: a flex cluster, 16 px apart, the last one on the content's right edge.

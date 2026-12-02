@@ -1,0 +1,135 @@
+
+ RUN  v4.1.11 /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor
+
+ ❯ src/templates/templateFile.test.ts (0 test)
+ ❯ src/settings/setupFile.test.ts (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/templates/templateFile.test.ts [ src/templates/templateFile.test.ts ]
+Error: Cannot find module './templateFile' imported from /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/templates/templateFile.test.ts
+ ❯ src/templates/templateFile.test.ts:2:1
+      1| import { describe, expect, it } from "vitest";
+      2| import { exportTemplateFile, readTemplateFile } from "./templateFile";
+       | ^
+      3| import { defaultDocumentSettings } from "../research/types";
+      4| import type { WritingTemplate } from "../templates";
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/settings/setupFile.test.ts [ src/settings/setupFile.test.ts ]
+Error: Cannot find module './setupFile' imported from /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/settings/setupFile.test.ts
+ ❯ src/settings/setupFile.test.ts:7:1
+      5| import { typingSmart } from "./defs/typing";
+      6| import { toolbarMode } from "./defs/toolbar";
+      7| import { exportSetup, importSetup } from "./setupFile";
+       | ^
+      8| import { customLooks, saveCustomLook } from "../looks/looks";
+      9| import { exportLookFile, readLookFile } from "../looks/lookFile";
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  no tests
+   Start at  13:58:20
+   Duration  3.02s (transform 1.43s, setup 0ms, import 0ms, tests 0ms, environment 0ms)
+
+
+=== REPAIR (agent-b6ce): new tests run BEFORE the fixes ===
+ ❯ src/templates/templateFile.test.ts (27 tests | 16 failed) 31ms
+     × refuses the settings key __proto__ cleanly and stores nothing 9ms
+     × refuses the settings key hasOwnProperty cleanly and stores nothing 1ms
+     × refuses the settings key constructor cleanly and stores nothing 7ms
+     × refuses the settings key toString cleanly and stores nothing 1ms
+     × refuses the settings key valueOf cleanly and stores nothing 1ms
+     × a setting-part parse refuses prototype keys too 1ms
+     × refuses a blank font 1ms
+     × refuses a negative font size 0ms
+     × refuses a huge line spacing 0ms
+     × refuses a negative margin 0ms
+     × refuses negative four-side margins 0ms
+     × refuses a section with no content list 0ms
+     × refuses a blank section title 0ms
+     × refuses an unknown node 0ms
+     × refuses an unknown mark 0ms
+     × refuses text directly under the document 0ms
+ ❯ src/settings/setupFile.test.ts (32 tests | 14 failed) 53ms
+     × refuses a blank font 8ms
+     × refuses a negative margin 2ms
+     × refuses a page margin below zero 1ms
+     × refuses zoom above 200 1ms
+     × refuses zoom below 25 1ms
+     × refuses a negative line length 1ms
+     × refuses prototype keys 2ms
+     × drops page-layout keys it does not know 1ms
+     × a setup file with such a value is refused and changes nothing 1ms
+     × a setup file with the document key __proto__ is refused without throwing 2ms
+     × a setup file with the document key hasOwnProperty is refused without throwing 1ms
+     × a setup file with the document key constructor is refused without throwing 1ms
+     × apply to a Blank project and to one made from the saved template, never to another template 2ms
+     × keeps the person's own look and gives the file's different look a fresh id; the chosen look follows 2ms
+⎯⎯⎯⎯⎯⎯ Failed Tests 30 ⎯⎯⎯⎯⎯⎯⎯
+ ❯ src/settings/setupFile.test.ts:146:45
+ ❯ src/settings/setupFile.test.ts:146:45
+ ❯ src/settings/setupFile.test.ts:146:45
+ ❯ src/settings/setupFile.test.ts:146:45
+ ❯ src/settings/setupFile.test.ts:146:45
+ ❯ src/settings/setupFile.test.ts:146:45
+ ❯ parseDocumentSettingsPart src/templates/templateFile.ts:33:20
+ ❯ Object.parseDefaults [as parse] src/settings/defs/defaults.ts:22:18
+ ❯ compute src/settings/store.ts:119:51
+ ❯ readSetting src/settings/store.ts:129:17
+ ❯ src/settings/setupFile.test.ts:146:12
+ ❯ src/settings/setupFile.test.ts:150:56
+ ❯ src/settings/setupFile.test.ts:155:18
+ ❯ src/settings/setupFile.test.ts:161:50
+ ❯ src/settings/setupFile.test.ts:161:50
+ ❯ src/settings/setupFile.test.ts:162:19
+ ❯ src/settings/setupFile.test.ts:177:45
+ ❯ src/settings/setupFile.test.ts:190:54
+ ❯ src/templates/templateFile.test.ts:19:57
+ ❯ src/templates/templateFile.test.ts:19:57
+ ❯ src/templates/templateFile.test.ts:20:21
+ ❯ parseDocumentSettingsPart src/templates/templateFile.ts:33:20
+ ❯ src/templates/templateFile.test.ts:24:12
+ ❯ src/templates/templateFile.test.ts:62:18
+ Test Files  2 failed (2)
+      Tests  30 failed | 29 passed (59)
+
+== OPUS REPAIR (agent-f73f, T365 third pass) fail-first: npx vitest run src/settings src/templates src/looks, before any source change ==
+     × refuses 60 nested quotes 9ms
+     × refuses a colspan of 99 60ms
+     × refuses a rowspan of 0 2ms
+     × refuses a ragged table 1ms
+     × refuses a negative column width 2ms
+     × refuses a column width that is not a number 1ms
+     × refuses a column width that is not a list 1ms
+     × a swapped pair round trips 13ms
+     × order does not matter 8ms
+     × restores settings, shortcuts, looks and the chosen look exactly 22ms
+     × deletes only the looks this load added 4ms
+     × an Undo that cannot put things back changes nothing more and says so 1ms
+     × a look.id naming no look falls back to Default 8ms
+     × carries the text and the undo; handled when a listener takes it 1ms
+     × is not handled when nothing listens (the block then shows its own Undo button) 13ms
+     × writes nothing and says why when the margin is out of range 1ms
+     × writes nothing for an export setting a project cannot open with 1ms
+     × asks for a project when none is open 1ms
+     × saves good settings 1ms
+⎯⎯⎯⎯⎯⎯ Failed Tests 19 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected { ok: false, …(1) } to match object { ok: true }
+AssertionError: expected { ok: false, …(1) } to match object { ok: true }
+TypeError: loadSetup is not a function
+TypeError: loadSetup is not a function
+TypeError: makeUndo is not a function
+AssertionError: expected 'ghost' to be 'default' // Object.is equality
+TypeError: announce is not a function
+TypeError: announce is not a function
+TypeError: saveProjectAsDefaults is not a function
+TypeError: saveProjectAsDefaults is not a function
+TypeError: saveProjectAsDefaults is not a function
+TypeError: saveProjectAsDefaults is not a function
+AssertionError: expected true to be false // Object.is equality
+ Test Files  2 failed | 4 passed (6)
+      Tests  19 failed | 122 passed (141)

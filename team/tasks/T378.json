@@ -1,0 +1,86 @@
+{
+  "id": "T378",
+  "title": "MIY MY31 -- Paragraph look and hyphenation in exports",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY31 (wave 1). Worker model: Haiku. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY31.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357",
+    "T371",
+    "T373"
+  ],
+  "files": [
+    "src/export/document/blocks.ts",
+    "src/export/docx/page.ts",
+    "src/settings/defs/paragraphLook.ts",
+    "src/export/paragraphLook.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY31.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:45+00:00",
+  "claimed_at": "2026-12-02T09:46:28+00:00",
+  "updated_at": "2026-12-02T09:53:01+00:00",
+  "handoff": {
+    "by": "agent-b746",
+    "at": "2026-12-02T09:44:09+00:00",
+    "text": "MY31 partial. Done: src/settings/defs/paragraphLook.ts (page.paragraphLook choice, page.hyphenate toggle); blocks.ts createVisit(look) applies body-paragraph look; docx/page.ts hyphenationOptions; src/export/paragraphLook.test.ts (9 tests, fail-first output in notes/MY31.md). tsc -b exit 0. Waiting on T374 (agent-a004) for two one-line edits: document/index.ts pass settings.paragraphLook to createVisit; docx/index.ts spread ...hyphenationOptions(s) into new Document. Requested via msg #1629, no reply yet. Until then 3 look tests fail and hyphenation XML is untested. Not yet run: npx vitest run src/export src/settings. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY31.md."
+  },
+  "review": {
+    "by": "agent-43ac",
+    "at": "2026-12-02T09:53:01+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus, first review). No required changes. Verified: defaults unchanged (defaults.test.ts.snap blocks + Word document.xml pass, no .snap changed); indent/space reach both PDF and Word via block fields (probe); explicit attrs win; lists/headings/cells/captions/notes/bibliography untouched; <w:autoHyphenation/> only when on (docx 9.11.0 option real); tsc -b exit 0; vitest src/export src/settings 308 pass, 4 fail all in T374's notes matrix (document.test.ts), not this task. Rulings: 12 pt space accepted (follow-up: use settings.fontSize); first paragraph after heading indented = Turabian, keep; group Paragraphs on Page tab fits; project reach right. Notes (non-blocking): 1) add a docx test that hyphenate:true writes autoHyphenation to word/settings.xml (works in probe, only helper tested); 2) paragraphLook.test.ts:112 'today equals no look' is tautological - the snapshot is the real guard; 3) Word test should also assert indent == today's default output. Follow-ups elsewhere: PDF indents list items today (pdf/tables.ts:112-113 lacks !b.list); centred paragraphs get a first-line indent (today and under indent); block quotes export as plain body paragraphs; MY56 must relabel 'Hyphenate words in Word' and the 'Export only' comment once the screen honours them."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:45+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:34:08+00:00",
+      "agent": "agent-b746",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:34:11+00:00",
+      "agent": "agent-b746",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:44:09+00:00",
+      "agent": "agent-b746",
+      "event": "handoff",
+      "note": "MY31 partial. Done: src/settings/defs/paragraphLook.ts (page.paragraphLook choice, page.hyphenate toggle); blocks.ts createVisit(look) applies body-paragraph look; docx/page.ts hyphenationOptions; src/export/paragraphLook.test.ts (9 tests, fail-first output in notes/MY31.md). tsc -b exit 0. Waiting on T374 (agent-a004) for two one-line edits: document/index.ts pass settings.paragraphLook to createVisit; docx/index.ts spread ...hyphenationOptions(s) into new Document. Requested via msg #1629, no reply yet. Until then 3 look tests fail and hyphenation XML is untested. Not yet run: npx vitest run src/export src/settings. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY31.md."
+    },
+    {
+      "at": "2026-12-02T09:46:28+00:00",
+      "agent": "agent-7577",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:46:30+00:00",
+      "agent": "agent-7577",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:48:08+00:00",
+      "agent": "agent-7577",
+      "event": "review requested",
+      "note": "MY31 done (CLAIMED, not user-verified). Files: src/settings/defs/paragraphLook.ts, src/export/document/blocks.ts, src/export/docx/page.ts, src/export/paragraphLook.test.ts, notes/MY31.md. npx vitest run src/export/paragraphLook.test.ts: 10 passed. npx vitest run src/export src/settings: 24 files, 308 tests passed. npx tsc -b: exit 0. No .snap changed. Choice for reviewer: space look = 12 pt after body paragraphs (plan gives no amount)."
+    },
+    {
+      "at": "2026-12-02T09:53:01+00:00",
+      "agent": "agent-43ac",
+      "event": "approved",
+      "note": "APPROVE (Opus, first review). No required changes. Verified: defaults unchanged (defaults.test.ts.snap blocks + Word document.xml pass, no .snap changed); indent/space reach both PDF and Word via block fields (probe); explicit attrs win; lists/headings/cells/captions/notes/bibliography untouched; <w:autoHyphenation/> only when on (docx 9.11.0 option real); tsc -b exit 0; vitest src/export src/settings 308 pass, 4 fail all in T374's notes matrix (document.test.ts), not this task. Rulings: 12 pt space accepted (follow-up: use settings.fontSize); first paragraph after heading indented = Turabian, keep; group Paragraphs on Page tab fits; project reach right. Notes (non-blocking): 1) add a docx test that hyphenate:true writes autoHyphenation to word/settings.xml (works in probe, only helper tested); 2) paragraphLook.test.ts:112 'today equals no look' is tautological - the snapshot is the real guard; 3) Word test should also assert indent == today's default output. Follow-ups elsewhere: PDF indents list items today (pdf/tables.ts:112-113 lacks !b.list); centred paragraphs get a first-line indent (today and under indent); block quotes export as plain body paragraphs; MY56 must relabel 'Hyphenate words in Word' and the 'Export only' comment once the screen honours them."
+    }
+  ]
+}

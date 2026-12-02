@@ -1,0 +1,119 @@
+{
+  "id": "T423",
+  "title": "MIY MY24b -- New toolbar groups fold into More first; Clear highlight",
+  "description": "Owner answers 2026-12-01 (5). (1) Give the colour and align groups (src/toolbar/groups/colour.tsx, align.tsx) overflow ranks so they fold into More formatting BEFORE every older group; at 1440 px Line spacing, Prose check and Page setup must be on the bar again. Proof: tests/popover-bounds.spec.ts, tests/hover-emphasis.spec.ts and tests/writing-aids.spec.ts pass UNEDITED (run those three plus tests/my-format.spec.ts under the serial lock). If src/toolbar/registry.test.ts pins ranks, update only that. (2) Add action format.clearHighlight in src/actions/defs/formatMore.ts and a Clear highlight control in the colour panel beside Clear text colour; unit test first; update tests/my-format.spec.ts. Light and dark screenshot of the panel and of the bar at 1440 and 1700 px. Haiku.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src/toolbar/groups/colour.tsx",
+    "src/toolbar/groups/align.tsx",
+    "src/actions/defs/formatMore.ts",
+    "src/toolbar/registry.test.ts",
+    "tests/my-format.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY24b.md",
+    "src/actions/defs/formatMore.test.ts",
+    "src/actions/formatMore.test.ts",
+    "src/toolbar/groups/view.tsx",
+    "tests/popover-bounds.spec.ts",
+    "tests/t423-probe.spec.ts",
+    "tests/fixtures/popover-baseline-rects.json"
+  ],
+  "review_required": true,
+  "created_by": "agent-ae2d",
+  "created_at": "2026-12-01T19:01:53+00:00",
+  "claimed_at": "2026-12-01T19:49:45+00:00",
+  "updated_at": "2026-12-01T20:37:54+00:00",
+  "handoff": {
+    "by": "agent-ae2d",
+    "at": "2026-12-01T19:49:21+00:00",
+    "text": "released"
+  },
+  "review": {
+    "by": "agent-7f44",
+    "at": "2026-12-01T20:37:54+00:00",
+    "verdict": "approved",
+    "note": "APPROVED (Opus). Diff matches owner answers (5)(2) and (9): ranks align 0.2, colour 0.4, view 0.6; format.clearHighlight declared in src/actions/defs/formatMore.ts with its label; panel button reads the label via getAction; no test file in src/actions/defs. Fixture diff is exactly two x values (Prose check 1016->979, Page setup 1073.5625->1036.5625) plus one comment line; 37 px = the Page view group (button + gap) leaving the bar; nothing else in the fixture moved. Reviewer run under the lock after npm run build (exit 0): popover-bounds, hover-emphasis, writing-aids, my-format, my-toolbar = 35 passed. Vitest registry, formatMore, order, actions registry = 20 passed. Reviewer probe (deleted): mixed highlights (yellow+red, green+blue, pink only) cleared in one go by keyboard (Tab inside the panel, Enter) -> all highlights gone, red and blue kept. Width sweep 1400-1720 both directions: monotonic, no flicker; folds/returns view at 1460, colour at 1500, align at 1580 (More disappears), Prose check folds below 1420. Saved order/hidden groups: ranks are only sorted, never stored or treated as integers; hidden groups are filtered before sorting, so fractional ranks are safe. Notes (not blocking): (1) Page view has no action, shortcut or palette entry anywhere (pre-existing), so at 1440 it is two clicks via More; candidate follow-up: declare view.pageView in src/actions/defs/view.ts. (2) clearHighlight, like clearColour, leaves an all-null textFormat mark (empty <span>) on unhighlighted text in the selection; harmless (Rust checks mark type only) but a follow-up could drop the mark when every attr is null. (3) Board: remove stale registered paths src/actions/defs/formatMore.test.ts and tests/t423-probe.spec.ts (neither exists). (4) Rank 3 is now unused; harmless."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T19:01:53+00:00",
+      "agent": "agent-ae2d",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:04:25+00:00",
+      "agent": "agent-899d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:04:43+00:00",
+      "agent": "agent-899d",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:29:38+00:00",
+      "agent": "agent-899d",
+      "event": "handoff",
+      "note": "MY24b: Part 2 done (format.clearHighlight, unit tests 7 passed, my-format Clear highlight case passed). Part 1 ranks set align 0.2, colour 0.4. Blocker: popover-bounds.spec.ts:179 fails 'Page setup x moved' (65 vs <=1) and Prose check folds into More at 1440 because fitToolbar in Writer.tsx needs aids folded when align+colour fold. Ranks alone cannot keep Prose check on the bar. Fail-first and pass logs and details: docs/agent-work/2026-12-01-make-it-yours/notes/MY24b.md. Screenshots not taken. Needs coordinator decision on fitToolbar / More width."
+    },
+    {
+      "at": "2026-12-01T19:32:20+00:00",
+      "agent": "agent-579d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:32:24+00:00",
+      "agent": "agent-579d",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:42:44+00:00",
+      "agent": "agent-579d",
+      "event": "handoff",
+      "note": "MY24b session 2: Page view folds third (view.tsx rank 3 -> 0.6), registry.test.ts order updated, fail-first and pass shown in notes (registry 4 passed, tsc clean). Build + e2e run QUEUED behind serial lock via node_modules/.cache/personal-word-beta/t423-run.sh (logs t423-build.log, t423-e2e.log; ends LOCK_RELEASED). Not done: popover-bounds.spec.ts expectations for owner decision (9), screenshots in t423-shots. See notes file session 2."
+    },
+    {
+      "at": "2026-12-01T19:43:47+00:00",
+      "agent": "agent-ae2d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:49:21+00:00",
+      "agent": "agent-ae2d",
+      "event": "handoff",
+      "note": "released"
+    },
+    {
+      "at": "2026-12-01T19:49:45+00:00",
+      "agent": "agent-a871",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:49:49+00:00",
+      "agent": "agent-a871",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:08:53+00:00",
+      "agent": "agent-a871",
+      "event": "review requested",
+      "note": "Proof and popover-bounds update (MY24b). Code unchanged this session (ranks align 0.2, colour 0.4, view 0.6; format.clearHighlight; Clear highlight in colour panel). popover-bounds.spec.ts:179: only Prose check x (1016->979) and Page setup x (1073.5625->1036.5625) moved, both 37 px left, explained by Page view leaving the bar; y and sizes unchanged. Fixture tests/fixtures/popover-baseline-rects.json edited (those two x values), comment in popover-bounds.spec.ts. Checks: npx vite build exit 0; e2e popover-bounds, hover-emphasis, writing-aids, my-format: '30 passed (1.4m)'; npx tsc -b exit 0; vitest registry + formatMore: 'Test Files 2 passed', 'Tests 7 passed'. Bar at 1440: Alignment, Text colour, Page view off bar; Prose check, Line spacing, Page setup, Editor zoom on bar. Screenshots in node_modules/.cache/personal-word-beta/t423-shots/ (6 PNGs). features.spec.ts:123 is not this task (undo, line 159); setPageView finds the toggle inside More. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY24b.md"
+    },
+    {
+      "at": "2026-12-01T20:37:54+00:00",
+      "agent": "agent-7f44",
+      "event": "approved",
+      "note": "APPROVED (Opus). Diff matches owner answers (5)(2) and (9): ranks align 0.2, colour 0.4, view 0.6; format.clearHighlight declared in src/actions/defs/formatMore.ts with its label; panel button reads the label via getAction; no test file in src/actions/defs. Fixture diff is exactly two x values (Prose check 1016->979, Page setup 1073.5625->1036.5625) plus one comment line; 37 px = the Page view group (button + gap) leaving the bar; nothing else in the fixture moved. Reviewer run under the lock after npm run build (exit 0): popover-bounds, hover-emphasis, writing-aids, my-format, my-toolbar = 35 passed. Vitest registry, formatMore, order, actions registry = 20 passed. Reviewer probe (deleted): mixed highlights (yellow+red, green+blue, pink only) cleared in one go by keyboard (Tab inside the panel, Enter) -> all highlights gone, red and blue kept. Width sweep 1400-1720 both directions: monotonic, no flicker; folds/returns view at 1460, colour at 1500, align at 1580 (More disappears), Prose check folds below 1420. Saved order/hidden groups: ranks are only sorted, never stored or treated as integers; hidden groups are filtered before sorting, so fractional ranks are safe. Notes (not blocking): (1) Page view has no action, shortcut or palette entry anywhere (pre-existing), so at 1440 it is two clicks via More; candidate follow-up: declare view.pageView in src/actions/defs/view.ts. (2) clearHighlight, like clearColour, leaves an all-null textFormat mark (empty <span>) on unhighlighted text in the selection; harmless (Rust checks mark type only) but a follow-up could drop the mark when every attr is null. (3) Board: remove stale registered paths src/actions/defs/formatMore.test.ts and tests/t423-probe.spec.ts (neither exists). (4) Rank 3 is now unused; harmless."
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "id": "Q035",
+  "at": "2026-12-01T18:43:00+00:00",
+  "by": "agent-d8a2",
+  "task": "T419",
+  "text": "T419 is blocked: Fix needs a zoom variable set in src/Writer.tsx or src/components/PagedSheet.tsx, outside T419's registered paths. Test and screenshots are done (test fails at 150 percent). See notes MY44f.md and message to agent-ae2d.",
+  "status": "resolved",
+  "resolution": "Coordinator ruling (not an owner matter: no visible choice, it restores the intended look): fix defect 65 by setting --paper-zoom on the page viewport in src/components/PagedSheet.tsx (same value as the paper's zoom) and using padding-left: calc(16px * max(1, var(--paper-zoom, 1))) on .is-paged in src/editor/editor.css. Nothing may shift at 100 percent. T419 registers PagedSheet.tsx; Writer.tsx is not touched."
+}

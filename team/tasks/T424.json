@@ -1,0 +1,86 @@
+{
+  "id": "T424",
+  "title": "MIY MY62 -- Import validation mirrors the Rust save check; sanitise font values in the text-format mark",
+  "description": "From the T365 second review (Opus). (1) src/model.ts validateProject (the shared import validation) is looser than the Rust rich-text check in src-tauri/src/store.rs:1179-1300: it accepts nesting deeper than Rust allows, table spans outside 1..50, bad colwidth lists and ragged tables, so an imported project, template or pasted JSON can pass in the app and then never save on the Mac. Make validateProject mirror the Rust rules for every path (depth cap, spans, colwidth, rectangular grid with spans counted, allowed child kinds). src/editor/tables.ts has a Rust-mirror table check from task T375: reuse it, do not write a second one. Unit tests first, one per rule. (2) src/editor/formatting.ts:11-19: the textFormat mark's fontFamily and fontSize go raw into the style attribute, so project JSON can inject CSS (for example a url() that fetches from the web). Sanitize on parse AND on render: fontFamily limited to a safe character set and length, fontSize to a number in the allowed range; anything else becomes null. Old documents with normal values must load unchanged. Unit tests first with hostile values. Sonnet. Opus review. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY62.md. Depends on T375 (tables.ts) being approved.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T375"
+  ],
+  "files": [
+    "src/model.ts",
+    "src/model.test.ts",
+    "src/editor/formatting.ts",
+    "src/fontValues.ts",
+    "src/fontValues.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY62.md",
+    "src/editor/formatting.test.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-ae2d",
+  "created_at": "2026-12-01T21:10:12+00:00",
+  "claimed_at": "2026-12-02T14:46:55+00:00",
+  "updated_at": "2026-12-02T15:03:45+00:00",
+  "handoff": {
+    "by": "agent-9ea2",
+    "at": "2026-12-02T14:46:44+00:00",
+    "text": "released"
+  },
+  "review": {
+    "by": "agent-a4ac",
+    "at": "2026-12-02T15:03:45+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus). Part 2 is right and needs no changes. (1) src/fontValues.ts holds breaksOut, safeFontFamily and safeFontSize exactly as approved in T431; it imports nothing (no cycle). model.ts imports and re-exports them. git diff cc94462 -- src/model.ts shows nothing else moved: the screenFont drop (model.ts:193), marginsLinked check, jsonDepthOk, sanitiseTextFormats, checkRustRules and validateTableNesting (:358) are all intact. (2) formatting.ts TextFormat: fontFamily and fontSize parse (paste) and render (editor DOM) both go through the helpers, and a blanked value renders no style. So a hostile value is stopped on paste (parse), and on an old saved project, an import or a template both by validateProject on load/save and by render. The real-world list (font menu stacks with quotes, pasted 16px/120%/medium, docx 0.5-1638pt, names like Calibri (Body)) is unchanged; a size with a quote mark is blanked, a family with quotes is kept (formatting.test.ts:152-197 checks model, parse and render value by value). (3) Colour and highlight are NOT a hole: parse reads only data-colour/data-highlight and keeps it only if isColourName (8 fixed names); render and export (printColour/printHighlight) map the name to fixed hex, so no pasted or imported color/background-color text reaches a style. validateProject and Rust do not check the names, but nothing reads an unknown name, so no rule is needed. Ran: npx tsc -b exit 0; vitest model, fontValues, editor, export, templates, import, settings: 56 files, 847 passed, 0 failed (the archive test now passes too); slot run my-format + features + my-document-fonts + my-toolbar: 27 passed, 3 failed, all 3 in my-format and not this task (see coordinator report: the Headings group from T372 brings in the More button at 1600 px, which pushes Alignment into More; measured with a probe)."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T21:10:12+00:00",
+      "agent": "agent-ae2d",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:46:20+00:00",
+      "agent": "agent-9ea2",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:46:23+00:00",
+      "agent": "agent-9ea2",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:46:44+00:00",
+      "agent": "agent-9ea2",
+      "event": "handoff",
+      "note": "released"
+    },
+    {
+      "at": "2026-12-02T14:46:55+00:00",
+      "agent": "agent-9f53",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:46:55+00:00",
+      "agent": "agent-9f53",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:54:22+00:00",
+      "agent": "agent-9f53",
+      "event": "review requested",
+      "note": "MY62b: safeFontFamily/safeFontSize moved to src/fontValues.ts (re-exported by model.ts); TextFormat mark parse+render use them. tsc -b clean; vitest model/editor/export/templates/import/settings/fontValues: 56 files 847 passed; playwright 18 passed, 3 failed (my-format Justify/Align center buttons not found, toolbar rework by others, unrelated to fonts)"
+    },
+    {
+      "at": "2026-12-02T15:03:45+00:00",
+      "agent": "agent-a4ac",
+      "event": "approved",
+      "note": "APPROVE (Opus). Part 2 is right and needs no changes. (1) src/fontValues.ts holds breaksOut, safeFontFamily and safeFontSize exactly as approved in T431; it imports nothing (no cycle). model.ts imports and re-exports them. git diff cc94462 -- src/model.ts shows nothing else moved: the screenFont drop (model.ts:193), marginsLinked check, jsonDepthOk, sanitiseTextFormats, checkRustRules and validateTableNesting (:358) are all intact. (2) formatting.ts TextFormat: fontFamily and fontSize parse (paste) and render (editor DOM) both go through the helpers, and a blanked value renders no style. So a hostile value is stopped on paste (parse), and on an old saved project, an import or a template both by validateProject on load/save and by render. The real-world list (font menu stacks with quotes, pasted 16px/120%/medium, docx 0.5-1638pt, names like Calibri (Body)) is unchanged; a size with a quote mark is blanked, a family with quotes is kept (formatting.test.ts:152-197 checks model, parse and render value by value). (3) Colour and highlight are NOT a hole: parse reads only data-colour/data-highlight and keeps it only if isColourName (8 fixed names); render and export (printColour/printHighlight) map the name to fixed hex, so no pasted or imported color/background-color text reaches a style. validateProject and Rust do not check the names, but nothing reads an unknown name, so no rule is needed. Ran: npx tsc -b exit 0; vitest model, fontValues, editor, export, templates, import, settings: 56 files, 847 passed, 0 failed (the archive test now passes too); slot run my-format + features + my-document-fonts + my-toolbar: 27 passed, 3 failed, all 3 in my-format and not this task (see coordinator report: the Headings group from T372 brings in the More button at 1600 px, which pushes Alignment into More; measured with a probe)."
+    }
+  ]
+}

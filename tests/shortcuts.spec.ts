@@ -41,7 +41,10 @@ test("rebinding Focus mode moves the chord, the menu hint and survives reload", 
   await page.keyboard.press("Meta+Shift+g");
   await expect(row.locator(".shortcut-chord")).toHaveText("⇧⌘G");
 
-  await page.getByRole("button", { name: "Manuscript", exact: true }).first().click();
+  await page
+    .getByRole("button", { name: "Manuscript", exact: true })
+    .first()
+    .click();
   await editor.click();
   await editor.press("Meta+Shift+f");
   expect(await focusStored(page)).toBe("false");
@@ -75,11 +78,11 @@ test("recording a reserved or taken chord is refused; Reset all restores", async
   await row.getByRole("button", { name: "Change" }).click();
   await page.keyboard.press("Meta+c");
   await expect(section.getByRole("status")).toHaveText(
-    "That shortcut is reserved by macOS.",
+    "Focus mode: That shortcut is reserved by macOS.",
   );
   await page.keyboard.press("Meta+s");
   await expect(section.getByRole("status")).toHaveText(
-    "That shortcut is taken by Save.",
+    "Focus mode: That shortcut is taken by Save.",
   );
   await page.keyboard.press("Meta+Shift+g");
   await expect(row.locator(".shortcut-chord")).toHaveText("⇧⌘G");
@@ -90,7 +93,7 @@ test("recording a reserved or taken chord is refused; Reset all restores", async
   ).toHaveText("⇧↩");
 });
 
-test("Cmd+Shift+S takes one snapshot and does not save", async ({ page }) => {
+test("Option+Cmd+S takes one snapshot and does not save", async ({ page }) => {
   await createProject(page, "Snapshot chord");
   // Freeze page timers so the 250 ms autosave cannot flip the status by itself.
   await page.clock.install();
@@ -99,7 +102,7 @@ test("Cmd+Shift+S takes one snapshot and does not save", async ({ page }) => {
   await editor.click();
   await page.keyboard.type("unsaved words");
   await expect(page.getByText("Unsaved edits", { exact: true })).toBeVisible();
-  await page.keyboard.press("Meta+Shift+s");
+  await page.keyboard.press("Alt+Meta+s");
   await expect(page.getByRole("dialog")).toContainText("Snapshot name");
   await expect(page.getByText("Unsaved edits", { exact: true })).toBeVisible();
   await expect(page.getByText("Saved", { exact: true })).toHaveCount(0);
@@ -119,7 +122,9 @@ test("Escape cancels recording and leaves the old chord", async ({ page }) => {
   await page.keyboard.press("Meta+Shift+g");
   await expect(row.locator(".shortcut-chord")).toHaveText("⇧⌘F");
   expect(
-    (await page.evaluate(() => localStorage.getItem("folio.workspace.shortcuts"))) ?? "",
+    (await page.evaluate(() =>
+      localStorage.getItem("folio.workspace.shortcuts"),
+    )) ?? "",
   ).not.toContain("focusMode");
 });
 
@@ -132,19 +137,23 @@ test("a chord with no Command, Control or Option is refused with a reason", asyn
   await row.getByRole("button", { name: "Change" }).click();
   await page.keyboard.press("g");
   await expect(section.getByRole("status")).toHaveText(
-    "Add Command, Control or Option to that shortcut.",
+    "Save: Add Command, Control or Option to that shortcut.",
   );
   await expect(row.locator(".shortcut-chord")).toHaveText("Press keys…");
   await page.keyboard.press("Escape");
   await expect(row.locator(".shortcut-chord")).toHaveText("⌘S");
   expect(
-    (await page.evaluate(() => localStorage.getItem("folio.workspace.shortcuts"))) ?? "",
+    (await page.evaluate(() =>
+      localStorage.getItem("folio.workspace.shortcuts"),
+    )) ?? "",
   ).not.toContain("save");
   // Control+S is the same press as Command+S, so another action cannot take it.
   const other = section.locator('[data-shortcut="newSection"]');
   await other.getByRole("button", { name: "Change" }).click();
   await page.keyboard.press("Control+s");
-  await expect(section.getByRole("status")).toHaveText("That shortcut is taken by Save.");
+  await expect(section.getByRole("status")).toHaveText(
+    "New section: That shortcut is taken by Save.",
+  );
 });
 
 test("Show formatting bar is listed with its default chord and obeys the chord rules", async ({
@@ -156,9 +165,13 @@ test("Show formatting bar is listed with its default chord and obeys the chord r
   await expect(row.locator(".shortcut-chord")).toHaveText("⌥⌘T");
   await row.getByRole("button", { name: "Change" }).click();
   await page.keyboard.press("Meta+c");
-  await expect(section.getByRole("status")).toHaveText("That shortcut is reserved by macOS.");
+  await expect(section.getByRole("status")).toHaveText(
+    "Show formatting bar: That shortcut is reserved by macOS.",
+  );
   await page.keyboard.press("Meta+Shift+f");
-  await expect(section.getByRole("status")).toHaveText("That shortcut is taken by Focus mode.");
+  await expect(section.getByRole("status")).toHaveText(
+    "Show formatting bar: That shortcut is taken by Focus mode.",
+  );
   await page.keyboard.press("Meta+Alt+j");
   await expect(row.locator(".shortcut-chord")).toHaveText("⌥⌘J");
 });

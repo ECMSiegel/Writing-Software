@@ -1,0 +1,40 @@
+       |                                       ^
+     30|     expect(rows[1].content![0].attrs).toMatchObject({ colspan: 1, rows…
+     31|     editor.destroy();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  src/editor/tables.test.ts > table cell attributes > writes spans and widths to HTML and reads them back, clamped to 1-50
+ReferenceError: window is not defined
+ ❯ doc ../../../Local%20Projects/VC%20Projects/Project%2013%20-%20Word%20Processor/node_modules/prosemirror-model/dist/index.js:3375:32
+ ❯ DOMSerializer.serializeFragment ../../../Local%20Projects/VC%20Projects/Project%2013%20-%20Word%20Processor/node_modules/prosemirror-model/dist/index.js:3263:22
+ ❯ getHTMLFromFragment ../../../Local%20Projects/VC%20Projects/Project%2013%20-%20Word%20Processor/node_modules/@tiptap/core/dist/index.js:1235:60
+ ❯ Editor.getHTML ../../../Local%20Projects/VC%20Projects/Project%2013%20-%20Word%20Processor/node_modules/@tiptap/core/dist/index.js:6991:10
+ ❯ src/editor/tables.test.ts:36:25
+     34|   it("writes spans and widths to HTML and reads them back, clamped to …
+     35|     const editor = make(docOf(row(cell("x", { colspan: 2, colwidth: [1…
+     36|     const html = editor.getHTML();
+       |                         ^
+     37|     expect(html).toContain('colspan="2"');
+     38|     expect(html).toContain('data-colwidth="100,60"');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  src/editor/tables.test.ts > merge and split commands > merges a selected block of cells into one spanning cell and splits it again
+TypeError: editor.can(...).mergeCells is not a function
+ ❯ src/editor/tables.test.ts:57:25
+     55|       if (node.type.name === "tableCell") positions.push(pos);
+     56|     });
+     57|     expect(editor.can().mergeCells()).toBe(false);
+       |                         ^
+     58|     editor.view.dispatch(
+     59|       editor.state.tr.setSelection(CellSelection.create(editor.state.d…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  11:52:48
+   Duration  593ms (transform 127ms, setup 0ms, import 237ms, tests 41ms, environment 0ms)
+

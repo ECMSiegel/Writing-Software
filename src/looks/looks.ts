@@ -11,7 +11,10 @@ export type Look = {
   id: string;
   name: string;
   base: LookBase;
+  /** The day version when `darkTokens` is there, else the only version. */
   tokens: Partial<Record<LookToken, string>>;
+  /** Night version of a look with base "auto"; the look then follows Theme and the Mac. */
+  darkTokens?: Partial<Record<LookToken, string>>;
 };
 export { BUILT_IN_LOOKS };
 
@@ -45,15 +48,27 @@ export function parseLook(raw: unknown): Look | null {
   if (typeof r.id !== "string" || !/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(r.id)) return null;
   if (typeof r.name !== "string" || !r.name.trim() || r.name.length > 40) return null;
   if (r.base !== "auto" && r.base !== "light" && r.base !== "dark") return null;
-  if (!r.tokens || typeof r.tokens !== "object" || Array.isArray(r.tokens)) return null;
-  const tokens: Partial<Record<LookToken, string>> = {};
-  for (const [key, value] of Object.entries(r.tokens as Record<string, unknown>)) {
+  const tokens = parseTokens(r.tokens);
+  if (!tokens) return null;
+  const look: Look = { id: r.id, name: r.name.trim(), base: r.base, tokens };
+  if (r.darkTokens !== undefined) {
+    const dark = parseTokens(r.darkTokens);
+    if (!dark) return null;
+    look.darkTokens = dark;
+  }
+  return look;
+}
+
+function parseTokens(raw: unknown): Look["tokens"] | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const tokens: Look["tokens"] = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     if (!(LOOK_TOKENS as readonly string[]).includes(key)) return null;
     const ok = parseValue(key as LookToken, value);
     if (ok === null) return null;
     tokens[key as LookToken] = ok;
   }
-  return { id: r.id, name: r.name.trim(), base: r.base, tokens };
+  return tokens;
 }
 
 function parseList(raw: unknown): Look[] | undefined {
@@ -106,19 +121,61 @@ type LookRoot = {
   dataset: DOMStringMap;
   style?: Pick<CSSStyleDeclaration, "setProperty" | "removeProperty">;
 };
+type Theme = "system" | "light" | "dark";
+
+/** True for a look with one version (Paper, Sepia): it sets light or dark itself and wins over Theme. */
+export const lookSetsTheme = (look: Look): boolean => look.base !== "auto";
+
+/** The mode the Mac title bar takes: the look's own, else the Theme choice; null hands it to macOS. */
+export function lookWindowTheme(look: Look, theme: Theme): "light" | "dark" | null {
+  const mode = look.base === "auto" ? theme : look.base;
+  return mode === "system" ? null : mode;
+}
+
+const macIsDark = () => typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
+
+/** The version of a look that shows now: its night tokens when the mode is dark, else its day ones. */
+function tokensFor(look: Look, theme: Theme): Look["tokens"] {
+  if (!look.darkTokens || look.base !== "auto") return look.tokens;
+  const dark = theme === "system" ? macIsDark() : theme === "dark";
+  return dark ? look.darkTokens : look.tokens;
+}
+
+// A look with two versions under System must change when the Mac does, which CSS cannot do for
+// inline tokens: remember the last paint and repeat it on the Mac's change.
+let lastPaint: { root: LookRoot; look: Look; theme: Theme } | null = null;
+let watchingMac = false;
+function followMac() {
+  if (watchingMac || typeof matchMedia !== "function") return;
+  watchingMac = true;
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    if (lastPaint && lastPaint.theme === "system" && lastPaint.look.darkTokens) {
+      applyLook(lastPaint.root, lastPaint.look, "system");
+    }
+  });
+}
 
 /**
  * Paint a look over the base appearance: its tokens become inline custom properties on the root,
- * and a light or dark look sets the mode. The default look clears all of that and gives the mode
- * back to the person's Theme choice (`theme`).
+ * and a one-version look sets the mode. The default look and looks with a day and a night version
+ * give the mode back to the person's Theme choice (`theme`).
  */
-export function applyLook(root: LookRoot, look: Look, theme: "system" | "light" | "dark" = "system"): void {
+export function applyLook(root: LookRoot, look: Look, theme: Theme = "system"): void {
+  lastPaint = { root, look, theme };
+  const tokens = tokensFor(look, theme);
   for (const token of LOOK_TOKENS) root.style?.removeProperty(token);
   for (const token of LOOK_TOKENS) {
-    const value = look.tokens[token];
+    const value = tokens[token];
     if (value !== undefined) root.style?.setProperty(token, value);
   }
   const mode = look.base === "auto" ? theme : look.base;
   if (mode === "system") delete root.dataset.theme;
   else root.dataset.theme = mode;
+  if (look.darkTokens && theme === "system") followMac();
+  // The Mac title bar follows what is shown (App.tsx hands it the Theme choice alone, which this overrides).
+  void import("../storage").then(({ desktop }) => {
+    if (!desktop || lastPaint?.look !== look) return;
+    return import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
+      getCurrentWindow().setTheme(lookWindowTheme(look, theme)));
+  }).catch(() => {});
 }

@@ -337,7 +337,7 @@ test("at the 190 px minimum sidebar width every row stays on one line", async ({
   expect(await actions.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
 });
 
-test("bottom rows keep their fixed order and carry no hover actions", async ({ page }) => {
+test("bottom rows keep their default order and carry no hover actions", async ({ page }) => {
   await createProject(page, "Bottom rows");
   await expect(
     page.locator(".sidebar-bottom-groups .group-label"),
@@ -357,7 +357,7 @@ test("bottom rows keep their fixed order and carry no hover actions", async ({ p
   ).toHaveCount(0);
   await expect(
     page.locator('.sidebar-bottom-groups [data-group="comments"]'),
-  ).not.toHaveAttribute("data-drag-index");
+  ).toHaveAttribute("data-drag-index", "1");
   // A top group still offers its view toggle and add button (no move arrows since wave 5 A2).
   await page
     .locator('.sidebar-groups [data-group="manuscript"] .group-heading')

@@ -1,0 +1,71 @@
+{
+  "id": "T354",
+  "title": "MIY MY08 -- Build looks",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY08 (wave 0). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY08.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [
+    "T349"
+  ],
+  "files": [
+    "src/appearance.ts",
+    "src/looks/builtin.ts",
+    "src/looks/looks.test.ts",
+    "src/looks/looks.ts",
+    "src/settings/defs/look.ts",
+    "src/styles.css",
+    "tests/my-looks.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY08.md",
+    "src/editor/editor.css",
+    "src/app/overlays/looks.tsx",
+    "src/settings/store.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY08-failfirst.txt",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY08-failfirst-e2e.txt",
+    "src/designTokens.test.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:39+00:00",
+  "claimed_at": "2026-12-01T11:08:47+00:00",
+  "updated_at": "2026-12-01T11:36:30+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-fa45",
+    "at": "2026-12-01T11:36:30+00:00",
+    "verdict": "approved",
+    "note": "Opus review (agent-fa45). APPROVED. Default look: --page/--desk are aliases on :root (var(--paper)/var(--surface)), no descendant redefines --paper/--surface, print uses background:none, Read/Bibliography page view reuse .is-paged, so every theme/mode resolves to the old values; type/row tokens become calc(N px * 1) = same px; my-defaults (untracked, mtime before claim) green. Runs: vitest looks+settings+designTokens+layoutPrimitives 49 pass; tsc -b clean; npm run build OK; E2E my-looks+my-defaults+appearance 34 passed; layoutBudget.json unchanged. Own shots (t354-review/shots, 100 images, 5 looks x light/dark x 1440/1000; writing, Font popover, row menu, Settings, Projects): all readable, popovers/menus opaque on look colours, no surface kept the old colour; a 112px writer scroll offset is pre-existing and look-independent (default shows it too on a rerun). Rulings (Decision 18): store.ts onSettingsChange = acceptable tiny export; editor.css = 3 one-line region edits (.is-paged, sticky ruler band, .page-sheet) that the plan's step 3 requires, acceptable, T356 inherits them; designTokens exemption (page$|desk$|density$) is a correct alias exemption like --elevation-*, not a weakened guard; the 12px floor sweep checks font-size declarations, not token definitions, so calc() type tokens do not escape it. (a) look NAMES are the plan's (Definition of done), colours are the worker's: owner to see. (b) dark High contrast accepted as reasonable; owner to confirm. (c) look base wins over Theme: owner question (Settings shows Light while the app is dark; native window theme App.tsx:342 still follows Theme). Based looks do not follow system light/dark; Default does. (d) same key folio.workspace.appearance and same parseAppearance: accepted. (e) accepted; T365 must re-apply after editing or deleting the chosen custom look. Notes: no Look row is rendered yet (SettingsPage is hand-built; MY09/T355 must render look.id). look.custom is registered from src/looks/looks.ts so it is in allSettings(): MY09 reset-all would erase custom looks, MY18 export must include it. Type-scale/density multiplication (MY17 step 2) is already done here: T364 must not redo it; parseLook clamps --type-scale to 1..1.4 so a 0.9 text scale is the MY17 12px stop-and-ask. Color palette hard-sets --accent, so a look's accent shows only in Plain. Text selection is the browser's own (not --selection), pre-existing. CLAIMED; WebKit not checked."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:39+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T11:08:47+00:00",
+      "agent": "agent-a0e6",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T11:08:47+00:00",
+      "agent": "agent-a0e6",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T11:24:18+00:00",
+      "agent": "agent-a0e6",
+      "event": "review requested",
+      "note": "Looks built (src/looks/*, defs/look.ts, appearance.ts, store.ts onSettingsChange, styles.css --page/--desk/--type-scale/--density, editor.css). UNIT src/looks src/settings src/layoutPrimitives: 37 pass; npm test all pass; E2E my-looks+my-defaults+appearance 34 passed (vite build; npm run build blocked by T353 tsc errors); tsc -b clean. Fail-first: notes/MY08-failfirst.txt and MY08-failfirst-e2e.txt. Screenshots: node_modules/.cache/personal-word-beta/t354-shots/. Interface checklist confirmed line by line; details in notes/MY08.md. CLAIMED."
+    },
+    {
+      "at": "2026-12-01T11:36:30+00:00",
+      "agent": "agent-fa45",
+      "event": "approved",
+      "note": "Opus review (agent-fa45). APPROVED. Default look: --page/--desk are aliases on :root (var(--paper)/var(--surface)), no descendant redefines --paper/--surface, print uses background:none, Read/Bibliography page view reuse .is-paged, so every theme/mode resolves to the old values; type/row tokens become calc(N px * 1) = same px; my-defaults (untracked, mtime before claim) green. Runs: vitest looks+settings+designTokens+layoutPrimitives 49 pass; tsc -b clean; npm run build OK; E2E my-looks+my-defaults+appearance 34 passed; layoutBudget.json unchanged. Own shots (t354-review/shots, 100 images, 5 looks x light/dark x 1440/1000; writing, Font popover, row menu, Settings, Projects): all readable, popovers/menus opaque on look colours, no surface kept the old colour; a 112px writer scroll offset is pre-existing and look-independent (default shows it too on a rerun). Rulings (Decision 18): store.ts onSettingsChange = acceptable tiny export; editor.css = 3 one-line region edits (.is-paged, sticky ruler band, .page-sheet) that the plan's step 3 requires, acceptable, T356 inherits them; designTokens exemption (page$|desk$|density$) is a correct alias exemption like --elevation-*, not a weakened guard; the 12px floor sweep checks font-size declarations, not token definitions, so calc() type tokens do not escape it. (a) look NAMES are the plan's (Definition of done), colours are the worker's: owner to see. (b) dark High contrast accepted as reasonable; owner to confirm. (c) look base wins over Theme: owner question (Settings shows Light while the app is dark; native window theme App.tsx:342 still follows Theme). Based looks do not follow system light/dark; Default does. (d) same key folio.workspace.appearance and same parseAppearance: accepted. (e) accepted; T365 must re-apply after editing or deleting the chosen custom look. Notes: no Look row is rendered yet (SettingsPage is hand-built; MY09/T355 must render look.id). look.custom is registered from src/looks/looks.ts so it is in allSettings(): MY09 reset-all would erase custom looks, MY18 export must include it. Type-scale/density multiplication (MY17 step 2) is already done here: T364 must not redo it; parseLook clamps --type-scale to 1..1.4 so a 0.9 text scale is the MY17 12px stop-and-ask. Color palette hard-sets --accent, so a look's accent shows only in Plain. Text selection is the browser's own (not --selection), pre-existing. CLAIMED; WebKit not checked."
+    }
+  ]
+}

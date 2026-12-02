@@ -44,6 +44,15 @@ const topAfter = (all: BlockBox[], plan: ReturnType<typeof planPages>, index: nu
 };
 
 describe("planPages", () => {
+  it("uses independent top and bottom margins when calculating page capacity", () => {
+    const result = planPages(blocks([{ h: 800 }, { h: 1 }]), {
+      ...geometry,
+      marginTop: 48,
+      marginBottom: 192,
+    });
+    expect(result.boundaries.map((boundary) => boundary.pos)).toEqual([10]);
+  });
+
   it("keeps a short document on one page", () => {
     const plan = planPages(blocks([{ h: 100 }, { h: 100 }]), geometry);
     expect(plan).toEqual({ boundaries: [], pageCount: 1 });

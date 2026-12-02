@@ -1,5 +1,6 @@
 import { AlignmentType, Footer, Header, PageNumber, Paragraph, TextRun } from "docx";
 import { paperPt } from "../../page/paper";
+import { exportMargins } from "../../page/margins";
 import type { ExportProject } from "../document";
 import type { DocumentSettings } from "../../research/types";
 import { pageLabelPosition } from "../pageLabel";
@@ -30,20 +31,24 @@ export function createPageLabels(s: DocumentSettings) {
   return { showLabel, numberAtTop, numberFooter, numberHeader };
 }
 
+// Word's automatic hyphenation: added to the document only when the project turns it on.
+export const hyphenationOptions = (s: { hyphenate?: boolean }) =>
+  s.hyphenate ? { hyphenation: { autoHyphenation: true } } : {};
+
 // Paper size, margins and numbering start for the Word section.
 export const sectionPage = (
   project: ExportProject,
   s: DocumentSettings,
-) => ({
-  pageNumbers: { start: project.templateId === "chicago" ? 0 : 1 },
-  size: (({ width, height }) => ({
-    width: Math.round(width * 20),
-    height: Math.round(height * 20),
-  }))(paperPt(project.pageLayout?.paper)),
-  margin: {
-    top: s.marginInches * 1440,
-    bottom: s.marginInches * 1440,
-    left: s.marginInches * 1440,
-    right: s.marginInches * 1440,
-  },
-});
+) => {
+  const margins = exportMargins(s);
+  return {
+    pageNumbers: { start: project.templateId === "chicago" ? 0 : 1 },
+    size: (({ width, height }) => ({ width: Math.round(width * 20), height: Math.round(height * 20) }))(paperPt(project.pageLayout?.paper)),
+    margin: {
+      top: margins.top * 1440,
+      bottom: margins.bottom * 1440,
+      left: margins.left * 1440,
+      right: margins.right * 1440,
+    },
+  };
+};

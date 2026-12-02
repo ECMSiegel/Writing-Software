@@ -1,0 +1,61 @@
+{
+  "id": "T457",
+  "title": "MIY MY67 -- Stale tests after tonight's approved changes (tests only), and the T6 multi-line row rule",
+  "description": "Tests only unless stated. (1) tests/sidebar-context-menu.spec.ts about lines 98, 135 and 180 fail because the menus now carry items from approved tasks (Copy Link, Duplicate, Merge with next section, Split): update the expected item lists to the real menus, keeping the order the app shows; do not loosen to 'contains'. (2) tests/layout-invariants.spec.ts T6 'every Settings row is 32 tall' (about lines 465-499): write the general rule from the Opus rulings (team/DECISIONS.md, review rulings 2026-12-02): a row may be taller than 32 px only when its control is a stack or list; then its label and the first control line share a top edge within 1 px, and the row still sits 12 px below the one before; single-line rows stay exactly 32. Rows that fail the new rule are real defects: list each with its owner task in the notes instead of exempting it. (3) tests/editor-toolbar.spec.ts:287 'dock: Reduce Motion means no magnification' fails inside setPageView: the Page view button now runs an action that needs the writer to have registered (src/toolbar/groups/view.tsx:20, src/Writer.tsx about line 860); find the real cause; if the test helper clicks before the writer registers, fix the helper by waiting on the right condition; if the app drops a real click, do not paper over it: write the diagnosis and the exact app fix needed. (4) tests/ruler.spec.ts:698 (caret at 75% zoom) failed once under load and passes alone: make it robust without weakening it. Run each spec in a test slot. Sonnet; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "tests/sidebar-context-menu.spec.ts",
+    "tests/layout-invariants.spec.ts",
+    "tests/editor-toolbar.spec.ts",
+    "tests/ruler.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY67.md",
+    "tests/t457-diag.spec.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T09:53:55+00:00",
+  "claimed_at": "2026-12-02T09:56:16+00:00",
+  "updated_at": "2026-12-02T10:35:03+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-a139",
+    "at": "2026-12-02T10:35:03+00:00",
+    "verdict": "approved",
+    "note": "Opus review (Claude Code). Full ruling in notes/MY67.md. Slot run: 107 passed, 10 pre-existing skips, exactly the two intended reds (editor-toolbar:287, T6). (1) Menu lists exact and in the app's order; correction: Split section at cursor has target section and shows for the OPEN section (splitMerge.ts:14-17); the tests use a non-open row, so they are right; recommend adding an open-section case. (2) T6 matches the ruling; for T458: drop the 'two children one below the other' stack heuristic (a wrapped cluster would pass), keep column flex/one-column grid/UL/OL/role=list; make the row and column checks expect.soft so all failures report. (3) T460 right to open; the mechanism is doubtful (React batches the capture setPanel and the onClick; unmount cannot stop t.run()): instrument runAction/enabled/setLayout first; test More, Page setup and a Dropdown under Reduce Motion. (4) Ruler helper not weaker."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T09:53:55+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:56:16+00:00",
+      "agent": "agent-4caf",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:56:22+00:00",
+      "agent": "agent-4caf",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T10:29:17+00:00",
+      "agent": "agent-4caf",
+      "event": "review requested",
+      "note": "Part 1 fixed (exact menus, last-section Merge absent asserted); part 4 robust (settled caret); T6 rewritten with general rule: stays red on New projects, Template file, Rules, Customise toolbar, Move Trash, Automatic backups (owners in MY67.md); editor-toolbar:287 is an app defect (More menu click does nothing under Reduce Motion), left red with exact fix in MY67.md. Slot run x2: 214 passed, 4 failed (those two)."
+    },
+    {
+      "at": "2026-12-02T10:35:03+00:00",
+      "agent": "agent-a139",
+      "event": "approved",
+      "note": "Opus review (Claude Code). Full ruling in notes/MY67.md. Slot run: 107 passed, 10 pre-existing skips, exactly the two intended reds (editor-toolbar:287, T6). (1) Menu lists exact and in the app's order; correction: Split section at cursor has target section and shows for the OPEN section (splitMerge.ts:14-17); the tests use a non-open row, so they are right; recommend adding an open-section case. (2) T6 matches the ruling; for T458: drop the 'two children one below the other' stack heuristic (a wrapped cluster would pass), keep column flex/one-column grid/UL/OL/role=list; make the row and column checks expect.soft so all failures report. (3) T460 right to open; the mechanism is doubtful (React batches the capture setPanel and the onClick; unmount cannot stop t.run()): instrument runAction/enabled/setLayout first; test More, Page setup and a Dropdown under Reduce Motion. (4) Ruler helper not weaker."
+    }
+  ]
+}

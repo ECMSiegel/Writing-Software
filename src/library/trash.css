@@ -1,0 +1,25 @@
+.trash-items {
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.trash-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+.trash-item-title {
+  overflow-wrap: anywhere;
+}
+.trash-item-meta,
+.trash-empty {
+  color: var(--muted);
+  font-size: var(--type-small);
+}
+.trash-item-actions {
+  justify-content: flex-end;
+}
+.trash-delete,
+.trash-error {
+  color: var(--danger);
+}

@@ -1,0 +1,93 @@
+{
+  "id": "T447",
+  "title": "MIY MY21c -- Duplicated project lands next to the original with its column values (owner decision 18)",
+  "description": "Owner decision 2026-12-02 (18) in team/DECISIONS.md: a duplicated project goes in the same Projects-page folder directly after the original, with the original's column values copied, never pinned. Today it lands at the top level with no values. library.json keeps version 1 (order under order['items:<folder id or root>'] with keys p:<id>; see AGENTS.md); a library file that cannot be read is never written over. Unit test for the placement rule and a step in tests/my-duplicate.spec.ts, seen failing first. Depends on T444 and T436 being approved (shared files). Writing task for any agent; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 3,
+  "depends_on": [
+    "T444"
+  ],
+  "files": [
+    "src/actions/defs/duplicate.ts",
+    "src/library/duplicatePlacement.ts",
+    "src/library/duplicatePlacement.test.ts",
+    "tests/my-duplicate.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY21c.md",
+    "src/library/useLibrary.ts",
+    "src/library/libraryStore.ts",
+    "src/library/libraryStore.test.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T05:05:26+00:00",
+  "claimed_at": "2026-12-02T11:03:22+00:00",
+  "updated_at": "2026-12-02T13:48:44+00:00",
+  "handoff": {
+    "by": "agent-28bd",
+    "at": "2026-12-02T11:01:17+00:00",
+    "text": "REJECT. 1. src/actions/defs/duplicate.ts read-modify-write of library.json runs beside the open page's write queue (useLibrary): a page edit in flight during the read, or made before the reload finishes, or a second overlapping duplicate, can be lost (folder, pin, value or the copy's placement). Traced, not reproduced (preview is synchronous). Fix: dispatch a CustomEvent (e.g. pw:library-place-duplicate {originalId, copyId, handled, placed}); useLibrary runs update(s => placeDuplicate(s, ...)) when writable and marks placed; action notices when handled && !placed; falls back to today's read/write only when no listener. Rulings: no-saved-order difference accepted; pins, values, unreadable library (v99 and bad JSON left byte-identical, notice shown), missing original, storage paths all fine. Details in notes/MY21c.md."
+  },
+  "review": {
+    "by": "agent-4f5c",
+    "at": "2026-12-02T13:48:44+00:00",
+    "verdict": "approved",
+    "note": "APPROVE. Placement goes through the page's own write queue (LibraryStore); every old useLibrary rule kept (first read before any write, unreadable never written, ordered writes, save error message, in-flight write after unmount). ProjectLibrary.tsx untouched. 84 specs passed incl. unreadable-library duplicate and my-columns.spec.ts:304 (T436's, passes now). Non-blocking: under React.StrictMode in dev only, both effect runs load into one store (old hook dropped the first), so a load error shows twice in dev."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T05:05:26+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:51:29+00:00",
+      "agent": "agent-9f13",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:51:32+00:00",
+      "agent": "agent-9f13",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T10:13:07+00:00",
+      "agent": "agent-9f13",
+      "event": "review requested",
+      "note": "placeDuplicate + wiring in duplicate.ts + pw:library-reload in useLibrary.ts; vitest src/library src/organization 193 passed; playwright my-duplicate+projects-screen 47 passed; tsc clean except others' src/undo/stack.ts(90,9)"
+    },
+    {
+      "at": "2026-12-02T11:01:17+00:00",
+      "agent": "agent-28bd",
+      "event": "rejected",
+      "note": "REJECT. 1. src/actions/defs/duplicate.ts read-modify-write of library.json runs beside the open page's write queue (useLibrary): a page edit in flight during the read, or made before the reload finishes, or a second overlapping duplicate, can be lost (folder, pin, value or the copy's placement). Traced, not reproduced (preview is synchronous). Fix: dispatch a CustomEvent (e.g. pw:library-place-duplicate {originalId, copyId, handled, placed}); useLibrary runs update(s => placeDuplicate(s, ...)) when writable and marks placed; action notices when handled && !placed; falls back to today's read/write only when no listener. Rulings: no-saved-order difference accepted; pins, values, unreadable library (v99 and bad JSON left byte-identical, notice shown), missing original, storage paths all fine. Details in notes/MY21c.md."
+    },
+    {
+      "at": "2026-12-02T11:03:22+00:00",
+      "agent": "agent-8887",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T11:03:27+00:00",
+      "agent": "agent-8887",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T11:13:00+00:00",
+      "agent": "agent-8887",
+      "event": "review requested",
+      "note": "repair: placement via page write queue (pw:library-place-duplicate); vitest 208 passed; playwright 66 passed, 1 T436 column-move spec failing (my-columns:304, unrelated)"
+    },
+    {
+      "at": "2026-12-02T13:48:44+00:00",
+      "agent": "agent-4f5c",
+      "event": "approved",
+      "note": "APPROVE. Placement goes through the page's own write queue (LibraryStore); every old useLibrary rule kept (first read before any write, unreadable never written, ordered writes, save error message, in-flight write after unmount). ProjectLibrary.tsx untouched. 84 specs passed incl. unreadable-library duplicate and my-columns.spec.ts:304 (T436's, passes now). Non-blocking: under React.StrictMode in dev only, both effect runs load into one store (old hook dropped the first), so a load error shows twice in dev."
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "id": "T371",
+  "title": "MIY MY24 -- Alignment buttons, highlighter, text colour",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY24 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY24.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src/actions/defs/formatMore.ts",
+    "src/editor/colours.ts",
+    "src/editor/formatting.test.ts",
+    "src/editor/formatting.ts",
+    "src/export/document/blocks.ts",
+    "src/export/document/inline.ts",
+    "src/export/docx/runs.ts",
+    "src/export/pdf/text.ts",
+    "src/toolbar/groups/align.tsx",
+    "src/toolbar/groups/colour.tsx",
+    "tests/my-format.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY24.md",
+    "src/export/myFormat.test.ts",
+    "src/toolbar/registry.test.ts",
+    "src/toolbar/core.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:44+00:00",
+  "claimed_at": "2026-12-01T16:47:08+00:00",
+  "updated_at": "2026-12-01T18:42:55+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-a5dd",
+    "at": "2026-12-01T18:42:55+00:00",
+    "verdict": "approved",
+    "note": "APPROVED (Opus review). Evidence: vitest formatting+export+toolbar+actions 241/241 pass; tsc -b clean tree-wide; reviewer rerun of E2E my-format + my-defaults under the lock: 10 passed; all six screenshots opened (light+dark panel, toolbar, writing): icons only, dock, pressed = accent colour + weight, no fills, square corners. Saved writing: textFormat gains color/highlight default null; old docs load unchanged (schema defaults); Rust checks mark TYPE only (store.rs:1216) so saved JSON gaining color:null/highlight:null is accepted; T375 guard test store.rs:1945. Mark parseHTML span[style] keeps colour spans on paste. Font/size use setMark which merges, so colour survives. No new default keys (no clash; Strikethrough keeps Shift+Cmd+S). Labels for all 21 actions in formatMore.ts. RULINGS (Decision 18): (1) core.ts ToolbarPanel \"colour\": accept. (2) registry.test.ts lists: accept (only the two new ids inserted, existing relative order unchanged). (3) new src/export/myFormat.test.ts: accept. (4) blocks.ts unchanged: accept. (5) one colour panel button: accepted provisionally, owner question below. (6) orders 62/65 and ranks 8.3/8.6 (not 10 apart, fractional): accept; unique; MY12 must not assume integer ranks. (7) unlisted: colours are inline light-dark() hex from colours.ts rather than CSS tokens: accept (keeps exports and screen from one table); needs WebKit/Safari 17.5+, CLAIMED until owner sees the Mac app. NOTES (not blocking): a) out-of-palette names (color:\"chartreuse\") pass validateProject and are kept, rendering/exporting as nothing; b) Word documents imported with justify (docxImport.ts:559) now EXPORT justified in Word/PDF where before they exported left: changelog line for MY60; c) PDF underline/strike stay black on coloured text; a list marker gap in a justified line is stretched; d) pressed swatch at weight 600 in a 1fr grid can widen its text inside a fixed cell, check no neighbour moves (editor.css:342, Writer chain); e) colour/align inside More at narrow widths not exercised by any spec; f) Shortcuts tab and palette gain 21 rows. OWNER QUESTIONS (recommended answers): Q1 one \"Text colour and highlight\" button vs separate highlighter and text-colour buttons (recommend keep one); Q2 highlight is removed only by clicking the same swatch again, text colour has \"Clear text colour\" (recommend add a \"Clear highlight\" button, format.clearHighlight); Q3 mixed pairs: each swatch passes 4.5:1 on its page, but 33 text-on-highlight pairs fall below 4.5 (lowest red text on yellow highlight, dark, 3.66; light lowest 3.98) (recommend accept, all stay above 3:1); Q4 swatches are worded buttons rather than colour chips (recommend keep: readable, keyboard-friendly)."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:44+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:47:08+00:00",
+      "agent": "agent-5221",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:47:15+00:00",
+      "agent": "agent-5221",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T17:15:05+00:00",
+      "agent": "agent-5221",
+      "event": "review requested",
+      "note": "MY24: textFormat attrs color+highlight (swatch names), align buttons incl. justify, colour panel, Word/PDF export. vitest formatting+export+toolbar+actions+editor all pass, MY01 snapshots unchanged; E2E tests/my-format.spec.ts + my-defaults.spec.ts 10 passed (fail-first: colour button missing on old dist); tsc clean for MY24 files (other tasks' errors remain). Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY24.md"
+    },
+    {
+      "at": "2026-12-01T18:42:55+00:00",
+      "agent": "agent-a5dd",
+      "event": "approved",
+      "note": "APPROVED (Opus review). Evidence: vitest formatting+export+toolbar+actions 241/241 pass; tsc -b clean tree-wide; reviewer rerun of E2E my-format + my-defaults under the lock: 10 passed; all six screenshots opened (light+dark panel, toolbar, writing): icons only, dock, pressed = accent colour + weight, no fills, square corners. Saved writing: textFormat gains color/highlight default null; old docs load unchanged (schema defaults); Rust checks mark TYPE only (store.rs:1216) so saved JSON gaining color:null/highlight:null is accepted; T375 guard test store.rs:1945. Mark parseHTML span[style] keeps colour spans on paste. Font/size use setMark which merges, so colour survives. No new default keys (no clash; Strikethrough keeps Shift+Cmd+S). Labels for all 21 actions in formatMore.ts. RULINGS (Decision 18): (1) core.ts ToolbarPanel \"colour\": accept. (2) registry.test.ts lists: accept (only the two new ids inserted, existing relative order unchanged). (3) new src/export/myFormat.test.ts: accept. (4) blocks.ts unchanged: accept. (5) one colour panel button: accepted provisionally, owner question below. (6) orders 62/65 and ranks 8.3/8.6 (not 10 apart, fractional): accept; unique; MY12 must not assume integer ranks. (7) unlisted: colours are inline light-dark() hex from colours.ts rather than CSS tokens: accept (keeps exports and screen from one table); needs WebKit/Safari 17.5+, CLAIMED until owner sees the Mac app. NOTES (not blocking): a) out-of-palette names (color:\"chartreuse\") pass validateProject and are kept, rendering/exporting as nothing; b) Word documents imported with justify (docxImport.ts:559) now EXPORT justified in Word/PDF where before they exported left: changelog line for MY60; c) PDF underline/strike stay black on coloured text; a list marker gap in a justified line is stretched; d) pressed swatch at weight 600 in a 1fr grid can widen its text inside a fixed cell, check no neighbour moves (editor.css:342, Writer chain); e) colour/align inside More at narrow widths not exercised by any spec; f) Shortcuts tab and palette gain 21 rows. OWNER QUESTIONS (recommended answers): Q1 one \"Text colour and highlight\" button vs separate highlighter and text-colour buttons (recommend keep one); Q2 highlight is removed only by clicking the same swatch again, text colour has \"Clear text colour\" (recommend add a \"Clear highlight\" button, format.clearHighlight); Q3 mixed pairs: each swatch passes 4.5:1 on its page, but 33 text-on-highlight pairs fall below 4.5 (lowest red text on yellow highlight, dark, 3.66; light lowest 3.98) (recommend accept, all stay above 3:1); Q4 swatches are worded buttons rather than colour chips (recommend keep: readable, keyboard-friendly)."
+    }
+  ]
+}

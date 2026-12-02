@@ -1,0 +1,105 @@
+{
+  "id": "T416",
+  "title": "MIY MY09b -- Sideways scroll fade for the Settings tab strip below 900 px",
+  "description": "From the T355 review (Decision 18 hand-over). Below about 900 px the Settings tab strip (src/components/Tabs.tsx, tabs.css) scrolls sideways and cuts a label mid-word with no fade, which breaks the design-system scroll-fade rule; the existing fade (scroll-fade.ts / .css) is vertical only. Worker model: Sonnet. Extend the shared scroll fade to a horizontal strip and apply it to Tabs; also make a CLICKED end tab scroll fully into view (a keyed one already does), and make Shift+Tab reach a row's Reset as forward Tab does. Read docs/design-system.md first. Spec at 850 px: fade present on the cut side only, absent at each end; clicked last tab fully visible; no layout budget number raised. Light and dark screenshots for review. Notes in docs/agent-work/2026-12-01-make-it-yours/notes/MY09b.md. Register the scroll-fade files with files add on claim after finding their real paths.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src/components/Tabs.tsx",
+    "src/components/tabs.css",
+    "tests/my-settings-tabs.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY09b.md",
+    "src/components/scrollFade.ts",
+    "src/components/scroll-fade.css",
+    "src/components/scrollFade.test.ts",
+    "node_modules/.cache/personal-word-beta/MY09b-shots"
+  ],
+  "review_required": true,
+  "created_by": "agent-4914",
+  "created_at": "2026-12-01T14:53:17+00:00",
+  "claimed_at": "2026-12-01T19:40:51+00:00",
+  "updated_at": "2026-12-01T21:00:02+00:00",
+  "handoff": {
+    "by": "agent-93d0",
+    "at": "2026-12-01T19:39:03+00:00",
+    "text": "Opus: REJECT, one fix. Vertical callers unchanged (scroll-fade.spec, sidebar-context-menu separators, floating reading-area all pass); fade only on cut side; nothing at 1440; tabs.css and budget untouched. Required: (1) a keyed or clicked middle tab lands under the fade: at 800 px ArrowRight to Goals leaves its right edge at the strip edge with data-scroll-right set, so 's' and the focus ring are faded (clicked Goals same). Add scroll-padding-inline: var(--space-4) to .tabs (uncounted, equals fade depth) and a spec case (Goals right edge <= strip right - 16 while right fade is on). my-settings-tabs: all pass but known :99. Details in notes/MY09b.md."
+  },
+  "review": {
+    "by": "agent-6b7d",
+    "at": "2026-12-01T21:00:02+00:00",
+    "verdict": "approved",
+    "note": "Opus second review: APPROVE. The one required change is done: .tabs has scroll-padding-inline: var(--space-4) (tabs.css only, no counted spacing property; layoutPrimitives failure is only foreign peek.css/search-results.css). Ruling: 1 px snap tolerance ACCEPTED (scrollLeft snaps to whole px; 0.44 px into the fade start is invisible; the screenshots show the Goals label and focus ring fully clear in light and dark). First/last tabs unaffected (scroll-padding cannot move past scrollLeft 0 or max; Storage click case passes), no change at 1440 (case passes), Tabs is used only by SettingsPage. Re-run my-settings-tabs: 26 passed, 1 failed (:99 DIALOG_NAMES, T421), 4 skipped. No required changes."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T14:53:17+00:00",
+      "agent": "agent-4914",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:44:04+00:00",
+      "agent": "agent-ae2d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:34:16+00:00",
+      "agent": "agent-ae2d",
+      "event": "handoff",
+      "note": "released"
+    },
+    {
+      "at": "2026-12-01T18:37:19+00:00",
+      "agent": "agent-8326",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:37:26+00:00",
+      "agent": "agent-8326",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:46:04+00:00",
+      "agent": "agent-8326",
+      "event": "review requested",
+      "note": "Horizontal scroll fade on the Settings tab strip (shared scrollFade hook, axis x; scroll-fade.css horizontal masks; Tabs.tsx uses it). Clicked tabs scroll into view. Fail-first on base: 4 failed (800/850 fade and click), 1 passed (1440 guard); log node_modules/.cache/personal-word-beta/MY09b-failfirst.log. After: 5 passed (MY09b-pass.log). Screenshots node_modules/.cache/personal-word-beta/MY09b-shots/ (800 and 1440, light and dark). vitest scrollFade.test.ts 7 passed. layoutPrimitives: FAILS on foreign file src/editor/focus-options.css (1 spacing decl, budget 0); not mine. tsc: foreign error src/export/document/index.ts(103,56). npm run build fails on that foreign error; npx vite build exit 0 before and after. Shift+Tab-to-Reset moved to T421 MY09c (SettingRow.tsx). Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY09b.md"
+    },
+    {
+      "at": "2026-12-01T19:39:03+00:00",
+      "agent": "agent-93d0",
+      "event": "rejected",
+      "note": "Opus: REJECT, one fix. Vertical callers unchanged (scroll-fade.spec, sidebar-context-menu separators, floating reading-area all pass); fade only on cut side; nothing at 1440; tabs.css and budget untouched. Required: (1) a keyed or clicked middle tab lands under the fade: at 800 px ArrowRight to Goals leaves its right edge at the strip edge with data-scroll-right set, so 's' and the focus ring are faded (clicked Goals same). Add scroll-padding-inline: var(--space-4) to .tabs (uncounted, equals fade depth) and a spec case (Goals right edge <= strip right - 16 while right fade is on). my-settings-tabs: all pass but known :99. Details in notes/MY09b.md."
+    },
+    {
+      "at": "2026-12-01T19:40:51+00:00",
+      "agent": "agent-e1a7",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:42:09+00:00",
+      "agent": "agent-e1a7",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:47:27+00:00",
+      "agent": "agent-e1a7",
+      "event": "review requested",
+      "note": "MY09b repair (Opus middle-tab fix). Changed: src/components/tabs.css (.tabs gets scroll-padding-inline: var(--space-4)); tests/my-settings-tabs.spec.ts (two new 800 px cases: ArrowRight to Goals and a DOM click on Goals, each expecting the right fade on and Goals' right edge <= strip right - 16 + 1 px snap tolerance; screenshot test selects Goals at 800 px). Fail-first before the CSS change: the two new cases failed (Goals right edge 752.4, limit 736); log notes/MY09b-T416-failfirst.txt. Pass after: 26 passed, 1 failed (line 99 DIALOG_NAMES, T421, untouched), 4 skipped. Shots: node_modules/.cache/personal-word-beta/MY09b-shots/strip-800-light-goals.png and strip-800-dark-goals.png. Checks: npx vitest run src/layoutPrimitives.test.ts 3 passed; npx vitest run src/components/scrollFade.test.ts 7 passed; npx vite build exit 0; npx tsc -b 2 errors both in src/native/backup.test.ts (foreign). Judgement call for reviewer: the 1 px snap tolerance; the first version measured 736.44 against 736 because scrollLeft snaps to whole pixels. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY09b.md"
+    },
+    {
+      "at": "2026-12-01T21:00:02+00:00",
+      "agent": "agent-6b7d",
+      "event": "approved",
+      "note": "Opus second review: APPROVE. The one required change is done: .tabs has scroll-padding-inline: var(--space-4) (tabs.css only, no counted spacing property; layoutPrimitives failure is only foreign peek.css/search-results.css). Ruling: 1 px snap tolerance ACCEPTED (scrollLeft snaps to whole px; 0.44 px into the fade start is invisible; the screenshots show the Goals label and focus ring fully clear in light and dark). First/last tabs unaffected (scroll-padding cannot move past scrollLeft 0 or max; Storage click case passes), no change at 1440 (case passes), Tabs is used only by SettingsPage. Re-run my-settings-tabs: 26 passed, 1 failed (:99 DIALOG_NAMES, T421), 4 skipped. No required changes."
+    }
+  ]
+}

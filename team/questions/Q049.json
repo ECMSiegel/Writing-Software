@@ -1,0 +1,9 @@
+{
+  "id": "Q049",
+  "at": "2026-12-02T01:09:03+00:00",
+  "by": "agent-0b13",
+  "task": "T250",
+  "text": "May I install the missing Rust target aarch64-apple-darwin for T250? The task explicitly requires owner approval before rustup installation. Current installed targets: x86_64-apple-darwin only.",
+  "status": "resolved",
+  "resolution": "See team/DECISIONS.md, owner answers 2026-12-01 (16), and coordinator message #1353."
+}

@@ -131,6 +131,8 @@ export type PageGeometry = {
   pageHeight: number;
   gap: number;
   margin: number;
+  marginTop?: number;
+  marginBottom?: number;
   reserve: number;
 };
 
@@ -150,14 +152,14 @@ export type PageGeometry = {
  */
 export function planPages(
   blocks: BlockBox[],
-  { pageHeight, gap, margin, reserve }: PageGeometry,
+  { pageHeight, gap, margin, marginTop = margin, marginBottom = margin, reserve }: PageGeometry,
 ): { boundaries: PlannedBoundary[]; pageCount: number } {
   if (!blocks.length || !(pageHeight > 0))
     return { boundaries: [], pageCount: 1 };
-  const contentHeight = pageHeight - 2 * margin;
+  const contentHeight = pageHeight - marginTop - marginBottom;
   const pitch = pageHeight + gap;
   const limitOf = (page: number) => page * pitch + contentHeight - reserve;
-  const paperBottomOf = (page: number) => page * pitch + contentHeight + margin;
+  const paperBottomOf = (page: number) => page * pitch + contentHeight + marginBottom;
   // ys[i] is block i's top in the paginated layout. Distances between
   // neighbours come from the rendered layout; across a current spacer the
   // natural (collapsed) margin replaces the spacer.
@@ -462,6 +464,8 @@ function measure(
     pageHeight: px(vars, "--page-height"),
     gap: px(vars, "--page-gap"),
     margin: px(vars, "--page-margin"),
+    marginTop: px(vars, "--page-margin-top") || px(vars, "--page-margin"),
+    marginBottom: px(vars, "--page-margin-bottom") || px(vars, "--page-margin"),
     reserve: px(vars, "--footnote-reserve"),
   });
   const boundaries: Boundary[] = [];

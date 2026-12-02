@@ -6,6 +6,7 @@ use sha2::{Digest, Sha256};
 type Result<T> = std::result::Result<T, String>;
 
 pub const MAX_ASSET_BYTES: usize = 25 * 1024 * 1024;
+pub const MAX_PAGE_COPY_BYTES: usize = 5 * 1024 * 1024;
 const MAX_DIMENSION: u32 = 20_000;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -17,7 +18,7 @@ pub struct AssetMeta {
     pub height: u32,
 }
 
-/// An image sent by the editor or an importer, with its bytes as base64.
+/// An image, PDF or source page copy sent by the app, with its bytes as base64.
 #[derive(Debug, Clone, Deserialize)]
 pub struct AssetUpload {
     pub id: String,
@@ -25,7 +26,7 @@ pub struct AssetUpload {
     pub data: String,
 }
 
-/// An image whose identity, type and dimensions match its bytes.
+/// An asset whose identity, type and dimensions match its bytes.
 #[derive(Debug, Clone)]
 pub struct Asset {
     pub id: String,
@@ -62,7 +63,7 @@ pub fn verify_bytes(id: &str, claimed: &AssetMeta, bytes: Vec<u8>) -> Result<Ass
     Ok(Asset { id: id.into(), meta, bytes })
 }
 
-/// Reads type and pixel size from the file header; only PNG, JPEG and (for sources) PDF are accepted.
+/// Reads type and pixel size from the file header; HTML is accepted as inert source-copy data.
 pub fn inspect(bytes: &[u8]) -> Result<AssetMeta> {
     // Source PDFs share the asset path; they have no pixel size.
     if bytes.starts_with(b"%PDF-") {
@@ -72,6 +73,18 @@ pub fn inspect(bytes: &[u8]) -> Result<AssetMeta> {
             width: 0,
             height: 0,
         });
+    }
+    if bytes.len() <= MAX_PAGE_COPY_BYTES && !bytes.is_empty() {
+        if let Ok(html) = std::str::from_utf8(bytes) {
+            if html.contains('<') && html.contains('>') {
+                return Ok(AssetMeta {
+                    mime: "text/html".into(),
+                    byte_length: bytes.len() as u64,
+                    width: 0,
+                    height: 0,
+                });
+            }
+        }
     }
     let (mime, (width, height)) = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         ("image/png", png_size(bytes)?)
@@ -140,6 +153,8 @@ pub fn extension(mime: &str) -> &'static str {
         "png"
     } else if mime == "application/pdf" {
         "pdf"
+    } else if mime == "text/html" {
+        "html"
     } else {
         "jpg"
     }
@@ -212,6 +227,25 @@ pub mod tests {
         // Images still need real dimensions.
         assert!(inspect(&png(0, 3)).is_err());
         assert!(inspect(&png(2, 3)).is_ok());
+    }
+
+    #[test]
+    fn source_page_copies_are_bounded_utf8_and_inert_assets() {
+        let bytes = b"<!doctype html><main>Saved page</main>".to_vec();
+        let meta = inspect(&bytes).unwrap();
+        let id = id_of(&bytes);
+        assert_eq!(meta, AssetMeta {
+            mime: "text/html".into(),
+            byte_length: bytes.len() as u64,
+            width: 0,
+            height: 0,
+        });
+        assert!(verify_bytes(&id, &meta, bytes.clone()).is_ok());
+        assert_eq!(extension("text/html"), "html");
+        assert!(inspect(&[0xc3, 0x28]).is_err());
+        let mut too_large = vec![b'x'; MAX_PAGE_COPY_BYTES + 1];
+        too_large[0] = b'<';
+        assert!(inspect(&too_large).is_err());
     }
 
     #[test]

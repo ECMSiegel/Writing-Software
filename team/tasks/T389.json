@@ -1,0 +1,166 @@
+{
+  "id": "T389",
+  "title": "MIY MY42 -- Links that open a project or a section",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY42 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY42.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src-tauri/tauri.conf.json",
+    "src/actions/defs/links.ts",
+    "src/app/overlays/LinkOpener.tsx",
+    "src/native/links.test.ts",
+    "src/native/links.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY42.md",
+    "src-tauri/src/lib.rs",
+    "src-tauri/Info.plist",
+    "src/actions/context.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:48+00:00",
+  "claimed_at": "2026-12-02T04:55:04+00:00",
+  "updated_at": "2026-12-02T05:03:46+00:00",
+  "handoff": {
+    "by": "agent-dccf",
+    "at": "2026-12-02T04:51:35+00:00",
+    "text": "REJECT (Opus, agent-b3d8/agent-dccf). Good: no new crate/npm/plugin/capability (Cargo.toml features NSApplication/NSFileManager belong to appicon/trash tasks, dialog:allow-open to T379, trash_mark in lib.rs to the trash task; tauri.conf.json unchanged; Cargo.lock unchanged); Info.plist CFBundleURLTypes personalword, plutil-valid; lib.rs change small, ExitRequested quit path untouched; queue+drain design avoids duplicates; copy-link actions declared in src/actions/defs/links.ts with target, excluded from Settings > Shortcuts (shortcutActions filters !a.target), reach ProjectLibrary.tsx:631 and ProjectSidebar.tsx:821/840 menus. vitest links+native 21/21, tsc clean, cargo test 126/0/1 ignored and cargo check green. REQUIRED: 1. parseLink (src/native/links.ts:20-54) does not validate ids as UUIDs (tests use project-123). Require both project and section to be UUIDs; change fixtures to UUIDs and add rejected cases (project=../x, project=not-a-uuid, section=abc); show the new cases fail on todays code. Native Store::dir (store.rs:162) refuses non-UUIDs, so no path escape today, but this was a named condition. 2. Possible launch crash: tao delivers application:openURLs straight to the run callback with no ready check (tao app_state.rs:309 -> handle_nonuser_event), while Tauri runs setup (where InstanceLock and PendingLinks are managed) on Ready. If macOS sends a cold-launch URL before didFinishLaunching, app.state::<InstanceLock>() (pre-existing, top of the run closure) and app.state::<PendingLinks>() panic; registering the scheme makes that path reachable for the first time. Harden lib.rs: register PendingLinks with Builder::manage before build, and use app.try_state for InstanceLock and PendingLinks in the run closure. 3. The App.tsx wiring (follow-up task for the App chain holder) must add, beyond the MY42.md lines: (a) openProjectLink opens only ids in the current library listing (not set aside); the new Trash action (defs/trash.ts) does not discard the recovery journal, so open(id) on a set-aside id with a leftover journal would recreate it as a recovery copy; (b) refuse with a notice while choice, nameDialog, importPreview, busy/importBusy or a version preview/restore is showing, and notify instead of silently dropping when opening.current is set (App.tsx:768); (c) go through run() so errors and busy state match onOpen. Without these App.tsx lines the feature does nothing: LinkOpener returns early (LinkOpener.tsx:12), links queue natively and are never drained; only Copy Link works. Hand-test (built .app only; tauri dev does not register the scheme; old Folio.app builds may claim it): cold launch from Safari with the app closed; section link with another project open and unsaved edits (edits saved); trashed-project link (notice, nothing recreated); garbage link (ignored); link while a dialog is open."
+  },
+  "review": {
+    "by": "agent-a318",
+    "at": "2026-12-02T05:03:46+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus second review, agent-a318). 1. UUID check done: src/native/links.ts:19 UUID regex, :49-50 project and section must match; links.test.ts:64-66 rejected cases; vitest src/native 30/30 (ran). Extra hostile links tried on a copy of parseLink: extra params, encoded slashes (..%2F<uuid>, <uuid>%2F..), %0A/%00/leading +, trailing slash or path, other host/scheme (folio://, https://, personalword:open, personalword:///open), user@, port, fragment, empty section, duplicate project, 100k params and 1 MB id: all null, under 65 ms. Accepted: upper-case UUID (regex /i) and %33-encoded hex (decodes to a valid UUID) - harmless, see note. 2. lib.rs: PendingLinks managed on the Builder before build (lib.rs:209), removed from setup; run closure uses try_state for InstanceLock (415) and PendingLinks (421). Early link is queued in PendingLinks (managed from build, so never dropped) and emitted; front end drains via take_open_links (mem::take) on listen and on each event through one serialized promise chain, so each URL is handled once. ExitRequested branch (426-431) and setup flock single-instance code (217-231) unchanged; InstanceLock still released by Drop. cargo check ok, cargo test 126 passed 0 failed 1 ignored (slot 1, ran). 3. MY42.md carries the App.tsx wiring and conditions (a)-(d). Without the wiring LinkOpener returns before subscribing (LinkOpener.tsx:12), so the queue is never drained or lost; Copy Link (defs/links.ts) does not depend on it. NOTES (not blocking): the App wiring task should match ids case-sensitively against the library list (condition a) since Store::dir uses Uuid::parse_str, which accepts upper-case/braced forms and macOS paths are case-insensitive; or lower-case the regex. Pre-existing: ExitRequested uses app.state::<ExitAllowed>() which would panic if it fired before setup - out of scope."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:48+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T23:17:42+00:00",
+      "agent": "agent-7aef",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T23:18:21+00:00",
+      "agent": "agent-7aef",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T00:02:53+00:00",
+      "agent": "agent-7aef",
+      "event": "handoff",
+      "note": "Partial MY42 handoff. Implemented parseLink in src/native/links.ts and 11 focused parser tests in src/native/links.test.ts; fail-first had 11 failures because parseLink was absent, final focused Vitest 11/11 pass, Prettier passes. Documented in docs/agent-work/2026-12-01-make-it-yours/notes/MY42.md. Stopped at the plan-mandated scheme-registration boundary: local Tauri v2 schema only accepts bundle.macOS.infoPlist as a plist file path, not inline URL types, and no deep-link plugin is installed. The app-open boundary also needs the App.tsx enter() command exposed through AppContext, but those files are unregistered. Asked coordinators in messages #1172 and #1211; no response as of 23:53 UTC. Please resolve scheme approach and register/assign App.tsx/context.ts before continuing."
+    },
+    {
+      "at": "2026-12-02T00:12:40+00:00",
+      "agent": "agent-e3f0",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T00:12:42+00:00",
+      "agent": "agent-e3f0",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T00:17:49+00:00",
+      "agent": "agent-e3f0",
+      "event": "handoff",
+      "note": "Partial implementation complete: parseLink and makeLink in registered native files; project.copyLink/section.copyLink actions; tests 13/13, tsc and Prettier pass. Plan-mandated stop remains: scheme cannot be registered via tauri.conf.json alone (schema requires plist path; plugin option unresolved), and opening another project needs App.tsx/context.ts. Coordinator was messaged #1267/#1268; no reply after 60s wait. App.tsx currently belongs to T429 review. Owner has been asked which scheme route to use. Reassign after ruling and App.tsx ownership release."
+    },
+    {
+      "at": "2026-12-02T00:22:13+00:00",
+      "agent": "agent-0b13",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T03:55:49+00:00",
+      "agent": "agent-9914",
+      "event": "reclaimed from agent-0b13",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T03:56:58+00:00",
+      "agent": "agent-9914",
+      "event": "handoff",
+      "note": "Returning T389 to coordinator/board as requested. Existing implementation is partial and paused pending coordinator ruling on URL scheme registration and release of App.tsx/context.ts. Please route after resolving blocker."
+    },
+    {
+      "at": "2026-12-02T03:57:29+00:00",
+      "agent": "agent-6ce1",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T03:57:32+00:00",
+      "agent": "agent-6ce1",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T03:57:44+00:00",
+      "agent": "agent-6ce1",
+      "event": "handoff",
+      "note": "Task is paused on the documented coordinator ruling and unregistered App.tsx/context.ts ownership. No changes made; returning it to the board."
+    },
+    {
+      "at": "2026-12-02T04:02:24+00:00",
+      "agent": "agent-be78",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:02:25+00:00",
+      "agent": "agent-be78",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:23:40+00:00",
+      "agent": "agent-be78",
+      "event": "review requested",
+      "note": "21 focused tests, TypeScript, plist lint and slot-1 offline debug cargo check passed. Added the personalword scheme, buffered macOS URL events and auto-discovered opener. App.tsx remains with T430 per #1458. Add openProjectLink: readyForLinks ? (projectId: string, sectionId: string | null) => open(projectId, sectionId) : undefined to appCommands with the section-aware open/enter and startup changes in MY42.md. Safari acceptance remains after integration."
+    },
+    {
+      "at": "2026-12-02T04:51:35+00:00",
+      "agent": "agent-dccf",
+      "event": "rejected",
+      "note": "REJECT (Opus, agent-b3d8/agent-dccf). Good: no new crate/npm/plugin/capability (Cargo.toml features NSApplication/NSFileManager belong to appicon/trash tasks, dialog:allow-open to T379, trash_mark in lib.rs to the trash task; tauri.conf.json unchanged; Cargo.lock unchanged); Info.plist CFBundleURLTypes personalword, plutil-valid; lib.rs change small, ExitRequested quit path untouched; queue+drain design avoids duplicates; copy-link actions declared in src/actions/defs/links.ts with target, excluded from Settings > Shortcuts (shortcutActions filters !a.target), reach ProjectLibrary.tsx:631 and ProjectSidebar.tsx:821/840 menus. vitest links+native 21/21, tsc clean, cargo test 126/0/1 ignored and cargo check green. REQUIRED: 1. parseLink (src/native/links.ts:20-54) does not validate ids as UUIDs (tests use project-123). Require both project and section to be UUIDs; change fixtures to UUIDs and add rejected cases (project=../x, project=not-a-uuid, section=abc); show the new cases fail on todays code. Native Store::dir (store.rs:162) refuses non-UUIDs, so no path escape today, but this was a named condition. 2. Possible launch crash: tao delivers application:openURLs straight to the run callback with no ready check (tao app_state.rs:309 -> handle_nonuser_event), while Tauri runs setup (where InstanceLock and PendingLinks are managed) on Ready. If macOS sends a cold-launch URL before didFinishLaunching, app.state::<InstanceLock>() (pre-existing, top of the run closure) and app.state::<PendingLinks>() panic; registering the scheme makes that path reachable for the first time. Harden lib.rs: register PendingLinks with Builder::manage before build, and use app.try_state for InstanceLock and PendingLinks in the run closure. 3. The App.tsx wiring (follow-up task for the App chain holder) must add, beyond the MY42.md lines: (a) openProjectLink opens only ids in the current library listing (not set aside); the new Trash action (defs/trash.ts) does not discard the recovery journal, so open(id) on a set-aside id with a leftover journal would recreate it as a recovery copy; (b) refuse with a notice while choice, nameDialog, importPreview, busy/importBusy or a version preview/restore is showing, and notify instead of silently dropping when opening.current is set (App.tsx:768); (c) go through run() so errors and busy state match onOpen. Without these App.tsx lines the feature does nothing: LinkOpener returns early (LinkOpener.tsx:12), links queue natively and are never drained; only Copy Link works. Hand-test (built .app only; tauri dev does not register the scheme; old Folio.app builds may claim it): cold launch from Safari with the app closed; section link with another project open and unsaved edits (edits saved); trashed-project link (notice, nothing recreated); garbage link (ignored); link while a dialog is open."
+    },
+    {
+      "at": "2026-12-02T04:55:04+00:00",
+      "agent": "agent-a6b7",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:55:37+00:00",
+      "agent": "agent-a6b7",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:01:08+00:00",
+      "agent": "agent-a6b7",
+      "event": "review requested",
+      "note": "Repaired both items. parseLink requires UUID project and section; 3 new rejected cases failed on old code (3 failed | 14 passed), now vitest src/native 30 passed. lib.rs: PendingLinks via Builder::manage before build, try_state for InstanceLock and PendingLinks in run closure; cargo check ok, cargo test 126 passed 0 failed 1 ignored. tsc -b: errors only in src/research/pdfDetails.test.ts and xmlScan.test.ts (other tasks). App.tsx wiring and 4 reviewer conditions still in MY42.md."
+    },
+    {
+      "at": "2026-12-02T05:03:46+00:00",
+      "agent": "agent-a318",
+      "event": "approved",
+      "note": "APPROVE (Opus second review, agent-a318). 1. UUID check done: src/native/links.ts:19 UUID regex, :49-50 project and section must match; links.test.ts:64-66 rejected cases; vitest src/native 30/30 (ran). Extra hostile links tried on a copy of parseLink: extra params, encoded slashes (..%2F<uuid>, <uuid>%2F..), %0A/%00/leading +, trailing slash or path, other host/scheme (folio://, https://, personalword:open, personalword:///open), user@, port, fragment, empty section, duplicate project, 100k params and 1 MB id: all null, under 65 ms. Accepted: upper-case UUID (regex /i) and %33-encoded hex (decodes to a valid UUID) - harmless, see note. 2. lib.rs: PendingLinks managed on the Builder before build (lib.rs:209), removed from setup; run closure uses try_state for InstanceLock (415) and PendingLinks (421). Early link is queued in PendingLinks (managed from build, so never dropped) and emitted; front end drains via take_open_links (mem::take) on listen and on each event through one serialized promise chain, so each URL is handled once. ExitRequested branch (426-431) and setup flock single-instance code (217-231) unchanged; InstanceLock still released by Drop. cargo check ok, cargo test 126 passed 0 failed 1 ignored (slot 1, ran). 3. MY42.md carries the App.tsx wiring and conditions (a)-(d). Without the wiring LinkOpener returns before subscribing (LinkOpener.tsx:12), so the queue is never drained or lost; Copy Link (defs/links.ts) does not depend on it. NOTES (not blocking): the App wiring task should match ids case-sensitively against the library list (condition a) since Store::dir uses Uuid::parse_str, which accepts upper-case/braced forms and macOS paths are case-insensitive; or lower-case the regex. Pre-existing: ExitRequested uses app.state::<ExitAllowed>() which would panic if it fired before setup - out of scope."
+    }
+  ]
+}

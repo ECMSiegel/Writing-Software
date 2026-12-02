@@ -3,11 +3,13 @@ import { alwaysVisible, overflowOrder, toolbarGroups, toolbarOrder } from "./reg
 
 // What Writer.tsx held in TOOLBAR_ORDER, OVERFLOW_ORDER and ALWAYS_VISIBLE before the groups moved out.
 const WAS_TOOLBAR_ORDER = [
-  "history", "zoom", "paragraph", "font", "size", "marks", "link", "insert",
-  "lists", "indent", "spacing", "view", "aids", "setup", "more", "right",
+  "history", "zoom", "paragraph", "font", "size", "marks", "colour", "align", "link", "insert",
+  "lists", "indent", "spacing", "view", "outline", "aids", "setup", "more", "right",
 ];
+// T423: the Text colour and Alignment groups fold into More before every older group;
+// the Page view toggle (owner decision 2026-12-01 (9)) folds third, before Prose check.
 const WAS_OVERFLOW_ORDER = [
-  "aids", "setup", "view", "spacing", "indent", "insert", "lists", "link",
+  "outline", "align", "colour", "view", "aids", "setup", "spacing", "indent", "insert", "lists", "link",
   "marks", "size", "font", "paragraph", "zoom",
 ];
 
@@ -15,7 +17,7 @@ describe("toolbar groups", () => {
   it("sit in the order the bar had, with More before the right-hand group", () => {
     expect(toolbarOrder()).toEqual(WAS_TOOLBAR_ORDER);
   });
-  it("move into More in the order they did, least important first", () => {
+  it("move into More least important first: align, colour, then Page view before the rest (T423); the Headings group, new in MY25, folds before all of them", () => {
     expect(overflowOrder()).toEqual(WAS_OVERFLOW_ORDER);
   });
   it("keep history and the right-hand group on the bar", () => {

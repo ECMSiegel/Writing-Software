@@ -526,7 +526,7 @@
   box-sizing: border-box;
   margin: 0 auto;
   max-width: var(--page-width);
-  padding: var(--page-top-gap) var(--page-margin) 32px;
+  padding: var(--page-top-gap) var(--page-margin-right) 32px var(--page-margin-left);
 }
 .editor-paper .writing-surface {
   font-family: var(--ui-font, Futura, system-ui, sans-serif);
@@ -554,7 +554,7 @@
 }
 .is-paged {
   background: var(--desk);
-  padding: 16px;
+  padding: 16px calc(16px * max(1, var(--paper-zoom, 1)));
   /* clip, not hidden: hidden makes this box the scroller, and the sticky ruler
      would then have nothing to stick to (.writer-scroll is the real scroller). */
   overflow-x: clip;
@@ -562,7 +562,7 @@
 }
 .is-paged .editor-paper {
   margin: 0 auto;
-  padding: var(--page-margin);
+  padding: var(--page-margin-top) var(--page-margin-right) var(--page-margin-bottom) var(--page-margin-left);
   width: var(--page-width);
   min-height: calc(
     var(--page-count) * (var(--page-height) + var(--page-gap)) - var(--page-gap)
@@ -599,8 +599,8 @@
   position: sticky;
   top: 0;
   z-index: 5;
-  margin: 0 -16px;
-  padding: 0 16px;
+  margin: 0 calc(-16px * max(1, var(--paper-zoom, 1)));
+  padding: 0 calc(16px * max(1, var(--paper-zoom, 1)));
   background: var(--desk);
 }
 /* Page sheets (Writer.tsx): real boxes at p * (page height + gap), drawn
@@ -619,8 +619,19 @@
   position: absolute;
   pointer-events: none;
   font-size: var(--type-small);
-  color: var(--muted);
+  color: var(--page-muted, var(--muted));
   white-space: nowrap;
+}
+/* A custom page colour (MY17) brings its own text colour and native-control scheme. */
+.is-paged .editor-paper {
+  color: var(--page-text, var(--text));
+  color-scheme: var(--page-scheme, inherit);
+}
+/* Inside the sheet's text boxes the text tokens are the sheet's own, so every rule that reads
+   --text or --muted there (quotes, links, rules, placeholder) follows the page colour. */
+.is-paged .editor-paper :is(.writing-surface, .footnote-area, .page-footnotes) {
+  --text: var(--page-text);
+  --muted: var(--page-muted);
 }
 .is-paged .writing-surface {
   /* Positioned and its own formatting context, so block offsets are measured
@@ -663,7 +674,7 @@
     background: none;
   }
   .is-continuous .editor-paper {
-    padding: 32px var(--page-margin);
+    padding: 32px var(--page-margin-right) 32px var(--page-margin-left);
   }
   .is-paged .editor-paper {
     width: auto;

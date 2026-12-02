@@ -438,14 +438,21 @@ test("H2 emphasis: no-shift faux bold and no grow on hover", async ({ page }) =>
   await assertEmphasis(page, page.locator(".settings-button").first(), "settings button");
   await assertEmphasis(page, page.locator("label.settings-check").first(), "settings checkbox label");
 
-  // A label around a text/number input is not emphasised: scaling it would grow the input box.
+  // A number input's Settings row is a div with a text span beside the input (MY09 tabs), not a label
+  // around it, so nothing can grow around the input box: the row does not scale and the box keeps its size.
   await page.getByRole("tab", { name: "Goals", exact: true }).click();
-  const numberLabel = page.locator("label.settings-field:has(input[type=number])").first();
-  await numberLabel.scrollIntoViewIfNeeded();
-  await numberLabel.hover();
+  const numberField = page.locator(".settings-field:has(input[type=number])").first();
+  const numberInput = numberField.locator("input[type=number]");
+  await numberField.scrollIntoViewIfNeeded();
+  await page.mouse.move(720, 892);
+  const inputBefore = (await numberInput.boundingBox())!;
+  await numberField.hover();
   await page.waitForTimeout(250);
-  const nl = await numberLabel.evaluate((n) => new DOMMatrix(getComputedStyle(n).transform).a);
-  expect(nl, "number-input label does not scale").toBeCloseTo(1, 3);
+  const nl = await numberField.evaluate((n) => new DOMMatrix(getComputedStyle(n).transform).a);
+  expect(nl, "number-input row does not scale").toBeCloseTo(1, 3);
+  const inputAfter = (await numberInput.boundingBox())!;
+  expect(inputAfter.width, "number input keeps its width").toBeCloseTo(inputBefore.width, 3);
+  expect(inputAfter.height, "number input keeps its height").toBeCloseTo(inputBefore.height, 3);
 
   // A checkbox label gets the same treatment from the keyboard (focus-visible on its input).
   await page.mouse.move(720, 892);

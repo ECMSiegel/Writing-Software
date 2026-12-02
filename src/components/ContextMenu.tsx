@@ -35,6 +35,8 @@ export type ContextMenuSwatches = {
   /** `colour` is any CSS colour, e.g. `var(--swatch-purple)`. */
   options: { id: string; label: string; colour: string }[];
   onPick: (id: string) => void;
+  /** Adds a ninth "Custom colour" slot; the owner of the menu opens its own colour input. */
+  onCustom?: () => void;
   disabled?: undefined;
 };
 
@@ -75,7 +77,7 @@ export function ContextMenu({
     ...given,
     ...(target && appContext
       ? actionsFor(target.kind)
-          .filter((a) => !a.enabled || a.enabled(appContext))
+          .filter((a) => !a.enabled || a.enabled(appContext, { id: target.id }))
           .map((a, i): ContextMenuItem => ({
             label: a.menuLabel ?? a.label,
             ruleBefore: i === 0,
@@ -93,20 +95,23 @@ export function ContextMenu({
   const [swatchAt, setSwatchAt] = useState<Record<number, number>>(() =>
     Object.fromEntries(
       items.flatMap((it, i) =>
-        it.kind === "swatches" ? [[i, Math.max(0, it.options.findIndex((o) => o.id === it.value))]] : [],
+        it.kind === "swatches" ? [[i, it.onCustom && it.value.startsWith("#") ? it.options.length : Math.max(0, it.options.findIndex((o) => o.id === it.value))]] : [],
       ),
     ),
   );
   const swatchButtons = useRef<Record<string, HTMLButtonElement | null>>({});
+  const customColourButtons = useRef<Record<number, HTMLButtonElement | null>>({});
   /** Moves the highlight; DOM focus follows into a swatch row and back to the menu. */
   const highlightAt = (index: number, swatch = swatchAt[index]) => {
     setHighlight(index);
-    if (items[index]?.kind === "swatches") swatchButtons.current[`${index}:${swatch}`]?.focus();
+    if (items[index]?.kind === "swatches" && swatch === items[index].options.length) customColourButtons.current[index]?.focus();
+    else if (items[index]?.kind === "swatches") swatchButtons.current[`${index}:${swatch}`]?.focus();
     else if (menu.current && menu.current !== document.activeElement) menu.current.focus({ preventScroll: true });
   };
   const moveSwatch = (index: number, to: number) => {
     setSwatchAt((s) => ({ ...s, [index]: to }));
-    swatchButtons.current[`${index}:${to}`]?.focus();
+    if (items[index]?.kind === "swatches" && to === items[index].options.length) customColourButtons.current[index]?.focus();
+    else swatchButtons.current[`${index}:${to}`]?.focus();
   };
 
   // Place at (x, y), flipped up/left and clamped inside the window, then
@@ -168,11 +173,15 @@ export function ContextMenu({
   const choose = (index: number, swatch = swatchAt[index]) => {
     const it = items[index];
     if (!it || it.disabled) return;
-    onClose(true);
     if (it.kind === "swatches") {
+      if (it.onCustom && (swatch >= it.options.length || document.activeElement === customColourButtons.current[index])) {
+        it.onCustom();
+        onClose(true);
+        return;
+      }
       const option = it.options[swatch];
-      if (option) it.onPick(option.id);
-    } else it.run();
+      if (option) { onClose(true); it.onPick(option.id); }
+    } else { onClose(true); it.run(); }
   };
   const step = (delta: 1 | -1) => {
     if (!enabled.length) return;
@@ -187,7 +196,7 @@ export function ContextMenu({
   };
   const onKeyDown = (e: KeyboardEvent) => {
     const row = items[highlight];
-    const count = row?.kind === "swatches" ? row.options.length : 0;
+    const count = row?.kind === "swatches" ? row.options.length + (row.onCustom ? 1 : 0) : 0;
     const at = swatchAt[highlight] ?? 0;
     if (count && e.key === "ArrowRight") moveSwatch(highlight, (at + 1) % count);
     else if (count && e.key === "ArrowLeft") moveSwatch(highlight, (at - 1 + count) % count);
@@ -250,6 +259,25 @@ export function ContextMenu({
                     <span aria-hidden="true" className="swatch-chip" style={{ background: o.colour }} />
                   </button>
                 ))}
+                {it.onCustom && (
+                  <button
+                    ref={(el) => { customColourButtons.current[index] = el; }}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={it.value.startsWith("#")}
+                    aria-label="Custom colour"
+                    tabIndex={(swatchAt[index] ?? 0) === it.options.length ? 0 : -1}
+                    className="context-menu-swatch slot icon-grow"
+                    onFocus={() => setHighlight(index)}
+                    onClick={() => choose(index, it.options.length)}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="swatch-chip"
+                      style={it.value.startsWith("#") ? { background: it.value } : { outline: "1px solid var(--muted)", outlineOffset: "-1px" }}
+                    />
+                  </button>
+                )}
               </div>
             </div>
           </Fragment>

@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { storage, setDesktopForTesting } from "./storage";
-import { browserAssetStore, createPendingAsset, fromBase64, sha256Hex, toBase64 } from "./assets/assets";
+import { browserAssetStore, createPendingAsset, createPendingPageCopy, fromBase64, sha256Hex, toBase64 } from "./assets/assets";
+import { createPendingPdf } from "./assets/pdf";
 import { entry, newProject, textOf, type Project } from "./model";
 import { headerOf } from "./save-queue";
 import { createProjectArchive, readProjectArchive } from "./projectArchive";
@@ -103,6 +104,37 @@ describe("storage adapter - desktop native", () => {
     await expect(storage.stageAssets("proj-1", [a])).rejects.toThrow("Image bytes do not match identifier");
   });
 
+  it("stages a bounded page copy only for a source with a web address", async () => {
+    const p = newProject("Research");
+    p.research!.sources.push({
+      id: "source-1", kind: "website", title: "Example", authors: [], url: "https://example.org/",
+    });
+    const copy = await createPendingPageCopy("<main>Saved page</main>");
+    vi.mocked(invoke).mockResolvedValueOnce(p).mockResolvedValueOnce([copy.meta]);
+
+    await storage.stagePageCopy(p.id, "source-1", copy);
+    expect(invoke).toHaveBeenNthCalledWith(1, "load_project", { id: p.id });
+    expect(invoke).toHaveBeenNthCalledWith(2, "stage_assets", {
+      projectId: p.id,
+      assets: [{ id: copy.id, meta: copy.meta, data: toBase64(copy.bytes) }],
+    });
+  });
+
+  it("reads only a page copy attached to the requested source", async () => {
+    const p = newProject("Research");
+    const copy = await createPendingPageCopy("<main>Saved page</main>");
+    p.research!.sources.push({
+      id: "source-1", kind: "website", title: "Example", authors: [], url: "https://example.org/",
+      snapshot: { assetId: copy.id, fetchedAt: "2026-01-02T03:04:05.000Z" },
+    });
+    vi.mocked(invoke).mockResolvedValueOnce(p).mockResolvedValueOnce(copy.bytes.buffer);
+
+    await expect(storage.readPageCopy(p.id, "source-1", copy.id)).resolves.toEqual(copy);
+    expect(invoke).toHaveBeenNthCalledWith(2, "read_asset", { projectId: p.id, assetId: copy.id });
+    vi.mocked(invoke).mockResolvedValueOnce(p);
+    await expect(storage.readPageCopy(p.id, "another-source", copy.id)).rejects.toThrow(/not attached/);
+  });
+
   it("reads an asset via native read_asset IPC and verifies bytes", async () => {
     const a = await createPendingAsset(png(10, 10));
     vi.mocked(invoke).mockResolvedValueOnce(a.bytes.buffer);
@@ -169,6 +201,13 @@ describe("storage adapter - desktop native", () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
+  it("does not accept HTML assets without a source snapshot reference", async () => {
+    const p = newProject("No snapshot");
+    const pageCopy = await createPendingPageCopy("<main>Unattached</main>");
+    await expect(storage.createProjectWithAssets(p, [pageCopy])).rejects.toThrow(/only be attached as a source page copy/);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
   it("propagates duplicate project error from native create_project_with_assets", async () => {
     const p = newProject("Duplicate");
     const a = await createPendingAsset(png(10, 10));
@@ -230,6 +269,7 @@ describe("storage adapter - browser preview", () => {
   // MY02: every new optional field survives a browser-preview save and load.
   it("keeps every MY02 field identical through a browser-preview save and load", async () => {
     const base = newProject("Every new field");
+    const pageCopy = await createPendingPageCopy("<main>Saved page</main>");
     const full: Project = {
       ...base,
       settings: { theme: "quiet", count: 3, nested: { on: true } },
@@ -249,9 +289,10 @@ describe("storage adapter - browser preview", () => {
       },
       research: {
         ...base.research!,
-        sources: [{ id: "s1", kind: "book", title: "A Book", authors: ["Ada Lovelace"], snapshot: { assetId: "a".repeat(64), fetchedAt: "2026-01-02T03:04:05.000Z" } }],
+        sources: [{ id: "s1", kind: "book", title: "A Book", authors: ["Ada Lovelace"], url: "https://example.org/", snapshot: { assetId: pageCopy.id, fetchedAt: "2026-01-02T03:04:05.000Z" } }],
       },
     };
+    await storage.stageAssets(full.id, [pageCopy]);
     await storage.save({ header: headerOf(full), entries: full.entries, baseRevision: null });
     expect(await storage.load(full.id)).toEqual(full);
   });
@@ -291,6 +332,14 @@ describe("storage adapter - browser preview", () => {
     await expect(storage.readAsset("browser-p1", "0".repeat(64))).rejects.toThrow(
       "This image is not stored in the project."
     );
+  });
+
+  it("creates a browser project together with its source PDF in one step", async () => {
+    const pdf = await createPendingPdf(new TextEncoder().encode("%PDF-1.4\n1 0 obj <<>> endobj\n%%EOF"));
+    const p = newProject("With PDF");
+    p.research!.pdfs = [{ id: "pdf-1", name: "a.pdf", assetId: pdf.id, byteLength: pdf.bytes.length }];
+    await storage.createProjectWithAssets(p, [pdf]);
+    expect(await storage.readPdf(p.id, pdf.id)).toEqual(pdf);
   });
 
   it("enforces project scoping for browser asset storage", async () => {
@@ -461,17 +510,38 @@ describe("storage adapter - browser preview", () => {
       expect(await storage.load(s1.id)).not.toEqual(dropped);
     });
 
-    it("imports a v2 archive under a new identity with identical content and image bytes", async () => {
-      const s1 = fx.initial;
-      await storage.createProjectWithAssets(s1, [pendingAsset("png-section-drawing"), pendingAsset("jpeg-sherd")]);
-      const archive = await createProjectArchive(await storage.load(s1.id), (id) => storage.readAsset(s1.id, id));
+    it("imports a v2 archive under a new identity with identical content and all asset bytes", async () => {
+      const base = fx.initial;
+      const pageCopy = await createPendingPageCopy("<main>Saved source page</main>");
+      const source = {
+        id: "saved-page-source", kind: "website" as const, title: "Saved page", authors: [],
+        url: "https://example.org/page",
+        snapshot: { assetId: pageCopy.id, fetchedAt: "2026-01-02T03:04:05.000Z" },
+      };
+      const s1: Project = {
+        ...base,
+        research: { ...base.research!, sources: [...base.research!.sources, source] },
+      };
+      await storage.createProjectWithAssets(s1, [pendingAsset("png-section-drawing"), pendingAsset("jpeg-sherd"), pageCopy]);
+      const archive = await createProjectArchive(await storage.load(s1.id), (id) => {
+        const snapshot = s1.research?.sources.find((item) => item.snapshot?.assetId === id);
+        return snapshot
+          ? storage.readPageCopy(s1.id, snapshot.id, id)
+          : storage.readAsset(s1.id, id);
+      });
       const { project, assets } = await readProjectArchive(archive);
       const imported: Project = { ...project, id: "b1b2c3d4-0000-4000-8000-0000000000ee", revision: 1, title: project.title + " (recovered)", updatedAt: "2026-10-25T00:00:00.000Z" };
       await storage.createProjectWithAssets(imported, assets);
       const loaded = await storage.load(imported.id);
       expect(loaded).toEqual(imported);
       expect({ ...loaded, id: s1.id, revision: s1.revision, title: s1.title, updatedAt: s1.updatedAt }).toEqual(s1);
-      for (const a of assets) expect(await sha256Hex((await storage.readAsset(imported.id, a.id)).bytes)).toBe(a.id);
+      for (const a of assets) {
+        const snapshot = imported.research?.sources.find((item) => item.snapshot?.assetId === a.id);
+        const read = snapshot
+          ? await storage.readPageCopy(imported.id, snapshot.id, a.id)
+          : await storage.readAsset(imported.id, a.id);
+        expect(await sha256Hex(read.bytes)).toBe(a.id);
+      }
       // The original keeps its own identity and history.
       expect(await storage.load(s1.id)).toEqual(s1);
     });

@@ -59,14 +59,73 @@
   color: var(--muted);
   font-size: var(--type-small);
 }
-/* Reset shows on hover or keyboard focus of its row; it takes its room at rest, so nothing moves. */
-.settings-reset {
-  visibility: hidden;
+/* Reset shows on hover or keyboard focus of its row; it takes its room at rest, so nothing moves. It is
+   faded out, not hidden, so Tab and Shift+Tab still reach it (a hidden control leaves the tab order). */
+.settings-row .settings-reset,
+.settings-field .settings-reset {
+  opacity: 0;
 }
-.settings-row:is(:hover, :focus-within) .settings-reset,
-.settings-field:is(:hover, :focus-within) .settings-reset {
-  visibility: visible;
+.settings-row:is(:hover, :focus-within) .settings-reset:not(:disabled),
+.settings-field:is(:hover, :focus-within) .settings-reset:not(:disabled),
+.settings-reset:focus-visible {
+  opacity: 1;
+}
+.settings-row:is(:hover, :focus-within) .settings-reset:disabled,
+.settings-field:is(:hover, :focus-within) .settings-reset:disabled {
+  opacity: var(--disabled-opacity);
+}
+/* A tall row: the label, the reach mark and the control all start on the first line (each is one control
+   height, from .row), so a stack or list control grows downward and nothing is centred against it. Every other
+   row stays centred (.row), so a label without its own control-height box sits on its control's middle. */
+.project-settings .settings-field:has(> .stack) {
+  align-items: flex-start;
+}
+/* A stack control (a block of buttons, a list of checkboxes, the backup row) takes the rest of the control
+   column, so it does not shrink to a sliver beside the reach mark. */
+.settings-block,
+.settings-field > .stack {
+  flex: 1 1 0;
+  min-width: 0;
+}
+/* A group of two or more buttons in a stack control wraps as a whole group, and each button keeps its words
+   on one line. */
+.settings-field > .stack > .cluster:has(> .settings-button + .settings-button) {
+  flex-wrap: wrap;
+}
+.settings-field > .stack > .cluster:has(> .settings-button + .settings-button) > .settings-button {
+  white-space: nowrap;
+}
+/* Narrow form: a section narrower than 560 px puts a stack control on its own line under its label, across the
+   full row. The label and the reach mark stay on the label's line (order 0); the control is order 1. A row with a
+   single-line control keeps one line: its control shrinks instead. */
+.project-settings .settings-section {
+  container-type: inline-size;
+}
+@container (max-width: 560px) {
+  .project-settings .settings-field:has(> .stack) {
+    flex-wrap: wrap;
+  }
+  .project-settings .settings-field > .stack {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+/* Buttons in a settings block keep one line each and stack at the start; they never squeeze to a column. */
+.settings-buttons {
+  align-items: flex-start;
+}
+/* A button of a wrapped group keeps its words on one line; a stacked one that is wider than its column wraps
+   its words inside the column instead of running off it. */
+.settings-actions .settings-button {
+  white-space: nowrap;
+}
+.settings-buttons .settings-button {
+  max-width: 100%;
+  min-width: 0;
 }
 .settings-status {
   color: var(--muted);
+}
+.settings-field--dimmed[inert] {
+  opacity: 0.5;
 }

@@ -1,0 +1,51 @@
+.peek-anchor {
+  position: fixed;
+  z-index: var(--layer-popover);
+  pointer-events: none;
+}
+
+.project-peek-popover {
+  width: min(34rem, calc(100vw - 2 * var(--edge-main)));
+  max-width: min(34rem, calc(100vw - 2 * var(--edge-main)));
+  pointer-events: auto;
+}
+
+.project-peek {
+  color: var(--text);
+  font-family: var(--ui-font);
+  overflow-wrap: anywhere;
+}
+
+.peek-title {
+  font-size: var(--type-title);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.peek-sections {
+  list-style: none;
+}
+
+.peek-section {
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+}
+
+.peek-section .row-trail,
+.peek-state,
+.peek-empty {
+  color: var(--muted);
+}
+
+.peek-opening {
+  border-top: 1px solid var(--line);
+  color: var(--text);
+}
+
+.peek-opening-text {
+  color: var(--text);
+  font-size: var(--type-small);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

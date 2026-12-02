@@ -131,7 +131,7 @@ for (const mode of ["pages", "continuous"] as const) {
       expect(Math.abs(m.left!.left - m.ruler.left)).toBeLessThanOrEqual(1);
       expect(Math.abs(m.right!.right - m.ruler.right)).toBeLessThanOrEqual(1);
       // A margin change moves the bands.
-      await page.getByRole("slider", { name: "Adjust left and right margins from the left" }).focus();
+      await page.getByRole("slider", { name: "Adjust left page margin" }).focus();
       await page.keyboard.press("ArrowRight");
       await expect.poll(() => page.locator(".ruler-band--left").evaluate((el) => el.getBoundingClientRect().width))
         .toBeCloseTo(102 * m.scale, 0);
@@ -216,9 +216,9 @@ test("page view: a click on the strip's grey end leaves the caret and the scroll
   await page.waitForTimeout(300);
   expect(await state(), "strip click changed the caret or the scroll").toEqual(before);
   // The ruler's own marker still works from the strip.
-  await page.getByRole("slider", { name: "Adjust left and right margins from the left" }).focus();
+  await page.getByRole("slider", { name: "Adjust left page margin" }).focus();
   await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("slider", { name: "Adjust left and right margins from the left" })).toHaveAttribute("aria-valuenow", "102");
+  await expect(page.getByRole("slider", { name: "Adjust left page margin" })).toHaveAttribute("aria-valuenow", "102");
 });
 
 test("page view with a floating sidebar: the sidebar and the citation card paint above the pinned strip", async ({ page }) => {

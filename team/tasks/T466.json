@@ -1,0 +1,93 @@
+{
+  "id": "T466",
+  "title": "MIY MY75 -- Wave 1 gate: nine browser tests failing in the full suite",
+  "description": "Found by the wave 1 gate's full browser run (log node_modules/.cache/personal-word-beta/GATE1-e2e.log; output folder GATE1-e2e-out with each failure's error-context; 1031 passed, 109 skipped, 9 failed). None of these specs was in any task's own subset. The nine: tests/command-palette.spec.ts:80 (Go to opens the entry; New fragment is listed and works); tests/fb-folders.spec.ts:109 (Move to folder files a project under that folder); tests/hover-emphasis.spec.ts:161 (hover inventory: crawl controls across screens) and :413 (H2 emphasis: no-shift faux bold and no grow on hover); tests/hs9-top-level-sections.spec.ts:287 (a custom header's colour is picked from its menu by mouse and keyboard and survives a reload); tests/motion.spec.ts:72 (opening the Sort dropdown animates only allowed properties...); tests/my-bottom-rows.spec.ts:32 (bottom rows reorder by drag and persist for this project); tests/popover-bounds.spec.ts:179 (toolbar popovers keep their recorded untouched-tree placement); tests/w9-export-menu.spec.ts:45 (Export settings shows Settings with the Export document section in view). For EACH: re-run it alone twice in a test slot (a failure only under three workers is a load flake: say so and make the test robust without weakening it, or leave it and report); if it fails alone, find which approved wave 1 change caused it and decide: (A) the test is stale because behaviour changed ON PURPOSE (an owner decision or an Opus ruling; cite it from team/DECISIONS.md or the task's notes): update the test to the new behaviour, exactly, never loosened to 'contains' or a wider tolerance; (B) the app has a defect: do NOT edit app code in this task and do NOT change the test to hide it: write the diagnosis, the file and line, and the exact fix needed. Registered files are the nine specs only. Sonnet; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "tests/command-palette.spec.ts",
+    "tests/fb-folders.spec.ts",
+    "tests/hover-emphasis.spec.ts",
+    "tests/hs9-top-level-sections.spec.ts",
+    "tests/motion.spec.ts",
+    "tests/my-bottom-rows.spec.ts",
+    "tests/popover-bounds.spec.ts",
+    "tests/w9-export-menu.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY75.md",
+    "tests/fixtures/popover-baseline-rects.json"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T15:32:00+00:00",
+  "claimed_at": "2026-12-02T16:18:11+00:00",
+  "updated_at": "2026-12-02T16:28:46+00:00",
+  "handoff": {
+    "by": "agent-be17",
+    "at": "2026-12-02T16:16:42+00:00",
+    "text": "Opus review (Claude Code). Full rulings with exact app fixes in notes/MY75.md. Slot run matches the worker: 53 passed, 3 failed, 5 skipped. Accepted: hs9:287, motion:72, hover-emphasis:413. Required test repair: (1) revert command-palette.spec.ts and my-bottom-rows.spec.ts to 'Go to Settings' / typing 'go to settings' ('Settings...' is an app defect: openSettings got a Mac app-menu menuLabel; fix with appMenuLabel used only by menuModel). (2) fb-folders.spec.ts:109 expects Open, Pin to top, Move up, Move down, Move to folder…, Duplicate, Copy Link, Move to Trash (the old Delete goes; one Trash path). (3) popover-bounds: Prose check fixture height 257 -> 113 citing owner answer (2) item 1; rect checks become expect.soft; Page setup x/y/width must match, and its height is set from the measured value only if explained by MY26, else report. The app-fix task gets items a, b (gate-blocking: Move to Trash does not flush the SaveQueue or close the open tab; one trashProject path in App.tsx; Delete row removed), c (.outline-resize in both :not lists in styles.css; budget stays 106) and g (scroll the Export document section into view and focus it in App.tsx onExportSettings). The five tests left red then wait on that task."
+  },
+  "review": {
+    "by": "agent-dc25",
+    "at": "2026-12-02T16:28:46+00:00",
+    "verdict": "approved",
+    "note": "Opus re-review (Claude Code). Notes in MY75.md. Slot run of the eight specs: 56 passed, 5 skipped, 0 failed. All three required changes met (Go to Settings restored; exact eight-item fb-folders list; popover-bounds expect.soft with Prose check height 113 and Page setup 471, both cited, x/y/width matching). my-bottom-rows reading only .command-palette-label is accepted (exact label compare; the hint is a separate span). Follow-up: a short-window (600 px) Page setup case in popover-bounds."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T15:32:00+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T15:32:30+00:00",
+      "agent": "agent-ce2c",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T15:32:30+00:00",
+      "agent": "agent-ce2c",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T16:12:47+00:00",
+      "agent": "agent-ce2c",
+      "event": "review requested",
+      "note": "Gate failures triaged: 6 stale tests updated (command-palette:80, fb-folders:109, hover-emphasis:413, hs9:287, motion:72, my-bottom-rows:32); 3 left red: hover-emphasis:161 (B, resize handle missing from shared hover :not list), popover-bounds:179 (Prose check popover 113 vs 257 px, needs ruling), w9-export-menu:45 (Export section below the fold, leans B). Eight spec files together: 53 passed, 3 failed, 5 skipped. tsc -b clean. Notes: notes/MY75.md"
+    },
+    {
+      "at": "2026-12-02T16:16:42+00:00",
+      "agent": "agent-be17",
+      "event": "rejected",
+      "note": "Opus review (Claude Code). Full rulings with exact app fixes in notes/MY75.md. Slot run matches the worker: 53 passed, 3 failed, 5 skipped. Accepted: hs9:287, motion:72, hover-emphasis:413. Required test repair: (1) revert command-palette.spec.ts and my-bottom-rows.spec.ts to 'Go to Settings' / typing 'go to settings' ('Settings...' is an app defect: openSettings got a Mac app-menu menuLabel; fix with appMenuLabel used only by menuModel). (2) fb-folders.spec.ts:109 expects Open, Pin to top, Move up, Move down, Move to folder…, Duplicate, Copy Link, Move to Trash (the old Delete goes; one Trash path). (3) popover-bounds: Prose check fixture height 257 -> 113 citing owner answer (2) item 1; rect checks become expect.soft; Page setup x/y/width must match, and its height is set from the measured value only if explained by MY26, else report. The app-fix task gets items a, b (gate-blocking: Move to Trash does not flush the SaveQueue or close the open tab; one trashProject path in App.tsx; Delete row removed), c (.outline-resize in both :not lists in styles.css; budget stays 106) and g (scroll the Export document section into view and focus it in App.tsx onExportSettings). The five tests left red then wait on that task."
+    },
+    {
+      "at": "2026-12-02T16:18:11+00:00",
+      "agent": "agent-7fe2",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T16:18:12+00:00",
+      "agent": "agent-7fe2",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T16:26:12+00:00",
+      "agent": "agent-7fe2",
+      "event": "review requested",
+      "note": "Repair pass: palette/bottom-rows reverted to Go to Settings, fb-folders 8-item list, popover fixture Prose check 113 and Page setup 471, expect.soft. Eight spec files: 56 passed, 5 skipped, 0 failed. tsc clean."
+    },
+    {
+      "at": "2026-12-02T16:28:46+00:00",
+      "agent": "agent-dc25",
+      "event": "approved",
+      "note": "Opus re-review (Claude Code). Notes in MY75.md. Slot run of the eight specs: 56 passed, 5 skipped, 0 failed. All three required changes met (Go to Settings restored; exact eight-item fb-folders list; popover-bounds expect.soft with Prose check height 113 and Page setup 471, both cited, x/y/width matching). my-bottom-rows reading only .command-palette-label is accepted (exact label compare; the hint is a separate span). Follow-up: a short-window (600 px) Page setup case in popover-bounds."
+    }
+  ]
+}

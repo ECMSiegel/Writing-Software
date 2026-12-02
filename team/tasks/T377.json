@@ -1,0 +1,90 @@
+{
+  "id": "T377",
+  "title": "MIY MY30 -- Any installed font; \"on screen\" and \"exported\" looks named",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY30 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY30.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357",
+    "T371",
+    "T373"
+  ],
+  "files": [
+    "src/editor/documentFont.ts",
+    "src/export/ExportPanel.tsx",
+    "src/export/docx/runs.ts",
+    "src/export/pdf/fonts.ts",
+    "src/settings/defs/documentLook.ts",
+    "tests/my-document-fonts.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY30.md",
+    "src/export/docx/index.ts",
+    "src/export/pdf/index.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:45+00:00",
+  "claimed_at": "2026-12-02T14:44:06+00:00",
+  "updated_at": "2026-12-02T14:46:48+00:00",
+  "handoff": {
+    "by": "agent-20e9",
+    "at": "2026-12-02T11:18:16+00:00",
+    "text": "MY30 partly done. Done and unit-tested: customTypeface (safe name), PDF verdict with stated reason, body-text document font when embeddable, Word default font named, Export panel lists added and installed families and shows the Word and PDF status line. Vitest export/editor/settings/fonts: 49 files, 659 tests pass; tsc -b exit 0. Not done: on-screen vs exported Page-tab groups with a separate stored key (needs coordinator ruling, see notes Differences); src/settings/defs/documentLook.ts; tests/my-document-fonts.spec.ts (browser spec, not run); editor still ignores installed families. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY30.md. docx/index.ts and pdf/index.ts were registered on this task by this worker; confirm."
+  },
+  "review": {
+    "by": "agent-99de",
+    "at": "2026-12-02T14:46:48+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus). The export lines survived the headings edits: pdfTypefaceVerdict and withDocumentFont at pdf/index.ts:55/58, Word default font via customTypeface at docx/index.ts:37-43, Export panel status line at ExportPanel.tsx:139-144. vitest src/export src/editor src/fonts: 49 files, 616 passed. Earlier findings stand as notes only: the 'may be a font collection' wording for a missing font; the check looks at the regular face only; notes and bibliography keep the bundled Noto fonts."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:45+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T11:11:41+00:00",
+      "agent": "agent-20e9",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T11:11:49+00:00",
+      "agent": "agent-20e9",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T11:18:16+00:00",
+      "agent": "agent-20e9",
+      "event": "handoff",
+      "note": "MY30 partly done. Done and unit-tested: customTypeface (safe name), PDF verdict with stated reason, body-text document font when embeddable, Word default font named, Export panel lists added and installed families and shows the Word and PDF status line. Vitest export/editor/settings/fonts: 49 files, 659 tests pass; tsc -b exit 0. Not done: on-screen vs exported Page-tab groups with a separate stored key (needs coordinator ruling, see notes Differences); src/settings/defs/documentLook.ts; tests/my-document-fonts.spec.ts (browser spec, not run); editor still ignores installed families. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY30.md. docx/index.ts and pdf/index.ts were registered on this task by this worker; confirm."
+    },
+    {
+      "at": "2026-12-02T14:44:06+00:00",
+      "agent": "agent-848a",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:44:07+00:00",
+      "agent": "agent-848a",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:45:52+00:00",
+      "agent": "agent-848a",
+      "event": "review requested",
+      "note": "MY30 close-out. tsc -b exit 0. font tests 3 files 33 passed. vitest src/export src/editor src/settings src/fonts src/layoutPrimitives.test.ts 56 files 697 passed. Snapshots: only untracked quoteSnapshot.test.ts.snap (other task); no export snapshot changed. One-slot Playwright (features, my-document-fonts, my-headings): 24 passed, 0 failed. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY30.md Close-out section."
+    },
+    {
+      "at": "2026-12-02T14:46:48+00:00",
+      "agent": "agent-99de",
+      "event": "approved",
+      "note": "APPROVE (Opus). The export lines survived the headings edits: pdfTypefaceVerdict and withDocumentFont at pdf/index.ts:55/58, Word default font via customTypeface at docx/index.ts:37-43, Export panel status line at ExportPanel.tsx:139-144. vitest src/export src/editor src/fonts: 49 files, 616 passed. Earlier findings stand as notes only: the 'may be a font collection' wording for a missing font; the check looks at the regular face only; notes and bibliography keep the bundled Noto fonts."
+    }
+  ]
+}

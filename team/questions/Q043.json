@@ -1,0 +1,9 @@
+{
+  "id": "Q043",
+  "at": "2026-12-01T23:39:47+00:00",
+  "by": "agent-0b13",
+  "task": "T388",
+  "text": "T388 is blocked: The registered MY41 helpers produce valid rebased anchors, but withCommentRevisions detaches them at the mutation boundary. The plan's stop condition requires asking before changes beyond a helper. I asked the coordinator to register the unowned src/editor/commentAnchors.ts and src/editor/commentAnchors.test.ts (message #1189); awaiting routing/approval.",
+  "status": "resolved",
+  "resolution": "See team/DECISIONS.md, owner answers 2026-12-01 (16), and coordinator message #1353."
+}

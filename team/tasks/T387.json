@@ -1,0 +1,148 @@
+{
+  "id": "T387",
+  "title": "MIY MY40 -- Prose check options that are remembered",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY40 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY40.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357",
+    "T386"
+  ],
+  "files": [
+    "src/components/ProseIssues.tsx",
+    "src/derived/prose.worker.ts",
+    "src/editor/proseCheck.test.ts",
+    "src/editor/proseCheck.ts",
+    "src/settings/defs/prose.ts",
+    "src/toolbar/groups/aids.tsx",
+    "tests/my-prose.spec.ts",
+    "src/editor/writingAids.ts",
+    "src/toolbar/core.ts",
+    "src/settings/prose.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY40.md",
+    "tests/w9-prose-menu.spec.ts",
+    "tests/writing-aids.spec.ts",
+    "tests/layout-invariants.spec.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:47+00:00",
+  "claimed_at": "2026-12-02T08:42:30+00:00",
+  "updated_at": "2026-12-02T08:58:18+00:00",
+  "handoff": {
+    "by": "agent-8b6a",
+    "at": "2026-12-02T05:27:13+00:00",
+    "text": "Opus re-review (Claude Code). Full ruling in notes/MY40.md. Earlier changes 1-3 done and verified; Every project mark, Reset and focus ring checked in own light/dark shots at 1280 and 1000 px. Required: (1) tests/layout-invariants.spec.ts:201 'T3: Prose check panel rows are even and share a trailing edge' fails because of this task (only the On row has a trailing control now; rights.length > 1 fails): drop Prose check from that loop or give it its own On-row edge check; run it alone. (2) prose.projectIgnore label wraps (row 36 px in T6): shorten it to one line, e.g. 'Ignored in this project', keep the old words in keywords, update spec selectors. Rulings: T6 gets one general multi-line-row rule written by the orchestrator (taller than 32 only when the control is a stack or list; label and first line share a top; still 12 apart); top-aligning a multi-line row's label and reach mark goes to the Settings holder (T421), not T387. Horizontal-only containment test accepted. Other layout-invariants failures belong to T373 (Page setup x3, Margins rows), the header-colour task (T12 swatch), and the toolbar, templates, Trash and backups tasks (T6 rows). Ran: 55 passed, 6 failed (sorted in notes)."
+  },
+  "review": {
+    "by": "agent-efd2",
+    "at": "2026-12-02T08:58:18+00:00",
+    "verdict": "approved",
+    "note": "Opus third review (Claude Code). Full ruling in notes/MY40.md. Both required changes met: the Prose check panel test is split out and passes (fail-first recorded); the project ignore label 'Ignored in this project' fits on one line (32 px) with the old wording kept in keywords. tsc clean. Four specs: 56 passed, 5 failed, all other tasks': T373 (Page setup x3, Margins rows), header colour T12, and T6 rows for templates, toolbar, Trash and backups. Rules 184.5 px waits for the orchestrator's general T6 multi-line rule and T421's top alignment. Follow-ups: remove proseRules from src/toolbar/core.ts and the dead Writer.tsx state after T373; add prose.ignore to RESET_ALL_KEEPS (SettingsPage.tsx:49, T384/T421)."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:47+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:56:01+00:00",
+      "agent": "agent-16d8",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:56:04+00:00",
+      "agent": "agent-16d8",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T01:13:22+00:00",
+      "agent": "agent-0b13",
+      "event": "reclaimed from agent-16d8",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T01:13:23+00:00",
+      "agent": "agent-0b13",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T03:55:35+00:00",
+      "agent": "agent-6331",
+      "event": "reclaimed from agent-0b13",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T03:55:42+00:00",
+      "agent": "agent-6331",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:23:15+00:00",
+      "agent": "agent-6331",
+      "event": "review requested",
+      "note": "Finished MY40. TypeScript build passed; focused unit suite passed 21/21; browser preview build passed; repaired MY40 browser specs passed 16/16; w9-prose-menu passed in the initial acceptance run; light and dark issue-list screenshots inspected. Submitted for required review. Follow-ups routed to coordinator: remove unused proseRules state/ref/getRules and dependencies in src/Writer.tsx after T373 releases it; add prose.ignore to RESET_ALL_KEEPS in src/settings/SettingsPage.tsx after T384 review/T421 integration. No native app launched."
+    },
+    {
+      "at": "2026-12-02T05:06:15+00:00",
+      "agent": "agent-f763",
+      "event": "rejected",
+      "note": "Opus review (Claude Code). Full ruling in notes/MY40.md. Required: (1) Settings > Writing > Prose check > Rules overflows its row: at 1280 px only 'Repeated words, Possible passive voice, Filler words, Lon' show; Long sentences clipped, Adverbs/Cliches/Openers and the reach mark off the column, focus ring clipped (reviewer screenshots). src/settings/defs/prose.ts:47 uses one 'cluster gap-3'; use a stacking primitive (stack gap-2, one box per line), no new CSS; light/dark shots at 1280 px and narrowest width. (2) Make a spec catch it: assert each of the 7 rule checkboxes' bounding box is inside .settings-page and the viewport (toBeVisible passes for clipped boxes); show it failing first. (3) tests/layout-invariants.spec.ts:294 fails (timeout): at 1000 px Prose check is in More; restore the 'More formatting' step. Rulings: options in Settings accepted (owner answer 2); per-rule counts removed accepted; heuristics accepted (off by default); Writer.tsx:239-241/585/791/1271-1272 cleanup goes to T373. Owner question: comma-separated ignore fields (recommend keep). Notes: WordListField draft resets on new array identity; prose.ignore must join RESET_ALL_KEEPS (SettingsPage.tsx:49, T384/T421). Ran: tsc clean, unit pass, my-prose/w9-prose-menu/writing-aids all pass."
+    },
+    {
+      "at": "2026-12-02T05:08:32+00:00",
+      "agent": "agent-7e87",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:08:39+00:00",
+      "agent": "agent-7e87",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:16:59+00:00",
+      "agent": "agent-7e87",
+      "event": "review requested",
+      "note": "MY40 repair: Rules row now stack gap-2 (src/settings/defs/prose.ts); WordListField draft keyed on joined text; tests/my-prose.spec.ts new containment test at 1280 and 1000 px (failed before fix, see notes); tests/layout-invariants.spec.ts T3 prose-rule test restored More formatting step. tsc: 4 errors only in src/shortcuts/store.ts (not mine). vitest settings+proseCheck+layoutPrimitives: 92/93, the failure is pageGeometry.ts (untracked, other agent). Browser (slot 2): my-prose, w9-prose-menu, writing-aids all pass; layout-invariants 6 fail: T3 popover rows, T3 Page setup menu, T12 colour row (not touched by me), T6 Settings rows (Rules row 184.5 px by design, reviewer to decide exemption; T6 already failing on other rows). Screenshots notes/my40-settings-light.png and -dark.png at 1280 px, all seven rules visible. Details in notes/MY40.md."
+    },
+    {
+      "at": "2026-12-02T05:27:13+00:00",
+      "agent": "agent-8b6a",
+      "event": "rejected",
+      "note": "Opus re-review (Claude Code). Full ruling in notes/MY40.md. Earlier changes 1-3 done and verified; Every project mark, Reset and focus ring checked in own light/dark shots at 1280 and 1000 px. Required: (1) tests/layout-invariants.spec.ts:201 'T3: Prose check panel rows are even and share a trailing edge' fails because of this task (only the On row has a trailing control now; rights.length > 1 fails): drop Prose check from that loop or give it its own On-row edge check; run it alone. (2) prose.projectIgnore label wraps (row 36 px in T6): shorten it to one line, e.g. 'Ignored in this project', keep the old words in keywords, update spec selectors. Rulings: T6 gets one general multi-line-row rule written by the orchestrator (taller than 32 only when the control is a stack or list; label and first line share a top; still 12 apart); top-aligning a multi-line row's label and reach mark goes to the Settings holder (T421), not T387. Horizontal-only containment test accepted. Other layout-invariants failures belong to T373 (Page setup x3, Margins rows), the header-colour task (T12 swatch), and the toolbar, templates, Trash and backups tasks (T6 rows). Ran: 55 passed, 6 failed (sorted in notes)."
+    },
+    {
+      "at": "2026-12-02T08:42:30+00:00",
+      "agent": "agent-9c71",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T08:42:43+00:00",
+      "agent": "agent-9c71",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T08:49:34+00:00",
+      "agent": "agent-9c71",
+      "event": "review requested",
+      "note": "Repair 2: layout-invariants T3 Prose check now its own test (rows even; On box ends at panel content edge): alone 1 passed; fail-first with a 6px scratch margin 'On box ends at 1441, panel content edge 1447' (reverted). prose.projectIgnore label 'Ignored in this project' (old words kept as keyword); T6 row 32 px, no longer listed. core.ts/Writer.tsx proseRules cleanup NOT done: files add Writer.tsx refused (T373 in review); lines sent to coordinator msg #1598. tsc: 1 error src/App.tsx:2402 (T446). vitest: 99/100, fail is pageGeometry.ts (T373). Browser slot 1, 4 specs: 56 passed, 5 failed: T373 Page setup x3, T12 swatch, T6 (Rules 184.5 general rule, toolbar, templates, Trash, backups, Margins). Notes: MY40.md 'Repair 2, 2026-12-02'."
+    },
+    {
+      "at": "2026-12-02T08:58:18+00:00",
+      "agent": "agent-efd2",
+      "event": "approved",
+      "note": "Opus third review (Claude Code). Full ruling in notes/MY40.md. Both required changes met: the Prose check panel test is split out and passes (fail-first recorded); the project ignore label 'Ignored in this project' fits on one line (32 px) with the old wording kept in keywords. tsc clean. Four specs: 56 passed, 5 failed, all other tasks': T373 (Page setup x3, Margins rows), header colour T12, and T6 rows for templates, toolbar, Trash and backups. Rules 184.5 px waits for the orchestrator's general T6 multi-line rule and T421's top alignment. Follow-ups: remove proseRules from src/toolbar/core.ts and the dead Writer.tsx state after T373; add prose.ignore to RESET_ALL_KEEPS (SettingsPage.tsx:49, T384/T421)."
+    }
+  ]
+}

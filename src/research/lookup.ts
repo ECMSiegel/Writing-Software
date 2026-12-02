@@ -4,7 +4,11 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Source } from "./types";
 
 export type SourceDraft = Omit<Source, "id">;
-export type LookupResult = { source: SourceDraft; provider: string };
+export type LookupResult = {
+  source: SourceDraft;
+  provider: string;
+  html?: string;
+};
 export type LookupIdentifier =
   | { kind: "doi"; doi: string }
   | { kind: "isbn"; isbn: string }
@@ -24,8 +28,7 @@ const crossrefDown =
   "Couldn't reach Crossref -- check the connection and try again";
 const openLibraryDown =
   "Couldn't reach Open Library -- check the connection and try again";
-const ncbiDown =
-  "Couldn't reach PubMed -- check the connection and try again";
+const ncbiDown = "Couldn't reach PubMed -- check the connection and try again";
 const accept = "text/html,application/json;q=0.9,*/*;q=0.5";
 
 export class FetchFailure extends Error {
@@ -475,7 +478,7 @@ async function lookupPmid(
   try {
     text = await get(endpoint);
   } catch {
-    if (fallbackUrl) return lookupUrl(fallbackUrl, get, today);
+    if (fallbackUrl) return lookupPageUrl(fallbackUrl, get, today);
     throw new Error(ncbiDown);
   }
   let raw: unknown;
@@ -496,7 +499,7 @@ async function lookupPmid(
   return finish(mapNcbiSummary(raw, pmid), "PubMed", today);
 }
 
-async function lookupUrl(
+async function lookupPageUrl(
   url: string,
   get: FetchText,
   today: string,
@@ -513,12 +516,37 @@ async function lookupUrl(
   const draft = parseHtmlMetadata(html, url);
   if (draft.doi) {
     try {
-      return await lookupDoi(draft.doi, get, today);
+      const resolved = await lookupDoi(draft.doi, get, today);
+      return {
+        ...resolved,
+        source: { ...resolved.source, url: draft.url },
+        html,
+      };
     } catch {
       // The page's own metadata is still a usable draft.
     }
   }
-  return finish(draft, hostOf(url), today);
+  return { ...finish(draft, hostOf(url), today), html };
+}
+
+/** Looks up a page URL and keeps the original fetched HTML beside its source draft. */
+export async function lookupUrl(
+  input: string,
+  options: LookupOptions = {},
+): Promise<LookupResult> {
+  let url: URL;
+  try {
+    url = new URL(input);
+  } catch {
+    throw new Error(lookupPrompt);
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:")
+    throw new Error(lookupPrompt);
+  return lookupPageUrl(
+    url.href,
+    options.fetchText ?? fetchText,
+    options.today ?? localIsoDate(),
+  );
 }
 
 /** Looks up a DOI, ISBN, or web address. Returns a draft; the caller adds the id. */
@@ -540,5 +568,5 @@ export async function lookupIdentifier(
       today,
       identifier.fallbackUrl,
     );
-  return lookupUrl(identifier.url, get, today);
+  return lookupPageUrl(identifier.url, get, today);
 }

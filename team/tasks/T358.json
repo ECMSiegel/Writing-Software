@@ -1,0 +1,151 @@
+{
+  "id": "T358",
+  "title": "MIY MY11 -- Undo for deletes and layout changes",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY11 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY11.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src/App.tsx",
+    "src/actions/defs/undo.ts",
+    "src/components/Notice.tsx",
+    "src/undo/stack.test.ts",
+    "src/undo/stack.ts",
+    "tests/housekeeping.spec.ts",
+    "tests/my-undo.spec.ts",
+    "tests/notice.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY11.md",
+    "docs/limitations.md",
+    "src/actions/defs/edit.ts",
+    "tests/sidebar-context-menu.spec.ts",
+    "tests/hs9-top-level-sections.spec.ts",
+    "tests/footnotes.spec.ts",
+    "tests/ruler.spec.ts",
+    "src/styles.css",
+    "src/toolbar/groups/history.tsx",
+    "src/actions/menuModel.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:40+00:00",
+  "claimed_at": "2026-12-02T15:02:08+00:00",
+  "updated_at": "2026-12-02T15:03:41+00:00",
+  "handoff": {
+    "by": "agent-5a62",
+    "at": "2026-12-01T22:09:58+00:00",
+    "text": "REJECT (Opus, second review). Evidence: tsc -b clean; vitest src/undo src/actions src/toolbar: only src/actions/pageView.test.ts fails (T425's file, its action not written yet); npm run build fails only on src/export/document/images.ts (other task), so npx vite build; under the lock: my-undo, features, shortcuts, notice, housekeeping, footnotes, command-palette = 47 passed, 4 skipped, 2 failed (command-palette :51/:115, chord, not T358). Probe spec against the fresh build: node_modules/.cache/personal-word-beta/T358-review2/probes/t358.spec.mjs, log probes2.log there.\nFixed and confirmed: (1) the original probe: Bee keeps its typing, also after reload; notice Undo and editor Cmd+Z both still work 3 s after a delete (the save queue does not bump the revision); delete, notice Undo, Cmd+Z: nothing lost. (2) toolbar Undo runs edit.undo; menuModel skips edit.undo; features:123 passes. (3) the bubble handler is as at HEAD; shortcuts :69/:126 pass, and those lines are unedited (the only shortcuts.spec diff is T362's snapshot test). (4) palette: a recent History is listed first. (6) no double full stop.\nRequired:\n(1) WRITING LOSS THROUGH FOLDING (same kind as the first reject). pushUndo folds two same-label entries within 1 s into the first `before` and the newest `after` without checking that nothing happened in between. Probe P8: drag the left ruler marker, type \"QQ\" in the editor, drag again (195 ms in all), focus the marker, Cmd+Z: margin back to 96 AND \"QQ\" is gone, also after reload. A vite-node script on src/undo/stack.ts shows the same without timing. The same hole exists for the constant label \"Delete footnote\" (Backspace on an empty footnote, typing, another one within 1 s). Fix: fold only when previous.after === entry.before.revision. Add a stack unit case and a my-undo case (both must fail first).\n(2) SPLIT PANE OVERWRITES THE RESTORE (item 5 of the first review, reproduced). The Cmd+Z path syncs only the focused editor. P6: split Opening | Right, footnote in Right, Notes tab Delete, click left editor, Cmd+Z, type one letter in the right pane: stored {notes:1, marker:false}, so the marker is lost again and the note is left with no marker. P7: the same with Backspace on an empty footnote in the right pane: after Cmd+Z stored marker:true, after one letter in the right pane marker:false. Fix: after a successful undoLast on the Cmd+Z path, remount both editors as the notice path does (bump editorEpoch, for example through an App callback on the context). Add P7 as a my-undo case.\n(3) THE CAPTURE LISTENER TAKES CMD+Z FROM TEXT FIELDS IN TOOLBAR PANELS. P11: type in the editor, open Page setup, type \"7\" in \"Page header text\", Cmd+Z: the field keeps \"7\" and the editor's typing is undone instead. Fix: never take the key when the target is an input, textarea, select or contenteditable outside the editor; keep the layoutTarget rule for sliders and buttons only.\n(4) ONLY ONE LEVEL OF UNDO WORKS, AND THE NEXT CMD+Z GOES OUT OF ORDER. undoLast restores at a new revision, so every older entry fails the revision check and the stack is cleared. P3: delete Cee, delete Bee, Cmd+Z twice: Bee returns and Cee never does. P10: type, drag the ruler, wait 1.3 s, drag again, Cmd+Z twice: the second drag is undone, then the TYPING is undone while the first drag stays. Decision 8 says the last 20 changes. Fix: after undoLast restores, if the new top entry's after equals entry.before.revision, set its after to the new revision (the content is the same, so this is safe). Add the two-deletes case to my-undo.\nRulings: Page view and zoom no longer push an undo entry: ACCEPTED (they only change how the page is shown; switching still bumps the revision, which ends any open Undo, as the notice says). A margin or ruler change made in the same call as a zoom change still pushes (changed.some(key => key !== mode/zoom)), and undoing it also restores the old zoom: accepted. Palette: orderBottomRows before the stable sort: accepted. With no recents, Find in project and Research keep their HEAD places; Read now comes before Comments, which is MY13's own rule (destination order follows bottomRows). Earlier App.tsx edits intact: palette order, T365's three lines and the add-template listener, the setTheme effect deleted. `.notice button` nowrap present.\nNotes (not blocking): enter() and the two places that close a project skip apply, so clearUndo never runs on open or close. P5 (delete in A, open B, back to A, Cmd+Z) did nothing, so this is safe today; one line clearUndo() in enter would match the ruling \"cleared on project switch\". command-palette.spec.ts :51 and :115 expect ⇧⌘S for Take snapshot, where T362 made it ⌥⌘S: T362 should update both (the file is registered to T355, so the coordinator must reserve it)."
+  },
+  "review": {
+    "by": "agent-63f1",
+    "at": "2026-12-02T15:03:41+00:00",
+    "verdict": "approved",
+    "note": "APPROVED as retired (Opus). Every PLAN MY11 item is in the tree, delivered under T429/T432/T438: src/undo/stack.ts (pushUndo, undoLast, lastUndoAt, canUndo; folding only on a direct continuation, the fix the second T358 review required); edit.undo in src/actions/defs/undo.ts (fixedChord Cmd+Z, editor vs stack by newer timestamp; the toolbar uses the same action); src/components/Notice.tsx with one Undo button; the four delete flows (text-only footnote App.tsx:1187/1208, section or fragment 1239/1259, header 1315/1320, source 1336/1353) each take a safety snapshot first and show \"Deleted ...\" with Undo; onLayoutChange passes {label, undo:true} (ruler and layout undoable); the empty-footnote undo is fixed and its known-issue line is gone from docs/limitations.md; the plan default (\"Undo is available until the next project change\") is in notifyUndo; both split panes remount after an undo. Ran: vitest src/undo 14 passed; slot: my-undo, housekeeping, notice 27 passed. FOLLOW-UP for MY60 (T413, docs): docs/limitations.md:62 (footnote delete undo is \"restoring the snapshot, not Cmd-Z\") and :65 (a ruler drag \"is not undoable with Cmd-Z\") are now false; remove or correct them."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:40+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:45:04+00:00",
+      "agent": "agent-16d8",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:45:12+00:00",
+      "agent": "agent-16d8",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:17:22+00:00",
+      "agent": "agent-2f1f",
+      "event": "reclaimed from agent-16d8",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:17:35+00:00",
+      "agent": "agent-2f1f",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:40:46+00:00",
+      "agent": "agent-2f1f",
+      "event": "review requested",
+      "note": "MY11 complete; queued App.tsx edits (a)-(d) in. tsc -b clean; vitest src/undo src/actions src/organization 73 passed; Playwright my-undo/notice/housekeeping/sidebar-context-menu/hs9/my-bottom-rows/my-defaults: 42 passed 4 skipped, housekeeping assertion updated for preview trash (MY20), rerun 7 passed. Undo button one line light+dark. See notes/MY11.md. Reviewer: edit.undo moved from edit.ts to undo.ts."
+    },
+    {
+      "at": "2026-12-01T20:29:41+00:00",
+      "agent": "agent-b15e",
+      "event": "rejected",
+      "note": "REJECT (Opus). Evidence: tsc -b clean; vitest src/undo src/actions src/organization + dragReorder 95 pass; layout budget 3 pass; npm run build OK; e2e under lock (3 workers): my-undo, notice, housekeeping, footnotes, ruler, my-defaults, my-bottom-rows, sidebar-context-menu, hs9-top-level-sections, sidebar-selection, features:123, shortcuts = 121 passed, 4 skipped, 3 FAILED: features.spec.ts:123, shortcuts.spec.ts:69, shortcuts.spec.ts:126 (all caused by this task, below). footnotes.spec (7) and ruler.spec (all) PASS; the old ruler setup-lookup problem is gone. A probe script against the built preview reproduced items 1-4.\nRequired:\n(1) WRITING LOSS via Cmd+Z. Probe: sections Opening/Bee/Cee; delete Cee; open Bee, type ' TYPED AFTER DELETE'; open Opening, click editor, Cmd+Z -> Cee returns AND Bee reverts to 'Bee words.' (typing lost, saved through the queue; the safety snapshot predates it, so nothing holds it). Cause: undoLast (src/undo/stack.ts) restores entry.before wholesale and only checks project id; the notice button guards on revision, the edit.undo path does not. The plan's MY11 default already decides this: Undo only until the next project change. Fix: store the revision the project has right after the undoable change (UndoEntry gains after:number, set in mutate after apply and updated on fold; deleteTextOnlyFootnote sets it from current.current after its mutate); undoLast refuses when ctx.project.revision !== entry.after, clears the stack and returns false so edit.undo falls through to the editor. Add a my-undo case for exactly the probe above (fails first on today's tree).\n(2) TOOLBAR UNDO IS DEAD (this is the features.spec.ts:123 failure the coordinator asked about: Page view is not involved). src/toolbar/groups/history.tsx:21 still calls runAction(\"undo\"), an id this task removed; runAction returns false silently. Probe: type, click toolbar Undo, text unchanged. Fix: runAction(\"edit.undo\") there (file is T356's: reserve it to T358 for that one line). Also src/actions/menuModel.ts:44 skips \"undo\": must become \"edit.undo\" or the native Edit menu lists Undo twice (T363 file; follow-up for whoever holds it).\n(3) GLOBAL KEYDOWN MOVED TO CAPTURE PHASE (App.tsx handler now addEventListener(..., true)). Every app action now fires before inner handlers; Settings > Shortcuts recording no longer shields keys: probe while recording Focus mode: Cmd+Shift+P OPENS THE PALETTE, Cmd+S RUNS SAVE and the clash message never shows. shortcuts.spec.ts:69 and :126 fail on this (ShortcutsSettings' own diff only adds a class to the status line). Fix: restore the HEAD bubble-phase listener for all actions; if Cmd+Z must beat ProseMirror's keymap, add a separate capture listener that handles only edit.undo (the editorTarget/layoutTarget branch) and nothing else.\n(4) PALETTE RECENTS (T360's first-review item 3, App.tsx). orderBottomRows runs AFTER the rank sort, so the slot a recent destination earned is handed to Read: probe with recent ['go:history'] lists 'Go to Read' first and History fifth. The first review's wording led here; corrected rule: apply orderBottomRows to the action list BEFORE .sort (Array sort is stable), so recents still lift and the rest keep bottomRows order in their old slots. With no recents every rank is 99, so Find in project/Research keep their HEAD places (by reading; the no-recent probe was cut off).\n(5) After a notice Undo of a text-only footnote delete, check the mounted editor: deleteTextOnlyFootnote strips markers from open editors; undoProject passes no editor/activeEntryId, so undoLast's editor sync never runs, and Writer does not re-sync from props (key=entry.id:editorEpoch). The editor may keep the marker-less doc and the next keystroke saves over the restore. Prove with a spec (Notes tab Delete, Undo button, type one character, reload, marker and record present) or bump editorEpoch / pass the editor; same exposure for a split pane's second editor.\n(6) Notice text: header delete reads '...are in Manuscript.. Undo is available...' (double full stop: notifyUndo appends '. Undo...' to text that already ends in '.'). Fix the join.\nRulings: edit.undo moved to src/actions/defs/undo.ts with id edit.undo: ACCEPTED (plan names it; tests/my-keys.spec.ts expects it) once (2) is done. Redo stays in edit.ts: accepted; Undo, Redo, Insert page break remain fixed keys (shortcuts list shows 'Not editable' / ⇧↩). housekeeping.spec.ts ignoring folio.preview.trash: ACCEPTED (Decision 9: deleted projects are set aside, not erased; all other live keys still checked). Palette code otherwise as HEAD. T365 three lines (newProjectTemplateId default, apply(applyNewProjectDefaults(p)), add-template listener): accepted, my-defaults passes. setTheme effect deleted (T420): accepted, title bar is set in src/looks/looks.ts:175-180 via applyAppearance -> applyLook. .notice button nowrap: accepted, budget passes, Undo button one line in both shots. Stack is per project (cleared in apply on project switch), in memory only (reload clears): accepted. Notice: button keyboard-reachable, 10 s with action, gone on next project change, no em dash: accepted.\nNotes (not blocking): notice text wraps to two lines at 1280 px; Cmd+Z with focus outside editor/ruler (e.g. sidebar right after a delete) does nothing, the notice button is the path; Notice timer deps [!!action, text] do not restart for a repeated identical notice. docs/limitations.md also lost the MY12 'More menu stays open' line although MY11 notes say T358 did not touch it: whoever removed it must point to MY12's passing test. Stale comment src/looks/looks.ts:175 ('App.tsx hands it the Theme choice') for the T420 owner."
+    },
+    {
+      "at": "2026-12-01T20:30:58+00:00",
+      "agent": "agent-ae2d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:31:36+00:00",
+      "agent": "agent-ae2d",
+      "event": "handoff",
+      "note": "released"
+    },
+    {
+      "at": "2026-12-01T20:32:01+00:00",
+      "agent": "agent-12a2",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:32:17+00:00",
+      "agent": "agent-12a2",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:30:42+00:00",
+      "agent": "agent-12a2",
+      "event": "review requested",
+      "note": "All 6 review items fixed (revision-checked undo, toolbar edit.undo + menuModel skip, bubble-phase key handler plus capture edit.undo only, palette recents before sort, editor remount after notice Undo, no double full stop). Also Page view/zoom no longer push undo entries (features.spec.ts:123). Fail-first: probe, header text and footnote my-undo cases failed; unit 2 failed|4 passed. Pass: build exit 0; Playwright my-undo, features, housekeeping, footnotes, my-defaults, my-bottom-rows, ruler, shortcuts, notice: 85 passed, specs exit 0. vitest src/undo src/actions src/toolbar 36 passed. command-palette.spec :51/:115 fail from another task's snapshot chord change. See notes/MY11.md."
+    },
+    {
+      "at": "2026-12-01T22:09:58+00:00",
+      "agent": "agent-5a62",
+      "event": "rejected",
+      "note": "REJECT (Opus, second review). Evidence: tsc -b clean; vitest src/undo src/actions src/toolbar: only src/actions/pageView.test.ts fails (T425's file, its action not written yet); npm run build fails only on src/export/document/images.ts (other task), so npx vite build; under the lock: my-undo, features, shortcuts, notice, housekeeping, footnotes, command-palette = 47 passed, 4 skipped, 2 failed (command-palette :51/:115, chord, not T358). Probe spec against the fresh build: node_modules/.cache/personal-word-beta/T358-review2/probes/t358.spec.mjs, log probes2.log there.\nFixed and confirmed: (1) the original probe: Bee keeps its typing, also after reload; notice Undo and editor Cmd+Z both still work 3 s after a delete (the save queue does not bump the revision); delete, notice Undo, Cmd+Z: nothing lost. (2) toolbar Undo runs edit.undo; menuModel skips edit.undo; features:123 passes. (3) the bubble handler is as at HEAD; shortcuts :69/:126 pass, and those lines are unedited (the only shortcuts.spec diff is T362's snapshot test). (4) palette: a recent History is listed first. (6) no double full stop.\nRequired:\n(1) WRITING LOSS THROUGH FOLDING (same kind as the first reject). pushUndo folds two same-label entries within 1 s into the first `before` and the newest `after` without checking that nothing happened in between. Probe P8: drag the left ruler marker, type \"QQ\" in the editor, drag again (195 ms in all), focus the marker, Cmd+Z: margin back to 96 AND \"QQ\" is gone, also after reload. A vite-node script on src/undo/stack.ts shows the same without timing. The same hole exists for the constant label \"Delete footnote\" (Backspace on an empty footnote, typing, another one within 1 s). Fix: fold only when previous.after === entry.before.revision. Add a stack unit case and a my-undo case (both must fail first).\n(2) SPLIT PANE OVERWRITES THE RESTORE (item 5 of the first review, reproduced). The Cmd+Z path syncs only the focused editor. P6: split Opening | Right, footnote in Right, Notes tab Delete, click left editor, Cmd+Z, type one letter in the right pane: stored {notes:1, marker:false}, so the marker is lost again and the note is left with no marker. P7: the same with Backspace on an empty footnote in the right pane: after Cmd+Z stored marker:true, after one letter in the right pane marker:false. Fix: after a successful undoLast on the Cmd+Z path, remount both editors as the notice path does (bump editorEpoch, for example through an App callback on the context). Add P7 as a my-undo case.\n(3) THE CAPTURE LISTENER TAKES CMD+Z FROM TEXT FIELDS IN TOOLBAR PANELS. P11: type in the editor, open Page setup, type \"7\" in \"Page header text\", Cmd+Z: the field keeps \"7\" and the editor's typing is undone instead. Fix: never take the key when the target is an input, textarea, select or contenteditable outside the editor; keep the layoutTarget rule for sliders and buttons only.\n(4) ONLY ONE LEVEL OF UNDO WORKS, AND THE NEXT CMD+Z GOES OUT OF ORDER. undoLast restores at a new revision, so every older entry fails the revision check and the stack is cleared. P3: delete Cee, delete Bee, Cmd+Z twice: Bee returns and Cee never does. P10: type, drag the ruler, wait 1.3 s, drag again, Cmd+Z twice: the second drag is undone, then the TYPING is undone while the first drag stays. Decision 8 says the last 20 changes. Fix: after undoLast restores, if the new top entry's after equals entry.before.revision, set its after to the new revision (the content is the same, so this is safe). Add the two-deletes case to my-undo.\nRulings: Page view and zoom no longer push an undo entry: ACCEPTED (they only change how the page is shown; switching still bumps the revision, which ends any open Undo, as the notice says). A margin or ruler change made in the same call as a zoom change still pushes (changed.some(key => key !== mode/zoom)), and undoing it also restores the old zoom: accepted. Palette: orderBottomRows before the stable sort: accepted. With no recents, Find in project and Research keep their HEAD places; Read now comes before Comments, which is MY13's own rule (destination order follows bottomRows). Earlier App.tsx edits intact: palette order, T365's three lines and the add-template listener, the setTheme effect deleted. `.notice button` nowrap present.\nNotes (not blocking): enter() and the two places that close a project skip apply, so clearUndo never runs on open or close. P5 (delete in A, open B, back to A, Cmd+Z) did nothing, so this is safe today; one line clearUndo() in enter would match the ruling \"cleared on project switch\". command-palette.spec.ts :51 and :115 expect ⇧⌘S for Take snapshot, where T362 made it ⌥⌘S: T362 should update both (the file is registered to T355, so the coordinator must reserve it)."
+    },
+    {
+      "at": "2026-12-02T15:02:08+00:00",
+      "agent": "agent-9ea2",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T15:02:09+00:00",
+      "agent": "agent-9ea2",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T15:02:09+00:00",
+      "agent": "agent-9ea2",
+      "event": "review requested",
+      "note": "RETIRED, no work done under this task: superseded. The Undo feature was delivered and Opus-audited as T429 (MY11b) with its spec updates T432 (MY11c), and finished by T438 (MY11d, undo restores comments exactly; toolbar Undo), all approved. Nothing in this task's file list was changed under T358 itself. Coordinator closes it so the wave 1 gate's dependency list is complete."
+    },
+    {
+      "at": "2026-12-02T15:03:41+00:00",
+      "agent": "agent-63f1",
+      "event": "approved",
+      "note": "APPROVED as retired (Opus). Every PLAN MY11 item is in the tree, delivered under T429/T432/T438: src/undo/stack.ts (pushUndo, undoLast, lastUndoAt, canUndo; folding only on a direct continuation, the fix the second T358 review required); edit.undo in src/actions/defs/undo.ts (fixedChord Cmd+Z, editor vs stack by newer timestamp; the toolbar uses the same action); src/components/Notice.tsx with one Undo button; the four delete flows (text-only footnote App.tsx:1187/1208, section or fragment 1239/1259, header 1315/1320, source 1336/1353) each take a safety snapshot first and show \"Deleted ...\" with Undo; onLayoutChange passes {label, undo:true} (ruler and layout undoable); the empty-footnote undo is fixed and its known-issue line is gone from docs/limitations.md; the plan default (\"Undo is available until the next project change\") is in notifyUndo; both split panes remount after an undo. Ran: vitest src/undo 14 passed; slot: my-undo, housekeeping, notice 27 passed. FOLLOW-UP for MY60 (T413, docs): docs/limitations.md:62 (footnote delete undo is \"restoring the snapshot, not Cmd-Z\") and :65 (a ruler drag \"is not undoable with Cmd-Z\") are now false; remove or correct them."
+    }
+  ]
+}

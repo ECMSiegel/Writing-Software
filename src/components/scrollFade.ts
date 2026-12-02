@@ -12,11 +12,27 @@ export function scrollEdges(scrollTop: number, clientHeight: number, scrollHeigh
   };
 }
 
-/** Keep data-scroll-top / data-scroll-bottom on `el` current. Returns the cleanup. */
-export function watchScrollFade(el: HTMLElement): () => void {
+/** Which edges of a horizontal scroll view have hidden content beyond them (same 1 px slack). */
+export function scrollEdgesX(scrollLeft: number, clientWidth: number, scrollWidth: number): { left: boolean; right: boolean } {
+  return {
+    left: scrollLeft > 1,
+    right: scrollWidth - clientWidth - scrollLeft > 1,
+  };
+}
+
+/** Keep the scroll-fade attributes on `el` current: data-scroll-top / data-scroll-bottom for a
+ *  vertical view (the default), data-scroll-left / data-scroll-right for a horizontal strip.
+ *  Returns the cleanup. */
+export function watchScrollFade(el: HTMLElement, axis: "y" | "x" = "y"): () => void {
   let frame = 0;
   const apply = () => {
     frame = 0;
+    if (axis === "x") {
+      const edges = scrollEdgesX(el.scrollLeft, el.clientWidth, el.scrollWidth);
+      if (edges.left) el.setAttribute("data-scroll-left", "1"); else el.removeAttribute("data-scroll-left");
+      if (edges.right) el.setAttribute("data-scroll-right", "1"); else el.removeAttribute("data-scroll-right");
+      return;
+    }
     const edges = scrollEdges(el.scrollTop, el.clientHeight, el.scrollHeight);
     if (edges.top) el.setAttribute("data-scroll-top", "1"); else el.removeAttribute("data-scroll-top");
     if (edges.bottom) el.setAttribute("data-scroll-bottom", "1"); else el.removeAttribute("data-scroll-bottom");
@@ -36,9 +52,11 @@ export function watchScrollFade(el: HTMLElement): () => void {
     mutate.disconnect();
     el.removeAttribute("data-scroll-top");
     el.removeAttribute("data-scroll-bottom");
+    el.removeAttribute("data-scroll-left");
+    el.removeAttribute("data-scroll-right");
   };
 }
 
-export function useScrollFade(ref: RefObject<HTMLElement | null>): void {
-  useEffect(() => (ref.current ? watchScrollFade(ref.current) : undefined), [ref]);
+export function useScrollFade(ref: RefObject<HTMLElement | null>, axis: "y" | "x" = "y"): void {
+  useEffect(() => (ref.current ? watchScrollFade(ref.current, axis) : undefined), [ref, axis]);
 }

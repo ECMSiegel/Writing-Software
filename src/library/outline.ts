@@ -31,6 +31,22 @@ export type OutlineRow = {
   path?: string;
 };
 
+/** A date as the page shows it: "Mar 2, 2026", or "3 days ago" in the relative style. */
+export const formatDate = (value?: string, style: "exact" | "relative" = "exact") => {
+  if (!value) return "";
+  const parsed = new Date(value);
+  if (style === "relative" && !Number.isNaN(parsed.getTime())) {
+    const days = Math.round((parsed.getTime() - new Date().setHours(0, 0, 0, 0)) / 86_400_000);
+    const amount = Math.abs(days) < 30 ? [days, "day"] as const
+      : Math.abs(days) < 365 ? [Math.round(days / 30), "month"] as const
+      : [Math.round(days / 365), "year"] as const;
+    return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(amount[0], amount[1] as Intl.RelativeTimeFormatUnit);
+  }
+  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+};
+/** A count as the page shows it: "12,345". */
+export const formatCount = (n: number) => n.toLocaleString("en-US");
+
 type Item = { key: ItemKey; name: string; edited?: string; added?: string; words: number; sections: number };
 
 export function buildOutline(input: {
@@ -40,17 +56,29 @@ export function buildOutline(input: {
   fallbackSort: LibraryFallbackSort;
   reverse: boolean;
   foldersFirst: boolean;
-  /** Column key ("prop:<id>") to the text a project's value must contain; folders are never hidden. */
+  /** Column key to the text a project's value must contain. */
   filters?: Record<string, string>;
+  /** How dates read on the page; a filter on Edited or Added matches that text. */
+  dateStyle?: "exact" | "relative";
 }): { pinned: OutlineRow[]; rows: OutlineRow[] } {
   const { lib, sort, fallbackSort, reverse, foldersFirst } = input;
   const valuesOf = (id: string): Record<string, PropertyValue> => lib.values?.[id] ?? {};
-  const wanted = Object.entries(input.filters ?? {}).filter(([key, text]) => key.startsWith("prop:") && text !== "");
-  const projects = wanted.length
-    ? input.projects.filter((p) =>
-        wanted.every(([key, text]) =>
-          valueText(valuesOf(p.id)[key.slice(5)]).toLowerCase().includes(text.toLowerCase())),
-      )
+  const wanted = Object.entries(input.filters ?? {}).filter(([, text]) => text.trim() !== "");
+  const activeFilter = wanted.length > 0;
+  const projectText = (p: Summary, key: string): string => {
+    if (key.startsWith("prop:")) return valueText(valuesOf(p.id)[key.slice(5)]);
+    if (key === "name") return p.title;
+    // The text the page shows in that cell, so a filter matches what the owner sees.
+    if (key === "edited") return formatDate(p.updatedAt, input.dateStyle);
+    if (key === "added") return formatDate(p.createdAt, input.dateStyle);
+    if (key === "words") return p.wordCount === undefined ? "" : formatCount(p.wordCount);
+    if (key === "sections") return p.sectionCount === undefined ? "" : formatCount(p.sectionCount);
+    return "";
+  };
+  const projects = activeFilter
+    ? input.projects.filter((p) => wanted.every(([key, text]) =>
+        projectText(p, key).toLocaleLowerCase().includes(text.trim().toLocaleLowerCase()),
+      ))
     : input.projects;
   const folderById = new Map(lib.folders.map((f) => [f.id, f]));
   const projectById = new Map(projects.map((p) => [p.id, p]));
@@ -61,7 +89,15 @@ export function buildOutline(input: {
     const at = containerOf(lib, p.id);
     projectsIn.set(at, [...(projectsIn.get(at) ?? []), p]);
   }
-  const foldersIn = (container: string) => lib.folders.filter((f) => f.parent === parentOf(container));
+  const matchingDescendant = (folderId: string, seen = new Set<string>()): boolean => {
+    if (seen.has(folderId)) return false;
+    seen.add(folderId);
+    if ((projectsIn.get(folderId)?.length ?? 0) > 0) return true;
+    return lib.folders.some((folder) => folder.parent === folderId && matchingDescendant(folder.id, seen));
+  };
+  const foldersIn = (container: string) => lib.folders.filter((f) =>
+    f.parent === parentOf(container) && (!activeFilter || matchingDescendant(f.id)),
+  );
 
   const totals = new Map<string, { words: number; projects: number; edited?: string }>();
   const totalsOf = (id: string, seen = new Set<string>()): { words: number; projects: number; edited?: string } => {
@@ -190,7 +226,7 @@ export function buildOutline(input: {
   for (const key of lib.pins ?? []) {
     const { kind, id } = parseKey(key);
     const container = kind === "folder" ? (folderById.get(id)?.parent ?? ROOT) : containerOf(lib, id);
-    if (kind === "folder" ? !folderById.has(id) : !projectById.has(id)) continue;
+    if (kind === "folder" ? (!folderById.has(id) || (activeFilter && !matchingDescendant(id))) : !projectById.has(id)) continue;
     if (insidePinnedFolder(container)) continue;
     const row = rowFor(key, 0, container);
     if (container !== ROOT) row.path = folderPath(container);

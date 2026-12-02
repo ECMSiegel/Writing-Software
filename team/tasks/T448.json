@@ -1,0 +1,86 @@
+{
+  "id": "T448",
+  "title": "MIY MY34c -- Citation notes: editor-only books, journal with no name, published date (from the Opus review of T441)",
+  "description": "From the Opus review of T441 (follow-ups 2-4 in the review note on the board; probes in node_modules/.cache/personal-word-beta/T441-review/). In src/research/citations.ts: (a) a book that has only an editor prints no name: Chicago 18 notes put the editor first ('Name, ed., Title (Press, 2020), 5.'); (b) a journal article with no journal name prints an empty italic slot: fall back to the existing '[Manual note required]' placeholder; (c) the note printer ignores publishedDate for book, journal and website although the citation check accepts it as the date: the printer uses publishedDate when the plain date is empty. Each with a unit test seen failing first in src/research/citations.test.ts. Notes and bibliography output for sources that already print correctly must not change (existing tests and export snapshots stay green). Haiku; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src/research/citations.ts",
+    "src/research/citations.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY34c.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T05:07:02+00:00",
+  "claimed_at": "2026-12-02T05:21:06+00:00",
+  "updated_at": "2026-12-02T05:23:12+00:00",
+  "handoff": {
+    "by": "agent-15d0",
+    "at": "2026-12-02T05:17:56+00:00",
+    "text": "REJECT (one fix). Required: 1) Bibliography sort ignores the new editor lead. src/research/citations.ts:385 still sorts by authors(a, true) || a.title, so an editor-only book now prints \"Smith, Jane, ed. ...\" but is filed under its title. Probe (node_modules/.cache/personal-word-beta/T448-review/probe-out.txt, ORDER line): \"Zed, Z, ed. Alpha\" sorts before \"Anon\", \"F0, G0, ed. Zeta Volume\" after \"Yu, Charles\". bibliography.ts:3 promises author/editor/title order (default \"author\" order, also \"type\" and the uncited tail of \"cited\"). Fix: one helper for the leading name (author, else for kind book the editor names) used by both citationParts and the sort key; add a failing-first test in citations.test.ts with two editor-only books and one authored book whose bibliography() order changes; author-led and untitled-name entries must keep their order. Rulings: (a) editor-only full/short/bib forms are right for Chicago 18 (ed./eds., short note without ed., inverted first editor); author+editor books and chapters print exactly as before (probed). (b) ACCEPT the container fallback for journals: container is the CSL container-title, cslImport/lookup always fill journal too, so this only rescues hand/kind-switched data that printed an empty italic slot before; keep citationCheck strict on journal (it is the only signal while SourceForm hides container for journals). (c) ACCEPT year-only for book/journal, full date for website; no Invalid Date/NaN/undefined for \"2020\", \"2020-05\", \"May 2020\", \"n.d.\", \"\", spaces, garbage, \"2020-13-45\". Fail-first file checked: 4 tests failed for the stated reasons. vitest src/research src/export: 509 pass, 1 known endnotes-order fail; no .snap changed. Follow-ups (not this task): website \"n.d.\" gives \"n.d..\" in bibliography (line 321, also via year); book/journal publishedDate \"May 2020\"/\"c. 1850\" prints no year and the check stays quiet (only reachable by kind switch today); author-less website prints comma outside quotes (\"Pg\", W) because the quote loop starts at i=1 (line 327, pre-existing); two-name bibliography lacks the comma before \"and\" (line 34, pre-existing, inferred from code); author+editor book never prints \"ed. Name\" (pre-existing)."
+  },
+  "review": {
+    "by": "agent-8333",
+    "at": "2026-12-02T05:23:12+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (re-review of required change 1). leadingName(s,bib,short) (citations.ts:40-41) = authors, else for kind book the editors; used by citationParts (ed./eds. only added when there is no author and not short) and the bibliography() sort key (line 385). Logic is equivalent to the version I accepted. Probe re-run: every note, short note and bibliography line is identical to my first run (all book/journal/website/chapter cases and the 11 date values); ORDER now Anon | F0, G0, ed. Zeta Volume | Yu, Charles | Zed, Z, ed. Alpha (correct). Author-led and title-led entries keep the same key as before. The \"type\" order and the uncited tail of \"cited\" sort through bibliography(), so they are fixed too; cited-only order does not sort and is unchanged. New test citations.test.ts:186 checks ids in order (adams, anon, zimmer) and failed first per the worker. vitest src/research src/export: 509 pass; endnotes-order known fail; endnoteImport \"5 MB unclosed record under a second\" failed once in the batch and passed 7/7 alone (timing under load, file untouched). No .snap changed. Earlier rulings (b) container fallback and (c) dates stand. Follow-ups stay as listed in my first review."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T05:07:02+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:08:16+00:00",
+      "agent": "agent-fb90",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:08:28+00:00",
+      "agent": "agent-fb90",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:12:42+00:00",
+      "agent": "agent-fb90",
+      "event": "review requested",
+      "note": "MY34c: (a) editor-only book prints editor first (ed./eds.), short uses editor family name; (b) journal with no name falls back to manual placeholder in full and bibliography; (c) publishedDate used when year empty (book/journal year, website full date). Journal name falls back to container when journal is blank (keeps bibliography.test.ts Journal Beta fixture green; flagged). Tests: 4 new, failing before (notes MY34c-before.txt). vitest src/research src/export: 509 passed, 1 failed (known endnotes-order test). tsc -b: 4 errors, all in src/shortcuts/store.ts, none in my files. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY34c.md"
+    },
+    {
+      "at": "2026-12-02T05:17:56+00:00",
+      "agent": "agent-15d0",
+      "event": "rejected",
+      "note": "REJECT (one fix). Required: 1) Bibliography sort ignores the new editor lead. src/research/citations.ts:385 still sorts by authors(a, true) || a.title, so an editor-only book now prints \"Smith, Jane, ed. ...\" but is filed under its title. Probe (node_modules/.cache/personal-word-beta/T448-review/probe-out.txt, ORDER line): \"Zed, Z, ed. Alpha\" sorts before \"Anon\", \"F0, G0, ed. Zeta Volume\" after \"Yu, Charles\". bibliography.ts:3 promises author/editor/title order (default \"author\" order, also \"type\" and the uncited tail of \"cited\"). Fix: one helper for the leading name (author, else for kind book the editor names) used by both citationParts and the sort key; add a failing-first test in citations.test.ts with two editor-only books and one authored book whose bibliography() order changes; author-led and untitled-name entries must keep their order. Rulings: (a) editor-only full/short/bib forms are right for Chicago 18 (ed./eds., short note without ed., inverted first editor); author+editor books and chapters print exactly as before (probed). (b) ACCEPT the container fallback for journals: container is the CSL container-title, cslImport/lookup always fill journal too, so this only rescues hand/kind-switched data that printed an empty italic slot before; keep citationCheck strict on journal (it is the only signal while SourceForm hides container for journals). (c) ACCEPT year-only for book/journal, full date for website; no Invalid Date/NaN/undefined for \"2020\", \"2020-05\", \"May 2020\", \"n.d.\", \"\", spaces, garbage, \"2020-13-45\". Fail-first file checked: 4 tests failed for the stated reasons. vitest src/research src/export: 509 pass, 1 known endnotes-order fail; no .snap changed. Follow-ups (not this task): website \"n.d.\" gives \"n.d..\" in bibliography (line 321, also via year); book/journal publishedDate \"May 2020\"/\"c. 1850\" prints no year and the check stays quiet (only reachable by kind switch today); author-less website prints comma outside quotes (\"Pg\", W) because the quote loop starts at i=1 (line 327, pre-existing); two-name bibliography lacks the comma before \"and\" (line 34, pre-existing, inferred from code); author+editor book never prints \"ed. Name\" (pre-existing)."
+    },
+    {
+      "at": "2026-12-02T05:21:06+00:00",
+      "agent": "agent-1917",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:21:11+00:00",
+      "agent": "agent-1917",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:21:19+00:00",
+      "agent": "agent-1917",
+      "event": "review requested",
+      "note": "Repair: bibliography sort uses the same leadingName helper as the printer (editor-only books sort by editor). New test fails before (MY34c-repair-before.txt), passes after. vitest src/research src/export: 510 passed, 1 known endnotes-order fail; no .snap changed. tsc: no errors in citations files. Reviewer probe ORDER: Anon | F0, G0, ed. Zeta Volume | Yu, Charles | Zed, Z, ed. Alpha. Notes: MY34c.md Repair section."
+    },
+    {
+      "at": "2026-12-02T05:23:12+00:00",
+      "agent": "agent-8333",
+      "event": "approved",
+      "note": "APPROVE (re-review of required change 1). leadingName(s,bib,short) (citations.ts:40-41) = authors, else for kind book the editors; used by citationParts (ed./eds. only added when there is no author and not short) and the bibliography() sort key (line 385). Logic is equivalent to the version I accepted. Probe re-run: every note, short note and bibliography line is identical to my first run (all book/journal/website/chapter cases and the 11 date values); ORDER now Anon | F0, G0, ed. Zeta Volume | Yu, Charles | Zed, Z, ed. Alpha (correct). Author-led and title-led entries keep the same key as before. The \"type\" order and the uncited tail of \"cited\" sort through bibliography(), so they are fixed too; cited-only order does not sort and is unchanged. New test citations.test.ts:186 checks ids in order (adams, anon, zimmer) and failed first per the worker. vitest src/research src/export: 509 pass; endnotes-order known fail; endnoteImport \"5 MB unclosed record under a second\" failed once in the batch and passed 7/7 alone (timing under load, file untouched). No .snap changed. Earlier rulings (b) container fallback and (c) dates stand. Follow-ups stay as listed in my first review."
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+import { useEffect, useState } from "react";
+import type { Project } from "../model";
+import { parseLibrary } from "../library/folders";
+import { storage } from "../storage";
+import { folderSources as loadFolderSources } from "../native/sources";
+import {
+  copyFolderSource,
+  folderSourceCandidates,
+  siblingProjectIds,
+} from "./folderSources";
+import { sourceSummary } from "./citationActions";
+import type { Source } from "./types";
+
+export function FolderSources({
+  project,
+  onAdd,
+}: {
+  project: Project;
+  onAdd: (source: Source) => void;
+}) {
+  const [items, setItems] = useState<
+    Awaited<ReturnType<typeof loadFolderSources>>
+  >([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    setLoading(true);
+    setError(false);
+    void (async () => {
+      try {
+        const [rawLibrary, listing] = await Promise.all([
+          storage.readLibrary(),
+          storage.list(),
+        ]);
+        const ids = siblingProjectIds(
+          { state: parseLibrary(rawLibrary), projects: listing.projects },
+          project.id,
+        );
+        const sources = ids.length ? await loadFolderSources(ids) : [];
+        if (current) setItems(sources);
+      } catch {
+        if (current) setError(true);
+      } finally {
+        if (current) setLoading(false);
+      }
+    })();
+    return () => {
+      current = false;
+    };
+  }, [project.id]);
+
+  const choices = folderSourceCandidates(project, items);
+
+  return (
+    <section className="stack" aria-label="Sources from this folder">
+      <h3>Sources from this folder</h3>
+      {loading ? <p role="status">Loading sources…</p> : null}
+      {error ? (
+        <p role="status">Sources from this folder could not be loaded.</p>
+      ) : null}
+      {!loading && !error && choices.length === 0 ? (
+        <p>No new sources to add from this folder.</p>
+      ) : null}
+      {!loading && !error && choices.length > 0 ? (
+        <ul className="stack">
+          {choices.map(({ projectId, projectTitle, source }) => (
+            <li className="row" key={`${projectId}:${source.id}`}>
+              <span className="row-label">
+                {sourceSummary(source)} <span>{projectTitle}</span>
+              </span>
+              <button
+                className="button-primary"
+                type="button"
+                onClick={() => onAdd(copyFolderSource(source))}
+              >
+                Add to this project
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}

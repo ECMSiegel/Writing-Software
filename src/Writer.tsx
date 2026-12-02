@@ -8,7 +8,7 @@ import { handleCaretScroll, KeyCaretInView } from "./caretScroll";
 import { reportsUnzoomedRects, totalZoom } from "./components/floating";
 import { TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { EditorProps } from "@tiptap/pm/view";
-import { cellAround } from "@tiptap/pm/tables";
+import { CellSelection, cellAround } from "@tiptap/pm/tables";
 import Placeholder from "@tiptap/extension-placeholder";
 import {
   Ellipsis,
@@ -38,6 +38,7 @@ import "./editor/editor.css";
 import "./editor/toolbar-motion.css";
 import { useDock } from "./components/dock";
 import { documentExtensions } from "./editor/extensions";
+import { exportMarginsFromScreen, marginsLinked, withEdge } from "./page/margins";
 import { paragraphRange } from "./editor/paragraphTarget";
 import { Pagination, menuPositionInCell, paginate, paginationKey } from "./editor/pagination";
 import { TableContextMenu } from "./editor/TableContextMenu";
@@ -47,19 +48,20 @@ import {
   ProseCheck,
   focusModeKey,
   proseCheckKey,
-  defaultProseRules,
-  type ProseRules,
 } from "./editor/writingAids";
 import type { ProseIssue } from "./editor/proseCheck";
 import { indentKeys } from "./editor/indent";
 import { PanelButton } from "./editor/ToolbarControls";
-import { FONT_FACES, alwaysVisible, getToolbarGroup, overflowOrder, toolbarOrder, type ToolbarContext, type ToolbarPanel } from "./toolbar/registry";
-import { getAction, hintForLabel, runAction, visibleLabel } from "./actions/registry";
+import { FONT_FACES, configuredAlwaysVisible, configuredOverflowOrder, configuredToolbarOrder, getToolbarGroup, type ToolbarContext, type ToolbarPanel } from "./toolbar/registry";
+import { SelectionBar } from "./toolbar/SelectionBar";
+import { allActions, getAction, hintForLabel, runAction, visibleLabel } from "./actions/registry";
 import { useAppContext, type AppContext, type WriterCommands } from "./actions/context";
 import { resolveChord, type ShortcutOverrides } from "./shortcuts/store";
+import { parseChord, sameChord } from "./shortcuts/chords";
 import {
   FootnoteBlock,
   FootnoteRows,
+  noteAreaLabel,
   type FootnoteNote,
 } from "./editor/FootnoteArea";
 import { useFootnoteLayout } from "./editor/useFootnoteLayout";
@@ -73,22 +75,19 @@ import {
 import { type Entry } from "./model";
 import { sameFont } from "./fonts/names";
 import { useDocumentFontOptions, useInterfaceFont } from "./fonts/registry";
-import { documentFontStack } from "./editor/documentFont";
-import { readSetting, writeSetting } from "./settings/store";
+import { documentFontStack, onScreenFace } from "./editor/documentFont";
+import { readSetting, useSetting, writeSetting } from "./settings/store";
 import { rulerSide, rulerTop } from "./settings/defs/page";
+import { toolbarHidden, toolbarMode, toolbarOrder as toolbarOrderSetting } from "./settings/defs/toolbar";
+import { smartTyping as smartTypingSetting } from "./settings/defs/typing";
+import { focusHideToolbar } from "./settings/defs/focus";
 
 type ToolbarGroup = string;
 
-// The groups, their order on the bar and the order they move into More are declared
-// in src/toolbar/groups/*.tsx (see src/toolbar/registry.ts).
-const TOOLBAR_ORDER: ToolbarGroup[] = toolbarOrder();
-/** Groups that move into the More menu first, least important first. */
-const OVERFLOW_ORDER: ToolbarGroup[] = overflowOrder();
-const ALWAYS_VISIBLE: ToolbarGroup[] = alwaysVisible();
 type GroupWidths = Partial<Record<ToolbarGroup, number>>;
 type RulerDrag = {
   kind: "margin" | "topGap";
-  edge?: "left" | "right";
+  edge?: "left" | "right" | "top" | "bottom";
   /** "y" for the side ruler: the vertical pointer distance moves the margin. */
   axis?: "x" | "y";
   scale: number;
@@ -164,7 +163,8 @@ export function Writer({
   /** Hands the app this writer's commands while it is on screen, null when it leaves. */
   onWriterCommands?: (commands: WriterCommands | null) => void;
   layout?: PageLayout;
-  onLayoutChange?: (layout: PageLayout) => void;
+  /** `exported` carries the matching export margins in inches when the margins changed. */
+  onLayoutChange?: (layout: PageLayout, exported?: ReturnType<typeof exportMarginsFromScreen>) => void;
   onDocumentSettingsChange?: (patch: Partial<DocumentSettings>) => void;
   onPageCountChange?: (count: number) => void;
   onPageStatus?: (status: { current: number; total: number }) => void;
@@ -199,6 +199,15 @@ export function Writer({
   const shortcutsRef = useRef(shortcuts);
   shortcutsRef.current = shortcuts;
   const appContext = useAppContext();
+  const [savedToolbarOrder] = useSetting(toolbarOrderSetting);
+  const [hiddenToolbarGroups] = useSetting(toolbarHidden);
+  const [toolbarDisplayMode] = useSetting(toolbarMode);
+  const [smartTyping] = useSetting(smartTypingSetting);
+  const [focusHidesToolbar] = useSetting(focusHideToolbar);
+  // Preferences can change while this writer is open: calculate all three lists per render.
+  const TOOLBAR_ORDER = configuredToolbarOrder(savedToolbarOrder, hiddenToolbarGroups);
+  const OVERFLOW_ORDER = configuredOverflowOrder(savedToolbarOrder, hiddenToolbarGroups);
+  const ALWAYS_VISIBLE = configuredAlwaysVisible(savedToolbarOrder, hiddenToolbarGroups);
   const actionCtxRef = useRef<AppContext>(appContext);
   const documentFontOptions = useDocumentFontOptions();
   const focusModeRef = useRef(focusMode);
@@ -227,9 +236,6 @@ export function Writer({
   ) {
     analysisRevisionRef.current.revision = item.contentRevision ?? 0;
   }
-  const [proseRules, setProseRules] = useState<ProseRules>(defaultProseRules);
-  const proseRulesRef = useRef(proseRules);
-  proseRulesRef.current = proseRules;
   const [proseIssues, setProseIssues] = useState<ProseIssue[]>([]);
   const [prosePending, setProsePending] = useState(false);
   const [proseUnavailable, setProseUnavailable] = useState(false);
@@ -243,7 +249,7 @@ export function Writer({
   pageStatusRef.current = onPageStatus;
   const interfaceFont = useInterfaceFont();
   const editorLook = editorSettings(documentSettings);
-  const defaultFont = documentFontStack(editorLook.font, interfaceFont);
+  const defaultFont = documentFontStack(editorLook.font, interfaceFont, documentSettings?.screenFont);
   const defaultSize = editorLook.fontSize;
   const defaultLine = editorLook.lineSpacing;
   const [localLayout, setLocalLayout] = useState<PageLayout>({
@@ -281,7 +287,7 @@ export function Writer({
   const setLayout = (patch: Partial<PageLayout>) => {
     const next = { ...layout, ...patch };
     setLocalLayout(next);
-    onLayoutChange?.(next);
+    onLayoutChange?.(next, patch.margins ? exportMarginsFromScreen(patch.margins) : undefined);
   };
   const [pages, setPages] = useState(1);
   const [currentPage, setCurrentPage] = useState(1);
@@ -314,7 +320,7 @@ export function Writer({
   panelOpenRef.current = panel !== null;
   // Only the single-pane bar hides in focus mode: split view's shared bar (toolbarTarget set) stays
   // visible, so neither pane jumps and the bar never covers the pane headers.
-  const hidesBar = focusMode && showToolbar && toolbarTarget === undefined;
+  const hidesBar = focusMode && focusHidesToolbar && showToolbar && toolbarTarget === undefined;
   const reveal = useCallback((byKey: boolean) => {
     window.clearTimeout(hideTimer.current);
     hideTimer.current = undefined;
@@ -476,7 +482,11 @@ export function Writer({
     }
   };
   const geometry = paperGeometry(layout);
-  const shownMargin = rulerPreview?.kind === "margin" ? rulerPreview.nextValue : geometry.margin;
+  const linked = marginsLinked(layout);
+  const shownMargins =
+    rulerPreview?.kind === "margin" && rulerPreview.edge
+      ? withEdge(geometry.margins, rulerPreview.edge, rulerPreview.nextValue, linked)
+      : geometry.margins;
   const shownTopGap = rulerPreview?.kind === "topGap" ? rulerPreview.nextValue : geometry.topGap;
   const startRulerDrag = (
     kind: RulerDrag["kind"],
@@ -494,8 +504,8 @@ export function Writer({
       startX: event.clientX,
       scale: (layout.zoom / 100) * (layout.mode === "pages" ? fitScale : 1),
       startY: event.clientY,
-      startValue: kind === "margin" ? geometry.margin : geometry.topGap,
-      nextValue: kind === "margin" ? geometry.margin : geometry.topGap,
+      startValue: kind === "margin" && edge ? geometry.margins[edge] : geometry.topGap,
+      nextValue: kind === "margin" && edge ? geometry.margins[edge] : geometry.topGap,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
     rulerDragRef.current = drag;
@@ -505,7 +515,7 @@ export function Writer({
     const drag = rulerDragRef.current;
     if (!drag) return;
     const nextValue = drag.kind === "margin"
-      ? Math.min(192, Math.max(24, drag.startValue + (((drag.axis === "y" ? event.clientY - drag.startY : event.clientX - drag.startX)) / drag.scale) * (drag.edge === "left" ? 1 : -1)))
+      ? Math.min(192, Math.max(48, drag.startValue + (((drag.axis === "y" ? event.clientY - drag.startY : event.clientX - drag.startX)) / drag.scale) * (drag.edge === "left" || drag.edge === "top" ? 1 : -1)))
       : Math.min(200, Math.max(0, drag.startValue + (event.clientY - drag.startY) / drag.scale));
     const updated = { ...drag, nextValue };
     rulerDragRef.current = updated;
@@ -516,7 +526,7 @@ export function Writer({
     const drag = rulerDragRef.current;
     if (drag && drag.nextValue !== drag.startValue) {
       setLayout(drag.kind === "margin"
-        ? { margin: Math.round(drag.nextValue) }
+        ? { margins: withEdge(geometry.margins, drag.edge!, Math.round(drag.nextValue), linked) }
         : { topGap: Math.round(drag.nextValue) });
     }
     rulerDragRef.current = null;
@@ -531,8 +541,8 @@ export function Writer({
     event.preventDefault();
     const step = event.shiftKey ? 24 : 6;
     const direction = (event.key === "ArrowRight" ? 1 : -1) * (edge === "left" ? 1 : -1);
-    const next = event.key === "Home" ? 24 : event.key === "End" ? 192 : Math.min(192, Math.max(24, Math.round(layout.margin) + direction * step));
-    setLayout({ margin: next });
+    const next = event.key === "Home" ? 48 : event.key === "End" ? 192 : Math.min(192, Math.max(48, Math.round(geometry.margins[edge]) + direction * step));
+    setLayout({ margins: withEdge(geometry.margins, edge, next, linked) });
   };
   // Side ruler: the top marker (edge "left" in the drag maths) grows the margin when dragged down.
   const adjustMarginWithSideKey = (event: ReactKeyboardEvent<HTMLDivElement>, edge: "top" | "bottom") => {
@@ -540,8 +550,8 @@ export function Writer({
     event.preventDefault();
     const step = event.shiftKey ? 24 : 6;
     const direction = (event.key === "ArrowDown" ? 1 : -1) * (edge === "top" ? 1 : -1);
-    const next = event.key === "Home" ? 24 : event.key === "End" ? 192 : Math.min(192, Math.max(24, Math.round(layout.margin) + direction * step));
-    setLayout({ margin: next });
+    const next = event.key === "Home" ? 48 : event.key === "End" ? 192 : Math.min(192, Math.max(48, Math.round(geometry.margins[edge]) + direction * step));
+    setLayout({ margins: withEdge(geometry.margins, edge, next, linked) });
   };
   const adjustTopGapWithKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown" && event.key !== "Home" && event.key !== "End") return;
@@ -556,7 +566,7 @@ export function Writer({
   const writerRootRef = useRef<HTMLDivElement>(null);
   const editorExtensions = useMemo(
     () => [
-      ...documentExtensions(),
+      ...documentExtensions({ smart: smartTyping }),
       KeyCaretInView,
       Pagination,
       FocusMode.configure({ enabled: () => focusModeRef.current }),
@@ -566,7 +576,6 @@ export function Writer({
           entryId: itemRef.current.id,
           revision: analysisRevisionRef.current.revision,
         }),
-        getRules: () => proseRulesRef.current,
         getDismissed: () => dismissedIssuesRef.current,
         onIssues: (issues) => {
           setProseIssues(issues);
@@ -577,12 +586,12 @@ export function Writer({
         onUnavailable: () => setProseUnavailable(true),
       }),
       indentKeys(
-        () => settingsRef.current?.font === "mono",
+        () => onScreenFace(settingsRef.current) === "mono",
         () => (settingsRef.current?.firstLineIndent ? 0.5 : 0),
       ),
       Placeholder.configure({ placeholder: "" }),
     ],
-    [],
+    [smartTyping],
   );
   const editorProps = useMemo<EditorProps>(
     () => ({
@@ -605,11 +614,13 @@ export function Writer({
           if (!cellAround($position)) return false;
           const rect = root.getBoundingClientRect();
           mouse.preventDefault();
-          view.dispatch(
-            view.state.tr
-              .setSelection(TextSelection.near($position, 1))
-              .scrollIntoView(),
-          );
+          if (!(view.state.selection instanceof CellSelection)) {
+            view.dispatch(
+              view.state.tr
+                .setSelection(TextSelection.near($position, 1))
+                .scrollIntoView(),
+            );
+          }
           setTableMenuAt({
             x: mouse.clientX - rect.left,
             y: mouse.clientY - rect.top,
@@ -626,6 +637,19 @@ export function Writer({
           event.preventDefault();
           runAction(boundAction.id, actionCtxRef.current);
           return true;
+        }
+        // A formatting action rebound away from its default key: the old key does nothing
+        // (swallowed before the editor library's own key map sees it).
+        if (!boundAction) {
+          const pressed = parseChord(event);
+          const moved = allActions().some(
+            (a) => a.where === "editor" && !a.fixedChord && a.defaultChord && shortcutsRef.current[a.id] &&
+              sameChord(a.defaultChord, pressed),
+          );
+          if (moved) {
+            event.preventDefault();
+            return true;
+          }
         }
         const activeEditor = editorRef.current;
         if (
@@ -648,7 +672,7 @@ export function Writer({
         }
         if (
           event.key === "Tab" &&
-          settingsRef.current?.font === "mono" &&
+          onScreenFace(settingsRef.current) === "mono" &&
           activeEditor
         ) {
           event.preventDefault();
@@ -679,6 +703,8 @@ export function Writer({
     editorProps,
     onUpdate: ({ editor, transaction }) => {
       if (transaction.docChanged) {
+        const content = editor.getJSON();
+        initialContentRef.current = content;
         if (analysisRevisionRef.current.entryId === itemRef.current.id)
           analysisRevisionRef.current.revision += 1;
         else
@@ -686,7 +712,7 @@ export function Writer({
             entryId: itemRef.current.id,
             revision: (itemRef.current.contentRevision ?? 0) + 1,
           };
-        onEdit(editor.getJSON(), editor.getText(), transaction);
+        onEdit(content, editor.getText(), transaction);
       }
     },
     onSelectionUpdate: ({ editor }) => {
@@ -694,8 +720,9 @@ export function Writer({
       onSelectionChange?.(editor);
     },
     onTransaction: () => render((x) => x + 1),
-  });
+  }, [smartTyping]);
   editorRef.current = editor;
+  const restartPerSection = documentSettings?.noteNumbering === "per-section";
   useEffect(() => {
     if (!editor) return;
     const numberReferences = () => {
@@ -705,7 +732,9 @@ export function Writer({
         .forEach((el) => {
           const id = el.dataset.footnoteId ?? "";
           if (!seen.has(id)) seen.set(id, seen.size + 1);
-          const number = footnoteNumbers?.[id] ?? seen.get(id)!;
+          // Per-section numbering: this editor holds one section, so its own order restarts at 1.
+          const number =
+            (restartPerSection ? undefined : footnoteNumbers?.[id]) ?? seen.get(id)!;
           el.textContent = String(number);
           el.setAttribute("aria-label", `Edit footnote ${number}`);
           el.setAttribute("role", "button");
@@ -716,7 +745,7 @@ export function Writer({
     return () => {
       editor.off("transaction", numberReferences);
     };
-  }, [editor, footnoteNumbers]);
+  }, [editor, footnoteNumbers, restartPerSection]);
   const footnotePaper = useRef<HTMLDivElement>(null);
   const footnoteMeasure = useRef<HTMLDivElement>(null);
   const [editingNote, setEditingNote] = useState<string | null>(null);
@@ -755,7 +784,7 @@ export function Writer({
     setProsePage(0);
     if (!editor) return;
     editor.view.dispatch(editor.state.tr.setMeta(proseCheckKey, "refresh"));
-  }, [editor, proseRules, dismissedIssues, item.id, proseCheck]);
+  }, [editor, dismissedIssues, item.id, proseCheck]);
   const referencedIds: string[] = [];
   editor?.state.doc.descendants((node) => {
     const id =
@@ -767,6 +796,10 @@ export function Writer({
     const note = footnotes?.find((item) => item.id === id);
     return note ? [note] : [];
   });
+  // Rows show the same numbers as the markers: section-local when numbering restarts per section.
+  const numberedNotes = restartPerSection
+    ? notes.map((note) => ({ ...note, number: referencedIds.indexOf(note.id) + 1 }))
+    : notes;
   const notesKey = JSON.stringify(notes);
   const { plan: footnotePlan, overlong: hasOverlongFootnote } =
     useFootnoteLayout({
@@ -827,6 +860,7 @@ export function Writer({
     link: () => actionCtxRef.current.writer?.link(),
     comment: () => actionCtxRef.current.writer?.comment(),
     zoomStep: (d) => actionCtxRef.current.writer?.zoomStep(d),
+    togglePageView: () => actionCtxRef.current.writer?.togglePageView(),
   });
   useEffect(() => {
     if (!editor) return;
@@ -1004,9 +1038,13 @@ export function Writer({
     linkActive,
     tableActive,
     documentSettings?.font,
+    documentSettings?.screenFont,
     layout.mode,
     overflowCount,
     showToolbar,
+    savedToolbarOrder,
+    hiddenToolbarGroups,
+    toolbarDisplayMode,
     toolbarTarget,
   ]);
   useEffect(() => {
@@ -1014,7 +1052,7 @@ export function Writer({
     const observer = new ResizeObserver(() => fitToolbar());
     observer.observe(barEl);
     return () => observer.disconnect();
-  }, [editor, barEl]);
+  }, [editor, barEl, savedToolbarOrder, hiddenToolbarGroups, toolbarDisplayMode]);
   if (!editor) return null;
   // What actions can reach in this writer: the app's context plus this editor and its chrome.
   const actionCtx: AppContext = {
@@ -1049,6 +1087,7 @@ export function Writer({
           : [...steps].reverse().find((n) => n < layout.zoom);
         if (next) setLayout({ zoom: next });
       },
+      togglePageView: () => setLayout({ mode: layout.mode === "pages" ? "continuous" : "pages" }),
     },
   };
   actionCtxRef.current = actionCtx;
@@ -1073,6 +1112,7 @@ export function Writer({
   // Page variables are set on the viewport as well as the paper, so the ruler
   // (a sibling of the paper) resolves --page-width to the same box.
   const pageVars = {
+    "--paper-zoom": layout.zoom / 100,
     "--document-font": defaultFont,
     "--document-size": `${defaultSize}pt`,
     "--document-line": defaultLine,
@@ -1080,6 +1120,10 @@ export function Writer({
     "--page-width": `${geometry.width}px`,
     "--page-height": `${geometry.height}px`,
     "--page-margin": `${geometry.margin}px`,
+    "--page-margin-top": `${geometry.margins.top}px`,
+    "--page-margin-right": `${geometry.margins.right}px`,
+    "--page-margin-bottom": `${geometry.margins.bottom}px`,
+    "--page-margin-left": `${geometry.margins.left}px`,
     "--page-top-gap": `${shownTopGap}px`,
     "--content-width": `${geometry.contentWidth}px`,
     "--content-height": `${geometry.contentHeight}px`,
@@ -1124,9 +1168,9 @@ export function Writer({
       <span className="toolbar-label" aria-hidden="true">
         {visibleLabel(label)}
       </span>
-      {inMore && (hintForLabel(label) || (visibleLabel(label) === "Strikethrough" ? "⇧⌘S" : "")) && (
+      {inMore && hintForLabel(label) && (
         <span className="popover-shortcut row-trail" aria-hidden="true">
-          {hintForLabel(label) || (visibleLabel(label) === "Strikethrough" ? "⇧⌘S" : "")}
+          {hintForLabel(label)}
         </span>
       )}
     </>
@@ -1150,6 +1194,7 @@ export function Writer({
       aria-pressed={t.active}
       onClick={(e) => {
         t.run();
+        if (inMore) setPanel(null);
         // Tiptap's focus() defers view.focus() one frame; for a pointer click
         // focus now so a key typed right after does not land on this button.
         // Keyboard activation (detail 0) keeps its old behaviour.
@@ -1224,8 +1269,6 @@ export function Writer({
         proseIssues,
         dismissedIssues,
         setDismissedIssues,
-        proseRules,
-        setProseRules,
         prosePending,
         proseUnavailable,
         prosePage,
@@ -1258,9 +1301,22 @@ export function Writer({
               panelTriggers.current.more = el;
             }}
           >
-            {TOOLBAR_ORDER.filter((id) => hidden.includes(id)).map((group) =>
-              renderGroup(group, true),
-            )}
+            <div
+              onClickCapture={(event) => {
+                if (!(event.target instanceof Element)) return;
+                const target = event.target;
+                const morePopover = target.closest(".toolbar-popover.is-more");
+                const panelAnchor = target.closest("[data-toolbar-panel]");
+                if (panelAnchor && morePopover && panelAnchor !== morePopover.parentElement) return;
+                // React flushes a capture-phase update before the bubble phase, and with Reduce Motion the
+                // popover then unmounts at once, so the item's own onClick would never run: close after the click.
+                if (target.closest("[data-popover-item]")) window.setTimeout(() => setPanel((p) => (p === "more" ? null : p)), 0);
+              }}
+            >
+              {TOOLBAR_ORDER.filter((id) => hidden.includes(id)).map((group) =>
+                renderGroup(group, true),
+              )}
+            </div>
           </PanelButton>
         );
     }
@@ -1287,7 +1343,7 @@ export function Writer({
       {groupBody(id, inMore)}
     </span>
   );
-  const bar = showToolbar ? (
+  const bar = showToolbar && toolbarDisplayMode === "bar" ? (
     <div
       className="format-bar bar bar-main gap-0"
       role="toolbar"
@@ -1327,6 +1383,7 @@ export function Writer({
       {toolbarTarget === undefined
         ? bar
         : toolbarTarget && bar && createPortal(bar, toolbarTarget)}
+      {showToolbar && toolbarDisplayMode === "selection" && editor && <SelectionBar editor={editor} ctx={actionCtx} />}
       <div className="writer-scroll">
         {header && <div className="writer-slot">{header}</div>}
         {layout.mode === "pages" && hasOverlongFootnote && (
@@ -1370,8 +1427,8 @@ export function Writer({
               aria-label="Page margin ruler"
               style={{ zoom: pageStyle.zoom }}
             >
-              <div className="ruler-band ruler-band--left" style={{ width: shownMargin }} aria-hidden="true" />
-              <div className="ruler-band ruler-band--right" style={{ width: shownMargin }} aria-hidden="true" />
+              <div className="ruler-band ruler-band--left" style={{ width: shownMargins.left }} aria-hidden="true" />
+              <div className="ruler-band ruler-band--right" style={{ width: shownMargins.right }} aria-hidden="true" />
               <div className="ruler-ticks" aria-hidden="true">
                 {Array.from({ length: Math.floor(geometry.width / 12) + 1 }, (_, i) => (
                   <span
@@ -1386,13 +1443,13 @@ export function Writer({
               <div
                 className="ruler-margin-marker ruler-margin-marker--left"
                 role="slider"
-                aria-label="Adjust left and right margins from the left"
-                aria-valuemin={24}
+                aria-label="Adjust left page margin"
+                aria-valuemin={48}
                 aria-valuemax={192}
-                aria-valuenow={Math.round(shownMargin)}
-                aria-valuetext={`${(shownMargin / 96).toFixed(2)} inches`}
+                aria-valuenow={Math.round(shownMargins.left)}
+                aria-valuetext={`${(shownMargins.left / 96).toFixed(2)} inches`}
                 tabIndex={0}
-                style={{ left: shownMargin - RULER_MARKER_HALF }}
+                style={{ left: shownMargins.left - RULER_MARKER_HALF }}
                 onPointerDown={(event) => startRulerDrag("margin", "left", event)}
                 onPointerMove={updateRulerDrag}
                 onPointerUp={finishRulerDrag}
@@ -1402,13 +1459,13 @@ export function Writer({
               <div
                 className="ruler-margin-marker ruler-margin-marker--right"
                 role="slider"
-                aria-label="Adjust left and right margins from the right"
-                aria-valuemin={24}
+                aria-label="Adjust right page margin"
+                aria-valuemin={48}
                 aria-valuemax={192}
-                aria-valuenow={Math.round(shownMargin)}
-                aria-valuetext={`${(shownMargin / 96).toFixed(2)} inches`}
+                aria-valuenow={Math.round(shownMargins.right)}
+                aria-valuetext={`${(shownMargins.right / 96).toFixed(2)} inches`}
                 tabIndex={0}
-                style={{ right: shownMargin - RULER_MARKER_HALF }}
+                style={{ right: shownMargins.right - RULER_MARKER_HALF }}
                 onPointerDown={(event) => startRulerDrag("margin", "right", event)}
                 onPointerMove={updateRulerDrag}
                 onPointerUp={finishRulerDrag}
@@ -1454,7 +1511,6 @@ export function Writer({
               <PageLabels
                 pages={pages}
                 geometry={geometry}
-                margin={shownMargin}
                 settings={exportSettings(documentSettings)}
                 templateId={templateId}
               />
@@ -1467,9 +1523,8 @@ export function Writer({
                   key={page}
                   pageIndex={page}
                   geometry={geometry}
-                  margin={shownMargin}
                   onDragStart={(event, edge) =>
-                    startRulerDrag("margin", edge === "top" ? "left" : "right", event, "y")}
+                    startRulerDrag("margin", edge, event, "y")}
                   onDragMove={updateRulerDrag}
                   onDragEnd={finishRulerDrag}
                   onDragCancel={cancelRulerDrag}
@@ -1480,8 +1535,8 @@ export function Writer({
             {notes.length > 0 && layout.mode === "continuous" && (
               <FootnoteBlock
                 className="footnote-area"
-                label="Footnotes"
-                notes={notes}
+                label={noteAreaLabel(documentSettings?.notes ?? "foot")}
+                notes={numberedNotes}
                 editingId={editingNote}
                 onEdit={setEditingNote}
                 onEditEnd={() => setEditingNote(null)}
@@ -1508,14 +1563,14 @@ export function Writer({
             {layout.mode === "pages" &&
               footnotePlan?.pages.map((group) => {
                 const groupNotes = group.ids.flatMap((id) =>
-                  notes.filter((note) => note.id === id),
+                  numberedNotes.filter((note) => note.id === id),
                 );
                 if (!groupNotes.length) return null;
                 return (
                   <FootnoteBlock
                     key={group.page}
                     className="page-footnotes"
-                    label={`Footnotes, page ${group.page + 1}`}
+                    label={`${noteAreaLabel(documentSettings?.notes ?? "foot")}, page ${group.page + 1}`}
                     style={{
                       left: geometry.margin,
                       top:

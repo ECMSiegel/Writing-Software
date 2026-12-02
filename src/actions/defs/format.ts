@@ -4,7 +4,7 @@ import type { AppContext } from "../context";
 type Chain = ReturnType<NonNullable<AppContext["editor"]>["chain"]>;
 const format = (id: string, label: string, order: number, run: (c: Chain) => void,
   extra: { defaultChord?: { key: string; meta?: boolean; shift?: boolean; alt?: boolean }; checked?: (ctx: AppContext) => boolean } = {}) =>
-  defineAction({ id, label, group: "Format", where: "editor", order, fixedChord: !!extra.defaultChord,
+  defineAction({ id, label, group: "Format", where: "editor", order,
     defaultChord: extra.defaultChord, checked: extra.checked,
     enabled: (ctx) => !!ctx.editor, run: (ctx) => { if (ctx.editor) run(ctx.editor.chain().focus()); } });
 const active = (name: string, attrs?: Record<string, unknown>) => (ctx: AppContext) => !!ctx.editor?.isActive(name, attrs);
@@ -12,8 +12,8 @@ const active = (name: string, attrs?: Record<string, unknown>) => (ctx: AppConte
 format("bold", "Bold", 10, (c) => c.toggleBold().run(), { defaultChord: { key: "b", meta: true }, checked: active("bold") });
 format("italic", "Italic", 20, (c) => c.toggleItalic().run(), { defaultChord: { key: "i", meta: true }, checked: active("italic") });
 format("underline", "Underline", 30, (c) => c.toggleUnderline().run(), { defaultChord: { key: "u", meta: true }, checked: active("underline") });
-// Strikethrough has no key here: its editor-library key (Shift+Cmd+S) is also Take snapshot's.
-format("strikethrough", "Strikethrough", 40, (c) => c.toggleStrike().run(), { checked: active("strike") });
+// Strikethrough keeps Shift+Cmd+S (owner, 2026-12-01); Take snapshot moved to Option+Cmd+S.
+format("strikethrough", "Strikethrough", 40, (c) => c.toggleStrike().run(), { defaultChord: { key: "s", meta: true, shift: true }, checked: active("strike") });
 format("bulletList", "Bullet list", 50, (c) => c.toggleBulletList().run(), { defaultChord: { key: "8", meta: true, shift: true }, checked: active("bulletList") });
 format("orderedList", "Numbered list", 60, (c) => c.toggleOrderedList().run(), { defaultChord: { key: "7", meta: true, shift: true }, checked: active("orderedList") });
 format("blockquote", "Block quote", 70, (c) => c.toggleBlockquote().run(), { defaultChord: { key: "b", meta: true, shift: true }, checked: active("blockquote") });

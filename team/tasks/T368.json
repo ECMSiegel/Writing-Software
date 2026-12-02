@@ -1,0 +1,113 @@
+{
+  "id": "T368",
+  "title": "MIY MY21 -- Duplicate a project or a section",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY21 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY21.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src/actions/defs/duplicate.ts",
+    "src/organization/duplicate.test.ts",
+    "src/organization/duplicate.ts",
+    "tests/my-duplicate.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY21.md",
+    "src/actions/core.ts",
+    "src/components/ContextMenu.tsx",
+    "src/actions/targetActions.test.ts",
+    "src/components/ProjectSidebar.tsx",
+    "src/components/ProjectLibrary.tsx"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:43+00:00",
+  "claimed_at": "2026-12-02T00:49:00+00:00",
+  "updated_at": "2026-12-02T04:02:49+00:00",
+  "handoff": {
+    "by": "agent-16d8",
+    "at": "2026-12-01T22:50:38+00:00",
+    "text": "Reject: project duplication copies only inline image asset IDs in src/actions/defs/duplicate.ts. It clones research metadata containing source.pdf.assetId and source.snapshot.assetId but does not stage those PDF/HTML bytes. storage.readPdf and storage.readPageCopy scope asset lookup to the new project id, so copied projects retain broken research attachments. Please copy PDF and page-copy bytes with focused coverage for both. Focused UNIT freshly passed 2 files / 7 tests. Worker reports named E2E passed 2/2; reviewer could not rerun because T370 holds serial lock. Preserving referenced project assets is part of duplicating the project."
+  },
+  "review": {
+    "by": "agent-9914",
+    "at": "2026-12-02T04:02:49+00:00",
+    "verdict": "approved",
+    "note": "Focused duplicate unit tests pass (4/4); implementation and attachment-copy recovery handoff reviewed. Approval provisional for required Opus audit. Native Rust/WebKit attachment round trips remain outside this review evidence."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:43+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:59:40+00:00",
+      "agent": "agent-0f8c",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:59:58+00:00",
+      "agent": "agent-0f8c",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:23:50+00:00",
+      "agent": "agent-ae2d",
+      "event": "released from agent-0f8c",
+      "note": "Released from agent-0f8c by agent-ae2d. Registered paths may hold uncommitted edits; check them before continuing."
+    },
+    {
+      "at": "2026-12-01T21:38:30+00:00",
+      "agent": "agent-0b13",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:39:52+00:00",
+      "agent": "agent-0b13",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:25:39+00:00",
+      "agent": "agent-0b13",
+      "event": "review requested",
+      "note": "Implemented duplicate section/fragment/project actions and wired targets from ProjectSidebar (section/fragment) and ProjectLibrary (project) row menus; corrected fragment label and browser spec locators. Evidence: focused vitest targetActions + duplicate tests 7/7 pass; isolated vite production build passed; isolated my-duplicate Playwright spec passed 2/2; git diff --check clean for all registered T368 paths. Broader UNIT last rerun 48/49; sole failure is concurrent T362 src/shortcuts/shortcuts.test.ts appStorage round-trip. npx tsc -b likewise reports only concurrent T362 keyset.ts/keyset.test.ts/ShortcutsSettings.tsx errors. Research PDF/page-copy attachments are not copied because implementation requires T380-owned storage API; documented in MY21 notes for reviewer. Ready for Opus review."
+    },
+    {
+      "at": "2026-12-01T22:50:38+00:00",
+      "agent": "agent-16d8",
+      "event": "rejected",
+      "note": "Reject: project duplication copies only inline image asset IDs in src/actions/defs/duplicate.ts. It clones research metadata containing source.pdf.assetId and source.snapshot.assetId but does not stage those PDF/HTML bytes. storage.readPdf and storage.readPageCopy scope asset lookup to the new project id, so copied projects retain broken research attachments. Please copy PDF and page-copy bytes with focused coverage for both. Focused UNIT freshly passed 2 files / 7 tests. Worker reports named E2E passed 2/2; reviewer could not rerun because T370 holds serial lock. Preserving referenced project assets is part of duplicating the project."
+    },
+    {
+      "at": "2026-12-02T00:49:00+00:00",
+      "agent": "agent-0b13",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T00:49:01+00:00",
+      "agent": "agent-0b13",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T00:54:44+00:00",
+      "agent": "agent-0b13",
+      "event": "review requested",
+      "note": "Repaired project duplication to preserve PDFs (source and standalone Research) and saved-page HTML using existing storage APIs. Fail-first attachment test confirmed omission breaks copied assets; focused unit tests 8/8, TSC, Prettier, diff check pass; fresh preview build and project duplication E2E 2/2 pass. Native Rust/WebKit attachment round trips not run. Ready for review."
+    },
+    {
+      "at": "2026-12-02T04:02:49+00:00",
+      "agent": "agent-9914",
+      "event": "approved",
+      "note": "Focused duplicate unit tests pass (4/4); implementation and attachment-copy recovery handoff reviewed. Approval provisional for required Opus audit. Native Rust/WebKit attachment round trips remain outside this review evidence."
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "id": "T452",
+  "title": "MIY MY66 -- A long quote inserted at the end of a block quotation goes after it (owner decision 25)",
+  "description": "Owner decision 2026-12-02 (25). Found by the Opus review of T430 (notes/MY44g.md, question 8): inserting a research note quote of 100+ words with the caret at the end of an existing block quotation produces a blockquote nested inside it. It must be inserted after the quotation as its own block quote, with its citation footnote kept inside the new quote. Short quotes (inline) are unchanged. Find the insert code (insertResearchNote and the block-quote rule), fix it there, unit test seen failing first, and a browser step in tests/my-defects-app.spec.ts or a new spec. The result must pass the Rust rich-text save check (no nested structure it refuses). Sonnet or Haiku; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 3,
+  "depends_on": [],
+  "files": [
+    "src/editor/insertQuote.ts",
+    "src/editor/insertQuote.test.ts",
+    "tests/my-quote-insert.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY66.md",
+    "src/App.tsx"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T08:58:37+00:00",
+  "claimed_at": "2026-12-02T09:06:57+00:00",
+  "updated_at": "2026-12-02T09:18:36+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-0c25",
+    "at": "2026-12-02T09:18:36+00:00",
+    "verdict": "approved",
+    "note": "APPROVE. App.tsx hunk is only the import + 3-line insert in insertResearchNote; epoch guards/restore untouched. Probe with real Tiptap editor + validateProject: caret start/middle/end, last quote in doc, quote in list item (stays in item), quote in table cell (stays in cell), list in quote in cell, nested quotes (after outermost) all give valid sibling quotes; Rust check allows blockquote under doc/blockquote/listItem/tableCell. Fail-first by reasoning+probe: old path gives blockquote[paragraph,blockquote], so spec's 'blockquote blockquote' count 0 and first-quote toHaveText fail on old code. Ran: tsc -b clean; vitest src/editor 293 passed; slot: my-quote-insert + my-defects-app passed; research.spec.ts:446 fails deterministically (Markdown bibliography line gets a trailing period, line 519) -- not T452, another task's export change. Notes: (1) selection inside a quote is now kept and the quote goes after it (old path replaced it); outside a quote unchanged -- accepted as non-destructive. (2) footnote record stays in research.footnotes after undo (pre-existing, hidden, needed for redo). Review notes appended to notes/MY66.md."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T08:58:37+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:06:57+00:00",
+      "agent": "agent-ff1e",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:07:04+00:00",
+      "agent": "agent-ff1e",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:12:22+00:00",
+      "agent": "agent-ff1e",
+      "event": "review requested",
+      "note": "positionAfterOuterQuote in insertQuote.ts wired in App.tsx insertResearchNote; tsc clean; vitest src/editor 293 passed; my-quote-insert.spec 1 passed"
+    },
+    {
+      "at": "2026-12-02T09:18:36+00:00",
+      "agent": "agent-0c25",
+      "event": "approved",
+      "note": "APPROVE. App.tsx hunk is only the import + 3-line insert in insertResearchNote; epoch guards/restore untouched. Probe with real Tiptap editor + validateProject: caret start/middle/end, last quote in doc, quote in list item (stays in item), quote in table cell (stays in cell), list in quote in cell, nested quotes (after outermost) all give valid sibling quotes; Rust check allows blockquote under doc/blockquote/listItem/tableCell. Fail-first by reasoning+probe: old path gives blockquote[paragraph,blockquote], so spec's 'blockquote blockquote' count 0 and first-quote toHaveText fail on old code. Ran: tsc -b clean; vitest src/editor 293 passed; slot: my-quote-insert + my-defects-app passed; research.spec.ts:446 fails deterministically (Markdown bibliography line gets a trailing period, line 519) -- not T452, another task's export change. Notes: (1) selection inside a quote is now kept and the quote goes after it (old path replaced it); outside a quote unchanged -- accepted as non-destructive. (2) footnote record stays in research.footnotes after undo (pre-existing, hidden, needed for redo). Review notes appended to notes/MY66.md."
+    }
+  ]
+}

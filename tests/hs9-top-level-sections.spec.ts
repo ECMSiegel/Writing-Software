@@ -105,12 +105,11 @@ test("add, fill, rename, reload, read, export, move into, delete a top-level sec
   await expect(page.locator(".sidebar-groups > .sidebar-group").first()).not.toHaveAttribute("data-group", "manuscript");
   inOrder(await plainText(page), ["Alpha body", "Beta body", "Gamma body", "Opening body"]);
 
-  // Delete the section: confirm, safety snapshot, entries land under Manuscript.
+  // Delete the section: keep a safety snapshot and move entries under Manuscript.
   await custom(page).locator(".group-title").click({ button: "right" });
   await item(page, "Delete").click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Its entries move to Manuscript");
-  await dialog.getByRole("button", { name: "Delete header" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await expect(custom(page)).toHaveCount(0);
   // The section sat above Manuscript, so its entries keep their place: first.
   expect(await rows(manuscript(page))).toEqual(["Alpha", "Beta", "Gamma", "Opening"]);
@@ -297,9 +296,10 @@ test("a custom header's colour is picked from its menu by mouse and keyboard and
   expect(await menu(page).getByRole("menuitem").allTextContents()).toEqual([
     "Collapse", "Move up", "Move down", "New section", "Add header", "Rename", "Delete",
   ]);
-  await expect(swatchRow(page).getByRole("menuitemradio")).toHaveCount(8);
+  // Eight swatches plus the ninth "Custom colour" slot (MY17, ContextMenu onCustom; tests/my-appearance.spec.ts:70).
+  await expect(swatchRow(page).getByRole("menuitemradio")).toHaveCount(9);
   expect(await swatchRow(page).getByRole("menuitemradio").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label"))))
-    .toEqual(["Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Indigo", "Purple"]);
+    .toEqual(["Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Indigo", "Purple", "Custom colour"]);
   await expect(swatch(page, "Blue")).toHaveAttribute("aria-checked", "true");
   await expect(swatch(page, "Purple")).toHaveAttribute("aria-checked", "false");
   await settledMenu(page);
@@ -320,7 +320,8 @@ test("a custom header's colour is picked from its menu by mouse and keyboard and
   await page.reload();
   await expect(custom(page)).toHaveAttribute("data-tint", "purple");
   await expect(custom(page).locator(".group-title svg").first()).toHaveCSS("color", purple);
-  // Keyboard: Shift+F10, the row is one stop in the Up/Down order, Right x2 wraps Purple -> Red -> Orange.
+  // Keyboard: Shift+F10, the row is one stop in the Up/Down order, Right x3 goes Purple -> Custom colour
+  // (the ninth slot) -> Red (wraps) -> Orange.
   await custom(page).locator(".group-title").focus();
   await page.keyboard.press("Shift+F10");
   await expect(menu(page)).toBeVisible();
@@ -330,6 +331,8 @@ test("a custom header's colour is picked from its menu by mouse and keyboard and
   await expect(menu(page)).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(swatch(page, "Purple")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(swatch(page, "Custom colour")).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(swatch(page, "Red")).toBeFocused();
   await page.keyboard.press("ArrowRight");

@@ -1,0 +1,113 @@
+{
+  "id": "T439",
+  "title": "MIY MY16b -- Menu bar: Quit must flush saves; standard Mac items; Settings on Projects page (Opus audit of T363)",
+  "description": "From the Opus audit of T363: the section 'Opus audit, 2026-12-01' at the end of docs/agent-work/2026-12-01-make-it-yours/notes/MY16.md has seven numbered required changes with files and lines. FIRST, risk to saved writing: the menu's Quit uses PredefinedMenuItem::quit, which terminates without ExitRequested, so the app's save flush (folio:quit-requested, queue.flush, finish_quit) never runs: make Quit an ordinary item with Cmd+Q that calls app.exit(0) in on_menu_event so ExitRequested fires. Then: add back Services, Hide, Hide Others, Show All, Minimize, Zoom, Close Window, Full Screen and set the Window menu for NSApp; Settings must open from the Projects page (palette too; spec); Cmd+comma and 'Settings...' declared in src/actions/defs/go.ts, not typed in menuModel.ts; do not rebuild the native menu when the model is unchanged; a key without Cmd or Ctrl shows as a label only; Space accelerator bug; a real test of model-to-menu conversion through a pure function. Do not launch the app; debug compile with scripts/test-slot.sh --slot1. Any agent; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "src-tauri/src/menu.rs",
+    "src/actions/menuModel.ts",
+    "src/actions/menuModel.test.ts",
+    "src/app/overlays/MenuBridge.tsx",
+    "src/actions/defs/go.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY16b.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T04:38:41+00:00",
+  "claimed_at": "2026-12-02T09:15:16+00:00",
+  "updated_at": "2026-12-02T09:25:43+00:00",
+  "handoff": {
+    "by": "agent-c6ee",
+    "at": "2026-12-02T09:14:16+00:00",
+    "text": "REJECT (re-review; details in notes/MY16b.md \"Opus re-review, 2026-12-02\"). Correction: my first change 1 was wrong in mechanism; Tauri builders drop an unreadable key with .parse().ok() (menu/normal.rs:65, check.rs:68), so the menu never failed. Keep the menuModel.ts key filter. Required: (1) Insert page break must not get a native Shift+Enter accelerator: the editor keymap already handles it (pageBreakKeys.ts:47); a menu key equivalent would either double-insert or catch Shift+Return in footnotes, comments, Settings fields, dialogs and the palette and insert a page break into the main editor (insert.ts:9 focuses it). Drop the fixed exception in accelerator(); meet owner decision 24 by showing the key in the label, derived from the chord: `${menuLabel ?? label}  ${formatChord(chord)}` (\"Insert page break  ⇧↩\") for items whose chord has no Cmd/Ctrl; update menuModel.test.ts:246. (2) Remove build_with_key_fallback and its test (menu.rs:117-127, 308-321): dead code with a false comment; use plain builder.build(&app). Other fixed chords are safe: redo and edit.undo stay out of the menu, openSettings has Cmd and the page skips fixed chords. vitest src/actions 46 passed, tsc clean, cargo 133 passed."
+  },
+  "review": {
+    "by": "agent-6ea2",
+    "at": "2026-12-02T09:25:43+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus review 3). accelerator() has no fixed exception; item() shows a non-native shortcut in the label via formatChord, never alongside a native key; build_with_key_fallback gone, plain builder.build. Label is display only: id stays action.id, Rust emits id, runAction by id. Rebinds follow via the shortcuts effect dep. vitest src/actions 48 passed, tsc clean, cargo 132 passed. CLAIMED until owner hand test (notes MY16b.md). Item 3 lives in T446."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T04:38:41+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:01:57+00:00",
+      "agent": "agent-d8eb",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:02:10+00:00",
+      "agent": "agent-d8eb",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:19:10+00:00",
+      "agent": "agent-d8eb",
+      "event": "review requested",
+      "note": "Items 1,2,4,5,6,7 done; item 3 (Settings on Projects page) needs App.tsx+ProjectLibrary.tsx, exact lines in notes/MY16b.md. vitest src/actions 43 passed; tsc clean; cargo full 132 passed. Cmd+, is fixedChord (reserved chord)."
+    },
+    {
+      "at": "2026-12-02T05:26:38+00:00",
+      "agent": "agent-187d",
+      "event": "rejected",
+      "note": "REJECT (Opus review; details in notes/MY16b.md \"Opus review, 2026-12-02\"). Quit path itself is correct: exit(0) -> RequestExit -> ExitRequested{code:Some(0)} -> prevent_exit honoured (only RESTART code ignored) -> folio:quit-requested -> flush -> finish_quit. Required: (1) An accelerator muda cannot parse fails the whole menu: shifted punctuation chords (Shift+Cmd+/ -> \"?\", Shift+Cmd+= -> \"+\") pass the rebind check and accelerator(), muda parse_code rejects them, builder.build(&app)? (menu.rs:157/165) returns Err before set_menu; at launch that leaves Tauri default menu with PredefinedMenuItem::quit, so Cmd+Q skips the flush all session, and createMenuSender re-sends every refresh. Fix: menuModel.ts emits accelerators only for keys muda names (letters, digits, ` \\ [ ] , = - . apostrophe ; /, Space, Enter, Tab, Escape, Backspace, Delete, Home, End, PageUp, PageDown, Arrow*, F1-F24), else label only, plus a vitest case; and menu.rs rebuilds a failing item without its accelerator instead of failing the menu. (2) menuModel.ts:116 still types \"Settings...\" as a fallback label: omit the item when the action is absent. Rulings: Cmd+, fixedChord/listFixed accepted; Quit label/key typed in menuModel.ts accepted (not an action); re-send after each render with JSON equality skip accepted (no state set, cannot loop); chords without Cmd/Ctrl label-only accepted. Item 3 deferred to T446 accepted, but T446 description does not yet carry it."
+    },
+    {
+      "at": "2026-12-02T08:53:07+00:00",
+      "agent": "agent-eb30",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T08:53:10+00:00",
+      "agent": "agent-eb30",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:05:43+00:00",
+      "agent": "agent-eb30",
+      "event": "review requested",
+      "note": "Repair: muda-readable keys only + build-without-key fallback in menu.rs; Settings fallback removed; page break shows Shift+Enter; sample model extended. vitest src/actions 46 passed; tsc clean; cargo 133 passed. Notes: MY16b.md Repair section."
+    },
+    {
+      "at": "2026-12-02T09:14:16+00:00",
+      "agent": "agent-c6ee",
+      "event": "rejected",
+      "note": "REJECT (re-review; details in notes/MY16b.md \"Opus re-review, 2026-12-02\"). Correction: my first change 1 was wrong in mechanism; Tauri builders drop an unreadable key with .parse().ok() (menu/normal.rs:65, check.rs:68), so the menu never failed. Keep the menuModel.ts key filter. Required: (1) Insert page break must not get a native Shift+Enter accelerator: the editor keymap already handles it (pageBreakKeys.ts:47); a menu key equivalent would either double-insert or catch Shift+Return in footnotes, comments, Settings fields, dialogs and the palette and insert a page break into the main editor (insert.ts:9 focuses it). Drop the fixed exception in accelerator(); meet owner decision 24 by showing the key in the label, derived from the chord: `${menuLabel ?? label}  ${formatChord(chord)}` (\"Insert page break  ⇧↩\") for items whose chord has no Cmd/Ctrl; update menuModel.test.ts:246. (2) Remove build_with_key_fallback and its test (menu.rs:117-127, 308-321): dead code with a false comment; use plain builder.build(&app). Other fixed chords are safe: redo and edit.undo stay out of the menu, openSettings has Cmd and the page skips fixed chords. vitest src/actions 46 passed, tsc clean, cargo 133 passed."
+    },
+    {
+      "at": "2026-12-02T09:15:16+00:00",
+      "agent": "agent-35e2",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:15:20+00:00",
+      "agent": "agent-35e2",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:19:36+00:00",
+      "agent": "agent-35e2",
+      "event": "review requested",
+      "note": "Repair 2 (Opus worker): (1) menuModel.ts accelerator() lost the fixed exception: no Cmd/Ctrl -> no menu key; any shortcut with no native key (no Cmd/Ctrl or unreadable key) shows in the label as `${menuLabel ?? label}  ${formatChord(chord)}` ('Insert page break  ⇧↩', 'Q  ⇧⌘?'); native-key items keep plain labels (invariant test over allActions). NAMED_KEYS comment corrected. (2) menu.rs build_with_key_fallback + test removed; plain builder.build(&app). Fail first: vitest src/actions 3 failed | 45 passed (48). After: vitest src/actions 48 passed (48); tsc -b clean; cargo test 132 passed, 0 failed, 2 ignored. Notes: MY16b.md 'Repair 2'."
+    },
+    {
+      "at": "2026-12-02T09:25:43+00:00",
+      "agent": "agent-6ea2",
+      "event": "approved",
+      "note": "APPROVE (Opus review 3). accelerator() has no fixed exception; item() shows a non-native shortcut in the label via formatChord, never alongside a native key; build_with_key_fallback gone, plain builder.build. Label is display only: id stays action.id, Rust emits id, runAction by id. Rebinds follow via the shortcuts effect dep. vitest src/actions 48 passed, tsc clean, cargo 132 passed. CLAIMED until owner hand test (notes MY16b.md). Item 3 lives in T446."
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "id": "Q040",
+  "at": "2026-12-01T22:57:39+00:00",
+  "by": "agent-e3f0",
+  "task": "T364",
+  "text": "MY17 specifies text.scale=0.9, but src/styles.css currently scales --type-small (12px) directly to 10.8px at that setting. This conflicts with the required 12px interface minimum and the T354 MY17 ruling says to stop and ask. Should MY17 retain 0.9 with a 12px clamp for scaled tokens, or raise the minimum scale to 1.0?",
+  "status": "resolved",
+  "resolution": "See team/DECISIONS.md, owner answers 2026-12-01 (16), and coordinator message #1353."
+}

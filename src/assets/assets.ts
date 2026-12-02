@@ -3,8 +3,9 @@ import type { Project } from "../model";
 import type { AssetId, AssetMeta, PendingAsset } from "./types";
 import { type PendingPdf, verifyPendingPdf } from "./pdf";
 
-/** Mirrors MAX_ASSET_BYTES and MAX_DIMENSION in src-tauri/src/assets.rs. */
+/** Mirrors asset limits in src-tauri/src/assets.rs. */
 export const MAX_ASSET_BYTES = 25 * 1024 * 1024;
+export const MAX_PAGE_COPY_BYTES = 5 * 1024 * 1024;
 const MAX_DIMENSION = 20_000;
 
 const ASSET_ID = /^[0-9a-f]{64}$/;
@@ -72,8 +73,30 @@ export function inspectImage(bytes: Uint8Array): AssetMeta {
   return { mime, byteLength: bytes.length, width, height };
 }
 
+/** Validates a saved source page as bounded UTF-8. The app never renders these bytes as HTML. */
+export function inspectPageCopy(bytes: Uint8Array): AssetMeta {
+  if (!(bytes instanceof Uint8Array) || bytes.length === 0)
+    throw new Error("Page copy is empty");
+  if (bytes.length > MAX_PAGE_COPY_BYTES)
+    throw new Error("Page copy is larger than 5 MB");
+  try {
+    const html = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    if (!html.includes("<") || !html.includes(">"))
+      throw new Error("Page copy is not HTML");
+  } catch {
+    throw new Error("Page copy is not valid HTML UTF-8");
+  }
+  return { mime: "text/html", byteLength: bytes.length, width: 0, height: 0 };
+}
+
 export async function createPendingAsset(bytes: Uint8Array): Promise<PendingAsset> {
   const meta = inspectImage(bytes);
+  return { id: await sha256Hex(bytes), meta, bytes };
+}
+
+export async function createPendingPageCopy(html: string | Uint8Array): Promise<PendingAsset> {
+  const bytes = typeof html === "string" ? new TextEncoder().encode(html) : html;
+  const meta = inspectPageCopy(bytes);
   return { id: await sha256Hex(bytes), meta, bytes };
 }
 
@@ -84,8 +107,10 @@ export async function verifyPendingAsset(asset: PendingAsset): Promise<void> {
     throw new Error("Image is empty or larger than 25 MB");
   if ((await sha256Hex(asset.bytes)) !== asset.id)
     throw new Error("Image bytes do not match their identifier");
-  const meta = inspectImage(asset.bytes);
   const m = asset.meta;
+  const meta = m?.mime === "text/html"
+    ? inspectPageCopy(asset.bytes)
+    : inspectImage(asset.bytes);
   if (!m || m.mime !== meta.mime || m.byteLength !== meta.byteLength || m.width !== meta.width || m.height !== meta.height)
     throw new Error("Image type or size does not match its contents");
 }
@@ -133,6 +158,16 @@ export function collectAssetIds(content: JSONContent | Project): Set<AssetId> {
   const maybe = content as Partial<Project>;
   if (Array.isArray(maybe.entries)) for (const e of maybe.entries) walk(e?.content, ids);
   else walk(content, ids);
+  return ids;
+}
+
+/** Every asset id owned by a source's saved web-page snapshot. */
+export function collectPageCopyAssetIds(project: Project): Set<AssetId> {
+  const ids = new Set<AssetId>();
+  for (const source of project.research?.sources ?? []) {
+    const id = source?.snapshot?.assetId;
+    if (typeof id === "string") ids.add(id);
+  }
   return ids;
 }
 
@@ -215,7 +250,7 @@ export function createBrowserAssetStore(factory?: () => IdbLike | undefined) {
 }
 
 /**
- * Image storage for the browser preview ONLY (IndexedDB, keyed by project id + asset id).
- * It is never proof of native durability: the desktop app stores images through Rust/SQLite.
+ * Asset storage for the browser preview ONLY (IndexedDB, keyed by project id + asset id).
+ * It is never proof of native durability: the desktop app stores assets through Rust/SQLite.
  */
 export const browserAssetStore = createBrowserAssetStore();

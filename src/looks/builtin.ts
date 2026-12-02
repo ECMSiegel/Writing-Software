@@ -1,7 +1,9 @@
 import type { Look } from "./looks";
 
 // The default look has no tokens: the stylesheet's own light and dark values stay in charge.
-// The others fix their own mode (base), so each is one set of colours.
+// Paper and Sepia fix their own mode (base), so each is one set of colours. Night and High
+// contrast have both: `tokens` is the day version, `darkTokens` the night one, and the person's
+// Theme choice (or the Mac, under System) picks between them like it does for Default.
 export const BUILT_IN_LOOKS: Look[] = [
   { id: "default", name: "Default", base: "auto", tokens: {} },
   {
@@ -27,8 +29,13 @@ export const BUILT_IN_LOOKS: Look[] = [
   {
     id: "night",
     name: "Night",
-    base: "dark",
+    base: "auto",
     tokens: {
+      "--paper": "#f4f6fb", "--surface": "#eaeef6", "--sidebar": "#e4e9f3", "--line": "#c9d1e2",
+      "--text": "#1a1e2a", "--muted": "#4a5266", "--accent-plain": "#1f5fc0", "--selection": "#cfdcf5",
+      "--page": "#ffffff", "--desk": "#dfe4ee",
+    },
+    darkTokens: {
       "--paper": "#14161c", "--surface": "#1b1e26", "--sidebar": "#181b22", "--line": "#2f3440",
       "--text": "#e6e8ee", "--muted": "#9ca3b4", "--accent-plain": "#86b6ff", "--selection": "#26395c",
       "--page": "#1a1d25", "--desk": "#0e1014",
@@ -37,8 +44,13 @@ export const BUILT_IN_LOOKS: Look[] = [
   {
     id: "high-contrast",
     name: "High contrast",
-    base: "dark",
+    base: "auto",
     tokens: {
+      "--paper": "#ffffff", "--surface": "#f0f0f0", "--sidebar": "#f7f7f7", "--line": "#000000",
+      "--text": "#000000", "--muted": "#2b2b2b", "--accent-plain": "#0040a0", "--selection": "#bcd6ff",
+      "--page": "#ffffff", "--desk": "#e0e0e0",
+    },
+    darkTokens: {
       "--paper": "#000000", "--surface": "#141414", "--sidebar": "#0a0a0a", "--line": "#ffffff",
       "--text": "#ffffff", "--muted": "#d6d6d6", "--accent-plain": "#6cb6ff", "--selection": "#17305e",
       "--page": "#000000", "--desk": "#1f1f1f",

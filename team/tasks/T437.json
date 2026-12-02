@@ -1,0 +1,90 @@
+{
+  "id": "T437",
+  "title": "MIY MY32c -- Back up open projects on quit",
+  "description": "Owner answer (17) item 1. In src/App.tsx's quit path (after the save flush, before finish_quit) back up each open project when a backup folder is set, skipping any backed up within the last hour; a failure is caught, shown at most as a notice on next launch, and never blocks or delays quit beyond a short timeout. Reuse the per-project back-off and functions from src/native/backup.ts and BackupTimer; no new Rust command unless needed. Unit test the decision; do not launch the app; hand-test steps in notes. Depends on the Backups repair (MY32b) being approved and on src/App.tsx being free. Any agent; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T433"
+  ],
+  "files": [
+    "src/App.tsx",
+    "src/native/backup.ts",
+    "tests/my-backups.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY32c.md",
+    "src/native/backup.test.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T04:19:11+00:00",
+  "claimed_at": "2026-12-02T10:21:34+00:00",
+  "updated_at": "2026-12-02T10:26:01+00:00",
+  "handoff": {
+    "by": "agent-8a44",
+    "at": "2026-12-02T10:20:50+00:00",
+    "text": "REJECT (Opus reviewer). Sound: quit cannot hang on the JS side (settleWithin never rejects, backupOpenProjectsOnQuit catches per project, finish_quit always follows); a failed flush throws inside run() before the backup line, so the refuse-and-show-error path is unchanged; the App.tsx hunk is only 2 imports, the quitBackup ref (App.tsx:950-955) and one line in the folio:quit-requested listener (:965). A partly copied backup is safe: the marker is written last (backup.rs copy closure), so list and prune ignore a folder without it; a folder left by a kill mid-copy stays on disk as unmarked clutter and is never deleted. tsc -b clean; vitest src/native src/undo 48/48.\nRULINGS: the one-hour skip is the owner decision (team/DECISIONS.md, owner answers 2026-12-01 (17): \"skipping any backed up in the last hour\"); keep it. The extra changed-since-newest-backup check is accepted (it stops identical copies pushing real history out of the keep count) only with fix 1. Back-off not shared with BackupTimer: accepted (the cap bounds the cost). Next-launch failure notice: follow-up, not required (the task said \"at most\" a notice).\nREQUIRED:\n1. Stale edit times. For a tab that is not the active project, updatedAt comes from `library`, which refreshes only on the Projects page and a few actions, not on a tab switch. Edit A, switch to B, quit: A can look unchanged (its stale updatedAt is older than the timer backup made at launch) and is skipped. Read fresh edit times after the flush (storage.list() inside the capped work; missing counts as changed) or drop the change check.\n2. Stop starting new backups once the cap fires. The loop in backupOpenProjectsOnQuit keeps going after settleWithin resolves and races finish_quit. Add a stopped flag checked before each project. Note backup_now is a sync Tauri command (blocking context, main thread), so a backup already running finishes before finish_quit runs; the cap does not bound native work.\n3. The close-button path (onCloseRequested, App.tsx:929-940) also calls finish_quit, which quits the app, so it is a quit: add the same `await quitBackup.current();` after its queue.flush().\n4. The test \"a failed backup is caught and quit is not blocked\" cannot fail: remove the try/catch and settleWithin still resolves. Replace it with two projects where A fails and B is still backed up. Also add one test that backupOpenProjectsOnQuit itself resolves at the limit when a backup never settles.\n5. Dock-quit watchdog (src-tauri/src/quit.rs TIMEOUT_MS 8000, std::process::exit from a thread): flush + 5 s cap + one running native backup + the finish_quit mirror pass does not fit safely in 8 s. Set QUIT_BACKUP_LIMIT_MS to 3000. A kill mid-copy only leaves an unmarked folder (see above); SQLite already holds the writing.\nOwner hand-test (built app): choose a backup folder, keep 10. Open projects A and B, edit A, switch to B, edit B, wait for Saved, press Cmd+Q: both get a new dated folder. Reopen and quit at once: no new folders (one-hour rule). Close with the red window button after an edit more than an hour after the last backup: a new folder. Point the backup folder at a USB drive, remove the drive, and quit: the app still closes within about 3 s."
+  },
+  "review": {
+    "by": "agent-c20e",
+    "at": "2026-12-02T10:26:01+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus reviewer, re-review). All five required changes are met. (1) backupOpenProjectsOnQuit reads fresh edit times through storage.list() inside the capped work, after the flush; a missing or unreadable time counts as changed (test). (2) A stopped flag is checked before each project and before each backupNow; test \"starts no new backup once the limit has passed\" (A outlives the cap, B never starts). (3) onCloseRequested runs await quitBackup.current() after queue.flush() and before finish_quit (App.tsx:934); a failed flush still goes to the existing catch. (4) The failure test now uses A fails, B still backed up, so it fails without the per-project catch; \"resolves at the limit when a backup never settles\" covers the runner itself. (5) QUIT_BACKUP_LIMIT_MS = 3000. App.tsx: the T437 lines are the close-button line (934), the quitBackup ref (951-956, now passing tabs) and the quit-listener line (966); the extra appCtx line is exactly `get activeEntryId() { return activeRef.current; }` (2433, activeRef declared at 542). Checks: tsc -b clean; vitest src/native src/undo src/actions src/organization 16 files, 152 passed; worker slot log shows 36 passed. Fail-first was run against the old code, which is acceptable for new behaviour. Follow-ups (not blocking): a notice on next launch when the quit backup failed; backup_now runs on the main thread, so a long copy freezes the app and can run past the cap."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T04:19:11+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T10:12:13+00:00",
+      "agent": "agent-ea82",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T10:12:15+00:00",
+      "agent": "agent-ea82",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T10:17:13+00:00",
+      "agent": "agent-ea82",
+      "event": "review requested",
+      "note": "Quit backup built: quitBackupDue, settleWithin (5 s limit), backupOpenProjectsOnQuit in src/native/backup.ts; App.tsx folio:quit-requested listener backs up after flush, before finish_quit (3 small edits: 2 imports, quitBackup ref, one line in listener). Fail-first: backup.test.ts 4 failed | 6 passed before; 10 passed after. tsc -b clean. vitest src/native src/undo 48 passed. Slot: my-backups + housekeeping + my-links 17 passed. Not done: failure notice on next launch; back-off shared with BackupTimer; window-close button path untouched. Notes: notes/MY32c.md (hand-test steps)."
+    },
+    {
+      "at": "2026-12-02T10:20:50+00:00",
+      "agent": "agent-8a44",
+      "event": "rejected",
+      "note": "REJECT (Opus reviewer). Sound: quit cannot hang on the JS side (settleWithin never rejects, backupOpenProjectsOnQuit catches per project, finish_quit always follows); a failed flush throws inside run() before the backup line, so the refuse-and-show-error path is unchanged; the App.tsx hunk is only 2 imports, the quitBackup ref (App.tsx:950-955) and one line in the folio:quit-requested listener (:965). A partly copied backup is safe: the marker is written last (backup.rs copy closure), so list and prune ignore a folder without it; a folder left by a kill mid-copy stays on disk as unmarked clutter and is never deleted. tsc -b clean; vitest src/native src/undo 48/48.\nRULINGS: the one-hour skip is the owner decision (team/DECISIONS.md, owner answers 2026-12-01 (17): \"skipping any backed up in the last hour\"); keep it. The extra changed-since-newest-backup check is accepted (it stops identical copies pushing real history out of the keep count) only with fix 1. Back-off not shared with BackupTimer: accepted (the cap bounds the cost). Next-launch failure notice: follow-up, not required (the task said \"at most\" a notice).\nREQUIRED:\n1. Stale edit times. For a tab that is not the active project, updatedAt comes from `library`, which refreshes only on the Projects page and a few actions, not on a tab switch. Edit A, switch to B, quit: A can look unchanged (its stale updatedAt is older than the timer backup made at launch) and is skipped. Read fresh edit times after the flush (storage.list() inside the capped work; missing counts as changed) or drop the change check.\n2. Stop starting new backups once the cap fires. The loop in backupOpenProjectsOnQuit keeps going after settleWithin resolves and races finish_quit. Add a stopped flag checked before each project. Note backup_now is a sync Tauri command (blocking context, main thread), so a backup already running finishes before finish_quit runs; the cap does not bound native work.\n3. The close-button path (onCloseRequested, App.tsx:929-940) also calls finish_quit, which quits the app, so it is a quit: add the same `await quitBackup.current();` after its queue.flush().\n4. The test \"a failed backup is caught and quit is not blocked\" cannot fail: remove the try/catch and settleWithin still resolves. Replace it with two projects where A fails and B is still backed up. Also add one test that backupOpenProjectsOnQuit itself resolves at the limit when a backup never settles.\n5. Dock-quit watchdog (src-tauri/src/quit.rs TIMEOUT_MS 8000, std::process::exit from a thread): flush + 5 s cap + one running native backup + the finish_quit mirror pass does not fit safely in 8 s. Set QUIT_BACKUP_LIMIT_MS to 3000. A kill mid-copy only leaves an unmarked folder (see above); SQLite already holds the writing.\nOwner hand-test (built app): choose a backup folder, keep 10. Open projects A and B, edit A, switch to B, edit B, wait for Saved, press Cmd+Q: both get a new dated folder. Reopen and quit at once: no new folders (one-hour rule). Close with the red window button after an edit more than an hour after the last backup: a new folder. Point the backup folder at a USB drive, remove the drive, and quit: the app still closes within about 3 s."
+    },
+    {
+      "at": "2026-12-02T10:21:34+00:00",
+      "agent": "agent-0985",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T10:21:35+00:00",
+      "agent": "agent-0985",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T10:24:32+00:00",
+      "agent": "agent-0985",
+      "event": "review requested",
+      "note": "Repair: fresh edit times via storage.list() after flush (missing=changed); stop flag stops new backups after the 3 s cap; close-button path runs the quit backup after flush; failure test now A fails and B backed up, plus never-settling resolves at limit; QUIT_BACKUP_LIMIT_MS 3000. Cross-task: appCtx activeEntryId is a live getter on activeRef. Fail-first: backup.test.ts 5 failed | 9 passed on old runner; 14 passed after. tsc clean. vitest src/native src/undo src/actions src/organization: 152 passed. Slot 2: my-backups, housekeeping, my-links, my-split-merge, my-undo 36 passed. Notes: notes/MY32c.md."
+    },
+    {
+      "at": "2026-12-02T10:26:01+00:00",
+      "agent": "agent-c20e",
+      "event": "approved",
+      "note": "APPROVE (Opus reviewer, re-review). All five required changes are met. (1) backupOpenProjectsOnQuit reads fresh edit times through storage.list() inside the capped work, after the flush; a missing or unreadable time counts as changed (test). (2) A stopped flag is checked before each project and before each backupNow; test \"starts no new backup once the limit has passed\" (A outlives the cap, B never starts). (3) onCloseRequested runs await quitBackup.current() after queue.flush() and before finish_quit (App.tsx:934); a failed flush still goes to the existing catch. (4) The failure test now uses A fails, B still backed up, so it fails without the per-project catch; \"resolves at the limit when a backup never settles\" covers the runner itself. (5) QUIT_BACKUP_LIMIT_MS = 3000. App.tsx: the T437 lines are the close-button line (934), the quitBackup ref (951-956, now passing tabs) and the quit-listener line (966); the extra appCtx line is exactly `get activeEntryId() { return activeRef.current; }` (2433, activeRef declared at 542). Checks: tsc -b clean; vitest src/native src/undo src/actions src/organization 16 files, 152 passed; worker slot log shows 36 passed. Fail-first was run against the old code, which is acceptable for new behaviour. Follow-ups (not blocking): a notice on next launch when the quit backup failed; backup_now runs on the main thread, so a long copy freezes the app and can run past the cap."
+    }
+  ]
+}

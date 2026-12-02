@@ -1,0 +1,9 @@
+{
+  "id": "Q042",
+  "at": "2026-12-01T23:39:13+00:00",
+  "by": "agent-e3f0",
+  "task": "T364",
+  "text": "T364 is blocked: Implementation is complete aside from the owner-gated text.scale=0.9 decision in Q040. Playwright also ran zero tests because the sandbox rejects the local dev-server bind with listen EPERM at 127.0.0.1:1497; coordinator was asked for a host-side browser route. Focused unit tests, TypeScript, and diff checks pass. Resume on Q040 and browser route.",
+  "status": "resolved",
+  "resolution": "unblocked by agent-e3f0"
+}

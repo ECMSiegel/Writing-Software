@@ -1,6 +1,7 @@
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, rgb } from "pdf-lib";
 import { paperPt } from "../../page/paper";
+import { exportMargins } from "../../page/margins";
 import type { AssetId, PendingAsset } from "../../assets/types";
 import {
   documentBlocks,
@@ -8,16 +9,20 @@ import {
   type ExportProject,
   type Inline,
 } from "../document";
+import { createEndnoteBlocks } from "../document/notes";
+import { tocEntries } from "../document/toc";
 import type { PdfFontFamily } from "../fonts";
 import { defaultFontSource, type ExportFontSource } from "../fontSource";
 import { pageLabel } from "../pageLabel";
-import { loadFonts, type PdfFontBytes } from "./fonts";
+import { loadFonts, pdfTypefaceVerdict, withDocumentFont, type PdfFontBytes } from "./fonts";
+import { customTypeface } from "../../editor/documentFont";
 import { paginate, type Line } from "./geometry";
 import { embedImages } from "./images";
 import { drawPageLabel } from "./labels";
 import { createNotes, noteParagraphs } from "./notes";
 import { createBlockLines } from "./tables";
 import { createText } from "./text";
+import { contentsLines, contentsRuns } from "./toc";
 
 export type { PdfFontBytes };
 export async function exportPdf(
@@ -28,16 +33,35 @@ export async function exportPdf(
 ): Promise<Blob> {
   const d = documentBlocks(project, assets),
     s = d.settings,
+    // Endnotes go after the body under a Notes heading; footnotes stay at each page's foot.
+    bodyBlocks =
+      s.notes === "end"
+        ? [
+            ...d.blocks,
+            ...createEndnoteBlocks(
+              d.notes,
+              Object.fromEntries(project.entries.map((e) => [e.id, e.title])),
+              s.noteNumbering,
+            ),
+          ]
+        : d.blocks,
     pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
   const family: PdfFontFamily =
     s.font === "mono" ? "mono" : s.font === "sans" ? "sans" : "serif";
+  // A chosen font goes on body text only when its file can be embedded; otherwise body text keeps the bundled serif.
+  const chosen = customTypeface(s.font);
+  const verdict = chosen
+    ? pdfTypefaceVerdict(chosen, await fontSource.resolve(chosen, false, false).catch(() => null))
+    : null;
+  const bodyWithFont =
+    verdict?.ok ? withDocumentFont(bodyBlocks, verdict.family) : bodyBlocks;
   const { segment, shapeError, embeddedFonts, font, embedUsed } = await loadFonts(
     pdf,
     family,
     injectedFontBytes,
     fontSource,
-    d.blocks,
+    bodyWithFont,
   );
   const mapBlock = (b: Block, bold = false): Block => ({
     ...b,
@@ -58,13 +82,15 @@ export async function exportPdf(
         }
       : {}),
   });
-  const blocks = d.blocks.map((b) => mapBlock(b));
+  const blocks = bodyWithFont.map((b) => mapBlock(b));
   const flatRuns = (b: Block): Inline[] => [
     ...b.runs,
     ...(b.table?.rows.flatMap((row) =>
       row.flatMap((cell) => cell.blocks.flatMap(flatRuns)),
     ) ?? []),
   ];
+  // A contents page (setting off: none, and nothing below changes): headings of level 1 and 2.
+  const entries = s.toc ? tocEntries(blocks) : [];
   const allRuns = [
     ...blocks.flatMap(flatRuns),
     ...d.notes.flatMap((n) =>
@@ -76,6 +102,7 @@ export async function exportPdf(
       b.parts.flatMap((run) => segment(run, false)),
     ),
     ...segment({ text: "Bibliography", bold: true }, false),
+    ...(entries.length ? contentsRuns(entries, segment) : []),
   ];
   const headerText = (s.pageHeaderText ?? "").trim();
   // Header text goes through the same shard selection as body text; its glyphs
@@ -87,11 +114,15 @@ export async function exportPdf(
   const { width: paperWidth, height: paperHeight } = paperPt(
     project.pageLayout?.paper,
   );
-  const margin = s.marginInches * 72,
-    width = paperWidth - margin * 2,
-    height = paperHeight - margin * 2,
+  const margins = exportMargins(s),
+    topMargin = margins.top * 72,
+    bottomMargin = margins.bottom * 72,
+    leftMargin = margins.left * 72,
+    rightMargin = margins.right * 72,
+    width = paperWidth - (margins.left + margins.right) * 72,
+    height = paperHeight - (margins.top + margins.bottom) * 72,
     size = s.fontSize;
-  const { wrap, marker, drawTextLine } = createText(s, size, width, font, shapeError);
+  const { wrap, measure, marker, drawTextLine } = createText(s, size, width, font, shapeError);
   const { cellPad, blockLines } = createBlockLines(
     s,
     size,
@@ -101,7 +132,17 @@ export async function exportPdf(
     marker,
     segment,
   );
-  const lines: (Line | "break")[] = blocks.flatMap((b) => blockLines(b));
+  const lines: (Line | "break")[] = [];
+  // The first line of each heading that the contents lists, and where the contents go: after the Chicago title page, or after the title line.
+  const headLines: Line[] = [];
+  let insertAt = 0;
+  blocks.forEach((b, i) => {
+    const made = blockLines(b);
+    if (entries.length && tocEntries([b]).length) headLines.push(made[0] as Line);
+    lines.push(...made);
+    if (b.kind === "pageBreak" && project.templateId === "chicago" && !insertAt) insertAt = lines.length;
+    if (i === 0 && project.templateId !== "chicago" && project.title.trim()) insertAt = lines.length;
+  });
   if (d.bibliography.length) {
     lines.push("break", ...wrap(segment({ text: "Bibliography", bold: true })));
     for (const b of d.bibliography) {
@@ -124,48 +165,80 @@ export async function exportPdf(
       }
     }
   }
-  const { noteHeight, drawNotes } = createNotes(d.notes, wrap, segment, font, margin);
-  const pages = paginate(lines, noteHeight, height);
+  const { noteHeight, drawNotes } = createNotes(d.notes, wrap, segment, font, leftMargin, bottomMargin);
+  let pages = paginate(lines, noteHeight, height);
+  if (entries.length) {
+    // The contents sit in front of later pages, so their numbers come from the final layout: lay out with the
+    // numbers known so far, read where each heading landed, and repeat (three passes at most; the contents
+    // always take the same room whatever the numbers, so the second pass already agrees).
+    const label = (page: number) => (project.templateId === "chicago" ? (page ? String(page) : "") : String(page + 1));
+    const place = (numbers: string[]) =>
+      paginate(
+        [
+          ...lines.slice(0, insertAt),
+          ...contentsLines(entries, numbers, size, wrap, measure, segment),
+          "break",
+          ...lines.slice(insertAt),
+        ],
+        noteHeight,
+        height,
+      );
+    let numbers = headLines.map(() => "0");
+    pages = place(numbers);
+    for (let pass = 0; pass < 3; pass++) {
+      const next = headLines.map((h) => label(pages.findIndex((p) => p.lines.includes(h))));
+      if (next.join("|") === numbers.join("|")) break;
+      numbers = next;
+      pages = place(numbers);
+    }
+  }
   const drawImage = await embedImages(pdf, blocks);
   pages.forEach((p, index) => {
     const page = pdf.addPage([paperWidth, paperHeight]);
-    let y = paperHeight - margin - size;
+    let y = paperHeight - topMargin - size;
     for (const line of p.lines) {
       if (line.image)
         drawImage(
           page,
           line.image,
-          margin + (width - line.image.width) / 2,
+          leftMargin + (width - line.image.width) / 2,
           y + size - line.image.height - 6,
         );
       else if (line.row) {
         const top = y + size;
-        line.row.cells.forEach((cell, column) => {
-          const x = margin + column * line.row!.colWidth;
+        const widths = line.row.colWidths;
+        line.row.cells.forEach((cell) => {
+          const x = leftMargin + widths.slice(0, cell.col).reduce((a, b) => a + b, 0);
+          const cellWidth = widths.slice(cell.col, cell.col + cell.span).reduce((a, b) => a + b, 0);
           page.drawRectangle({
             x,
-            y: top - line.height,
-            width: line.row!.colWidth,
-            height: line.height,
+            y: top - cell.top - cell.height,
+            width: cellWidth,
+            height: cell.height,
             borderColor: rgb(0, 0, 0),
             borderWidth: 0.5,
           });
-          let cy = top - cellPad - size;
+          let cy = top - cell.top - cellPad - size;
           for (const item of cell.items) {
             if (item.image)
               drawImage(page, item.image, x + cellPad, cy + size - item.image.height);
             else
-              drawTextLine(page, item, x + cellPad, cy, line.row!.colWidth - cellPad * 2);
+              drawTextLine(page, item, x + cellPad, cy, cellWidth - cellPad * 2);
             cy -= item.height;
           }
         });
-      } else drawTextLine(page, line, margin, y, width);
+      } else drawTextLine(page, line, leftMargin, y, width);
       y -= line.height;
     }
     if (p.notes.length) drawNotes(page, p.notes);
     const pageText = pageLabel(s, project.templateId, index);
     if (pageText !== null)
-      drawPageLabel(page, pageText, s, headerText, paperWidth, paperHeight, margin, segment, font, embeddedFonts);
+      drawPageLabel(page, pageText, s, headerText, paperWidth, paperHeight, {
+        top: topMargin,
+        right: rightMargin,
+        bottom: bottomMargin,
+        left: leftMargin,
+      }, segment, font, embeddedFonts);
   });
   return new Blob([new Uint8Array(await pdf.save())], {
     type: "application/pdf",

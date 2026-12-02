@@ -9,7 +9,7 @@ import {
   type PdfFontShard,
   type PdfFontStyle,
 } from "../fonts";
-import type { ExportFontSource } from "../fontSource";
+import type { ExportFontSource, ResolvedFont } from "../fontSource";
 import { primaryFamily } from "../../fonts/names";
 
 export type PdfFontBytes = Partial<Record<PdfFontKey, Uint8Array>>;
@@ -167,4 +167,41 @@ export async function loadFonts(
     return embedded;
   };
   return { segment, shapeError, embeddedFonts, font, embedUsed };
+}
+
+export type TypefaceVerdict =
+  | { ok: true; family: string }
+  | { ok: false; family: string; reason: string };
+
+/** Whether a chosen font can be embedded in the PDF. A failed verdict gives the reason the Export panel shows. */
+export function pdfTypefaceVerdict(family: string, resolved: ResolvedFont | null): TypefaceVerdict {
+  if (!resolved)
+    return {
+      ok: false,
+      family,
+      reason: `${family} is not installed as a single font file (it may be a font collection)`,
+    };
+  if (resolved.embedding === "restricted")
+    return { ok: false, family, reason: `${family}'s licence does not allow embedding` };
+  return { ok: true, family };
+}
+
+/** Gives every body run without its own font the document font; notes and bibliography keep the bundled fonts. */
+export function withDocumentFont(blocks: Block[], family: string): Block[] {
+  return blocks.map((block) => ({
+    ...block,
+    runs: block.runs.map((run) =>
+      run.fontFamily || run.lineBreak || !run.text ? run : { ...run, fontFamily: family },
+    ),
+    ...(block.table
+      ? {
+          table: {
+            ...block.table,
+            rows: block.table.rows.map((row) =>
+              row.map((cell) => ({ ...cell, blocks: withDocumentFont(cell.blocks, family) })),
+            ),
+          },
+        }
+      : {}),
+  }));
 }

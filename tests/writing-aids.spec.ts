@@ -98,27 +98,40 @@ test("the issue index pages every result while decorations stay bounded", async 
   await page.emulateMedia({ colorScheme: "light" });
 });
 
-test("prose rules can be switched off and a one-time dismissal expires when text changes", async ({ page }) => {
+test("prose rules live in Settings and a one-time dismissal expires when text changes", async ({ page }) => {
   await page.goto("/");
   await create(page, "Controlled prose rules");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("The the letter was written very carefully.");
+  await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  const settings = page.locator(".settings-page");
+  await settings.getByRole("tab", { name: "Writing", exact: true }).click();
+  const repeatedRule = settings.locator('[data-setting="prose.rules"]').getByRole("checkbox", { name: "Repeated words", exact: true });
+  await repeatedRule.uncheck();
+  await page.locator(".sidebar .entry-main").first().click();
   await showAids(page);
   await page.getByRole("button", { name: "Prose check", exact: true }).click();
   await page.getByRole("checkbox", { name: "On", exact: true }).check();
 
   const issues = page.getByRole("region", { name: "Prose issues" });
   const repeated = issues.getByRole("button", { name: /Repeated word: the/ });
-  await expect(repeated).toBeVisible();
-  await issues.getByRole("checkbox", { name: "Repeated words" }).uncheck();
   await expect(repeated).toHaveCount(0);
-  await issues.getByRole("checkbox", { name: "Repeated words" }).check();
+  await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  const returnedSettings = page.locator(".settings-page");
+  await returnedSettings.getByRole("tab", { name: "Writing", exact: true }).click();
+  await returnedSettings.locator('[data-setting="prose.rules"]').getByRole("checkbox", { name: "Repeated words", exact: true }).check();
+  await page.locator(".sidebar .entry-main").first().click();
+  await showAids(page);
+  await page.getByRole("button", { name: "Prose check", exact: true }).click();
   await expect(repeated).toBeVisible();
 
   await issues.getByRole("button", { name: "Dismiss this issue once" }).first().click();
   await expect(repeated).toHaveCount(0);
+  await editor.click();
   await editor.press("End");
   await editor.pressSequentially(" now");
+  await expect(editor).toContainText("carefully. now");
+  await page.getByRole("button", { name: "Prose check", exact: true }).click();
   await expect(repeated).toBeVisible();
 });
 

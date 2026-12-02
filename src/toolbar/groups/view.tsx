@@ -1,12 +1,13 @@
 import { FileText, AlignJustify } from "lucide-react";
+import { runAction } from "../../actions/registry";
 import { defineToolbarGroup } from "../core";
 
 defineToolbarGroup({
   id: "view",
   order: 120,
-  overflowRank: 3,
+  overflowRank: 0.6,
   render: (t) => {
-    const { ic, mp, lab, layout, setLayout } = t;
+    const { ic, mp, lab, layout, ctx } = t;
     return (
       <>
         <button
@@ -16,11 +17,7 @@ defineToolbarGroup({
           title={layout.mode === "pages" ? "Page view" : "Continuous view"}
           aria-label="Page view"
           aria-pressed={layout.mode === "pages"}
-          onClick={() =>
-            setLayout({
-              mode: layout.mode === "pages" ? "continuous" : "pages",
-            })
-          }
+          onClick={() => runAction("view.pageView", ctx)}
         >
           {layout.mode === "pages" ? (
             <FileText size={16} aria-hidden="true" />

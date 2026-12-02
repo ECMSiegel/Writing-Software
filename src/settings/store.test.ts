@@ -11,6 +11,7 @@ import { sidebarFloating, sidebarHover, sidebarHidden } from "./defs/sidebar";
 import { focusMode, proseCheck } from "./defs/writing";
 import { reader } from "./defs/reader";
 import { asideWidth, documentSettings, pageLayout, rulerSide, rulerTop, splitRatio } from "./defs/page";
+import { noteNumbering, notePlacement } from "./defs/notes";
 import type { Project } from "../model";
 
 function fakeStorage(initial: Record<string, string> = {}): Storage & { data: Map<string, string> } {
@@ -89,6 +90,31 @@ describe("legacy keys keep today's stored text", () => {
     expect(store.data.get("personal-word.splitRatio")).toBe("0.75");
     writeSetting(asideWidth, 500);
     expect(store.data.get("personal-word.asidePanelWidth")).toBe("500");
+  });
+});
+
+describe("note settings", () => {
+  it("defaults to footnotes with continuous numbering and saves project changes", () => {
+    expect(notePlacement.default).toBe("foot");
+    expect(noteNumbering.default).toBe("continuous");
+    let current = {
+      id: "A",
+      entries: [],
+      order: [],
+      documentSettings: { fontSize: 14 },
+    } as unknown as Project;
+    bindProject(current, (change) => { current = change(current); });
+
+    expect(readSetting(notePlacement)).toBe("foot");
+    expect(readSetting(noteNumbering)).toBe("continuous");
+    writeSetting(notePlacement, "end");
+    writeSetting(noteNumbering, "per-section");
+    expect(current.documentSettings).toEqual({
+      fontSize: 14,
+      notes: "end",
+      noteNumbering: "per-section",
+    });
+    bindProject(null, null);
   });
 });
 

@@ -7,6 +7,8 @@ type Options<T> = {
   items: readonly T[];
   onReorder: (from: number, to: number) => void;
   axis?: "x" | "y";
+  /** Choose the destination from the pointer itself; useful when rows have very different heights. */
+  byPointer?: boolean;
   /** Pixels of travel before a press becomes a drag (smaller moves stay clicks). */
   threshold?: number;
 };
@@ -29,13 +31,16 @@ type RowProps = {
  * Escape or pointercancel cancels. Keyboard reordering stays on the caller (the existing move buttons), and the
  * click that ends a real drag is swallowed so the row's own action does not fire.
  */
-export function useDragReorder<T>({ items, onReorder, axis = "y", threshold = 5 }: Options<T>) {
+export function useDragReorder<T>({ items, onReorder, axis = "y", threshold = 5, byPointer = false }: Options<T>) {
   const horizontal = axis === "x";
   const [snap, setSnap] = useState<DragSnapshot | null>(null);
   const heights = useRef<number[]>([]);
   const onReorderRef = useRef(onReorder);
   onReorderRef.current = onReorder;
-  const controller = useMemo(() => new DragController(threshold, (f, t) => onReorderRef.current(f, t), horizontal), [threshold, horizontal]);
+  const controller = useMemo(
+    () => new DragController(threshold, (f, t) => onReorderRef.current(f, t), byPointer || horizontal),
+    [threshold, byPointer, horizontal],
+  );
   const captured = useRef<{ el: HTMLElement; id: number } | null>(null);
 
   const release = useCallback(() => {

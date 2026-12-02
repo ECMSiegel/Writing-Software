@@ -1,6 +1,9 @@
 import { Segmented } from "../components/Segmented";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { type Appearance, type Palette, type Theme } from "../appearance";
+import { lookSetsTheme, resolveLook } from "../looks/looks";
+import { lookId } from "./defs/look";
+import { useSetting } from "./store";
 
 // The blocks of Settings that are not plain registered settings: Theme and Palette (stored
 // together as one setting), and the storage location. Persistence stays with the caller.
@@ -11,11 +14,15 @@ export function ThemeSettings({
   appearance: Appearance;
   onAppearance: (appearance: Appearance) => void;
 }) {
+  // A look with one version (Paper, Sepia) sets light or dark itself: Theme is dimmed and does nothing.
+  const [chosenLook] = useSetting(lookId);
+  const look = resolveLook(chosenLook);
+  const fixed = lookSetsTheme(look);
   return (
     <section className="settings-section stack gap-4" aria-label="Theme and fonts">
       <h2>Theme</h2>
       <div className="settings-form stack gap-3">
-        <div className="settings-field row gap-3">
+        <div className="settings-field settings-field--dimmed row gap-3" inert={fixed} aria-disabled={fixed || undefined}>
           <span className="settings-label">Appearance</span>
           <Segmented<Theme>
             label="Appearance"
@@ -28,6 +35,11 @@ export function ThemeSettings({
             onChange={(theme) => onAppearance({ ...appearance, theme })}
           />
         </div>
+        {fixed && (
+          <p className="settings-status" role="status">
+            Set by the {look.name} look, which stays {look.base}. Choose Default, Night or High contrast to use Light, Dark or System.
+          </p>
+        )}
         <div className="settings-field row gap-3">
           <span className="settings-label">Palette</span>
           <Segmented<Palette>

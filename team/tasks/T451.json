@@ -1,0 +1,90 @@
+{
+  "id": "T451",
+  "title": "MIY MY65 -- Dock-icon Quit, log-out and shut-down run the final save (owner decision 22; no new crate)",
+  "description": "Owner decision 2026-12-02 (22) in team/DECISIONS.md. Found by the Opus review of T439 (notes/MY16b.md, 'Opus review, 2026-12-02'): Quit from the Dock menu, log-out, restart and shut-down are AppKit's terminate:, nothing implements applicationShouldTerminate, so the page's save flush and finish_quit (portable copies) do not run; the recovery journal is the only net. Make those paths go through the same flush as menu Quit, using ONLY crates already in src-tauri/Cargo.lock (objc2 and objc2-app-kit features already enabled may be used; adding a crate or a new feature flag is a stop: write what is needed and hand back). If it cannot be done without a new crate or feature, do not half-do it: document the gap in docs/limitations.md and say so. Also switch app.state::<ExitAllowed>() in the quit branch of src-tauri/src/lib.rs (about line 427) to try_state. Cargo tests where a pure test is possible; exact owner hand-test steps in the notes (built app needed). Sonnet; Opus review. Depends on T439.",
+  "status": "done",
+  "owner": null,
+  "priority": 3,
+  "depends_on": [
+    "T439"
+  ],
+  "files": [
+    "src-tauri/src/lib.rs",
+    "src-tauri/src/quit.rs",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY65.md",
+    "node_modules/.cache/personal-word-beta/T451-fail.log",
+    "src-tauri/Cargo.toml"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T08:58:24+00:00",
+  "claimed_at": "2026-12-02T09:43:14+00:00",
+  "updated_at": "2026-12-02T09:55:17+00:00",
+  "handoff": {
+    "by": "agent-3bbf",
+    "at": "2026-12-02T09:42:31+00:00",
+    "text": "REJECT, one required change (details: notes/MY65.md \"Opus review, 2026-12-02\"). The code is sound by reading: encoding Q@:@ and the extern C signature match; the class-name and instance_method checks make it a no-op on a rename or a second install; the reply runs on the main thread (send_user_message runs it at once on the main thread, otherwise it queues ahead of exit); menu Quit is unchanged (tao exits via [NSApp stop:], not terminate:; PENDING is false, so answer is a no-op and no watchdog starts); the tao proxy and observers are in common modes. Not provable without a native run: the delegate re-set at every launch (quit.rs:163), and whether AppKit sees the added method. Required: (1) hook default-OFF behind a cargo feature in this crate: [features] dock-quit-save = [] in src-tauri/Cargo.toml, #[cfg(feature = \"dock-quit-save\")] on quit::install(&app) in lib.rs; check that cargo check --features dock-quit-save compiles. The owner hand-tests with npm run tauri build -- --features dock-quit-save, then the default is switched on. Owner questions: a failed portable copy cancels log-out/shut-down (recommend accept, decision 23); a failed page save on the Dock path ends the app after 8 s (recommend accept for now). Pure logic tests and the try_state change are fine. cargo 137 passed."
+  },
+  "review": {
+    "by": "agent-0622",
+    "at": "2026-12-02T09:55:17+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus re-review). With dock-quit-save off (default): install has one caller, cfg-gated (lib.rs:417-418), so no class_addMethod, no setDelegate, no should_terminate, PENDING never set (only store at quit.rs:114), no watchdog; quit::answer in finish_quit swaps false -> Reply::Nothing -> no-op. A normal build is unchanged apart from try_state. cargo check passes both ways. The hook stays CLAIMED until the owner hand-tests with npm run tauri build -- --features dock-quit-save (steps in MY65.md); then add it to default."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T08:58:24+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:26:45+00:00",
+      "agent": "agent-8d3f",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:26:49+00:00",
+      "agent": "agent-8d3f",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:35:23+00:00",
+      "agent": "agent-8d3f",
+      "event": "review requested",
+      "note": "quit.rs: applicationShouldTerminate: added at runtime to tao delegate (no new crate/feature); finish_quit answers YES/NO; 8s watchdog; try_state. Failed first (2 failed), then cargo test: 137 passed; cargo check Finished. Not natively verified."
+    },
+    {
+      "at": "2026-12-02T09:42:31+00:00",
+      "agent": "agent-3bbf",
+      "event": "rejected",
+      "note": "REJECT, one required change (details: notes/MY65.md \"Opus review, 2026-12-02\"). The code is sound by reading: encoding Q@:@ and the extern C signature match; the class-name and instance_method checks make it a no-op on a rename or a second install; the reply runs on the main thread (send_user_message runs it at once on the main thread, otherwise it queues ahead of exit); menu Quit is unchanged (tao exits via [NSApp stop:], not terminate:; PENDING is false, so answer is a no-op and no watchdog starts); the tao proxy and observers are in common modes. Not provable without a native run: the delegate re-set at every launch (quit.rs:163), and whether AppKit sees the added method. Required: (1) hook default-OFF behind a cargo feature in this crate: [features] dock-quit-save = [] in src-tauri/Cargo.toml, #[cfg(feature = \"dock-quit-save\")] on quit::install(&app) in lib.rs; check that cargo check --features dock-quit-save compiles. The owner hand-tests with npm run tauri build -- --features dock-quit-save, then the default is switched on. Owner questions: a failed portable copy cancels log-out/shut-down (recommend accept, decision 23); a failed page save on the Dock path ends the app after 8 s (recommend accept for now). Pure logic tests and the try_state change are fine. cargo 137 passed."
+    },
+    {
+      "at": "2026-12-02T09:43:14+00:00",
+      "agent": "agent-88e7",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:43:15+00:00",
+      "agent": "agent-88e7",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:50:26+00:00",
+      "agent": "agent-88e7",
+      "event": "review requested",
+      "note": "dock-quit-save feature (off by default) gates quit::install; default cargo check ok, 137 passed; feature check ok, quit:: 5 passed; Cargo.lock unchanged"
+    },
+    {
+      "at": "2026-12-02T09:55:17+00:00",
+      "agent": "agent-0622",
+      "event": "approved",
+      "note": "APPROVE (Opus re-review). With dock-quit-save off (default): install has one caller, cfg-gated (lib.rs:417-418), so no class_addMethod, no setDelegate, no should_terminate, PENDING never set (only store at quit.rs:114), no watchdog; quit::answer in finish_quit swaps false -> Reply::Nothing -> no-op. A normal build is unchanged apart from try_state. cargo check passes both ways. The hook stays CLAIMED until the owner hand-tests with npm run tauri build -- --features dock-quit-save (steps in MY65.md); then add it to default."
+    }
+  ]
+}

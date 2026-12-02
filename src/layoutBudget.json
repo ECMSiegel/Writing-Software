@@ -17,10 +17,16 @@
   "src/components/split.css": 0,
   "src/components/tabs.css": 0,
   "src/editor/editor.css": 51,
+  "src/editor/focus-options.css": 0,
+  "src/editor/image-handles.css": 0,
+  "src/editor/tables.css": 0,
   "src/editor/toolbar-motion.css": 4,
   "src/export/export-menu.css": 1,
   "src/library/folders.css": 0,
   "src/library/outline.css": 0,
+  "src/library/peek.css": 0,
+  "src/library/search-results.css": 0,
+  "src/library/trash.css": 0,
   "src/organization/fragments.css": 4,
   "src/organization/organization.css": 14,
   "src/research/citation-card.css": 14,
@@ -28,5 +34,6 @@
   "src/settings/appearance-settings.css": 5,
   "src/settings/settings-page.css": 0,
   "src/settings/shortcuts-settings.css": 4,
-  "src/styles.css": 106
+  "src/styles.css": 106,
+  "src/toolbar/toolbar-extra.css": 0
 }

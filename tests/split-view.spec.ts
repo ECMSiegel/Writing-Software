@@ -330,8 +330,8 @@ test("split safety: deleting a pane's entry closes the split; Cmd+click still op
   await leftEditor(page).click();
   await expect(page.getByRole("button", { name: "Rename section" })).toHaveText("One");
   await page.getByRole("button", { name: "Delete section" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Delete section" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await expect(page.locator('.split-pane[data-side="right"]')).toHaveCount(0);
   const stale = await page.evaluate(() =>
     Object.keys(localStorage).filter((k) => k.startsWith("personal-word.split.")),
@@ -437,7 +437,8 @@ test("open beside: the row button shows on hover and keyboard focus and opens th
   await expect(page.locator('.split-pane[data-side="right"] .split-pane-title')).toHaveText("Two");
   await rightEditor(page).click();
   await page.getByRole("button", { name: "Delete section" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Delete section" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await expect(page.locator('.split-pane[data-side="right"]')).toHaveCount(0);
   await expect(page.locator(".split-pane")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Rename section" })).toHaveText("One");

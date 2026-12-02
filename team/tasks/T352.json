@@ -1,0 +1,82 @@
+{
+  "id": "T352",
+  "title": "MIY MY06 -- Lay the native seams",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY06 (wave 0). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY06.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [
+    "T348"
+  ],
+  "files": [
+    "src-tauri/capabilities/default.json",
+    "src-tauri/src/appicon.rs",
+    "src-tauri/src/backup.rs",
+    "src-tauri/src/health.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/src/menu.rs",
+    "src-tauri/src/peek.rs",
+    "src-tauri/src/search.rs",
+    "src-tauri/src/shell.rs",
+    "src-tauri/src/sources.rs",
+    "src-tauri/src/store.rs",
+    "src-tauri/src/trash.rs",
+    "src/native/appicon.ts",
+    "src/native/backup.ts",
+    "src/native/health.ts",
+    "src/native/links.ts",
+    "src/native/menu.ts",
+    "src/native/native.test.ts",
+    "src/native/peek.ts",
+    "src/native/search.ts",
+    "src/native/shell.ts",
+    "src/native/sources.ts",
+    "src/native/trash.ts",
+    "\"docs/agent-work/2026-12-01-make-it-yours/notes/MY06.md\"",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY06.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:39+00:00",
+  "claimed_at": "2026-12-01T10:39:54+00:00",
+  "updated_at": "2026-12-01T10:50:39+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-cd33",
+    "at": "2026-12-01T10:50:39+00:00",
+    "verdict": "approved",
+    "note": "Opus review (Decision 18 rulings). Storage: store.rs/lib.rs diffs only add; dir() pub(crate) and read_only(id) (SQLITE_OPEN_READ_ONLY without CREATE, is_file check first, UUID-checked dir: cannot create or migrate; WAL db, reads only). No command, schema, key, event or on-disk format changed. Round-trip tests compare real values through flattened extra on Project/Header (full Project equality, incremental bottomOrder change survives restart, mirror JSON paper=legal); library test is a byte guard (store treats library.json as opaque JSON). Shell: open_external https-with-host only, passed after the https:// prefix so never read as a flag; reveal_path canonicalises (.., symlink, relative and dash tricks resolve to absolute) and must start_with a canonical root; open_in_preview names are plain, no slash/backslash/leading dot/control, fixed doc extensions, written to a fresh uuid temp dir. Fail-first log genuine (4 distinct assertion failures on stubs). Trash/backup/etc. are pure Err stubs; nothing deletes. Rulings: (1) capabilities/default.json unchanged is right: build.rs uses plain tauri_build::build() with no app manifest, existing app commands run with no entry, core:default includes event listen. (2) reveal_path(path) + static backup folder accepted; backup task must call allow_backup_folder in BOTH backup_now and list_backups (static is empty after restart), only after the folder is confirmed to exist, never for / or the home folder, and check_path roots must never be reused to authorise deleting or moving. (3) cargo check (default + native-smoke) plus cargo test (which links the full crate) is enough for MY06; the debug no-bundle build is deferred to the wave gate (frontend tsc is currently red from another task in ProjectLibrary.tsx). (4) Cargo.toml: MY16 needs nothing (tauri::menu/muda is core on macOS, AppHandle::on_menu_event lets menu.rs emit folio:menu without touching lib.rs); MY38 needs one flag, \"NSApplication\" added to objc2-app-kit features (already compiled via tao/muda at 0.3.2, so Cargo.lock does not change; NSImage and objc2-foundation NSData already declared). Later tasks: commands may add tauri::State / AppHandle params without editing lib.rs; search must define offset as UTF-16 code units to match the TS preview; RunEvent::Opened only fires once a URL scheme or file association exists and an event at cold launch can arrive before the page listens. Checks: cargo 83 passed, 1 ignored, 0 failed, no warnings; vitest src/native 7 passed; tsc: no error in src/native. Cargo.toml/lock unchanged."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:39+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:39:54+00:00",
+      "agent": "agent-0f6a",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:39:55+00:00",
+      "agent": "agent-0f6a",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:47:25+00:00",
+      "agent": "agent-0f6a",
+      "event": "review requested",
+      "note": "MY06: 9 Rust seam files (shell real, 8 stubs), 15 commands in both handler lists, RunEvent::Opened -> folio:open-link, store.rs dir pub(crate)+read_only+4 tests, 10 TS wrappers + native.test.ts. cargo 83 passed/0 failed/1 ignored (75 baseline+4 shell+4 store); vitest src/native 7 passed; tsc clean for src/native (one error in T349's src/settings/store.test.ts); cargo check clean incl native-smoke. Fail-first: notes/MY06-failfirst-shell-cargo.log and notes/MY06.md; store round-trip tests passed at once (kept as guards). default.json unchanged (no capability needed). Tauri build not run."
+    },
+    {
+      "at": "2026-12-01T10:50:39+00:00",
+      "agent": "agent-cd33",
+      "event": "approved",
+      "note": "Opus review (Decision 18 rulings). Storage: store.rs/lib.rs diffs only add; dir() pub(crate) and read_only(id) (SQLITE_OPEN_READ_ONLY without CREATE, is_file check first, UUID-checked dir: cannot create or migrate; WAL db, reads only). No command, schema, key, event or on-disk format changed. Round-trip tests compare real values through flattened extra on Project/Header (full Project equality, incremental bottomOrder change survives restart, mirror JSON paper=legal); library test is a byte guard (store treats library.json as opaque JSON). Shell: open_external https-with-host only, passed after the https:// prefix so never read as a flag; reveal_path canonicalises (.., symlink, relative and dash tricks resolve to absolute) and must start_with a canonical root; open_in_preview names are plain, no slash/backslash/leading dot/control, fixed doc extensions, written to a fresh uuid temp dir. Fail-first log genuine (4 distinct assertion failures on stubs). Trash/backup/etc. are pure Err stubs; nothing deletes. Rulings: (1) capabilities/default.json unchanged is right: build.rs uses plain tauri_build::build() with no app manifest, existing app commands run with no entry, core:default includes event listen. (2) reveal_path(path) + static backup folder accepted; backup task must call allow_backup_folder in BOTH backup_now and list_backups (static is empty after restart), only after the folder is confirmed to exist, never for / or the home folder, and check_path roots must never be reused to authorise deleting or moving. (3) cargo check (default + native-smoke) plus cargo test (which links the full crate) is enough for MY06; the debug no-bundle build is deferred to the wave gate (frontend tsc is currently red from another task in ProjectLibrary.tsx). (4) Cargo.toml: MY16 needs nothing (tauri::menu/muda is core on macOS, AppHandle::on_menu_event lets menu.rs emit folio:menu without touching lib.rs); MY38 needs one flag, \"NSApplication\" added to objc2-app-kit features (already compiled via tao/muda at 0.3.2, so Cargo.lock does not change; NSImage and objc2-foundation NSData already declared). Later tasks: commands may add tauri::State / AppHandle params without editing lib.rs; search must define offset as UTF-16 code units to match the TS preview; RunEvent::Opened only fires once a URL scheme or file association exists and an event at cold launch can arrive before the page listens. Checks: cargo 83 passed, 1 ignored, 0 failed, no warnings; vitest src/native 7 passed; tsc: no error in src/native. Cargo.toml/lock unchanged."
+    }
+  ]
+}

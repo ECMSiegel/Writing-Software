@@ -50,6 +50,7 @@ import {
   closeRight,
   focusSide,
   openBeside,
+  pdfHolderIds,
   prune,
   select,
   type Side,
@@ -61,7 +62,7 @@ import { footnoteLocations } from "./derived/footnoteLocations";
 import { removeFootnoteMarkers, removeTextOnlyFootnote } from "./research/removeFootnote";
 import { removeSource } from "./research/citationActions";
 import { applyRestorePatch, type RestorePatch } from "./organization/revisionDiff";
-import { addGroup, addSectionEntry, deleteGroup, groupTitle, moveEntryToGroup, normalized, renameGroup, reorderInGroup, setGroupColour, setHeaderColour } from "./organization/groups";
+import { addGroup, addSectionEntry, bottomRows, deleteGroup, groupTitle, moveEntryToGroup, normalized, renameGroup, reorderInGroup, setGroupColour, setHeaderColour } from "./organization/groups";
 import { ProjectLibrary } from "./components/ProjectLibrary";
 import { ProjectSidebar } from "./components/ProjectSidebar";
 import { moveWithin, reorder as reorderList, reorderKind } from "./components/dragReorder";
@@ -78,11 +79,25 @@ import {
 } from "./appearance";
 import { resolveChord, setShortcutOverrides, useShortcutOverrides, type ShortcutOverrides } from "./shortcuts/store";
 import { allActions, getAction, hintFor, runAction } from "./actions/registry";
+import { trashInOrder } from "./actions/trashOrder";
+import { restoreProject, setAsideProject } from "./native/trash";
 import { AppContextProvider, type AppContext, type WriterCommands } from "./actions/context";
+import Notice, { type NoticeAction } from "./components/Notice";
+import {
+  canUndo,
+  clearUndo,
+  lastEditorTransactionAt,
+  lastUndoAt,
+  onUndone,
+  pushUndo,
+  recordEditorTransaction,
+  undoLast,
+} from "./undo/stack";
 import { OverlayHost } from "./app/OverlayHost";
 import { CommandPalette, type PaletteCommand } from "./components/CommandPalette";
 import { footnoteText } from "./research/citations";
 import { resolveCitationContext, type SectionReferences } from "./research/noteForms";
+import { positionAfterOuterQuote } from "./editor/insertQuote";
 import { buildQuoteInsertion, createCommentAnchor, migrateLegacyCommentAnchor, resolveCommentAnchor, withCommentRevisions } from "./editor/commentAnchors";
 import { CslImportPreview, type SourceFieldUpdate } from "./research/CslImportPreview";
 import type { CslImportResult } from "./research/cslImport";
@@ -118,10 +133,13 @@ import SettingsPage, { openSettingsTab } from "./settings/SettingsPage";
 import { bindProject, readSetting, useSetting } from "./settings/store";
 import { appearance as appearanceSetting } from "./settings/defs/appearance";
 import { restoreTabs as restoreTabsSetting } from "./settings/defs/general";
+import { applyNewProjectDefaults, newProjectTemplateId } from "./settings/defs/defaults";
 import { sidebarFloating as floatingSetting, sidebarHover as hoverSetting } from "./settings/defs/sidebar";
 import { focusMode as focusModeSetting, proseCheck as proseCheckSetting } from "./settings/defs/writing";
 import { reader as readerSetting } from "./settings/defs/reader";
 import { asideWidth as asideWidthSetting, splitRatio as splitRatioSetting } from "./settings/defs/page";
+import { backupFolder as backupFolderSetting, backupKeep as backupKeepSetting } from "./settings/defs/backup";
+import { backupOpenProjectsOnQuit } from "./native/backup";
 import {
   appStorage, forgetLastProject, hasJournal, lastProject, loadSplit, readGoalBaseline, readTabs,
   readTemplates, recoveryEntries, rememberLastProject, saveSplit, writeGoalBaseline, writeTabs, writeTemplates,
@@ -136,7 +154,7 @@ const asideMax = 720;
 const SIDEBAR_MAX = 520;
 /** Ids a split PDF pane can point at: sources (their own PDF) and standalone Research PDFs. */
 function researchPdfHolderIds(p: Project): string[] {
-  return [...(p.research?.sources ?? []).map((s) => s.id), ...(p.research?.pdfs ?? []).map((pdf) => pdf.id)];
+  return pdfHolderIds(p.research);
 }
 /** PdfPane reads a source's pdf; a standalone PDF is shown through a bare stand-in. */
 function standalonePdfSource(pdf: ResearchPdf | undefined): Source | undefined {
@@ -227,6 +245,13 @@ function AsideResizer({
 }
 export default function App() {
   const [editorEpoch, setEditorEpoch] = useState(0);
+  // Raised in the same tick as a restore; an editor mounted under an older number may not write.
+  const editorEpochRef = useRef(0);
+  editorEpochRef.current = Math.max(editorEpochRef.current, editorEpoch);
+  const remountEditors = () => {
+    editorEpochRef.current += 1;
+    setEditorEpoch(editorEpochRef.current);
+  };
   const [destination, setDestination] = useState("manuscript");
   const [researchEpoch, setResearchEpoch] = useState(0);
   const [researchTab, setResearchTab] = useState<
@@ -245,14 +270,19 @@ export default function App() {
   const cardReturn = useRef<Element | null>(null);
   const cardBox = useRef<HTMLDivElement>(null);
   const opening = useRef(false);
+  const [readyForLinks, setReadyForLinks] = useState(false);
+  const [librarySettingsRequest, setLibrarySettingsRequest] = useState(0);
   const editorRef = useRef<Editor | null>(null);
   const pendingJump = useRef<string | null>(null);
+  /** Settings section to scroll to once the Settings page has rendered ("Export settings..."). */
+  const pendingSettingsSection = useRef<string | null>(null);
   // "Go to" from the Research panel: the marker to select once its entry's editor mounts.
   const pendingFootnote = useRef<string | null>(null);
   const pendingContentChange = useRef<{
     projectId: string;
     entryId: string;
     amend: (project: Project) => Project;
+    undoLabel?: string;
   } | null>(null);
   const [reattachment, setReattachment] = useState<{
     projectId: string;
@@ -297,10 +327,19 @@ export default function App() {
   const [splitToolbar, setSplitToolbar] = useState<HTMLElement | null>(null);
   const paneEditors = useRef<Record<Side, Editor | null>>({ left: null, right: null });
   const focusedSide = useRef<Side>("left");
+  // After an undo remounts the editors, the pane the person pressed Cmd+Z in gets focus back.
+  const pendingUndoFocus = useRef<{ side: Side; pos: number } | null>(null);
   const registerEditor = useCallback(
     (side: Side, editor: Editor | null) => {
       paneEditors.current[side] = editor;
       if (side === focusedSide.current) editorReady(editor);
+      if (editor && pendingUndoFocus.current?.side === side) {
+        const { pos } = pendingUndoFocus.current;
+        pendingUndoFocus.current = null;
+        requestAnimationFrame(() => {
+          if (!editor.isDestroyed) editor.commands.focus(Math.min(pos, editor.state.doc.content.size));
+        });
+      }
     },
     [editorReady],
   );
@@ -333,19 +372,32 @@ export default function App() {
   useEffect(() => {
     writeTabs(tabs);
   }, [tabs]);
+  // "Export settings...": once the Settings page has drawn, land on the wanted section (instant scroll).
+  const landOnSettingsSection = () => {
+    const wanted = pendingSettingsSection.current;
+    if (!wanted) return false;
+    const section = document.querySelector<HTMLElement>(`section[aria-label="${wanted}"]`);
+    if (!section) return false;
+    pendingSettingsSection.current = null;
+    section.scrollIntoView({ block: "start" });
+    section.querySelector<HTMLElement>("button, input, select, textarea, [tabindex]")?.focus({ preventScroll: true });
+    return true;
+  };
+  useEffect(() => {
+    landOnSettingsSection();
+  });
   useEffect(() => {
     writeTemplates(customTemplates);
   }, [customTemplates]);
-  const [appearance, setAppearance] = useSetting(appearanceSetting);
   useEffect(() => {
-    if (!desktop) return;
-    // The Mac title bar follows the choice; System hands control back to macOS.
-    void import("@tauri-apps/api/window")
-      .then(({ getCurrentWindow }) =>
-        getCurrentWindow().setTheme(appearance.theme === "system" ? null : appearance.theme),
-      )
-      .catch(() => {});
-  }, [appearance]);
+    const add = (e: Event) => {
+      setCustomTemplates((items) => [...items, (e as CustomEvent<WritingTemplate>).detail]);
+      e.preventDefault();
+    };
+    window.addEventListener("personal-word:add-template", add);
+    return () => window.removeEventListener("personal-word:add-template", add);
+  }, []);
+  const [appearance, setAppearance] = useSetting(appearanceSetting);
   const [project, setProject] = useState<Project | null>(null);
   // Header tints follow the open project (T12): its own built-in header colours, else the
   // app-wide legacy value, which nothing writes any more.
@@ -505,6 +557,8 @@ export default function App() {
   const [cslImportPreview, setCslImportPreview] = useState<(CslImportResult & { projectId: string }) | null>(null);
   const [choice, setChoice] = useState<ChoiceDialog | null>(null);
   const [active, setActive] = useState("");
+  const activeRef = useRef("");
+  activeRef.current = active;
   const [mode, setMode] = useState<"write" | "read">("write");
   const [status, setStatus] = useState<SaveStatus>({ state: "saved" });
   const [pageStatus, setPageStatus] = useState<Record<Side, { current: number; total: number }>>({
@@ -515,12 +569,23 @@ export default function App() {
   const asideWidth = clampAside(storedAsideWidth);
   const [error, setError] = useState("");
   const [mirrorError, setMirrorError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNoticeState] = useState<{ text: string; action?: NoticeAction } | null>(null);
+  const undoNoticeRevision = useRef<number | null>(null);
+  const setNotice = (text: string, action?: NoticeAction) => {
+    if (!action) undoNoticeRevision.current = null;
+    setNoticeState(text ? { text, action } : null);
+  };
+  // T365: "Load a setup" in Settings shows its Undo in the app's notice.
   useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(""), 6000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
+    const show = (e: Event) => {
+      const { text, action } = (e as CustomEvent<{ text: string; action?: NoticeAction }>).detail;
+      undoNoticeRevision.current = null;
+      setNotice(text, action && { label: action.label, run: () => { setNotice(""); action.run(); } });
+      e.preventDefault();
+    };
+    window.addEventListener("personal-word:setup-notice", show);
+    return () => window.removeEventListener("personal-word:setup-notice", show);
+  }, []);
   const [nameDialog, setNameDialog] = useState<NameDialog | null>(null);
   const [query, setQuery] = useState("");
   const [versions, setVersions] = useState<Version[] | null>(null);
@@ -537,11 +602,16 @@ export default function App() {
   );
   const apply = useCallback(
     (p: Project) => {
+      if (undoNoticeRevision.current !== null) {
+        undoNoticeRevision.current = null;
+        setNoticeState(null);
+      }
       if (current.current?.id !== p.id) {
         pendingJump.current = null;
         pendingContentChange.current = null;
         setReattachment(null);
         setSplit(null);
+        clearUndo();
       }
       current.current = p;
       setProject(p);
@@ -550,14 +620,89 @@ export default function App() {
     [queue],
   );
   const mutate = useCallback(
-    (change: (p: Project) => Project, edit?: { entryId: string; transaction: Transaction }) => {
+    (
+      change: (p: Project) => Project,
+      edit?: { entryId: string; transaction: Transaction },
+      undo?: { label?: string; undo?: boolean; restore?: boolean },
+    ) => {
       const p = current.current;
-      if (p)
+      if (p) {
+        if (edit?.transaction.docChanged)
+          recordEditorTransaction(edit.entryId, edit.transaction.time || Date.now());
         // HS9: every edit keeps project.order grouped by sidebar section order (no-op without custom sections).
-        apply({ ...withCommentRevisions(p, normalized(change(p)), edit), revision: p.revision + 1, updatedAt: now() });
+        // Worked out before the undo entry is pushed, so a change that throws leaves no entry behind.
+        // An undo restore is taken as it is: comments come back exactly as they were (MY11d).
+        const changed = normalized(change(p));
+        const next = { ...(undo?.restore ? changed : withCommentRevisions(p, changed, edit)), revision: p.revision + 1, updatedAt: now() };
+        if (undo?.undo)
+          pushUndo({
+            label: undo.label ?? "Change",
+            before: p,
+            after: p.revision + 1,
+            // When one editor transaction also changes project metadata (for
+            // example deleting an empty footnote marker and its record), that
+            // single user action belongs to the project undo entry.
+            at: Math.max(Date.now(), (edit?.transaction.time ?? 0) + 1),
+          });
+        apply(next);
+        // A change that does not come from an editor but alters (or removes) a section an editor is
+        // showing, such as a split or merge, must reload that editor; otherwise it keeps the old text and
+        // can write it back. Changes that leave every shown section's text alone (settings, rulers,
+        // renames, comments, footnote text) never remount, so focus and the editor's own undo stay.
+        if (!edit) {
+          const open = splitRef.current;
+          const shown = open ? [open.left, ...(open.right.kind === "entry" ? [open.right.id] : [])] : [activeRef.current];
+          const stale = shown.some((id) => {
+            const before = p.entries.find((e) => e.id === id);
+            if (!before) return false;
+            const after = next.entries.find((e) => e.id === id);
+            return !after || (after.content !== before.content && JSON.stringify(after.content) !== JSON.stringify(before.content));
+          });
+          if (stale) remountEditors();
+        }
+      }
     },
     [apply],
   );
+  const undoProject = () => {
+    const p = current.current;
+    if (!p) return false;
+    const undone = undoLast({
+      project: p,
+      mutate: (change, opts) => mutate(change, undefined, opts),
+    } as AppContext);
+    // Open editors (both split panes) may hold content the undo just replaced, for example a
+    // footnote marker stripped from the page; remount them from the restored project.
+    if (undone) remountEditors();
+    return undone;
+  };
+  // Any app-level undo (Cmd+Z, toolbar, palette, menu, notice) that changed a section's text reloads
+  // both split panes from the restored project, so neither can save its old text over the restore.
+  useEffect(() => onUndone(({ contentChanged }) => {
+    // An undo can remove the section that was open (undoing a split): move to one that still exists.
+    setActive((a) => current.current?.entries.some((e) => e.id === a) ? a : (current.current?.order[0] ?? ""));
+    if (!contentChanged) return;
+    const side = (["left", "right"] as Side[]).find((s) => paneEditors.current[s]?.view.hasFocus());
+    const focused = side ? paneEditors.current[side] : null;
+    pendingUndoFocus.current = side && focused ? { side, pos: focused.state.selection.from } : null;
+    remountEditors();
+  }), []);
+  const notifyUndo = (text: string) => {
+    const revision = current.current?.revision;
+    if (revision === undefined) return setNotice(text);
+    undoNoticeRevision.current = revision;
+    setNoticeState({
+      text: `${text.replace(/\.$/, "")}. Undo is available until the next project change.`,
+      action: {
+        label: "Undo",
+        run: () => {
+          if (current.current?.revision === revision) undoProject();
+          undoNoticeRevision.current = null;
+          setNoticeState(null);
+        },
+      },
+    });
+  };
   const run = useCallback(async (action: () => Promise<void>) => {
     setError("");
     try {
@@ -623,27 +768,31 @@ export default function App() {
     setDamagedFolders(damaged);
   }, []);
   const enter = useCallback(
-    (p: Project, pending: boolean) => {
+    (p: Project, pending: boolean, sectionId: string | null = null) => {
+      clearUndo();
       pendingJump.current = null;
       pendingContentChange.current = null;
       setReattachment(null);
       current.current = p;
       setProject(p);
       const location = locations.current[p.id];
-      const restoredSplit = loadSplit(
+      const linkedSection = p.entries.find((e) => e.id === sectionId && e.kind === "section");
+      const savedSplit = loadSplit(
         p.id,
         p.entries.map((e) => e.id),
         researchPdfHolderIds(p),
       );
+      const restoredSplit = linkedSection && savedSplit ? select(savedSplit, linkedSection.id) : savedSplit;
       setSplit(restoredSplit);
       setActive(
-        restoredSplit
-          ? activeOf(restoredSplit)
-          : location?.active && p.entries.some((e) => e.id === location.active)
-            ? location.active
-            : (p.order[0] ?? p.entries[0]?.id ?? ""),
+        linkedSection?.id ??
+          (restoredSplit
+            ? activeOf(restoredSplit)
+            : location?.active && p.entries.some((e) => e.id === location.active)
+              ? location.active
+              : (p.order[0] ?? p.entries[0]?.id ?? "")),
       );
-      setDestination(location?.destination ?? "manuscript");
+      setDestination(linkedSection ? "manuscript" : (location?.destination ?? "manuscript"));
       setTabs((tabs) =>
         tabs.some((t) => t.id === p.id)
           ? tabs.map((t) => (t.id === p.id ? { id: p.id, title: p.title } : t))
@@ -652,7 +801,7 @@ export default function App() {
       setVersions(null);
       setPreview(null);
       setQuery("");
-      setMode(location?.mode ?? "write");
+      setMode(linkedSection ? "write" : (location?.mode ?? "write"));
       rememberLastProject(p.id);
       if (pending) {
         queue.enqueue(p);
@@ -662,7 +811,7 @@ export default function App() {
     [queue],
   );
   const open = useCallback(
-    async (id: string) => {
+    async (id: string, sectionId: string | null = null) => {
       if (opening.current) return;
       opening.current = true;
       try {
@@ -701,7 +850,7 @@ export default function App() {
                   run: () => {
                     discardJournal(appStorage(), id);
                     queue.open(id, e.disk);
-                    enter(e.disk, false);
+                    enter(e.disk, false, sectionId);
                   },
                 },
                 {
@@ -717,6 +866,7 @@ export default function App() {
                         updatedAt: now(),
                       },
                       true,
+                      sectionId,
                     );
                   },
                 },
@@ -742,7 +892,7 @@ export default function App() {
                   run: () => {
                     discardJournal(appStorage(), id);
                     queue.open(id, disk);
-                    enter(disk, false);
+                    enter(disk, false, sectionId);
                   },
                 },
               ],
@@ -752,7 +902,7 @@ export default function App() {
           throw saved ? e : failure;
         }
         if (!p) throw failure;
-        enter(p, p !== saved || hasJournal(id));
+        enter(p, p !== saved || hasJournal(id), sectionId);
         if (!saved)
           setNotice(
             "Opened a local recovery copy. Review your writing, then retry saving.",
@@ -770,7 +920,7 @@ export default function App() {
       const last = lastProject();
       if (last && readSetting(restoreTabsSetting))
         await open(last);
-    });
+    }).finally(() => setReadyForLinks(true));
   }, [open, refreshLibrary, run]);
   useEffect(() => {
     const before = () => {
@@ -799,6 +949,7 @@ export default function App() {
         setBusy(true);
         try {
           await queue.flush();
+          await quitBackup.current();
 
           await invoke("finish_quit");
         } catch (e) {
@@ -814,6 +965,13 @@ export default function App() {
       unlisten?.();
     };
   }, [queue]);
+  // Read by the quit listener below, so it sees the current tabs without re-subscribing.
+  const quitBackup = useRef(() => Promise.resolve());
+  quitBackup.current = () => backupOpenProjectsOnQuit(
+    tabs,
+    readSetting(backupFolderSetting),
+    readSetting(backupKeepSetting),
+  );
   useEffect(() => {
     if (!desktop) return;
     let disposed = false;
@@ -823,6 +981,7 @@ export default function App() {
         setBusy(true);
         void run(async () => {
           await queue.flush();
+          await quitBackup.current();
 
           await invoke("finish_quit");
         }).finally(() => setBusy(false));
@@ -881,11 +1040,15 @@ export default function App() {
       action: (name) => snapshotNow(name),
     });
   const exportCompleteProject = async () => {
+    await queue.flush();
     const p = current.current ?? project;
     if (!p) return;
-    const archive = await createProjectArchive(p, (id) =>
-      storage.readAsset(p.id, id),
-    );
+    const archive = await createProjectArchive(p, (id) => {
+      const source = p.research?.sources.find((item) => item.snapshot?.assetId === id);
+      return source
+        ? storage.readPageCopy(p.id, source.id, id)
+        : storage.readAsset(p.id, id);
+    });
     download(p.title + ".json", archive, "application/json");
   };
   // App-scope keys run through the actions list. Editor-scope keys (focus mode and the like) run
@@ -899,6 +1062,31 @@ export default function App() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
+  });
+  // Undo alone runs before the editor's own keymap, so a project change (a delete, a ruler move)
+  // is undone ahead of an older typing step. It only takes the key while the stack has an entry that
+  // is still current; otherwise the editor undoes its own typing as usual.
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      const id = resolveChord(event, shortcuts);
+      if (id !== "edit.undo") return;
+      const editorTarget = event.target instanceof Node && editorRef.current?.view.dom.contains(event.target);
+      // A text field outside the editor (a toolbar panel's "Page header text") keeps its own undo.
+      if (!editorTarget && event.target instanceof Element &&
+        event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
+      const layoutTarget = event.target instanceof Element &&
+        !!event.target.closest('[role="slider"], [data-toolbar-panel]');
+      const stackCanUndo = canUndo(current.current?.id, current.current?.revision);
+      const editorCanUndo = !!editorRef.current?.can().undo();
+      const editorIsNewer = lastEditorTransactionAt(active) > lastUndoAt();
+      if (!(editorTarget ? stackCanUndo : layoutTarget && (stackCanUndo || (editorCanUndo && editorIsNewer)))) return;
+      if (runAction("edit.undo", appCtx())) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener("keydown", handler, true);
+    return () => window.removeEventListener("keydown", handler, true);
   });
   useEffect(() => {
     if (project) {
@@ -933,6 +1121,13 @@ export default function App() {
   useEffect(() => {
     if (project) saveSplit(project.id, split);
   }, [split, project?.id]);
+  // A pdf pane whose source lost its pdf (or was removed) closes; the left entry stays open.
+  useEffect(() => {
+    if (!project || !split || split.right.kind !== "pdf") return;
+    if (prune(split, project.entries.map((e) => e.id), researchPdfHolderIds(project))) return;
+    splitRef.current = null;
+    setSplit(null);
+  }, [project, split]);
   // While split is set, active is always the focused pane's entry.
   const changeSplit = (next: Split | null) => {
     splitRef.current = next;
@@ -1001,49 +1196,35 @@ export default function App() {
     openEntry(where.entryId);
     setMode("write");
   };
-  // Research Notes tab "Delete" on a text-only footnote: confirm, keep a safety snapshot, then
-  // take the marker out of every entry (an open editor removes its own) and drop the record.
-  const deleteTextOnlyFootnote = (footnoteId: string) => {
-    const start = current.current;
-    const record = start?.research?.footnotes.find((n) => n.id === footnoteId);
-    if (!start || !record || record.sourceId) return;
-    const where = footnoteLocations(start).get(footnoteId);
-    setChoice({
-      title: "Delete this text-only footnote?",
-      body:
-        (where ? `It is in “${where.title}”. ` : "") +
-        "Its marker leaves the text and its note text is deleted. A safety snapshot is kept first, so you can bring it back from Snapshots & history.",
-      actions: [
-        {
-          label: "Delete footnote",
-          primary: true,
-          destructive: true,
-          run: async () => {
-            await queue.flush();
-            await storage.snapshot(current.current!.id, "Before deleting a footnote");
-            const now = current.current!;
-            const open = new Set<string>();
-            for (const e of now.entries) {
-              if (removeFootnoteMarkers(e.content, footnoteId) === e.content) continue;
-              const editor = editorFor(e.id);
-              if (!editor) continue;
-              const ranges: { from: number; to: number }[] = [];
-              editor.state.doc.descendants((node, pos) => {
-                if (node.type.name === "footnoteReference" && String(node.attrs.id) === footnoteId)
-                  ranges.push({ from: pos, to: pos + node.nodeSize });
-              });
-              const chain = editor.chain();
-              for (const r of ranges.reverse()) chain.deleteRange(r);
-              chain.run();
-              open.add(e.id);
-            }
-            mutate((p) => removeTextOnlyFootnote(p, footnoteId, open) ?? p);
-            setNotice("Footnote deleted. A safety snapshot keeps it.");
-          },
-        },
-      ],
-    });
-  };
+  // The full pre-delete project is retained so one Undo restores both the marker and its record.
+  const deleteTextOnlyFootnote = (footnoteId: string) => void run(async () => {
+    await queue.flush();
+    const starting = current.current;
+    const record = starting?.research?.footnotes.find((n) => n.id === footnoteId);
+    if (!starting || !record || record.sourceId) return;
+    await storage.snapshot(starting.id, "Before deleting a footnote");
+    const before = current.current;
+    const latestRecord = before?.research?.footnotes.find((n) => n.id === footnoteId);
+    if (!before || before.id !== starting.id || !latestRecord || latestRecord.sourceId) return;
+    const open = new Set<string>();
+    for (const e of before.entries) {
+      if (removeFootnoteMarkers(e.content, footnoteId) === e.content) continue;
+      const editor = editorFor(e.id);
+      if (!editor) continue;
+      const ranges: { from: number; to: number }[] = [];
+      editor.state.doc.descendants((node, pos) => {
+        if (node.type.name === "footnoteReference" && String(node.attrs.id) === footnoteId)
+          ranges.push({ from: pos, to: pos + node.nodeSize });
+      });
+      const chain = editor.chain();
+      for (const r of ranges.reverse()) chain.deleteRange(r);
+      chain.run();
+      open.add(e.id);
+    }
+    mutate((p) => removeTextOnlyFootnote(p, footnoteId, open) ?? p);
+    pushUndo({ label: `Delete footnote: ${footnoteId}`, before, after: current.current?.revision ?? before.revision, at: Date.now() });
+    notifyUndo("Deleted footnote");
+  });
   const writing =
     !!item &&
     mode !== "read" &&
@@ -1069,79 +1250,64 @@ export default function App() {
           ),
         })),
     });
-  const remove = (e: Entry) =>
-    setChoice({
-      title: `Delete ${e.kind} “${e.title}”?`,
-      body: "A safety snapshot is kept first, so you can bring it back from Snapshots & history.",
-      actions: [
-        {
-          label: "Delete " + e.kind,
-          primary: true,
-          destructive: true,
-          run: async () => {
-            await queue.flush();
-            await storage.snapshot(
-              current.current!.id,
-              `Before deleting “${e.title}”`,
-            );
-            mutate((p) => ({
-              ...p,
-              entries: p.entries.filter((x) => x.id !== e.id),
-              order: p.order.filter((x) => x !== e.id),
-            }));
-            const p = current.current!;
-            // A split showing the deleted entry closes; the other pane's entry stays open.
-            const open = splitRef.current;
-            const pruned = prune(
-              open,
-              p.entries.map((x) => x.id),
-              researchPdfHolderIds(p),
-            );
-            const survivor =
-              open && !pruned
-                ? open.left !== e.id
-                  ? open.left
-                  : open.right.kind === "entry" && open.right.id !== e.id
-                    ? open.right.id
-                    : ""
-                : "";
-            splitRef.current = pruned;
-            setSplit(pruned);
-            if (active === e.id)
-              setActive(survivor || p.order[0] || p.entries[0]?.id || "");
-            setNotice(`“${e.title}” deleted. A safety snapshot keeps it.`);
-          },
+  const remove = (e: Entry) => void run(async () => {
+    await queue.flush();
+    const starting = current.current;
+    if (!starting?.entries.some((x) => x.id === e.id)) return;
+    await storage.snapshot(starting.id, `Before deleting “${e.title}”`);
+    const before = current.current;
+    if (!before || before.id !== starting.id || !before.entries.some((x) => x.id === e.id)) return;
+    mutate((p) => ({
+      ...p,
+      entries: p.entries.filter((x) => x.id !== e.id),
+      order: p.order.filter((x) => x !== e.id),
+    }), undefined, { label: `Delete ${e.kind}: ${e.title}`, undo: true });
+    const p = current.current!;
+    // A split showing the deleted entry closes; the other pane's entry stays open.
+    const open = splitRef.current;
+    const pruned = prune(open, p.entries.map((x) => x.id), researchPdfHolderIds(p));
+    const survivor = open && !pruned
+      ? open.left !== e.id
+        ? open.left
+        : open.right.kind === "entry" && open.right.id !== e.id ? open.right.id : ""
+      : "";
+    splitRef.current = pruned;
+    setSplit(pruned);
+    if (active === e.id) setActive(survivor || p.order[0] || p.entries[0]?.id || "");
+      notifyUndo(`Deleted “${e.title}”`);
+  });
+  // One Trash path: save first, snapshot, set aside with its date, and only then tidy up.
+  const trashProject = async (id: string) => {
+    setError("");
+    try {
+      const dated = await trashInOrder(id, {
+        flush: () => (current.current?.id === id ? saveAll() : queue.flush()),
+        snapshot: (pid, name) => storage.snapshot(pid, name),
+        setAside: setAsideProject,
+        afterSetAside: () => {
+          discardJournal(appStorage(), id);
+          forgetLastProject(id);
+          setTabs((tabs) => tabs.filter((t) => t.id !== id));
+          if (current.current?.id === id) {
+            clearUndo();
+            current.current = null;
+            setProject(null);
+            setDestination("manuscript");
+          }
         },
-      ],
-    });
-  const removeProject = (s: Summary) =>
-    setChoice({
-      title: `Delete project “${s.title}”?`,
-      body: desktop
-        ? "Its folder is set aside as " +
-          s.id +
-          ".deleted inside Local storage, so nothing is erased."
-        : "Its browser preview storage is removed.",
-      actions: [
-        {
-          label: "Delete project",
-          primary: true,
-          destructive: true,
-          run: async () => {
-            await queue.flush();
-            try {
-              await storage.delete(s.id);
-            } catch (e) {
-              if (!hasJournal(s.id)) throw e;
-            }
-            discardJournal(appStorage(), s.id);
-            forgetLastProject(s.id);
-            setTabs((tabs) => tabs.filter((t) => t.id !== s.id));
-            await refreshLibrary();
-          },
+      });
+      await refreshLibrary();
+      setNotice(dated ? "Moved to Trash" : "Moved to Trash, but the deletion date could not be saved.", {
+        label: "Undo",
+        run: async () => {
+          await restoreProject(id);
+          await refreshLibrary();
         },
-      ],
-    });
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
   // HS9: `to` is the index among the entries of the section's own top-level section
   // (the whole manuscript when there are no custom sections).
   const reorder = (id: string, to: number) => mutate((p) => reorderInGroup(p, id, to));
@@ -1164,22 +1330,16 @@ export default function App() {
     mutate((p) => setGroupColour(setHeaderColour(p, id, colour), id, colour));
   const deleteTopSection = (id: string) => {
     const name = groupTitle(current.current!, id);
-    setChoice({
-      title: `Delete header “${name}”?`,
-      body: `Its entries move to ${groupTitle(current.current!, "manuscript")}; nothing in them is deleted. A safety snapshot is kept first, so you can bring it back from Snapshots & history.`,
-      actions: [
-        {
-          label: "Delete header",
-          primary: true,
-          destructive: true,
-          run: async () => {
-            await queue.flush();
-            await storage.snapshot(current.current!.id, `Before deleting header “${name}”`);
-            mutate((p) => deleteGroup(p, id));
-            setNotice(`“${name}” deleted. Its entries are in ${groupTitle(current.current!, "manuscript")}.`);
-          },
-        },
-      ],
+    void run(async () => {
+      await queue.flush();
+      const starting = current.current;
+      if (!starting?.groups?.some((group) => group.id === id)) return;
+      await storage.snapshot(starting.id, `Before deleting header “${name}”`);
+      const before = current.current;
+      const currentName = before ? groupTitle(before, id) : name;
+      if (!before || before.id !== starting.id || !before.groups?.some((group) => group.id === id)) return;
+      mutate((p) => deleteGroup(p, id), undefined, { label: `Delete header: ${currentName}`, undo: true });
+      notifyUndo(`Deleted header “${currentName}”. Its entries are in ${groupTitle(current.current!, "manuscript")}.`);
     });
   };
   const deleteSource = (id: string) => {
@@ -1191,40 +1351,28 @@ export default function App() {
       setError(result.error);
       return;
     }
-    setChoice({
-      title: `Delete source “${source.title || "Untitled source"}”?`,
-      body: "A safety snapshot is kept first, so you can bring it back from Snapshots & history.",
-      actions: [
-        {
-          label: "Delete source",
-          primary: true,
-          destructive: true,
-          run: async () => {
-            await queue.flush();
-            const latest = current.current?.research;
-            const fresh = latest && removeSource(latest, id);
-            if (!fresh) return;
-            if ("error" in fresh) {
-              setError(fresh.error);
-              return;
-            }
-            await storage.snapshot(
-              current.current!.id,
-              `Before deleting source “${source.title || "Untitled source"}”`,
-            );
-            mutate((p) => ({ ...p, research: fresh.data }));
-            // A pane showing the deleted source's PDF closes, as remove() does for an entry.
-            const after = current.current!;
-            const pruned = prune(
-              splitRef.current,
-              after.entries.map((x) => x.id),
-              researchPdfHolderIds(after),
-            );
-            splitRef.current = pruned;
-            setSplit(pruned);
-          },
-        },
-      ],
+    void run(async () => {
+      await queue.flush();
+      const starting = current.current;
+      if (!starting) return;
+      await storage.snapshot(starting.id, `Before deleting source “${source.title || "Untitled source"}”`);
+      const before = current.current;
+      if (!before || before.id !== starting.id) return;
+      const currentSource = before.research?.sources.find((item) => item.id === id);
+      const fresh = before.research && removeSource(before.research, id);
+      if (!currentSource || !fresh) return;
+      if ("error" in fresh) {
+        setError(fresh.error);
+        return;
+      }
+      const sourceTitle = currentSource.title || "Untitled source";
+      mutate((p) => ({ ...p, research: fresh.data }), undefined, { label: `Delete source: ${sourceTitle}`, undo: true });
+      // A pane showing the deleted source's PDF closes, as remove() does for an entry.
+      const after = current.current!;
+      const pruned = prune(splitRef.current, after.entries.map((x) => x.id), researchPdfHolderIds(after));
+      splitRef.current = pruned;
+      setSplit(pruned);
+      notifyUndo(`Deleted source “${sourceTitle}”`);
     });
   };
   // Fragments have no order array: their order is their place in `entries` (saved as the header's entryIds).
@@ -1395,25 +1543,41 @@ export default function App() {
   const restoreVersion = () =>
     void run(async () => {
       if (!preview || !current.current) return;
-      await queue.flush();
-      await storage.snapshot(
-        current.current.id,
-        "Before restoring " + previewName,
-      );
+      // The safety snapshot must hold exactly what is about to be replaced: if the project moved on
+      // while it was being taken, take it again (never restore over writing the snapshot lacks).
+      let settled = false;
+      for (let attempt = 0; attempt < 3 && !settled; attempt++) {
+        await queue.flush();
+        const seen = current.current;
+        const safetyId = await storage.snapshot(seen.id, "Before restoring " + previewName);
+        settled = !!current.current && current.current.id === seen.id && current.current.revision === seen.revision;
+        if (!settled) continue;
+        // Same check restoreEntry makes: the snapshot must hold exactly the writing about to be replaced.
+        const signature = (value: unknown) => JSON.stringify(value, (_key, item) =>
+          item && typeof item === "object" && !Array.isArray(item)
+            ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, item[key]])) : item);
+        const safety = await storage.version(seen.id, safetyId, false);
+        if (signature(safety) !== signature(seen))
+          throw new Error("The safety snapshot did not match the current writing. Nothing was restored.");
+      }
+      if (!settled || !current.current)
+        throw new Error("The project kept changing while the safety snapshot was taken. Nothing was restored.");
       apply(withCommentRevisions(current.current, {
         ...preview,
         id: current.current.id,
         revision: current.current.revision + 1,
         updatedAt: now(),
       }));
-      await queue.flush();
-      setEditorEpoch((n) => n + 1);
+      // Remount now, before the save: an editor still showing the old text must not write over the
+      // restore, and a failed save must not leave that editor mounted.
+      remountEditors();
       setSplit(null); // a whole-project restore can remove pane entries: close the split
       setActive(preview.order[0] ?? "");
       setDestination("manuscript");
       setMode("write");
       setPreview(null);
       setVersions(null);
+      await queue.flush();
       setNotice(
         "Version restored. Your previous writing is kept in a safety snapshot.",
       );
@@ -1437,7 +1601,7 @@ export default function App() {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const create = (templateId = "blank", folderId?: string) =>
+  const create = (templateId = newProjectTemplateId() ?? "blank", folderId?: string) =>
     setNameDialog({
       title: "A new writing project",
       label: "Project title",
@@ -1492,7 +1656,7 @@ export default function App() {
         setVersions(null);
         setPreview(null);
         setQuery("");
-        apply(p);
+        apply(applyNewProjectDefaults(p));
         setActive(p.order[0]);
         setMode("write");
         rememberLastProject(p.id);
@@ -1574,6 +1738,7 @@ export default function App() {
     void run(async () => {
       await saveAll();
       await refreshLibrary();
+      clearUndo();
       current.current = null;
       setProject(null);
       setDestination("manuscript");
@@ -1691,13 +1856,14 @@ export default function App() {
         validateProject(next);
         return next;
       });
-      await queue.flush();
-      setEditorEpoch((n) => n + 1);
+      // Remount before the save so no editor with the old text stays mounted while it runs.
+      remountEditors();
       openEntry(old.id);
       setDestination(old.kind === "fragment" ? "fragment-editor" : "manuscript");
       setMode("write");
       setVersions(null);
       setPreview(null);
+      await queue.flush();
       setNotice("Restored with a checked safety snapshot.");
     });
   const confirmSourceImport = async (selectedSources: CslImportResult["sources"], updates: SourceFieldUpdate[]) => {
@@ -1830,7 +1996,9 @@ export default function App() {
     } : null;
     pendingContentChange.current = amendment;
     try {
-      editor.chain().focus().insertContent(insertion).run();
+      const after = positionAfterOuterQuote(editor.state.doc, editor.state.selection.from, insertion);
+      if (after === null) editor.chain().focus().insertContent(insertion).run();
+      else editor.chain().focus().insertContentAt(after, insertion).run();
     } finally {
       if (pendingContentChange.current === amendment) pendingContentChange.current = null;
     }
@@ -1883,8 +2051,9 @@ export default function App() {
       return { ...p, goals: Object.keys(next).length ? next : undefined };
     });
   };
-  const renderWriter = (entry: Entry, side: Side, inSplit = false) =>
-    project && (
+  const renderWriter = (entry: Entry, side: Side, inSplit = false) => {
+    const mountEpoch = editorEpoch;
+    return project && (
       <Writer
         key={entry.id + ":" + editorEpoch}
         shortcuts={shortcuts}
@@ -1908,7 +2077,8 @@ export default function App() {
             editable: true,
             sourced: !!n.sourceId,
           }))}
-        onFootnoteTextChange={(id, text) =>
+        onFootnoteTextChange={(id, text) => {
+          if (mountEpoch !== editorEpochRef.current) return;
           mutate((p) => ({
             ...p,
             research: p.research && {
@@ -1917,15 +2087,17 @@ export default function App() {
                 n.id === id ? { ...n, text } : n,
               ),
             },
-          }))
-        }
+          }));
+        }}
         onFootnoteDelete={(id) => {
+          if (mountEpoch !== editorEpochRef.current) return;
           // The marker and the empty record must leave in one
           // revision, so the record removal rides on the content
           // change the Writer dispatches right after this call.
           const amendment = {
             projectId: project.id,
             entryId: entry.id,
+            undoLabel: "Delete footnote",
             amend: (p: Project): Project => ({
               ...p,
               research: p.research && {
@@ -1959,28 +2131,53 @@ export default function App() {
           setDestination("research");
         }}
         layout={project.pageLayout}
-        onDocumentSettingsChange={(patch) =>
+        onDocumentSettingsChange={(patch) => {
+          if (mountEpoch !== editorEpochRef.current) return;
           mutate((p) => ({
             ...p,
             documentSettings: { ...p.documentSettings, ...patch },
-          }))
-        }
-        onLayoutChange={(pageLayout) =>
-          mutate((p) =>
-            pageLayout.margin ===
-            (p.pageLayout?.margin ??
-              editorSettings(p.documentSettings).marginInches * 96)
-              ? { ...p, pageLayout }
-              : {
-                  ...p,
-                  pageLayout,
-                  documentSettings: {
-                    ...p.documentSettings,
-                    marginInches: pageLayout.margin / 96,
-                  },
+          }));
+        }}
+        onLayoutChange={(pageLayout, exported) => {
+          if (mountEpoch !== editorEpochRef.current) return;
+          const before = current.current;
+          const previous = before?.pageLayout ?? {
+            ...defaultPageLayout,
+            margin: editorSettings(before?.documentSettings).marginInches * 96,
+          };
+          const changed = Object.keys(pageLayout).filter((key) =>
+            JSON.stringify((pageLayout as unknown as Record<string, unknown>)[key]) !==
+            JSON.stringify((previous as unknown as Record<string, unknown>)[key]),
+          );
+          const rulerKeys = changed.filter((key) => key === "margin" || key === "margins");
+          const label = rulerKeys.length
+            ? `Ruler ${pointerInput.current ? "drag" : `key ${Date.now()}`}: ${rulerKeys.join(" + ")}`
+            : `Page layout: ${changed.join(", ")} ${JSON.stringify(pageLayout)}`;
+          mutate(
+            (p) => {
+              const sameMargin =
+                pageLayout.margin ===
+                (p.pageLayout?.margin ?? editorSettings(p.documentSettings).marginInches * 96);
+              // Screen and export margins are one set: a ruler edit moves the export margins in the same undo step.
+              const marginsEdited =
+                !!pageLayout.margins &&
+                JSON.stringify(pageLayout.margins) !== JSON.stringify(p.pageLayout?.margins);
+              if (sameMargin && !marginsEdited) return { ...p, pageLayout };
+              return {
+                ...p,
+                pageLayout,
+                documentSettings: {
+                  ...p.documentSettings,
+                  marginInches: exported ? exported.top : pageLayout.margin / 96,
+                  ...(exported ? { margins: exported } : {}),
                 },
-          )
-        }
+              };
+            },
+            undefined,
+            // Switching Page view or zooming is only how the page is shown; Undo skips it.
+            { label, undo: changed.some((key) => key !== "mode" && key !== "zoom") },
+          );
+        }}
         onEditorReady={side === "left" ? registerLeft : registerRight}
         onWriterCommands={side === "left" ? writerLeft : writerRight}
         onSelectionChange={reattachment ? (editor) => {
@@ -2005,12 +2202,17 @@ export default function App() {
           })
         }
         onEdit={(content, text, transaction) => {
+          // An editor mounted before the latest restore holds old text: its edit must not overwrite it.
+          if (mountEpoch !== editorEpochRef.current) return;
           const amendment = pendingContentChange.current;
           pendingContentChange.current = null;
           mutate((p) => {
             const next = { ...p, entries: p.entries.map((e) => e.id === entry.id ? { ...e, content, text, updatedAt: now() } : e) };
             return amendment?.projectId === p.id && amendment.entryId === entry.id ? amendment.amend(next) : next;
-          }, { entryId: entry.id, transaction });
+          }, { entryId: entry.id, transaction }, amendment?.undoLabel
+            ? { label: amendment.undoLabel, undo: true }
+            : undefined);
+          if (amendment?.undoLabel) notifyUndo("Deleted footnote");
         }}
         onComment={() => addAnnotation("comment")}
         onPageStatus={(s) =>
@@ -2033,6 +2235,7 @@ export default function App() {
         toolbarTarget={split && splitLeft ? splitToolbar : undefined}
       />
     );
+  };
   // Split view panes, resolved from the split state; a missing entry falls back to one pane.
   const splitLeft = split && project?.entries.find((e) => e.id === split.left);
   const splitRightId = split?.right.kind === "entry" ? split.right.id : undefined;
@@ -2199,6 +2402,33 @@ export default function App() {
   };
   const appCommands = {
     save: () => void run(saveAll),
+    // A personalword://open link. Only ids in the saved project list open (a project in the Trash,
+    // or one whose journal outlived it, is never brought back); busy screens refuse with a notice.
+    openProjectLink: readyForLinks
+      ? async (projectId: string, sectionId: string | null) => {
+          if (modalOpen || importBusy || busy || versions || preview)
+            return setNotice("Finish what is open first -- then open the link again.");
+          if (opening.current)
+            return setNotice("Another project is opening -- open the link again in a moment.");
+          // The project already on screen: no reload, so its undo history and unsaved typing stay.
+          if (current.current?.id === projectId) {
+            if (!sectionId) return;
+            if (current.current.entries.some((e) => e.id === sectionId && e.kind === "section")) selectEntry(sectionId);
+            else setNotice("That section was not found.");
+            return;
+          }
+          await run(async () => {
+            const { projects } = await storage.list();
+            if (!projects.some((s) => s.id === projectId))
+              return setNotice("That project is not in your list (it may be in the Trash).");
+            await open(projectId, sectionId);
+            const opened = current.current;
+            if (sectionId && opened?.id === projectId && !opened.entries.some((e) => e.id === sectionId && e.kind === "section"))
+              setNotice("Opened the project -- that section was not found.");
+          });
+        }
+      : undefined,
+    trashProject,
     toggleSidebar: () => window.dispatchEvent(new Event("personal-word:toggle-sidebar")),
     findInProject: () =>
       document.querySelector<HTMLInputElement>('[aria-label="Search project"]')?.focus(),
@@ -2222,28 +2452,49 @@ export default function App() {
   };
   // Everything an action can reach. Rebuilt each render; the editor is read when asked for.
   const appCtx = (): AppContext => ({
-    project: current.current ?? project,
-    activeEntryId: active,
+    get project() { return current.current ?? project; },
+    get activeEntryId() { return activeRef.current; },
     get editor() { return editorRef.current; },
     get writer() { return paneWriters.current[focusedSide.current] ?? paneWriters.current.left ?? undefined; },
     onProjects: !project,
-    mutate: (change) => mutate(change),
+    mutate: (change, opts) => mutate(change, undefined, opts),
     select: (entryId) => selectEntry(entryId),
     go: goTo,
     canGo: (id) => id !== "bibliography" || (!!project && showBibliography(project)),
     openSettings: (tab) => {
+      if (!project) {
+        setLibrarySettingsRequest((n) => n + 1);
+        if (tab) openSettingsTab(tab);
+        return;
+      }
       goTo("settings");
       if (tab) openSettingsTab(tab);
     },
-    notify: (text) => setNotice(text),
+    notify: (text, action) => setNotice(text, action),
     snapshot: snapshotNow,
     refreshLibrary,
     app: appCommands,
   });
   const actionCtx = appCtx();
   const recent = readRecentActions();
+  const goActionForRow: Record<string, string> = {
+    read: "go:read",
+    comments: "go:comments",
+    history: "go:history",
+    settings: "openSettings",
+  };
+  const bottomRowOrder = project ? bottomRows(project) : ["read", "comments", "history", "settings"];
+  const bottomActionIds = bottomRowOrder.flatMap((row) => goActionForRow[row] ?? []).map((id) => "action:" + id);
+  // Applied before the recents sort (which is stable), so a recent destination still lifts to the top.
+  const orderBottomRows = <T extends { id: string }>(list: T[]): T[] => {
+    const slots = list.flatMap((c, i) => (bottomActionIds.includes(c.id) ? [i] : []));
+    const ordered = bottomActionIds.flatMap((id) => list.filter((c) => c.id === id));
+    const out = [...list];
+    slots.forEach((slot, i) => { out[slot] = ordered[i]; });
+    return out;
+  };
   const paletteCommands: PaletteCommand[] = [
-    ...allActions()
+    ...orderBottomRows(allActions()
       .filter((a) => a.id !== "commandPalette" && (!a.enabled || a.enabled(actionCtx)))
       .map((a) => ({
         id: "action:" + a.id,
@@ -2251,7 +2502,7 @@ export default function App() {
         group: a.group,
         hint: hintFor(a.id),
         run: () => { rememberAction(a.id); runAction(a.id, appCtx()); },
-      }))
+      })))
       .sort((x, y) => rank(recent, x.id) - rank(recent, y.id)),
     ...(!project ? [] : [
     ...project.order.flatMap((id) => {
@@ -2328,6 +2579,7 @@ export default function App() {
             setTabs((t) => t.filter((x) => x.id !== id));
             if (project?.id === id) {
               await refreshLibrary();
+              clearUndo();
               current.current = null;
               setProject(null);
             }
@@ -2357,12 +2609,13 @@ export default function App() {
                 : undefined
             }
             onOpen={(id) => void run(() => open(id))}
-            onDelete={removeProject}
+            onDelete={(s) => void trashProject(s.id)}
             onImport={(file) => void run(() => importProject(file))}
             onImportWriting={(file) => void run(() => importWriting(file))}
             dropEnabled={!busy && !importBusy && !importPreview && !nameDialog && !choice}
             onDropError={(message) => setError(message)}
             settings={settingsPage}
+            settingsRequest={librarySettingsRequest}
             damagedJournals={damagedJournals}
             onExportJournal={(d) =>
               download(d.key + ".txt", d.raw, "text/plain")
@@ -2401,6 +2654,12 @@ export default function App() {
               hiddenGroups={project.sidebarHidden ?? []}
               onGroupOrder={(sidebarOrder) =>
                 mutate((p) => ({ ...p, sidebarOrder }))
+              }
+              onBottomOrder={(bottomOrder) =>
+                mutate((p) => ({ ...p, bottomOrder }), undefined, {
+                  label: "Reorder sidebar features",
+                  undo: true,
+                })
               }
               onDestination={(id) => {
                 if (id === "research") openCard();
@@ -2604,8 +2863,13 @@ export default function App() {
                     onNotice={setNotice}
                     onError={setError}
                     onExportSettings={() => {
+                      pendingSettingsSection.current = "Export document";
                       goToDestination("settings");
                       openSettingsTab("page");
+                      // The tab swaps inside the Settings page, not in this component: look again after it draws.
+                      requestAnimationFrame(() => requestAnimationFrame(() => {
+                        if (!landOnSettingsSection()) pendingSettingsSection.current = null;
+                      }));
                     }}
                     onExportComplete={exportCompleteProject}
                   />
@@ -3290,19 +3554,12 @@ export default function App() {
           </div>
         )}
         {notice && (
-          <div
-            className="notice"
-            role="status"
+          <Notice
+            text={notice.text}
+            action={notice.action}
             style={noticeClear ? { right: `calc(${noticeClear}px + var(--space-4))` } : undefined}
-          >
-            <span>{notice}</span>
-            <button
-              aria-label="Dismiss notification"
-              onClick={() => setNotice("")}
-            >
-              <X size={16} />
-            </button>
-          </div>
+            onDismiss={() => setNotice("")}
+          />
         )}
         <CommandPalette
           open={paletteOpen}

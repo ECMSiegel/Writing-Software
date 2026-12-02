@@ -495,6 +495,45 @@ describe("persistent comment anchors", () => {
     expect(updated.annotations?.[0].quote).toBe("Removed");
   });
 
+  it("keeps an annotation already rebased to the new revision when no transaction is given", () => {
+    const oldDoc = docWithText("Keep passage");
+    const newDoc = docWithText("New. Keep passage");
+    const rebased = annotation(newDoc, 6, 10, "Keep");
+    const previous = projectWithDoc(oldDoc, 3);
+    const next = projectWithDoc(newDoc, 4, [rebased]);
+
+    const updated = withCommentRevisions(previous, next);
+
+    expect(updated.annotations?.[0]).toBe(rebased);
+    expect(updated.annotations?.[0].anchor?.status).toBe("attached");
+    expect(resolveCommentAnchor(updated.annotations![0], newDoc)).toEqual({ from: 6, to: 10 });
+  });
+
+  it("still detaches a stale-revision or unresolvable annotation when no transaction is given", () => {
+    const oldDoc = docWithText("Keep passage");
+    const previous = projectWithDoc(oldDoc, 3);
+
+    // Stale revision: anchor was made at revision 3, text still resolves, but the entry moved to 4.
+    const staleRevision = {
+      ...annotation(oldDoc, 1, 5, "Keep"),
+      anchor: createCommentAnchor(oldDoc, 1, 5, 3)!,
+    };
+    const staleUpdated = withCommentRevisions(
+      previous,
+      projectWithDoc(docWithText("Keep passage!"), 4, [staleRevision]),
+    );
+    expect(staleUpdated.annotations?.[0].anchor?.status).toBe("detached");
+    expect(staleUpdated.annotations?.[0].anchor?.entryRevision).toBe(4);
+
+    // Right revision, but the passage no longer exists in the new text.
+    const unresolvable = annotation(oldDoc, 1, 5, "Keep");
+    const unresolvableUpdated = withCommentRevisions(
+      previous,
+      projectWithDoc(docWithText("Changed passage"), 4, [unresolvable]),
+    );
+    expect(unresolvableUpdated.annotations?.[0].anchor?.status).toBe("detached");
+  });
+
   // D2 durability fixture: two comments on the same phrase and one across an emoji/ZWJ sequence.
   describe("synthetic beta project anchors", () => {
     const fx = betaFixture as unknown as { ids: { sec1: string }; initial: Project };

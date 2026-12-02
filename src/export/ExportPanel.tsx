@@ -12,6 +12,17 @@ import {
   type ExportFormat,
 } from "./exportActions";
 import { Dropdown } from "../components/Dropdown";
+import { exportMargins } from "../page/margins";
+import {
+  equalMargins,
+  marginsLinked,
+  PAGE_MARGIN_SIDES,
+  updateExportMargins,
+} from "../page/margins";
+import { useDocumentFontOptions } from "../fonts/registry";
+import { customTypeface, exportKeywordOptions } from "../editor/documentFont";
+import { defaultFontSource } from "./fontSource";
+import type { TypefaceVerdict } from "./pdf/fonts";
 import "../research/research.css";
 
 export function ExportPanel({
@@ -23,6 +34,12 @@ export function ExportPanel({
 }) {
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
+  const [linkedMargins, setLinkedMargins] = useState(
+    () =>
+      marginsLinked(project.pageLayout ?? {}) &&
+      (!project.documentSettings?.margins ||
+        equalMargins(project.documentSettings.margins)),
+  );
   const [preview, setPreview] = useState("");
   useEffect(
     () => () => {
@@ -31,6 +48,27 @@ export function ExportPanel({
     [preview],
   );
   const s = { ...defaultDocumentSettings, ...project.documentSettings };
+  const margins = exportMargins(s);
+  // Added and installed families, by plain family name (the value stored in the project).
+  const familyOptions = useDocumentFontOptions().map((o) => ({ value: o.label, label: o.label }));
+  // What the PDF will do with a chosen font, checked before the person exports.
+  const chosen = customTypeface(s.font);
+  const [typefaceVerdict, setTypefaceVerdict] = useState<TypefaceVerdict | null>(null);
+  useEffect(() => {
+    if (!chosen) {
+      setTypefaceVerdict(null);
+      return;
+    }
+    let live = true;
+    (async () => {
+      const { pdfTypefaceVerdict } = await import("./pdf/fonts");
+      const resolved = await defaultFontSource().resolve(chosen, false, false).catch(() => null);
+      if (live) setTypefaceVerdict(pdfTypefaceVerdict(chosen, resolved));
+    })();
+    return () => {
+      live = false;
+    };
+  }, [chosen]);
   async function save(format: ExportFormat) {
     setBusy(true);
     setMessage("");
@@ -76,14 +114,36 @@ export function ExportPanel({
               <Dropdown
                 label="Export typeface"
                 value={s.font}
-                onChange={(font) => onSettingsChange({ ...s, font })}
+                onChange={(font) =>
+                  customTypeface(font) !== null || font === "serif" || font === "sans" || font === "mono"
+                    ? onSettingsChange({
+                        ...s,
+                        font,
+                        // The editor keeps the face it shows now: only the on-screen typeface moves it.
+                        screenFont:
+                          project.documentSettings?.screenFont ??
+                          (project.documentSettings?.font === "serif" || project.documentSettings?.font === "mono"
+                            ? project.documentSettings.font
+                            : "sans"),
+                      })
+                    : undefined
+                }
                 options={[
-                  { value: "serif", label: "Times New Roman" },
-                  { value: "sans", label: "Sans (Arial in Word, Noto Sans in PDF)" },
-                  { value: "mono", label: "Courier New" },
+                  ...exportKeywordOptions,
+                  ...familyOptions,
                 ]}
               />
             </label>
+            {chosen && (
+              <p className="settings-help" role="status">
+                Word names {chosen} as the document font and does not embed it, so Word needs it installed.{" "}
+                {typefaceVerdict === null
+                  ? "Checking whether the PDF can embed it."
+                  : typefaceVerdict.ok
+                    ? `The PDF embeds ${chosen}.`
+                    : `The PDF will not use ${chosen}: ${typefaceVerdict.reason}. It uses the bundled Noto serif instead.`}
+              </p>
+            )}
             <label className="settings-field row gap-3">
               <span className="settings-label">Font size</span>
               <input
@@ -117,25 +177,44 @@ export function ExportPanel({
                 ]}
               />
             </label>
-            <label className="settings-field row gap-3">
-              <span className="settings-label">Margins (inches)</span>
+            <label className="settings-check cluster gap-2">
               <input
-                type="number"
-                min="0.5"
-                max="2"
-                step="0.25"
-                value={s.marginInches}
-                onChange={(e) =>
-                  onSettingsChange({
-                    ...s,
-                    marginInches: Math.min(
-                      2,
-                      Math.max(0.5, Number(e.target.value) || 1),
-                    ),
-                  })
-                }
+                type="checkbox"
+                checked={linkedMargins}
+                onChange={(e) => setLinkedMargins(e.target.checked)}
               />
+              Link margins
             </label>
+            {PAGE_MARGIN_SIDES.map((side) => (
+              <label className="settings-field row gap-3" key={side}>
+                <span className="settings-label">
+                  {side[0].toUpperCase() + side.slice(1)} margin (inches)
+                </span>
+                <input
+                  type="number"
+                  aria-label={`${side} export margin in inches`}
+                  min="0.5"
+                  max="2"
+                  step="0.0625"
+                  value={margins[side]}
+                  onChange={(e) => {
+                    const value = Number(e.target.value) || 0.5;
+                    const next = updateExportMargins(
+                      margins,
+                      side,
+                      value,
+                      linkedMargins,
+                    );
+                    // The single value stays equal to the top margin.
+                    onSettingsChange({
+                      ...s,
+                      marginInches: next.top,
+                      margins: next,
+                    });
+                  }}
+                />
+              </label>
+            ))}
           </div>
           <div className="settings-checks stack gap-2">
             {(["firstLineIndent", "bibliography", "pageNumbers"] as const).map(
@@ -177,7 +256,10 @@ export function ExportPanel({
                 type="checkbox"
                 checked={!!s.pageFirstDifferent}
                 onChange={(e) =>
-                  onSettingsChange({ ...s, pageFirstDifferent: e.target.checked })
+                  onSettingsChange({
+                    ...s,
+                    pageFirstDifferent: e.target.checked,
+                  })
                 }
               />
               Different first page
@@ -209,11 +291,9 @@ export function ExportPanel({
             setMessage("");
             try {
               const assets = await collectAndResolveAssets(project);
-              const blob = await (await import("./pdf")).exportPdf(
-                project,
-                undefined,
-                assets,
-              );
+              const blob = await (
+                await import("./pdf")
+              ).exportPdf(project, undefined, assets);
               setPreview(URL.createObjectURL(blob));
             } catch (e) {
               setMessage(e instanceof Error ? e.message : String(e));

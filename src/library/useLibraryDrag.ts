@@ -6,7 +6,7 @@ import { outlineDropTarget, type Drop, type RowRect } from "./outlineDrag";
 const THRESHOLD = 4;
 
 /** Presses here never start a drag: the trash button, a folder's chevron, the rename field. */
-const NO_DRAG = ".delete-entry, .folder-chevron, input, textarea, [role='menu']";
+const NO_DRAG = ".delete-entry, .folder-chevron, input, textarea, select, [role='menu']";
 
 /** What the outline model knows about a drawn row and the DOM does not (OB5a's RowRect less `rect`). */
 export type DragRowInfo = Omit<RowRect, "rect">;

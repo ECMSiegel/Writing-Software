@@ -331,7 +331,7 @@ test("Color palette tints the interface in light and keeps the document colours"
   await expect(page.locator("html")).toHaveAttribute("data-palette", "color");
 });
 
-test("Color palette fills primary buttons blue and destructive confirms red", async ({ page }) => {
+test("Color palette fills primary buttons blue; Move to Trash has no confirm and shows Undo", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
   await page.getByRole("button", { name: "Start new project" }).click();
@@ -339,6 +339,17 @@ test("Color palette fills primary buttons blue and destructive confirms red", as
   await page.getByLabel("Project title").fill("Fill check");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await choosePalette(page, "Color");
+  // Danger stays red: the Settings reset confirm's destructive button (the delete-project confirm it
+  // used to be checked on no longer exists, MY77). Cancel resets nothing.
+  await page.getByRole("tab", { name: "General", exact: true }).click();
+  await page.getByRole("button", { name: "Reset everything to defaults", exact: true }).click();
+  const resetDialog = page.getByRole("dialog", { name: "Reset everything to defaults?" });
+  const resetConfirm = resetDialog.getByRole("button", { name: "Reset everything", exact: true });
+  await expect(resetConfirm).toHaveCSS("background-color", "rgb(237, 13, 0)");
+  await expect(resetConfirm).toHaveCSS("color", "rgb(255, 255, 255)");
+  await resetDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(resetDialog).toHaveCount(0);
+  await expect(page.locator("html")).toHaveAttribute("data-palette", "color");
   await page.getByRole("button", { name: "Projects", exact: true }).first().click();
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
@@ -347,10 +358,11 @@ test("Color palette fills primary buttons blue and destructive confirms red", as
   await expect(save).toHaveCSS("color", "rgb(255, 255, 255)");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: "Delete project Fill check" }).click();
-  const confirm = page.getByRole("button", { name: "Delete project", exact: true });
-  await expect(confirm).toHaveCSS("background-color", "rgb(237, 13, 0)");
-  await expect(confirm).toHaveCSS("color", "rgb(255, 255, 255)");
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  // The red destructive confirm button is gone with its dialog (MY77): the project goes to Trash at once.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".notice")).toContainText("Moved to Trash");
+  await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+  await expect(page.locator(".project-row").filter({ hasText: "Fill check" })).toHaveCount(0);
 });
 
 test("Color palette in dark uses the dark tints", async ({ page }) => {

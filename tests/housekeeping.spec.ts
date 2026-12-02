@@ -29,11 +29,8 @@ test("rename project, delete a section and a fragment with safety snapshots, del
   await page.getByLabel("Title", { exact: true }).fill("Loose idea");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: "Delete fragment" }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Delete fragment" })
-    .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await expect(
     page
       .locator(".sidebar-group")
@@ -42,10 +39,7 @@ test("rename project, delete a section and a fragment with safety snapshots, del
       }),
   ).not.toContainText("Loose idea");
   await page.getByRole("button", { name: "Delete section" }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Delete section" })
-    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("A little room to begin.")).toBeVisible();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await page
@@ -70,25 +64,56 @@ test("rename project, delete a section and a fragment with safety snapshots, del
   await page.reload();
   await expect(editor).toContainText("Words that will be deleted.");
   await page.getByRole("button", { name: "Projects", exact: true }).click();
+  // Moving a project to Trash needs no confirm dialog (MY77): the row's trash button acts at once.
+  const keysOf = (prefix: string) =>
+    page.evaluate((p) => Object.keys(localStorage).filter((k) => k.startsWith(p)).sort(), prefix);
+  const liveKeys = () =>
+    page.evaluate(() =>
+      Object.keys(localStorage)
+        .filter((k) => /^folio\.preview\.(project|history|snapshots)\./.test(k))
+        .sort(),
+    );
+  const before = await liveKeys();
+  const id = before.find((k) => k.startsWith("folio.preview.project."))!.slice("folio.preview.project.".length);
+  expect(id).toBeTruthy();
+  const trashKeys = [
+    "folio.preview.trash",
+    `folio.preview.trash.history.${id}`,
+    `folio.preview.trash.project.${id}`,
+    `folio.preview.trash.snapshots.${id}`,
+  ];
+  const noticeUndo = page.locator(".notice").getByRole("button", { name: "Undo", exact: true });
   await page
     .getByRole("button", { name: "Delete project Final title" })
     .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".notice")).toContainText("Moved to Trash");
+  await expect(noticeUndo).toBeVisible();
+  await expect(page.locator(".project-row")).toHaveCount(0);
+  // Storage rule: the live preview keys are gone, the data sits under the trash keys, nothing else is left.
+  expect(await liveKeys()).toEqual([]);
+  expect(await keysOf("folio.preview.")).toEqual(
+    trashKeys.filter((k) => before.some((b) => b.replace("folio.preview.", "folio.preview.trash.") === k) || k === "folio.preview.trash").sort(),
+  );
+  expect(await keysOf("folio.recovery.")).toEqual([]);
+  // Undo brings the live keys back and removes the trash copies.
+  await noticeUndo.click();
+  await expect(page.locator(".project-row")).toHaveCount(1);
+  expect(await liveKeys()).toEqual(before);
+  expect(await keysOf("folio.preview.trash.")).toEqual([]);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("folio.preview.trash") ?? "[]"))).toEqual([]);
+  // Trash it again for the rest of the test.
   await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Delete project" })
+    .getByRole("button", { name: "Delete project Final title" })
     .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator(".project-row")).toHaveCount(0);
   await page.reload();
   await expect(page.locator(".project-row")).toHaveCount(0);
-  expect(
-    await page.evaluate(() =>
-      Object.keys(localStorage).filter(
-        (k) =>
-          k.startsWith("folio.preview.") || k.startsWith("folio.recovery."),
-      ),
-    ),
-  ).toEqual([]);
+  // Exact: this project's three trash copies and the trash list, nothing else under either prefix.
+  expect(await keysOf("folio.preview.")).toEqual(trashKeys.filter((k) => k === "folio.preview.trash" || before.some((b) => b.replace("folio.preview.", "folio.preview.trash.") === k)).sort());
+  expect((await page.evaluate(() => JSON.parse(localStorage.getItem("folio.preview.trash") ?? "[]"))).map((item: { id: string }) => item.id)).toEqual([id]);
+  expect(await keysOf("folio.recovery.")).toEqual([]);
 });
 test("a conflicting same-revision journal offers a choice instead of locking the project", async ({
   page,

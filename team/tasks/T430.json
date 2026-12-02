@@ -1,0 +1,60 @@
+{
+  "id": "T430",
+  "title": "MIY MY44g -- App.tsx: close a PDF pane whose PDF is gone; full restore-race fix; citation after block quote (replaces T417 and T418)",
+  "description": "Replaces T417 and T418, whose dependency on the superseded T358 made them unclaimable. Do exactly what T417 and T418 describe (python3 team/team.py show T417 --full; show T418 --full) plus team/DECISIONS.md 'rulings from the T385/T392/T393/T394 reviews' item 2 and 'owner answer 2026-12-01 (6), restore fix' (the FULL fix for restoreEntry and restoreVersion). Risk to saved writing: failing test first. Sonnet; Opus review. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY44g.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "src/split.ts",
+    "src/split.test.ts",
+    "src/App.tsx",
+    "tests/my-defects-app.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY44g.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T03:48:36+00:00",
+  "claimed_at": "2026-12-02T03:49:06+00:00",
+  "updated_at": "2026-12-02T04:57:21+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-596f",
+    "at": "2026-12-02T04:57:21+00:00",
+    "verdict": "approved",
+    "note": "APPROVED (Opus). Restore race fix is sound: remountEditors() raises the ref and state in the same synchronous tick as apply/mutate, before any await; every Writer (both split panes) is keyed by editorEpoch and captures mountEpoch = that same number, so a stale editor is dropped and no live editor can be (undo remounts and the smart-typing editor rebuild keep the numbers equal). Undo: restore moves the revision on, so stack entries are stale (undoLast clears) and the remounted editor has fresh PM history. Failed save: journal is written synchronously in enqueue with the restored project at revision+1, so relaunch recovers the restore. Part 1: pdfHolderIds uses source metadata (set before the pane can open), not PDF loading; effect returns early for non-pdf panes. Ruling: pdfHolderIds outside prune accepted. Checks: vitest split+undo 40 passed; tsc -b clean; slot run my-defects-app 3/3, housekeeping, revisions, split-view 22/22 all pass; my-undo 3 failures are ruler margin 96/120 vs 120/144 (four-margins work, not T430). The worker said 30 split-view failures: not reproduced, Page view works now. Reviewer probes (node_modules/.cache/personal-word-beta/T430-probe/, all 7 pass): typing in the new editor after a version restore persists and 6x Cmd+Z never brings pre-restore text back; an edit injected during the safety snapshot forces a retake and the newest safety snapshot holds it; edits on every attempt give Nothing was restored and keep the edits; passage restore with an edit during its snapshot refuses and keeps the edit; split-view section restore with injected stale typing, then typing in both panes, persists identically after reload; defect 74 not reproduced for insertResearchNote either (short quote and 100+ word quote both keep the reference inside the blockquote). Follow-ups (not blocking): (1) App.tsx renderWriter: onFootnoteTextChange (~2009), onFootnoteDelete, onDocumentSettingsChange, onLayoutChange from the old Writer are not epoch-gated; the window is only until React commits, but gate them with the same mountEpoch check. (2) restoreVersion settles on revision only; restoreEntry compares the snapshot content signature: use the same storage.version + signature check for the whole-version restore. (3) undo remounts at App.tsx ~634 and ~644 call setEditorEpoch without raising the ref (older, same latent race): use remountEditors(). (4) a retake leaves up to 3 Before restoring snapshots (clutter only). (5) a 100+ word quote inserted at the end of a block quotation nests a blockquote inside it: owner may want it placed after. T389 Links App.tsx hunks (notes/MY42.md) not applied, as instructed."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T03:48:36+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T03:49:06+00:00",
+      "agent": "agent-0530",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T03:49:14+00:00",
+      "agent": "agent-0530",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:36:22+00:00",
+      "agent": "agent-0530",
+      "event": "review requested",
+      "note": "Part 1: pdfHolderIds in split.ts + App useEffect closes pdf pane whose pdf is gone (unit test failed first, now src/split.test.ts 27 passed). Part 2: restoreVersion/restoreEntry remount (editorEpochRef) before the save, onEdit drops outdated-editor edits (App side), snapshot retried/refused if project moved, failed save leaves new editor. Fail-first: version 'Received: Changed wordsZZ'; passage 'Received: OpeningNew passageClosiZZng'. Now tests/my-defects-app.spec.ts 3 passed (21.4s). tsc -b clean; vitest split+undo 40 passed. Defect 74 NOT reproduced (test passes), no fix. Slot run of my-undo/split-view had 30 failures on .is-continuous/ruler setup, not from this change (see notes/MY44g.md)."
+    },
+    {
+      "at": "2026-12-02T04:57:21+00:00",
+      "agent": "agent-596f",
+      "event": "approved",
+      "note": "APPROVED (Opus). Restore race fix is sound: remountEditors() raises the ref and state in the same synchronous tick as apply/mutate, before any await; every Writer (both split panes) is keyed by editorEpoch and captures mountEpoch = that same number, so a stale editor is dropped and no live editor can be (undo remounts and the smart-typing editor rebuild keep the numbers equal). Undo: restore moves the revision on, so stack entries are stale (undoLast clears) and the remounted editor has fresh PM history. Failed save: journal is written synchronously in enqueue with the restored project at revision+1, so relaunch recovers the restore. Part 1: pdfHolderIds uses source metadata (set before the pane can open), not PDF loading; effect returns early for non-pdf panes. Ruling: pdfHolderIds outside prune accepted. Checks: vitest split+undo 40 passed; tsc -b clean; slot run my-defects-app 3/3, housekeeping, revisions, split-view 22/22 all pass; my-undo 3 failures are ruler margin 96/120 vs 120/144 (four-margins work, not T430). The worker said 30 split-view failures: not reproduced, Page view works now. Reviewer probes (node_modules/.cache/personal-word-beta/T430-probe/, all 7 pass): typing in the new editor after a version restore persists and 6x Cmd+Z never brings pre-restore text back; an edit injected during the safety snapshot forces a retake and the newest safety snapshot holds it; edits on every attempt give Nothing was restored and keep the edits; passage restore with an edit during its snapshot refuses and keeps the edit; split-view section restore with injected stale typing, then typing in both panes, persists identically after reload; defect 74 not reproduced for insertResearchNote either (short quote and 100+ word quote both keep the reference inside the blockquote). Follow-ups (not blocking): (1) App.tsx renderWriter: onFootnoteTextChange (~2009), onFootnoteDelete, onDocumentSettingsChange, onLayoutChange from the old Writer are not epoch-gated; the window is only until React commits, but gate them with the same mountEpoch check. (2) restoreVersion settles on revision only; restoreEntry compares the snapshot content signature: use the same storage.version + signature check for the whole-version restore. (3) undo remounts at App.tsx ~634 and ~644 call setEditorEpoch without raising the ref (older, same latent race): use remountEditors(). (4) a retake leaves up to 3 Before restoring snapshots (clutter only). (5) a 100+ word quote inserted at the end of a block quotation nests a blockquote inside it: owner may want it placed after. T389 Links App.tsx hunks (notes/MY42.md) not applied, as instructed."
+    }
+  ]
+}

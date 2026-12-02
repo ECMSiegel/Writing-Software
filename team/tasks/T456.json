@@ -1,0 +1,91 @@
+{
+  "id": "T456",
+  "title": "MIY MY68 -- Export paragraph defects found by the Opus review of T378 (older than this wave)",
+  "description": "Three existing export defects, each with a unit test seen failing first; existing snapshots change only where one of these cases appears, and the notes list each changed line. (1) PDF indents the first line of list items and Word does not: src/export/pdf/tables.ts about lines 112-113 lacks the `!b.list` check that src/export/docx/runs.ts about 146-150 has; add it. (2) Centred and right-aligned paragraphs get a first-line indent in both exports, which pushes them off-centre (it affects Chicago title-page lines): skip the first-line indent for them (in the body test in src/export/document/blocks.ts about line 33, or in both readers). (3) Block quotes are exported as plain body paragraphs: Turabian needs a 0.5 in block indent, single spacing, no first-line indent and no quotation marks added; they must not take the paragraph look. Also from the same review: the 'space between paragraphs' amount follows the body font size (settings.fontSize) instead of a fixed 12 pt; add a Word test that hyphenate:true writes autoHyphenation into word/settings.xml; in the Word look test assert that 'indent' equals today's default output. Sonnet; Opus review. Not required for the wave 1 gate.",
+  "status": "done",
+  "owner": null,
+  "priority": 3,
+  "depends_on": [],
+  "files": [
+    "src/export/pdf/tables.ts",
+    "src/export/docx/runs.ts",
+    "src/export/document/blocks.ts",
+    "src/export/paragraphLook.test.ts",
+    "src/export/blockQuote.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY68.md",
+    "src/export/document/index.ts",
+    "src/export/quoteSnapshot.test.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T09:53:53+00:00",
+  "claimed_at": "2026-12-02T14:01:54+00:00",
+  "updated_at": "2026-12-02T14:10:18+00:00",
+  "handoff": {
+    "by": "agent-cf02",
+    "at": "2026-12-02T14:00:55+00:00",
+    "text": "REJECT (Opus, first review); three small changes, all else verified by probe (quote 720 left/line 240/firstLine 0/240 around/no marks; footnote survives; nested 1440; centred/right 0 with explicit kept; Chicago title centred; PDF list first 0; headings/bibliography unchanged; tsc 0; vitest 637 pass + 1 load flake appearanceRace (passes alone); toc.test passes, not T456; research+features e2e 29 passed). Required: 1) blocks.ts:49 'space' amount = body font size as the task description says; flip paragraphLook.test.ts 'stays 12 points whatever the body font size' to expect 14 at size 14; createVisit gets a size parameter (default 12) and src/export/document/index.ts passes settings.fontSize (coordinator/T374 owner edits that line). 2) blocks.ts:101-102 quote blank line before/after = the same body-size value, not tied to line spacing. 3) blocks.ts:97 Turabian 25.2.2.1/CMOS 13.22: second and later paragraphs of a multi-paragraph quote take a 36 pt first-line indent (first stays 0; own value wins); add a test. Follow-ups: list inside a quote stays at left 0 double-spaced; quote inside a list item becomes an extra bullet (older); under 'space' 12 after + 12 before stack to 24; PDF splits quotes line by line and a spacer can land at a page top; add a separate snapshot fixture for quote/centred/PDF-list (not createExportFixture). Details in notes/MY68.md."
+  },
+  "review": {
+    "by": "agent-8f04",
+    "at": "2026-12-02T14:10:18+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus re-review). Required changes 1-3 done and seen in a probe at size 14 with 1.5 and double spacing: space look and quote blank lines = 280 twips (14 pt); quote line 240, left 720; second quote paragraph firstLine 720, no gap; list in quote indented and single-spaced; exportPdf ok. quoteSnapshot.test.ts.snap read and correct; defaults snapshot unchanged. tsc -b 0; vitest src/export src/editor src/settings 643/643. Not blocking: quote in a list item = extra bullet (older); 'space' stacks body after + quote before; PDF spacer can land at page top; snapshot fixture's list is after the quote, not inside it."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T09:53:53+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T13:49:19+00:00",
+      "agent": "agent-6d07",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T13:49:20+00:00",
+      "agent": "agent-6d07",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T13:53:43+00:00",
+      "agent": "agent-6d07",
+      "event": "review requested",
+      "note": "Fixed PDF list indent, centred/right indent, block quotes (blocks.ts, tables.ts); tests in blockQuote.test.ts/paragraphLook.test.ts seen failing first (7 failed). tsc -b clean; vitest src/export src/editor src/settings 635 passed, 2 failed in pdf/toc.test.ts (unrelated); research+features specs 29 passed; snapshots unchanged."
+    },
+    {
+      "at": "2026-12-02T14:00:55+00:00",
+      "agent": "agent-cf02",
+      "event": "rejected",
+      "note": "REJECT (Opus, first review); three small changes, all else verified by probe (quote 720 left/line 240/firstLine 0/240 around/no marks; footnote survives; nested 1440; centred/right 0 with explicit kept; Chicago title centred; PDF list first 0; headings/bibliography unchanged; tsc 0; vitest 637 pass + 1 load flake appearanceRace (passes alone); toc.test passes, not T456; research+features e2e 29 passed). Required: 1) blocks.ts:49 'space' amount = body font size as the task description says; flip paragraphLook.test.ts 'stays 12 points whatever the body font size' to expect 14 at size 14; createVisit gets a size parameter (default 12) and src/export/document/index.ts passes settings.fontSize (coordinator/T374 owner edits that line). 2) blocks.ts:101-102 quote blank line before/after = the same body-size value, not tied to line spacing. 3) blocks.ts:97 Turabian 25.2.2.1/CMOS 13.22: second and later paragraphs of a multi-paragraph quote take a 36 pt first-line indent (first stays 0; own value wins); add a test. Follow-ups: list inside a quote stays at left 0 double-spaced; quote inside a list item becomes an extra bullet (older); under 'space' 12 after + 12 before stack to 24; PDF splits quotes line by line and a spacer can land at a page top; add a separate snapshot fixture for quote/centred/PDF-list (not createExportFixture). Details in notes/MY68.md."
+    },
+    {
+      "at": "2026-12-02T14:01:54+00:00",
+      "agent": "agent-dab5",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:01:57+00:00",
+      "agent": "agent-dab5",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:06:24+00:00",
+      "agent": "agent-dab5",
+      "event": "review requested",
+      "note": "Repair: space=body size (createVisit size param, index.ts passes fontSize), quote blank lines = size, multi-paragraph quote indent, list in quote, new quoteSnapshot test. tsc clean; vitest 643 passed; research+features 29 passed."
+    },
+    {
+      "at": "2026-12-02T14:10:18+00:00",
+      "agent": "agent-8f04",
+      "event": "approved",
+      "note": "APPROVE (Opus re-review). Required changes 1-3 done and seen in a probe at size 14 with 1.5 and double spacing: space look and quote blank lines = 280 twips (14 pt); quote line 240, left 720; second quote paragraph firstLine 720, no gap; list in quote indented and single-spaced; exportPdf ok. quoteSnapshot.test.ts.snap read and correct; defaults snapshot unchanged. tsc -b 0; vitest src/export src/editor src/settings 643/643. Not blocking: quote in a list item = extra bullet (older); 'space' stacks body after + quote before; PDF spacer can land at page top; snapshot fixture's list is after the quote, not inside it."
+    }
+  ]
+}

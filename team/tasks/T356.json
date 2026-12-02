@@ -1,0 +1,78 @@
+{
+  "id": "T356",
+  "title": "MIY MY10 -- Move the toolbar's groups into their own files",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY10 (wave 0). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY10.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [
+    "T353"
+  ],
+  "files": [
+    "src/Writer.tsx",
+    "src/editor/editor.css",
+    "src/toolbar/groups/aids.tsx",
+    "src/toolbar/groups/font.tsx",
+    "src/toolbar/groups/history.tsx",
+    "src/toolbar/groups/indent.tsx",
+    "src/toolbar/groups/insert.tsx",
+    "src/toolbar/groups/link.tsx",
+    "src/toolbar/groups/lists.tsx",
+    "src/toolbar/groups/marks.tsx",
+    "src/toolbar/groups/paragraph.tsx",
+    "src/toolbar/groups/right.tsx",
+    "src/toolbar/groups/setup.tsx",
+    "src/toolbar/groups/size.tsx",
+    "src/toolbar/groups/spacing.tsx",
+    "src/toolbar/groups/view.tsx",
+    "src/toolbar/groups/zoom.tsx",
+    "src/toolbar/registry.test.ts",
+    "src/toolbar/registry.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY10.md",
+    "src/toolbar/core.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:40+00:00",
+  "claimed_at": "2026-12-01T12:07:14+00:00",
+  "updated_at": "2026-12-01T12:56:51+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-e051",
+    "at": "2026-12-01T12:56:51+00:00",
+    "verdict": "approved",
+    "note": "Approved (Opus reviewer agent-e051). Content: every case body of the old switch is in src/toolbar/groups/<id>.tsx verbatim after normalising indentation. Compared with the T353 review copy of Writer.tsx (2388 lines; the label/hint change from the later T353 repair, MY07.md Fix 1, explains marks/lists labels and the Strikethrough hint) and with HEAD (only T353's runAction rewrites differ). The only other change is that the four PanelButton wrappers became t.panel(...) with identical props (setup align=end). More case byte-identical. No non-toolbar code lost: every removed import or helper is used in a group file; tsc is clean. Focus: 10 and 14 hold; every call sits in its original handler after the same command, and iconButton is unchanged in Writer. Remount and stale closures: render() is a plain call made each Writer render with a fresh t, no hooks, so the element tree is unchanged. Driven in headless Chromium: Bold, Georgia and More > Increase indent return focus to the editor, typing continues, the toolbar DOM nodes survive typing, the font menu and spacing popover stay open across a selection change plus 1.1 s, and shrinking 1600 to 1000 with spacing open moves it into an open More. actionCtx is passed as ctx (built after the !editor guard). Rulings (Decision 18): (a) More stays in Writer: accepted. (b) Wide flat ToolbarContext: accepted. (c) icon takes {label,icon,active,run}: accepted, needed for the hint rule. (d) core.ts: accepted; the glob runs in the built app (group labels in dist). (e) Derived orders: identical, checked by registry.test.ts against the old lists. (f) focus-dim var(--focus-dim, 0.35) was MY10 step 4 and the fallback equals the old value; the --desk/--page edits are intact. (g) Writer.tsx is 1552 lines, under 1,700. Checks: tsc clean; vitest src/toolbar 4/4; npm test 1550/1550; build OK; e2e on 14 files: 171 passed, 6 skipped, 0 failed. hover-emphasis (in Acceptance) was not run here because it waits on T355, so run it at the wave gate. Screenshots: 14/14 before/after byte-identical. For wave 1 group tasks: (1) Do not call hooks directly in render (groups move between the bar and More); return a module-level component, whose state resets when it moves. (2) TOOLBAR_ORDER/OVERFLOW_ORDER/ALWAYS_VISIBLE are computed once at module load (Writer.tsx:84-87); the task applying toolbar.order/hidden must compute them inside the component. (3) defineToolbarGroup keeps the first def of an id, so a duplicate is silently dropped and dev HMR of a group file may need a full reload. (4) order and overflowRank must be unique."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:40+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T12:07:14+00:00",
+      "agent": "agent-cf7b",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T12:07:14+00:00",
+      "agent": "agent-cf7b",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T12:29:13+00:00",
+      "agent": "agent-cf7b",
+      "event": "review requested",
+      "note": "MY10 done: 15 groups in src/toolbar/groups/*.tsx (history zoom paragraph font size marks link insert lists indent spacing view aids setup right), registry core in src/toolbar/core.ts + registry.ts + registry.test.ts (fail-first output in notes/MY10.md); More stays in Writer. Writer.tsx 2410 -> 1552 lines; editor.css .focus-dim opacity var(--focus-dim, 0.35). Focus ledger: grep -rc 'e.detail > 0' src/Writer.tsx src/toolbar = 10, 'editor.view.focus()' = 14 (each handler moved verbatim; per-line destination in notes). tsc -b clean; vitest src/toolbar 4 pass; npm test 1549 pass, 1 fail (layoutPrimitives, T355's tabs.css/settings-page.css/settings-nav.css only). E2E 13 specs: 143 pass, 6 fail, all Settings-page tests (shortcuts.spec x5, my-palette:44, hover-emphasis H2) blocked by T355 in progress; rerun after T355. Screenshots t356-shots/before vs after (14 files, light+dark, 1600/1440/1240/1000, More at 1000, spacing and font popovers) byte-identical. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY10.md"
+    },
+    {
+      "at": "2026-12-01T12:56:51+00:00",
+      "agent": "agent-e051",
+      "event": "approved",
+      "note": "Approved (Opus reviewer agent-e051). Content: every case body of the old switch is in src/toolbar/groups/<id>.tsx verbatim after normalising indentation. Compared with the T353 review copy of Writer.tsx (2388 lines; the label/hint change from the later T353 repair, MY07.md Fix 1, explains marks/lists labels and the Strikethrough hint) and with HEAD (only T353's runAction rewrites differ). The only other change is that the four PanelButton wrappers became t.panel(...) with identical props (setup align=end). More case byte-identical. No non-toolbar code lost: every removed import or helper is used in a group file; tsc is clean. Focus: 10 and 14 hold; every call sits in its original handler after the same command, and iconButton is unchanged in Writer. Remount and stale closures: render() is a plain call made each Writer render with a fresh t, no hooks, so the element tree is unchanged. Driven in headless Chromium: Bold, Georgia and More > Increase indent return focus to the editor, typing continues, the toolbar DOM nodes survive typing, the font menu and spacing popover stay open across a selection change plus 1.1 s, and shrinking 1600 to 1000 with spacing open moves it into an open More. actionCtx is passed as ctx (built after the !editor guard). Rulings (Decision 18): (a) More stays in Writer: accepted. (b) Wide flat ToolbarContext: accepted. (c) icon takes {label,icon,active,run}: accepted, needed for the hint rule. (d) core.ts: accepted; the glob runs in the built app (group labels in dist). (e) Derived orders: identical, checked by registry.test.ts against the old lists. (f) focus-dim var(--focus-dim, 0.35) was MY10 step 4 and the fallback equals the old value; the --desk/--page edits are intact. (g) Writer.tsx is 1552 lines, under 1,700. Checks: tsc clean; vitest src/toolbar 4/4; npm test 1550/1550; build OK; e2e on 14 files: 171 passed, 6 skipped, 0 failed. hover-emphasis (in Acceptance) was not run here because it waits on T355, so run it at the wave gate. Screenshots: 14/14 before/after byte-identical. For wave 1 group tasks: (1) Do not call hooks directly in render (groups move between the bar and More); return a module-level component, whose state resets when it moves. (2) TOOLBAR_ORDER/OVERFLOW_ORDER/ALWAYS_VISIBLE are computed once at module load (Writer.tsx:84-87); the task applying toolbar.order/hidden must compute them inside the component. (3) defineToolbarGroup keeps the first def of an id, so a duplicate is silently dropped and dev HMR of a group file may need a full reload. (4) order and overflowRank must be unique."
+    }
+  ]
+}

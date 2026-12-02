@@ -1,0 +1,36 @@
+{
+  "id": "T399",
+  "title": "MIY MY48 -- Put Trash, search results and peek on the Projects page",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY48 (wave 2). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY48.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "available",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T395",
+    "T361",
+    "T367",
+    "T369",
+    "T370"
+  ],
+  "files": [
+    "src/components/ProjectLibrary.tsx",
+    "src/library/Outline.tsx",
+    "tests/housekeeping.spec.ts",
+    "tests/my-projects-extras.spec.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:50+00:00",
+  "claimed_at": null,
+  "updated_at": "2026-12-01T09:14:50+00:00",
+  "handoff": null,
+  "review": null,
+  "log": [
+    {
+      "at": "2026-12-01T09:14:50+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    }
+  ]
+}

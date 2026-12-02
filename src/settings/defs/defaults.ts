@@ -1,0 +1,140 @@
+import { createElement } from "react";
+import type { DocumentSettings } from "../../research/types";
+import type { PageLayout } from "../../editor/formatting";
+import { newProject, validateProject, type Project } from "../../model";
+import { parseDocumentSettingsPart } from "../../templates/templateFile";
+import { LookFileButtons, NewProjectBlock, SetupBlock, TemplateFileButtons } from "../SetupBlock";
+import { defineSetting, readSetting, writeSetting } from "../store";
+
+/** What a new project starts with, taken from a project the person set up. */
+export type NewProjectDefaults = {
+  documentSettings?: Partial<DocumentSettings>;
+  pageLayout?: PageLayout;
+  templateId?: string;
+};
+
+/** Every label the file and new-project buttons show (SetupBlock.tsx reads them here). */
+export const SETUP_LABELS = {
+  saveSetup: "Save my setup...",
+  loadSetup: "Load a setup...",
+  setupFileChooser: "Choose setup file",
+  undoSetup: "Undo",
+  useThisProject: "Use this project's page and export settings for new projects",
+  clearDefaults: "Clear",
+  saveLook: "Save this look...",
+  loadLook: "Load a look...",
+  lookFileChooser: "Choose look file",
+  saveTemplate: "Save template...",
+  loadTemplate: "Load a template...",
+  templateToSave: "Template to save",
+  templateFileChooser: "Choose template file",
+};
+
+const PAPERS = ["letter", "a4", "legal", "a5", "b5", "executive"];
+function parseDefaults(raw: unknown): NewProjectDefaults | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  const out: NewProjectDefaults = {};
+  if (r.documentSettings !== undefined) {
+    const part = parseDocumentSettingsPart(r.documentSettings);
+    if (!part) return undefined;
+    out.documentSettings = part;
+  }
+  if (r.pageLayout !== undefined) {
+    const l = r.pageLayout;
+    if (!l || typeof l !== "object" || Array.isArray(l)) return undefined;
+    const known: Record<string, unknown> = {};
+    for (const key of ["mode", "paper", "margin", "zoom", "margins", "lineLength", "topGap"])
+      if (Object.hasOwn(l, key)) known[key] = (l as Record<string, unknown>)[key];
+    if (!PAPERS.includes(known.paper as string)) return undefined;
+    // The page margin the page view clamps to (24..192 px).
+    if (typeof known.margin !== "number" || known.margin < 24 || known.margin > 192) return undefined;
+    out.pageLayout = known as PageLayout;
+  }
+  // The proof: what a new project would hold must pass the same check a project gets when it opens.
+  try {
+    const probe = newProject("x");
+    if (out.documentSettings) probe.documentSettings = out.documentSettings;
+    if (out.pageLayout) probe.pageLayout = out.pageLayout;
+    validateProject(probe);
+  } catch {
+    return undefined;
+  }
+  if (r.templateId !== undefined) {
+    if (typeof r.templateId !== "string" || !r.templateId) return undefined;
+    out.templateId = r.templateId;
+  }
+  return out;
+}
+
+/** The words of the Reset buttons on General: the per-tab "Reset all", and "Reset everything to defaults" with its confirm dialog. */
+export const RESET_LABELS = {
+  all: "Reset all settings",
+  allDone: "All settings reset. Your custom looks, saved new-project defaults and every project's own settings were kept.",
+  everything: "Reset everything to defaults",
+  title: "Reset everything to defaults?",
+  body: "Every setting goes back to its default, the hidden ones, the sidebar width and pin, and shortcuts included, and the saved new-project defaults are cleared. Your writing, projects, custom looks, templates and ignored words and phrases are kept.",
+  confirm: "Reset everything",
+  cancel: "Cancel",
+  done: "Every setting is back to its default. Your writing, projects, custom looks, templates and ignored words and phrases were kept.",
+};
+
+export const newProjectDefaults = defineSetting<NewProjectDefaults>({
+  id: "newProject.defaults",
+  reach: "app",
+  default: {},
+  parse: parseDefaults,
+  label: "New projects",
+  tab: "general",
+  group: "My setup",
+  order: 20,
+  keywords: ["new project", "defaults", "page", "export", "template"],
+  control: { kind: "custom", render: () => createElement(NewProjectBlock) },
+});
+
+// The three below hold nothing; each only draws file buttons (setupFile.ts leaves them out).
+const buttonsOnly = (id: string, label: string, tab: "general" | "appearance" | "writing", group: string, order: number, keywords: string[], block: () => ReturnType<typeof createElement>) =>
+  defineSetting<null>({
+    id, reach: "app", default: null, parse: () => undefined, label, tab, group, order, keywords, buttonsOnly: true,
+    control: { kind: "custom", render: block },
+  });
+export const setupFileButtons = buttonsOnly("setup.file", "Setup file", "general", "My setup", 10,
+  ["setup", "save", "load", "backup", "export", "import"], () => createElement(SetupBlock));
+export const lookFileButtons = buttonsOnly("look.file", "Look file", "appearance", "Look", 50,
+  ["look", "share", "save", "load", "file"], () => createElement(LookFileButtons));
+export const templateFileButtons = buttonsOnly("template.file", "Template file", "writing", "Templates", 50,
+  ["template", "share", "save", "load", "file"], () => createElement(TemplateFileButtons));
+
+/** The id of the template a new project starts from when none is chosen, if the person set one. */
+export const newProjectTemplateId = (): string | undefined => readSetting(newProjectDefaults).templateId;
+
+/** A new project with the person's saved page and export settings on top of what it was given. */
+export function applyNewProjectDefaults(project: Project): Project {
+  const d = readSetting(newProjectDefaults);
+  // Only a Blank project, or one made from the template the person saved, starts from the saved settings.
+  // A template the person picked keeps its own.
+  if (project.templateId && project.templateId !== "blank" && project.templateId !== d.templateId) return project;
+  let next = project;
+  if (d.documentSettings) next = { ...next, documentSettings: { ...next.documentSettings, ...d.documentSettings } as DocumentSettings };
+  if (d.pageLayout) next = { ...next, pageLayout: { ...next.pageLayout, ...d.pageLayout } };
+  return next;
+}
+
+/**
+ * Save the open project's page and export settings as the start of new projects. The value goes through the
+ * setting's own check first; if a new project could not open with it, nothing is written and the reason is given.
+ */
+export function saveProjectAsDefaults(doc: Partial<DocumentSettings>, layout: PageLayout | undefined): { ok: true } | { ok: false; reason: string } {
+  if (!layout && Object.keys(doc).length === 0) return { ok: false, reason: "Open a project first, then use its settings." };
+  const value = { ...readSetting(newProjectDefaults), documentSettings: doc, ...(layout ? { pageLayout: layout } : {}) };
+  const checked = newProjectDefaults.parse(value);
+  if (checked === undefined) {
+    const margin = layout?.margin;
+    const reason = typeof margin === "number" && (margin < 24 || margin > 192)
+      ? `Nothing was saved. This project's page margin (${Math.round(margin)} px) is outside what a new project can start with (24 to 192 px).`
+      : "Nothing was saved. This project's page or export settings are outside what a new project can start with.";
+    return { ok: false, reason };
+  }
+  writeSetting(newProjectDefaults, checked);
+  return { ok: true };
+}

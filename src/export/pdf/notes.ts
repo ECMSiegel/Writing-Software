@@ -26,18 +26,20 @@ export function noteParagraphs(parts: Inline[]): Inline[][] {
 
 // Footnote layout at the foot of a page.
 export function createNotes(
-  notes: { number: number; parts: Inline[] }[],
+  notes: { number: number; referenceId?: number; parts: Inline[] }[],
   wrap: (runs: Inline[], lineSize?: number, lineSpacing?: number, firstIndent?: number) => Line[],
   segment: (r: Inline, useCustomFont?: boolean) => Inline[],
   font: (r: Inline) => PDFFont,
-  margin: number,
+  leftMargin: number,
+  bottomMargin: number,
 ) {
-  const noteLines = (n: number) =>
-    noteParagraphs(notes.find((x) => x.number === n)?.parts ?? []).flatMap(
+  const noteLines = (referenceId: number) => {
+    const note = notes.find((item) => (item.referenceId ?? item.number) === referenceId);
+    return noteParagraphs(note?.parts ?? []).flatMap(
       (para, index) =>
         wrap(
           [
-            ...(index === 0 ? segment({ text: `${n}. ` }) : []),
+            ...(index === 0 ? segment({ text: `${note?.number ?? referenceId}. ` }) : []),
             ...para.flatMap((run) => segment(run, false)),
           ],
           10,
@@ -45,6 +47,7 @@ export function createNotes(
           index === 0 ? 0 : 12,
         ),
     );
+  };
   const noteHeight = (ids: number[]) =>
     ids.reduce(
       (sum, n) => sum + noteLines(n).length * 12 + 4,
@@ -52,15 +55,15 @@ export function createNotes(
     );
   const drawNotes = (page: PDFPage, ids: number[]) => {
       if (ids.length) {
-        let ny = margin + noteHeight(ids) - 14;
+        let ny = bottomMargin + noteHeight(ids) - 14;
         page.drawLine({
-          start: { x: margin, y: ny + 12 },
-          end: { x: margin + 100, y: ny + 12 },
+          start: { x: leftMargin, y: ny + 12 },
+          end: { x: leftMargin + 100, y: ny + 12 },
           thickness: 0.5,
         });
         for (const n of ids) {
           for (const line of noteLines(n)) {
-            let nx = margin + (line.indent ?? 0);
+            let nx = leftMargin + (line.indent ?? 0);
             for (const r of line.runs) {
               page.drawText(r.text, { x: nx, y: ny, size: 10, font: font(r) });
               nx += font(r).widthOfTextAtSize(r.text, 10);

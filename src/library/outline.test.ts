@@ -245,6 +245,32 @@ describe("buildOutline with properties", () => {
     expect(only({ "prop:s": "" })).toEqual(["p:a", "p:b", "p:c", "p:d"]);
     expect(only({})).toEqual(["p:a", "p:b", "p:c", "p:d"]);
   });
+  it("built-in column filters match the text the page shows, not the stored value", () => {
+    const ps = [
+      proj("a", { updatedAt: "2026-03-15T12:00:00Z", createdAt: "2026-05-15T12:00:00Z", wordCount: 12345, sectionCount: 4 }),
+      proj("b", { updatedAt: "2026-07-15T12:00:00Z", createdAt: "2026-07-15T12:00:00Z", wordCount: 80, sectionCount: 1 }),
+    ];
+    const only = (filters: Record<string, string>) => keys(buildOutline(input(ps, lib(), { filters, dateStyle: "exact" })).rows);
+    expect(only({ edited: "Mar" })).toEqual(["p:a"]);
+    expect(only({ edited: "2026-03" })).toEqual([]);
+    expect(only({ added: "may" })).toEqual(["p:a"]);
+    expect(only({ words: "12,3" })).toEqual(["p:a"]);
+    expect(only({ words: "12345" })).toEqual([]);
+    expect(only({ sections: "4" })).toEqual(["p:a"]);
+  });
+
+  it("hides folders with no matching projects while filtering and restores them when cleared", () => {
+    const l = withValues({ a: { s: "Draft" }, b: { s: "Done" } });
+    l.folders.push(folder("empty", null, "Empty"), folder("drafts", null, "Drafts"), folder("nested", "drafts", "Nested"));
+    l.placement.a = "nested";
+    l.placement.b = "empty";
+    const filtered = buildOutline(input([proj("a"), proj("b")], l, { filters: { "prop:s": "draft" } }));
+    expect(keys(filtered.rows)).toEqual(["f:drafts", "f:nested", "p:a"]);
+    expect(filtered.rows.find((row) => row.key === "f:drafts")?.totals?.projects).toBe(1);
+    const cleared = buildOutline(input([proj("a"), proj("b")], l, { filters: {} }));
+    expect(keys(cleared.rows)).toContain("f:empty");
+    expect(keys(cleared.rows)).toContain("p:b");
+  });
   it("leaves the old call (no filters) exactly as before", () => {
     const { rows } = buildOutline(input(ps, lib()));
     expect(keys(rows)).toEqual(["p:a", "p:b", "p:c", "p:d"]);

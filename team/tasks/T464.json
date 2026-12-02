@@ -1,0 +1,58 @@
+{
+  "id": "T464",
+  "title": "MIY MY73 -- my-format spec: reach alignment buttons through More when they are folded (tests only)",
+  "description": "Tests only. Diagnosed by the Opus review of T424 (probe node_modules/.cache/personal-word-beta/T424-probe.log): tests/my-format.spec.ts runs at 1600x900 with the sidebar pinned and clicks 'Justify' and 'Align center' as if they were on the bar. Since the Headings toolbar group (T372) exists, at 1600 px Headings folds first as the owner decided, which makes the 28 px More button appear, and that pushes the next group in the fold order (Alignment, overflowRank 0.2) into More too. The app follows the owner's fold rule; the spec must reach the buttons where they are. In tests/my-format.spec.ts (about lines 48-49 and 100-105) add a small helper for the alignment buttons: if the button is not visible on the bar, click 'More formatting' first and use the button inside it (tests/ruler.spec.ts lines 19-24 already do this). Do NOT widen the viewport or hide the Headings group in the spec. Also extend the check in tests/my-headings.spec.ts that existing buttons stay on the bar to 1600 px, allowing exactly the next-ranked group (Alignment) to fold there when More newly appears, and nothing else. Run both specs twice in a test slot, plus tests/my-toolbar.spec.ts and tests/my-toolbar-more.spec.ts. Needed for the wave 1 gate. Haiku; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "tests/my-format.spec.ts",
+    "tests/my-headings.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY73.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T15:04:22+00:00",
+  "claimed_at": "2026-12-02T15:04:44+00:00",
+  "updated_at": "2026-12-02T15:15:31+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-921a",
+    "at": "2026-12-02T15:15:31+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus). my-format: viewport still 1600x900, Headings not hidden. alignButton (tests/my-format.spec.ts:40) returns the bar button if visible, else the one in More. Every original assertion is kept at the same strength: aria-pressed true/false, text-align justify/center, highlight and colour spans, and persistence after reload. The new my-headings 1600 px test (sidebar pinned, Headings hidden in Settings as the baseline) CAN fail: if Prose check, Page view or any non-Alignment button folds, the folded list holds a non-Alignment name and the check fails. Kept-button order must match, and More must be shown if anything folds. Weak spots, not blocking: it allows Alignment to stay on the bar and was never seen red; its keyboard pass presses Enter but does not assert the alignment changed. Ran in a slot: my-format + my-headings + my-toolbar + my-toolbar-more, 31 passed, 0 failed (log node_modules/.cache/personal-word-beta/T464-opus-review.log)."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T15:04:22+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T15:04:44+00:00",
+      "agent": "agent-429c",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T15:04:45+00:00",
+      "agent": "agent-429c",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T15:12:43+00:00",
+      "agent": "agent-429c",
+      "event": "review requested",
+      "note": "MY73: my-format spec uses alignButton() helper (bar, else More formatting popover) for Justify/Align center/Align left clicks and aria-pressed reads. my-headings spec adds a 1600px test: only Alignment buttons may fold into More, other buttons keep order, Alignment reachable by mouse and keyboard. Before: 3 failed (justify light/dark, align left clears justified), 3 passed. After: run 1 31 passed, run 2 31 passed (my-format, my-headings, my-toolbar, my-toolbar-more). npx tsc -b exit 0. Files: tests/my-format.spec.ts, tests/my-headings.spec.ts, notes MY73.md. No src/ changes."
+    },
+    {
+      "at": "2026-12-02T15:15:31+00:00",
+      "agent": "agent-921a",
+      "event": "approved",
+      "note": "APPROVE (Opus). my-format: viewport still 1600x900, Headings not hidden. alignButton (tests/my-format.spec.ts:40) returns the bar button if visible, else the one in More. Every original assertion is kept at the same strength: aria-pressed true/false, text-align justify/center, highlight and colour spans, and persistence after reload. The new my-headings 1600 px test (sidebar pinned, Headings hidden in Settings as the baseline) CAN fail: if Prose check, Page view or any non-Alignment button folds, the folded list holds a non-Alignment name and the check fails. Kept-button order must match, and More must be shown if anything folds. Weak spots, not blocking: it allows Alignment to stay on the bar and was never seen red; its keyboard pass presses Enter but does not assert the alignment changed. Ran in a slot: my-format + my-headings + my-toolbar + my-toolbar-more, 31 passed, 0 failed (log node_modules/.cache/personal-word-beta/T464-opus-review.log)."
+    }
+  ]
+}

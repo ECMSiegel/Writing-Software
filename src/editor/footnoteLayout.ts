@@ -1,6 +1,23 @@
 /** Space between the bottom of a page's text column and its first note row. */
 export const FOOTNOTE_RESERVE_PADDING = 12;
 
+/** Numbers the unique note references in one manuscript section from one. */
+export function footnoteNumbersForSection(content: unknown): Record<string, number> {
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  const walk = (node: unknown) => {
+    if (!node || typeof node !== "object") return;
+    const value = node as { type?: unknown; attrs?: { id?: unknown }; content?: unknown[] };
+    if (value.type === "footnoteReference" && typeof value.attrs?.id === "string" && !seen.has(value.attrs.id)) {
+      seen.add(value.attrs.id);
+      ids.push(value.attrs.id);
+    }
+    value.content?.forEach(walk);
+  };
+  walk(content);
+  return Object.fromEntries(ids.map((id, index) => [id, index + 1]));
+}
+
 /**
  * Page index for each reference. `refOffsets` and `origin` share one axis
  * (page view stacks pages vertically, so these are tops); `scale` converts

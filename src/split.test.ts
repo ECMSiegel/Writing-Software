@@ -5,6 +5,7 @@ import {
   focusSide,
   openBeside,
   prune,
+  pdfHolderIds,
   readSplit,
   readSplitRatio,
   select,
@@ -142,6 +143,19 @@ describe("prune", () => {
     expect(prune(pair, ["a"], sources)).toBeNull();
     expect(prune(pair, ["b"], sources)).toBeNull();
     expect(prune({ left: "a", right: { kind: "pdf", sourceId: "s1" }, focused: "left" }, ids, [])).toBeNull();
+  });
+});
+
+describe("pdfHolderIds", () => {
+  it("lists only sources that still hold a pdf, plus standalone pdfs", () => {
+    const research = { sources: [{ id: "s1", pdf: { assetId: "x" } }, { id: "s2" }], pdfs: [{ id: "p1" }] };
+    expect(pdfHolderIds(research)).toEqual(["s1", "p1"]);
+    expect(pdfHolderIds(undefined)).toEqual([]);
+  });
+  it("closes a pdf pane whose source lost its pdf", () => {
+    const pdf: Split = { left: "a", right: { kind: "pdf", sourceId: "s2" }, focused: "left" };
+    const research = { sources: [{ id: "s2" }] };
+    expect(prune(pdf, ["a"], pdfHolderIds(research))).toBeNull();
   });
 });
 

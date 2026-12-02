@@ -2,8 +2,9 @@ import { defineConfig } from "@playwright/test";
 
 const port = process.env.PLAYWRIGHT_PORT || "1420";
 const isPreview = process.env.PLAYWRIGHT_PREVIEW === "1";
+const outDir = process.env.PW_OUTDIR ? ` --outDir "${process.env.PW_OUTDIR}"` : "";
 const command = isPreview
-  ? `npm run preview -- --port ${port} --strictPort`
+  ? `npm run preview -- --port ${port} --strictPort${outDir}`
   : `npm run dev -- --port ${port}`;
 
 export default defineConfig({

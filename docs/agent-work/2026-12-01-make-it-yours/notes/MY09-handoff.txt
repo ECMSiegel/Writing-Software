@@ -1,25 +1,3 @@
 T355 MY09 handoff. DONE: Tabs.tsx/tabs.css, SettingRow.tsx, settings-page.css, SettingsPage.tsx (tabs, search, per-row Reset, Reset all + Undo, openSettingsTab export), GeneralSettings.tsx (ThemeSettings/StorageSettings), App.tsx (import, openSettings(tab), Export menu -> openSettingsTab("page")), main.tsx import removed, SettingsNav.tsx + settings-nav.css deleted, specs written/updated (my-settings-tabs new; w9-settings-nav rewritten; of5, appearance, layout-invariants T6, layout-gallery, w9-fonts, hs7-document-font edited for tab clicks). npx tsc -b was clean. Details in notes/MY09.md.
-NOT DONE / NEXT: (1) Specs have NEVER run green: run 1 was invalid (no lock, stale build). Run 2 sat queued over an hour behind the serial lock held by agent-cf7b (T356) and I killed it. Use node_modules/.cache/personal-word-beta/t355-run.sh <n> <spec files> (locks, npm run build, playwright) with: tests/my-settings-tabs.spec.ts tests/w9-settings-nav.spec.ts tests/of5-settings.spec.ts tests/appearance.spec.ts tests/w9-fonts.spec.ts tests/hs7-document-font.spec.ts tests/hs1-export-menu.spec.ts tests/layout-invariants.spec.ts. Fix failures. (2) layoutBudget.json needs coordinator edit (remove settings-nav.css; add tabs.css and settings-page.css at 0), then npx vitest run src/layoutPrimitives.test.ts. (3) Screenshots: node node_modules/.cache/personal-word-beta/t355-shots/shots.mjs (needs a build in dist; take the lock), Read them and fix. (4) npm test once, interface checklist confirmation, done note. Not checked: features.spec, command-palette, markdown-roundtrip, hs10-repairs.
-src/App.tsx: uncommitted edits
-src/components/Tabs.tsx: uncommitted edits
-src/components/tabs.css: uncommitted edits
-src/export/ExportPanel.tsx: clean
-src/settings/AppearanceSettings.tsx: clean
-src/settings/GeneralSettings.tsx: uncommitted edits
-src/settings/SettingRow.tsx: uncommitted edits
-src/settings/SettingsNav.tsx: uncommitted edits
-src/settings/SettingsPage.tsx: uncommitted edits
-src/settings/settings-nav.css: uncommitted edits
-src/settings/settings-page.css: uncommitted edits
-tests/appearance.spec.ts: uncommitted edits
-tests/my-settings-tabs.spec.ts: uncommitted edits
-tests/of5-settings.spec.ts: uncommitted edits
-tests/w9-settings-nav.spec.ts: uncommitted edits
-tests/layout-invariants.spec.ts: uncommitted edits
-tests/hs3-checkbox.spec.ts: clean
-tests/readme-shots.spec.ts: clean
-tests/layout-gallery.spec.ts: uncommitted edits
-tests/w9-fonts.spec.ts: uncommitted edits
-tests/hs7-document-font.spec.ts: uncommitted edits
-src/main.tsx: uncommitted edits
-docs/agent-work/2026-12-01-make-it-yours/notes/MY09.md: uncommitted edits
+NOT DONE / NEXT: (1) Specs have NEVER run green: run 1 was invalid (no lock, stale build). A queued run waits on the serial lock held by agent-cf7b (T356) for over an hour: script node_modules/.cache/personal-word-beta/t355-run.sh <n> <spec files> (does lock, npm run build, playwright). Run it with: tests/my-settings-tabs.spec.ts tests/w9-settings-nav.spec.ts tests/of5-settings.spec.ts tests/appearance.spec.ts tests/w9-fonts.spec.ts tests/hs7-document-font.spec.ts tests/hs1-export-menu.spec.ts tests/layout-invariants.spec.ts. Fix failures. (2) layoutBudget.json needs coordinator edit (remove settings-nav.css; add tabs.css and settings-page.css at 0); then npx vitest run src/layoutPrimitives.test.ts. (3) Screenshots: node node_modules/.cache/personal-word-beta/t355-shots/shots.mjs (needs a build in dist; take the lock), then Read and fix. (4) npm test once, interface checklist confirmation, done note. Other specs possibly affected, not checked: features.spec, command-palette, markdown-roundtrip, hs10-repairs.
+Registered paths: all uncommitted edits (src/App.tsx, src/components/Tabs.tsx, tabs.css, src/settings/*, src/main.tsx, tests listed above).

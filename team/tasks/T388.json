@@ -1,0 +1,183 @@
+{
+  "id": "T388",
+  "title": "MIY MY41 -- Split a section at the cursor; merge with the next",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY41 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY41.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src/actions/defs/splitMerge.ts",
+    "src/organization/splitMerge.test.ts",
+    "src/organization/splitMerge.ts",
+    "tests/my-split-merge.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY41.md",
+    "src/editor/commentAnchors.ts",
+    "src/editor/commentAnchors.test.ts",
+    "tests/t388-diag.spec.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:48+00:00",
+  "claimed_at": "2026-12-02T09:45:47+00:00",
+  "updated_at": "2026-12-02T09:58:46+00:00",
+  "handoff": {
+    "by": "agent-9642",
+    "at": "2026-12-02T09:44:32+00:00",
+    "text": "REJECTED (Opus, agent-9642). One required change. Everything else is sound: text, footnote references, images, tables and comments move by position; a crossing comment is kept, detached, on the first half (ruling held); order stays grouped (addSectionEntry + normalized); both take a safety snapshot and push one undo entry; merge refuses gaps and cross-group. The commentAnchors.ts change keeps the old protection: with no transaction an annotation survives only if attached, at exactly the new revision, and still resolving; stale or unresolvable ones are still detached (both unit cases). REQUIRED: (1) Merge silently drops the second section metadata the person wrote: synopsis and tags (src/model.ts:17-19) vanish with the removed entry (src/organization/splitMerge.ts mergeEntries ~line 205: only content/text/revision of the first are set). Recommendation (take it): append the second synopsis to the first, separated by a blank line, when non-empty; union the tags (first order kept); keep the first draftStatus. Add a unit case that fails first. NOTES: (a) split captures the cursor position before await ctx.snapshot (src/actions/defs/splitMerge.ts:27-30): typing during a slow native snapshot shifts the cut. Nothing is lost (cut keeps the whole doc), but re-read the position after the snapshot, or refuse if the project revision moved. (b) After a merge, fragments whose origin.sectionId or uses[].sectionId point at the removed section dangle, as after a delete: follow-up, not blocking. (c) Focus after split: acceptable for the gate; follow-up to focus the new section at its start after split and the join point after merge. (d) Spec edits accepted: two stored paragraphs \"Alpha \\nbeta\" is the correct merge result; fill(\"beta!\") still proves typing in the new half is kept. Ran: tsc -b clean (no src/research errors now); vitest src/native src/undo src/split.test.ts src/organization src/editor 27 files, 408 passed; slot run incl. my-split-merge and comments: all split/merge cases passed (only failure ruler.spec.ts:698, which passed 12/12 alone)."
+  },
+  "review": {
+    "by": "agent-b7fc",
+    "at": "2026-12-02T09:58:46+00:00",
+    "verdict": "approved",
+    "note": "APPROVED (Opus re-review). mergeEntries keeps the second section synopsis (joined by a blank line), tags (first order, no repeats), uses (deduplicated) and the first draftStatus; unit cases cover them. Combining uses: accepted (it is a record of where things were used; dropping it would lose history). Split now reads the cursor after the snapshot and refuses if contentRevision moved: accepted. Note: if the person switched sections during the snapshot, ctx.editor is the other editor and its cursor would be used for this section; the revision check does not catch that (nothing is lost, the cut may land elsewhere or refuse). Cheap follow-up: also refuse when ctx.activeEntryId !== id after the wait. Follow-ups already listed: cursor at the start of the new section after split; fragments whose origin/uses point at a merged-away section. Ran: tsc -b clean; vitest settings/layoutPrimitives/organization/commentAnchors/undo 162 passed; slot: my-split-merge, my-settings-reset, my-settings-tabs 40 passed, 5 skipped."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:48+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:53:04+00:00",
+      "agent": "agent-bf0a",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:53:15+00:00",
+      "agent": "agent-bf0a",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T23:22:17+00:00",
+      "agent": "agent-bf0a",
+      "event": "handoff",
+      "note": "Partial implementation is in place in the registered MY41 files. Pure split/merge tests pass; integration tests fail because withCommentRevisions detaches pre-rebased comment anchors. Required src/editor/commentAnchors.ts and its test are unowned but outside this task registration. I sent coordinator requests #1143 and #1152 to register those paths or advise another integration route; no reply by 2026-12-01 23:21 UTC. Browser/build validation remains unrun because T361 holds the serial lock. Please register the comment-anchor helper paths before continuing."
+    },
+    {
+      "at": "2026-12-01T23:37:36+00:00",
+      "agent": "agent-0b13",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T23:37:47+00:00",
+      "agent": "agent-0b13",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T23:39:47+00:00",
+      "agent": "agent-0b13",
+      "event": "blocked",
+      "note": "Q043: The registered MY41 helpers produce valid rebased anchors, but withCommentRevisions detaches them at the mutation boundary. The plan's stop condition requires asking before changes beyond a helper. I asked the coordinator to register the unowned src/editor/commentAnchors.ts and src/editor/commentAnchors.test.ts (message #1189); awaiting routing/approval."
+    },
+    {
+      "at": "2026-12-02T04:52:29+00:00",
+      "agent": "agent-9ea2",
+      "event": "released from agent-0b13",
+      "note": "Released from agent-0b13 by agent-9ea2. Registered paths may hold uncommitted edits; check them before continuing."
+    },
+    {
+      "at": "2026-12-02T08:55:32+00:00",
+      "agent": "agent-1952",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T08:55:38+00:00",
+      "agent": "agent-1952",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T08:57:00+00:00",
+      "agent": "agent-1952",
+      "event": "handoff",
+      "note": "Takeover 2026-12-02: split/merge logic and actions are in place; 3 of 5 unit tests pass; 2 integration tests fail because withCommentRevisions in src/editor/commentAnchors.ts detaches valid rebased comment anchors. That file is not registered to T388 (now held by T392). Exact fix lines in notes/MY41.md 'Takeover, 2026-12-02'. Browser spec tests/my-split-merge.spec.ts not run. Waiting on coordinator routing of commentAnchors.ts. Plan stop condition applies; not marked done."
+    },
+    {
+      "at": "2026-12-02T08:57:43+00:00",
+      "agent": "agent-6cdc",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T08:57:47+00:00",
+      "agent": "agent-6cdc",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:08:27+00:00",
+      "agent": "agent-6cdc",
+      "event": "handoff",
+      "note": "Unit and organization tests pass (82/82 in commentAnchors, organization, undo); tsc -b exit 0. Browser spec tests/my-split-merge.spec.ts fails both tests: after 'Split section at cursor' the rows are right but the editor shows 'a' instead of 'Alpha ' (cause not diagnosed). Details in notes/MY41.md. Not done."
+    },
+    {
+      "at": "2026-12-02T09:10:14+00:00",
+      "agent": "agent-f3df",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:10:19+00:00",
+      "agent": "agent-f3df",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:16:57+00:00",
+      "agent": "agent-f3df",
+      "event": "handoff",
+      "note": "Diagnosed: spec race fixed (settle + exact storage asserts, split step passes 3/3). Two real faults in src/App.tsx (held by T452): merge leaves a stale editor (no remountEditors, split/merge undo:true path gets no epoch guard), and undo of a split leaves active pointing at a deleted section (blank pane). Exact lines in notes/MY41.md 'Diagnosis, 2026-12-02'. After they land rerun tests/my-split-merge.spec.ts; vitest 82/82, tsc clean in my files."
+    },
+    {
+      "at": "2026-12-02T09:19:31+00:00",
+      "agent": "agent-398e",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:31:35+00:00",
+      "agent": "agent-398e",
+      "event": "review requested",
+      "note": "Diagnosed spec race (fixed with settle + exact storage asserts) and two App.tsx faults, fixed under T446 (mutate remount when a shown section changes; onUndone active fallback). my-split-merge 3 cases 9/9 with repeat-each 3; vitest src/editor/commentAnchors.test.ts src/organization src/undo: pass."
+    },
+    {
+      "at": "2026-12-02T09:44:32+00:00",
+      "agent": "agent-9642",
+      "event": "rejected",
+      "note": "REJECTED (Opus, agent-9642). One required change. Everything else is sound: text, footnote references, images, tables and comments move by position; a crossing comment is kept, detached, on the first half (ruling held); order stays grouped (addSectionEntry + normalized); both take a safety snapshot and push one undo entry; merge refuses gaps and cross-group. The commentAnchors.ts change keeps the old protection: with no transaction an annotation survives only if attached, at exactly the new revision, and still resolving; stale or unresolvable ones are still detached (both unit cases). REQUIRED: (1) Merge silently drops the second section metadata the person wrote: synopsis and tags (src/model.ts:17-19) vanish with the removed entry (src/organization/splitMerge.ts mergeEntries ~line 205: only content/text/revision of the first are set). Recommendation (take it): append the second synopsis to the first, separated by a blank line, when non-empty; union the tags (first order kept); keep the first draftStatus. Add a unit case that fails first. NOTES: (a) split captures the cursor position before await ctx.snapshot (src/actions/defs/splitMerge.ts:27-30): typing during a slow native snapshot shifts the cut. Nothing is lost (cut keeps the whole doc), but re-read the position after the snapshot, or refuse if the project revision moved. (b) After a merge, fragments whose origin.sectionId or uses[].sectionId point at the removed section dangle, as after a delete: follow-up, not blocking. (c) Focus after split: acceptable for the gate; follow-up to focus the new section at its start after split and the join point after merge. (d) Spec edits accepted: two stored paragraphs \"Alpha \\nbeta\" is the correct merge result; fill(\"beta!\") still proves typing in the new half is kept. Ran: tsc -b clean (no src/research errors now); vitest src/native src/undo src/split.test.ts src/organization src/editor 27 files, 408 passed; slot run incl. my-split-merge and comments: all split/merge cases passed (only failure ruler.spec.ts:698, which passed 12/12 alone)."
+    },
+    {
+      "at": "2026-12-02T09:45:47+00:00",
+      "agent": "agent-4db0",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:45:55+00:00",
+      "agent": "agent-4db0",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:47:56+00:00",
+      "agent": "agent-4db0",
+      "event": "review requested",
+      "note": "Merge keeps second section synopsis/tags/uses (unit tests failed first); split re-reads cursor after snapshot and refuses if the section changed; vitest organization+commentAnchors+undo 86 passed; my-split-merge 6 passed; cursor-at-new-section left as follow-up."
+    },
+    {
+      "at": "2026-12-02T09:58:46+00:00",
+      "agent": "agent-b7fc",
+      "event": "approved",
+      "note": "APPROVED (Opus re-review). mergeEntries keeps the second section synopsis (joined by a blank line), tags (first order, no repeats), uses (deduplicated) and the first draftStatus; unit cases cover them. Combining uses: accepted (it is a record of where things were used; dropping it would lose history). Split now reads the cursor after the snapshot and refuses if contentRevision moved: accepted. Note: if the person switched sections during the snapshot, ctx.editor is the other editor and its cursor would be used for this section; the revision check does not catch that (nothing is lost, the cut may land elsewhere or refuse). Cheap follow-up: also refuse when ctx.activeEntryId !== id after the wait. Follow-ups already listed: cursor at the start of the new section after split; fragments whose origin/uses point at a merged-away section. Ran: tsc -b clean; vitest settings/layoutPrimitives/organization/commentAnchors/undo 162 passed; slot: my-split-merge, my-settings-reset, my-settings-tabs 40 passed, 5 skipped."
+    }
+  ]
+}

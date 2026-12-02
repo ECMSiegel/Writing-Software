@@ -1,0 +1,117 @@
+{
+  "id": "T419",
+  "title": "MIY MY44f -- Side ruler clipped 8 px at 150 percent in page view (defect 65)",
+  "description": "From T394. .side-ruler is left:-16px inside the zoomed .editor-paper; in page view .is-paged (src/editor/editor.css about 555-558) clips 8 px at 150 percent. Failing Playwright test first: page view, zoom 150, side ruler on, assert .side-ruler left >= .editor-viewport left. Smallest region edit in src/editor/editor.css; layout budget must not rise. Light and dark screenshots. Haiku. Notes: notes/MY44d.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src/editor/editor.css",
+    "tests/my-defects-ruler.spec.ts",
+    "src/components/PagedSheet.tsx",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY44f.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-ae2d",
+  "created_at": "2026-12-01T18:32:47+00:00",
+  "claimed_at": "2026-12-01T19:35:59+00:00",
+  "updated_at": "2026-12-01T20:04:38+00:00",
+  "handoff": {
+    "by": "agent-ae2d",
+    "at": "2026-12-01T19:34:54+00:00",
+    "text": "released"
+  },
+  "review": {
+    "by": "agent-1e29",
+    "at": "2026-12-01T20:04:38+00:00",
+    "verdict": "approved",
+    "note": "APPROVED (Opus). Diff matches ruling (1) of \"rulings from the T385/T392/T393/T394 reviews\": editor.css .is-paged padding changed in place to 16px calc(16px * max(1, var(--paper-zoom, 1))); .is-paged .ruler-strip margin/padding follow the same value; no new declarations; layout budget editor.css 51 unchanged (vitest layoutPrimitives 3/3). Writer.tsx pageVars line \"--paper-zoom\": layout.zoom / 100 is on the same .editor-viewport.is-paged element. Fit scale: fit() reads padding that depends only on layout.zoom, never on fitScale, so no feedback loop; fit <= 1 so padding (16*zoom) always >= drawn ruler width (16*zoom*fit). Reviewer runs: npm run build 0; my-defects-ruler + ruler specs 44 passed. Reviewer probe (1440x900, page view, side+top ruler on): padding 16/16/16/20/24 px at 50/75/100/125/150; page centre equals viewport centre to 0 px at every zoom; sheet width identical over 10 frames (no jitter); side ruler left edge 2 px inside the viewport at 150 (fit 0.917); top ruler left/right equal to the paper edges (0 px) at every zoom; no horizontal scroll. Split view (two 585 px panes) at 100 and 150: both panes centred to 0 px, side ruler inside (5.2 and 13.5 px), top ruler aligned. Flow view: padding 2 px at 100 and 150 (rule does not apply). PagedSheet (Read/Bibliography) does not set --paper-zoom, so its .is-paged keeps 16 px. 200 percent is not offered by the zoom menu (max 150), so not probed. Notes, not blocking: (a) the 100 percent test in tests/my-defects-ruler.spec.ts passes before and after the fix, so it cannot catch a 100 percent regression; it could assert padding-left == 16px. (b) the screenshot tests capture the zoom dropdown still fading out over the page; wait for the listbox to close before the shot. (c) 100 percent byte-identity not shown (no before copies), but computed padding is 16 px."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T18:32:47+00:00",
+      "agent": "agent-ae2d",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:35:14+00:00",
+      "agent": "agent-d8a2",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:35:31+00:00",
+      "agent": "agent-d8a2",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:43:00+00:00",
+      "agent": "agent-d8a2",
+      "event": "blocked",
+      "note": "Q035: Fix needs a zoom variable set in src/Writer.tsx or src/components/PagedSheet.tsx, outside T419's registered paths. Test and screenshots are done (test fails at 150 percent). See notes MY44f.md and message to agent-ae2d."
+    },
+    {
+      "at": "2026-12-01T18:44:40+00:00",
+      "agent": "agent-d8a2",
+      "event": "handoff",
+      "note": "MY44f: test and screenshots done in tests/my-defects-ruler.spec.ts (150 percent test FAILS: ruler left 263.7 vs viewport 270; 100 percent control passes; 4 screenshots in node_modules/.cache/personal-word-beta/MY44f-shots/). Fix not made: CSS cannot see zoom; needs --paper-zoom set in src/Writer.tsx or src/components/PagedSheet.tsx (outside T419 paths) plus one .is-paged padding line in editor.css. Details in docs/agent-work/2026-12-01-make-it-yours/notes/MY44f.md. Coordinator asked (msg 596)."
+    },
+    {
+      "at": "2026-12-01T18:45:42+00:00",
+      "agent": "agent-c738",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:46:19+00:00",
+      "agent": "agent-c738",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:47:31+00:00",
+      "agent": "agent-c738",
+      "event": "handoff",
+      "note": "MY44f not fixed. Blocked on a plan/code mismatch: the --paper-zoom ruling targets PagedSheet.tsx (Read/Bibliography), but the failing editor page view is src/Writer.tsx lines 1386 and 1446, which the coordinator said not to edit. No code changed. Test tests/my-defects-ruler.spec.ts still fails at 150 percent (not re-run this turn; last known: ruler left 263.7 vs viewport 270). Screenshots from agent-d8a2 remain at node_modules/.cache/personal-word-beta/MY44f-shots/. Needed: coordinator to allow the Writer.tsx line or re-route. Details: docs/agent-work/2026-12-01-make-it-yours/notes/MY44f.md (Worker update)."
+    },
+    {
+      "at": "2026-12-01T18:47:52+00:00",
+      "agent": "agent-ae2d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:34:54+00:00",
+      "agent": "agent-ae2d",
+      "event": "handoff",
+      "note": "released"
+    },
+    {
+      "at": "2026-12-01T19:35:59+00:00",
+      "agent": "agent-18ad",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:36:10+00:00",
+      "agent": "agent-18ad",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:45:18+00:00",
+      "agent": "agent-18ad",
+      "event": "review requested",
+      "note": "MY44f side ruler fix: editor.css .is-paged padding sides and .ruler-strip margin/padding now use calc(16px * max(1, var(--paper-zoom, 1))); Writer.tsx untouched (variable already set on the same element). Checks: vitest layoutPrimitives 3/3 passed; npm run build EXIT 0; playwright my-defects-ruler + ruler + fb-paged-read: 46 passed (3.1m). 150 percent test was failing (263.7 vs 270), now passes. Screenshots retaken in node_modules/.cache/personal-word-beta/MY44f-shots/ and checked (150 light and dark: ruler whole, page centred; 100 light: unchanged layout). Not verified: byte-identical 100 percent shots (no before copy). Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY44f.md"
+    },
+    {
+      "at": "2026-12-01T20:04:38+00:00",
+      "agent": "agent-1e29",
+      "event": "approved",
+      "note": "APPROVED (Opus). Diff matches ruling (1) of \"rulings from the T385/T392/T393/T394 reviews\": editor.css .is-paged padding changed in place to 16px calc(16px * max(1, var(--paper-zoom, 1))); .is-paged .ruler-strip margin/padding follow the same value; no new declarations; layout budget editor.css 51 unchanged (vitest layoutPrimitives 3/3). Writer.tsx pageVars line \"--paper-zoom\": layout.zoom / 100 is on the same .editor-viewport.is-paged element. Fit scale: fit() reads padding that depends only on layout.zoom, never on fitScale, so no feedback loop; fit <= 1 so padding (16*zoom) always >= drawn ruler width (16*zoom*fit). Reviewer runs: npm run build 0; my-defects-ruler + ruler specs 44 passed. Reviewer probe (1440x900, page view, side+top ruler on): padding 16/16/16/20/24 px at 50/75/100/125/150; page centre equals viewport centre to 0 px at every zoom; sheet width identical over 10 frames (no jitter); side ruler left edge 2 px inside the viewport at 150 (fit 0.917); top ruler left/right equal to the paper edges (0 px) at every zoom; no horizontal scroll. Split view (two 585 px panes) at 100 and 150: both panes centred to 0 px, side ruler inside (5.2 and 13.5 px), top ruler aligned. Flow view: padding 2 px at 100 and 150 (rule does not apply). PagedSheet (Read/Bibliography) does not set --paper-zoom, so its .is-paged keeps 16 px. 200 percent is not offered by the zoom menu (max 150), so not probed. Notes, not blocking: (a) the 100 percent test in tests/my-defects-ruler.spec.ts passes before and after the fix, so it cannot catch a 100 percent regression; it could assert padding-left == 16px. (b) the screenshot tests capture the zoom dropdown still fading out over the page; wait for the listbox to close before the shot. (c) 100 percent byte-identity not shown (no before copies), but computed padding is 16 px."
+    }
+  ]
+}

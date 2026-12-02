@@ -1,0 +1,9 @@
+{
+  "id": "Q046",
+  "at": "2026-12-02T00:25:36+00:00",
+  "by": "agent-bf0a",
+  "task": "T373",
+  "text": "Existing behavior: with pageLayout.margin=96px and documentSettings.marginInches=2in, moving the left ruler to 102px changes the export margin to 1.0625in (see tests/ruler.spec.ts 'a gap-only change leaves a different stored export margin alone'). With separate margins, should screen margin edits stay linked to export settings, or should screen and export margins remain independent? The plan's stop condition says to ask because this changes existing output.",
+  "status": "resolved",
+  "resolution": "Superseded by Q048, the question attached to T373's blocked status; please answer Q048."
+}

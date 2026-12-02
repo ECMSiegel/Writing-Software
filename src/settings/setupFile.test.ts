@@ -1,0 +1,315 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import "./registry";
+import { SETTINGS_MAP_KEY, readSetting, resetSetting, useStorage, writeSetting } from "./store";
+import { restoreTabs } from "./defs/general";
+import { smartTyping } from "./defs/typing";
+import { toolbarMode } from "./defs/toolbar";
+import { SETUP_NOTICE_EVENT, announce, exportSetup, importSetup, loadSetup, makeUndo, type SetupNotice } from "./setupFile";
+import { customLooks, saveCustomLook } from "../looks/looks";
+import { exportLookFile, loadLookFile, readLookFile } from "../looks/lookFile";
+import { getShortcutOverrides, setShortcutOverrides } from "../shortcuts/store";
+import { applyNewProjectDefaults, newProjectDefaults, saveProjectAsDefaults } from "./defs/defaults";
+import { newProject } from "../model";
+import { lookId } from "./defs/look";
+
+function fakeStorage(initial: Record<string, string> = {}): Storage & { data: Map<string, string> } {
+  const data = new Map(Object.entries(initial));
+  return {
+    data,
+    get length() { return data.size; },
+    clear: () => data.clear(),
+    getItem: (k: string) => data.get(k) ?? null,
+    key: (i: number) => [...data.keys()][i] ?? null,
+    removeItem: (k: string) => void data.delete(k),
+    setItem: (k: string, v: string) => void data.set(k, v),
+  };
+}
+let store: ReturnType<typeof fakeStorage>;
+beforeEach(() => {
+  store = fakeStorage({ "folio.project.secret": "WRITING", "personal-word.templates": "[]" });
+  useStorage(store);
+  setShortcutOverrides({});
+});
+
+const LOOK = {
+  id: "my-look", name: "My look", base: "auto",
+  tokens: { "--paper": "#fffaf0" }, darkTokens: { "--paper": "#111111" },
+};
+const file = (over: Record<string, unknown> = {}) =>
+  JSON.stringify({ format: "personal-word-setup", version: 1, settings: {}, shortcuts: {}, looks: [], ...over });
+
+describe("setup file", () => {
+  it("saves, resets everything, loads, and the values return", () => {
+    writeSetting(restoreTabs, true);
+    writeSetting(smartTyping, false);
+    writeSetting(toolbarMode, "selection");
+    saveCustomLook(LOOK as never);
+    setShortcutOverrides({ focusMode: { key: "g", meta: true, shift: true } });
+    const text = exportSetup();
+    resetSetting(restoreTabs); resetSetting(smartTyping); resetSetting(toolbarMode);
+    setShortcutOverrides({});
+    expect(readSetting(smartTyping)).toBe(true);
+    expect(importSetup(text)).toMatchObject({ ok: true });
+    expect(readSetting(restoreTabs)).toBe(true);
+    expect(readSetting(smartTyping)).toBe(false);
+    expect(readSetting(toolbarMode)).toBe("selection");
+    expect(getShortcutOverrides().focusMode).toEqual({ key: "g", meta: true, shift: true });
+    expect(customLooks().map((l) => l.id)).toContain("my-look");
+  });
+
+  it("holds settings, shortcuts and looks only: no writing, no other folio key", () => {
+    const parsed = JSON.parse(exportSetup());
+    expect(Object.keys(parsed).sort()).toEqual(["format", "looks", "settings", "shortcuts", "version"]);
+    expect(exportSetup()).not.toContain("WRITING");
+    expect(parsed.settings).not.toHaveProperty("look.custom");
+  });
+
+  it("loading never touches a key that is not a setting", () => {
+    importSetup(file({ settings: { "typing.smart": false } }));
+    expect(store.data.get("folio.project.secret")).toBe("WRITING");
+    expect(store.data.get("personal-word.templates")).toBe("[]");
+  });
+
+  const refused: [string, string][] = [
+    ["not JSON", "{nope"],
+    ["wrong format", file({ format: "personal-word-look" })],
+    ["a newer version", file({ version: 2 })],
+    ["an unknown setting id", file({ settings: { "typing.smart": false, "no.such.setting": 1 } })],
+    ["a value of the wrong kind", file({ settings: { "typing.smart": false, "general.restoreTabs": "yes" } })],
+    ["an invalid look", file({ settings: { "typing.smart": false }, looks: [{ ...LOOK, tokens: { "--paper": "red; x" } }] })],
+    ["a refused shortcut", file({ settings: { "typing.smart": false }, shortcuts: { focusMode: { key: "c", meta: true } } })],
+    ["a project field", file({ projects: [{ id: "x" }] })],
+  ];
+  it.each(refused)("refuses %s and changes nothing", (_name, text) => {
+    const before = JSON.stringify([...store.data]);
+    const result = importSetup(text);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason.length).toBeGreaterThan(5);
+    expect(JSON.stringify([...store.data])).toBe(before);
+    expect(readSetting(smartTyping)).toBe(true);
+    expect(getShortcutOverrides()).toEqual({});
+  });
+  it("says it is from a newer version", () => {
+    const result = importSetup(file({ version: 2 }));
+    expect(!result.ok && result.reason).toMatch(/newer/);
+  });
+});
+
+describe("look file", () => {
+  it("round trips a look with a night version through parseLook", () => {
+    const text = exportLookFile(LOOK as never);
+    const read = readLookFile(text);
+    expect(read).toMatchObject({ ok: true });
+    expect(read.ok && read.look.darkTokens).toEqual({ "--paper": "#111111" });
+  });
+  it("refuses bad tokens, a newer version and another format", () => {
+    const body = (over: object) => JSON.stringify({ format: "personal-word-look", version: 1, look: LOOK, ...over });
+    expect(readLookFile(body({ look: { ...LOOK, darkTokens: { "--paper": "url(x)" } } })).ok).toBe(false);
+    expect(readLookFile(body({ version: 2 })).ok).toBe(false);
+    expect(readLookFile(body({ format: "personal-word-setup" })).ok).toBe(false);
+    expect(readLookFile("{").ok).toBe(false);
+  });
+});
+
+describe("new project defaults", () => {
+  it("do nothing until saved, then fill a new project's page and export settings", () => {
+    const plain = newProject("A");
+    expect(applyNewProjectDefaults(plain)).toEqual(plain);
+    writeSetting(newProjectDefaults, {
+      documentSettings: { fontSize: 14, lineSpacing: 1.5 },
+      pageLayout: { mode: "pages", paper: "a4", margin: 72, zoom: 100 },
+    });
+    const next = applyNewProjectDefaults(newProject("B"));
+    expect(next.documentSettings).toMatchObject({ fontSize: 14, lineSpacing: 1.5 });
+    expect(next.pageLayout).toMatchObject({ paper: "a4", margin: 72 });
+    expect(next.title).toBe("B");
+  });
+  it("a saved default must be shaped right", () => {
+    store.data.set(SETTINGS_MAP_KEY, JSON.stringify({ "newProject.defaults": { pageLayout: "wide" } }));
+    expect(readSetting(newProjectDefaults)).toEqual({});
+  });
+});
+
+describe("saved defaults must leave a project that opens", () => {
+  const stored = (v: unknown) => store.data.set(SETTINGS_MAP_KEY, JSON.stringify({ "newProject.defaults": v }));
+  const layout = { mode: "pages", paper: "letter", margin: 96, zoom: 100 };
+  it.each([
+    ["a blank font", { documentSettings: { font: "  " } }],
+    ["a negative margin", { documentSettings: { margins: { top: -1, right: 1, bottom: 1, left: 1 } } }],
+    ["a page margin below zero", { pageLayout: { ...layout, margin: -5 } }],
+    ["zoom above 200", { pageLayout: { ...layout, zoom: 9999 } }],
+    ["zoom below 25", { pageLayout: { ...layout, zoom: 5 } }],
+    ["a negative line length", { pageLayout: { ...layout, lineLength: -3 } }],
+    ["prototype keys", { documentSettings: JSON.parse('{"__proto__":{"a":1}}') }],
+  ])("refuses %s", (_n, value) => {
+    stored(value);
+    expect(readSetting(newProjectDefaults)).toEqual({});
+  });
+  it("drops page-layout keys it does not know", () => {
+    stored({ pageLayout: { ...layout, junk: { a: 1 } } });
+    expect(readSetting(newProjectDefaults).pageLayout).toEqual(layout);
+  });
+  it("a setup file with such a value is refused and changes nothing", () => {
+    const before = JSON.stringify([...store.data]);
+    const r = importSetup(file({ settings: { "newProject.defaults": { documentSettings: { font: " " } } } }));
+    expect(r.ok).toBe(false);
+    expect(JSON.stringify([...store.data])).toBe(before);
+  });
+  it.each(["__proto__", "hasOwnProperty", "constructor"])("a setup file with the document key %s is refused without throwing", (key) => {
+    const text = `{"format":"personal-word-setup","version":1,"settings":{"newProject.defaults":{"documentSettings":{"${key}":1}}},"shortcuts":{},"looks":[]}`;
+    let r: ReturnType<typeof importSetup> | undefined;
+    expect(() => { r = importSetup(text); }).not.toThrow();
+    expect(r?.ok).toBe(false);
+  });
+  it("refuses a file over 1 MB", () => {
+    expect(importSetup(file() + " ".repeat(1_000_001)).ok).toBe(false);
+    expect(importSetup(file()).ok).toBe(true);
+  });
+});
+
+describe("defaults and templates", () => {
+  it("apply to a Blank project and to one made from the saved template, never to another template", () => {
+    writeSetting(newProjectDefaults, { documentSettings: { lineSpacing: 1.5 }, templateId: "essay" });
+    const blank = { ...newProject("A"), templateId: "blank" };
+    expect(applyNewProjectDefaults(blank).documentSettings).toMatchObject({ lineSpacing: 1.5 });
+    const saved = { ...newProject("B"), templateId: "essay" };
+    expect(applyNewProjectDefaults(saved).documentSettings).toMatchObject({ lineSpacing: 1.5 });
+    const chosen = { ...newProject("C"), templateId: "chicago", documentSettings: { lineSpacing: 2 } as never };
+    expect(applyNewProjectDefaults(chosen)).toEqual(chosen);
+  });
+});
+
+describe("setup looks with taken ids", () => {
+  it("keeps the person's own look and gives the file's different look a fresh id; the chosen look follows", () => {
+    saveCustomLook({ ...LOOK, id: "mine", name: "Mine" } as never);
+    const text = file({
+      settings: { "look.id": "mine" },
+      looks: [{ ...LOOK, id: "mine", name: "From a friend", tokens: { "--paper": "#eeeeee" } }],
+    });
+    expect(importSetup(text)).toMatchObject({ ok: true });
+    const looks = customLooks();
+    expect(looks.find((l) => l.id === "mine")?.name).toBe("Mine");
+    const added = looks.find((l) => l.name === "From a friend");
+    expect(added && added.id).not.toBe("mine");
+    expect(readSetting(lookId)).toBe(added!.id);
+  });
+  it("skips a look identical to one already there", () => {
+    saveCustomLook({ ...LOOK, id: "mine" } as never);
+    importSetup(file({ looks: [{ ...LOOK, id: "mine" }] }));
+    expect(customLooks().filter((l) => l.id.startsWith("mine"))).toHaveLength(1);
+  });
+});
+
+// T365 repair (Opus): Undo must put everything back exactly, and only what the load added goes.
+describe("shortcut sets are checked as a whole", () => {
+  const swap = { save: { key: "s", meta: true, alt: true }, snapshot: { key: "s", meta: true } };
+  it("a swapped pair round trips", () => {
+    setShortcutOverrides(swap);
+    const text = exportSetup();
+    setShortcutOverrides({});
+    expect(importSetup(text)).toMatchObject({ ok: true });
+    expect(getShortcutOverrides()).toEqual(swap);
+  });
+  it("order does not matter", () => {
+    const reversed = { snapshot: swap.snapshot, save: swap.save };
+    expect(importSetup(file({ shortcuts: reversed }))).toMatchObject({ ok: true });
+    expect(getShortcutOverrides()).toEqual(swap);
+  });
+  it("a set that clashes once complete is still refused", () => {
+    const r = importSetup(file({ shortcuts: { save: swap.save } }));
+    expect(r.ok).toBe(false);
+  });
+});
+
+describe("undo a setup load", () => {
+  const seed = () => {
+    writeSetting(smartTyping, false);
+    saveCustomLook({ ...LOOK, id: "mine", name: "Mine" } as never);
+    writeSetting(lookId, "mine");
+    setShortcutOverrides({ save: { key: "s", meta: true, alt: true }, snapshot: { key: "s", meta: true } });
+  };
+  const incoming = () => file({
+    settings: { "typing.smart": true, "look.id": "mine" },
+    shortcuts: { focusMode: { key: "g", meta: true, shift: true } },
+    looks: [{ ...LOOK, id: "mine", name: "From a friend", tokens: { "--paper": "#eeeeee" } }],
+  });
+  it("restores settings, shortcuts, looks and the chosen look exactly", () => {
+    seed();
+    const before = exportSetup();
+    const looksBefore = JSON.stringify(customLooks());
+    const r = loadSetup(incoming());
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(readSetting(smartTyping)).toBe(true);
+    expect(readSetting(lookId)).not.toBe("mine");
+    expect(getShortcutOverrides()).toEqual({ focusMode: { key: "g", meta: true, shift: true } });
+    expect(r.undo()).toMatchObject({ ok: true });
+    expect(exportSetup()).toBe(before);
+    expect(readSetting(lookId)).toBe("mine");
+    expect(JSON.stringify(customLooks())).toBe(looksBefore);
+  });
+  it("deletes only the looks this load added", () => {
+    seed();
+    const r = loadSetup(incoming());
+    if (!r.ok) throw new Error(r.reason);
+    const later = loadLookFile(exportLookFile({ ...LOOK, id: "later", name: "Later" } as never));
+    expect(later.ok).toBe(true);
+    r.undo();
+    const ids = customLooks().map((l) => l.id);
+    expect(ids).toContain("later");
+    expect(ids).toContain("mine");
+    expect(ids).toHaveLength(2);
+  });
+  it("an Undo that cannot put things back changes nothing more and says so", () => {
+    saveCustomLook({ ...LOOK, id: "added" } as never);
+    const before = JSON.stringify([...store.data]);
+    const r = makeUndo("{not a setup", ["added"])();
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.reason).toMatch(/Undo could not put/);
+    expect(JSON.stringify([...store.data])).toBe(before);
+  });
+  it("a look.id naming no look falls back to Default", () => {
+    writeSetting(lookId, "mine-old");
+    expect(importSetup(file({ settings: { "look.id": "ghost" } }))).toMatchObject({ ok: true });
+    expect(readSetting(lookId)).toBe("default");
+  });
+});
+
+describe("the Undo notice event", () => {
+  it("carries the text and the undo; handled when a listener takes it", () => {
+    const target = new EventTarget();
+    let got: SetupNotice | undefined;
+    target.addEventListener(SETUP_NOTICE_EVENT, (e) => { got = (e as CustomEvent<SetupNotice>).detail; e.preventDefault(); });
+    const run = () => {};
+    expect(announce(target, { text: "Setup loaded.", action: { label: "Undo", run } })).toBe(true);
+    expect(got?.text).toBe("Setup loaded.");
+    expect(got?.action?.label).toBe("Undo");
+    expect(got?.action?.run).toBe(run);
+  });
+  it("is not handled when nothing listens (the block then shows its own Undo button)", () => {
+    expect(announce(new EventTarget(), { text: "x" })).toBe(false);
+  });
+});
+
+describe("use this project's settings for new projects", () => {
+  const layout = { mode: "pages" as const, paper: "letter", margin: 96, zoom: 100 };
+  it("writes nothing and says why when the margin is out of range", () => {
+    const before = JSON.stringify([...store.data]);
+    const r = saveProjectAsDefaults({ lineSpacing: 1 }, { ...layout, margin: 288 } as never);
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.reason).toMatch(/margin/);
+    expect(JSON.stringify([...store.data])).toBe(before);
+  });
+  it("writes nothing for an export setting a project cannot open with", () => {
+    const r = saveProjectAsDefaults({ font: " " }, layout as never);
+    expect(r.ok).toBe(false);
+    expect(readSetting(newProjectDefaults)).toEqual({});
+  });
+  it("asks for a project when none is open", () => {
+    expect(saveProjectAsDefaults({}, undefined).ok).toBe(false);
+  });
+  it("saves good settings", () => {
+    expect(saveProjectAsDefaults({ lineSpacing: 1 }, layout as never)).toMatchObject({ ok: true });
+    expect(readSetting(newProjectDefaults)).toMatchObject({ documentSettings: { lineSpacing: 1 }, pageLayout: layout });
+  });
+});

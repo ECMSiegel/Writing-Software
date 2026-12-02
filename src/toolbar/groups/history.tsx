@@ -1,6 +1,7 @@
 import { Undo2, Redo2 } from "lucide-react";
 import { runAction } from "../../actions/registry";
 import { defineToolbarGroup } from "../core";
+import { canUndo } from "../../undo/stack";
 
 defineToolbarGroup({
   id: "history",
@@ -16,9 +17,9 @@ defineToolbarGroup({
           {...mp}
           title="Undo"
           aria-label="Undo"
-          disabled={!editor.can().undo()}
+          disabled={!editor.can().undo() && !canUndo(actionCtx.project?.id, actionCtx.project?.revision)}
           onClick={(e) => {
-            runAction("undo", actionCtx);
+            runAction("edit.undo", actionCtx);
             if (e.detail > 0) editor.view.focus();
           }}
         >

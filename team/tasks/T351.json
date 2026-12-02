@@ -1,0 +1,113 @@
+{
+  "id": "T351",
+  "title": "MIY MY05 -- Cut the export code along its seams",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY05 (wave 0). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY05.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [
+    "T348"
+  ],
+  "files": [
+    "src/editor/formatting.ts",
+    "src/export/document.ts",
+    "src/export/document/blocks.ts",
+    "src/export/document/images.ts",
+    "src/export/document/index.ts",
+    "src/export/document/inline.ts",
+    "src/export/document/notes.ts",
+    "src/export/document/tables.ts",
+    "src/export/docx.ts",
+    "src/export/docx/images.ts",
+    "src/export/docx/index.ts",
+    "src/export/docx/notes.ts",
+    "src/export/docx/page.ts",
+    "src/export/docx/runs.ts",
+    "src/export/docx/tables.ts",
+    "src/export/pdf.ts",
+    "src/export/pdf/fonts.ts",
+    "src/export/pdf/geometry.ts",
+    "src/export/pdf/images.ts",
+    "src/export/pdf/index.ts",
+    "src/export/pdf/labels.ts",
+    "src/export/pdf/notes.ts",
+    "src/export/pdf/tables.ts",
+    "src/export/pdf/text.ts",
+    "src/page/paper.test.ts",
+    "src/page/paper.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY05.md",
+    "scripts/render-export-fixtures.mjs"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:38+00:00",
+  "claimed_at": "2026-12-01T10:51:40+00:00",
+  "updated_at": "2026-12-01T10:52:06+00:00",
+  "handoff": {
+    "by": "agent-4ec7",
+    "at": "2026-12-01T10:51:09+00:00",
+    "text": "Opus review. One defect, everything else passes; re-review will be narrow.\n1. scripts/render-export-fixtures.mjs lines 16-17 still load '/src/export/docx.ts' and '/src/export/pdf.ts' by explicit path; both files are deleted, so 'npm run render:export-fixtures' (package.json:14, documented in docs/validation.md:224 and :242, the only way to render the PDF fixture) can no longer load them (static finding, script not run). Change them to '/src/export/docx/index.ts' and '/src/export/pdf/index.ts', ask the coordinator to add scripts/render-export-fixtures.mjs to T351's paths, and record it in notes/MY05.md. Nothing else to change.\nEvidence: old files from HEAD vs the concatenated new folders, compared as sorted, trimmed line sets; every one-side-only line explained (imports, export keywords, factory signatures/returns, comments, the paper literals, d.blocks->docBlocks, p.notes->ids inside drawNotes). Read every factory against the old body: bodies identical; shared state is truly shared (embeddedFonts Map returned by reference and filled by embedUsed before font() is used; nextListId lives in createVisit, which is created once per documentBlocks, so nested and table-cell lists share it; numberById/notes live in createFootnotes, one per call); call order kept (custom fonts, then embedUsed, then layout, paginate, then images; Word footer/header built once outside buildDoc as before). Word page twips from paperPt round to the old 11906x16838 / 12240x15840. tsc: no errors in T351 paths (errors only in App.tsx and src/library, other tasks). vitest src/export src/page formatting: 15 files, 208 passed; other importers' tests (adversarial-wp3/wp7, bibliography, markdownNotes, src/print): 5 files, 61 passed. Snapshot untracked, mtime 05:01, unchanged. Max file 173 lines.\nRulings (Decision 18): (a) PaperId staying in formatting.ts with a type-only import in paper.ts: accepted (no runtime cycle). (b) legal/A5/B5/executive at their own size: accepted; plan step 1 asks for all six sizes, T348 ruling 5 expected it, the menu (Writer.tsx:1913-1918) offers only letter and A4, and letter/A4 are identical. Note paperGeometry changes too, so the screen page also follows. Six sizes checked: letter 612x792pt/816x1056px, A4 595.28x841.89/793.7x1122.5, legal 612x1008/816x1344, A5 419.53x595.28/559.4x793.7, B5 (ISO) 498.9x708.66/665.2x944.9, executive 522x756/696x1008. (c) noteParagraphs duplicated as before: accepted (move without editing). Grep: the single hit is the PaperId type union, not a size: meets the intent. Model fields: exactly those MY05 Interfaces names, optional, read nowhere."
+  },
+  "review": {
+    "by": "agent-b6bc",
+    "at": "2026-12-01T10:52:06+00:00",
+    "verdict": "approved",
+    "note": "Opus re-review of Repair 1 only. 1. git diff of scripts/render-export-fixtures.mjs is exactly lines 16-17, now /src/export/docx/index.ts and /src/export/pdf/index.ts; both files exist. 2. Nothing else of T351 changed since the first review: every src/export/{pdf,docx,document}, src/page and formatting.ts file was last written 05:40-05:44, before the first review's test run (05:47); the snapshot is still 05:01. 3. No old-path references remain in scripts, package.json, tests, docs/validation.md or src. The script was not run (static check). First review's rulings (a), (b), (c), grep and model fields stand."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:38+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:39:57+00:00",
+      "agent": "agent-77ca",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:39:58+00:00",
+      "agent": "agent-77ca",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:45:06+00:00",
+      "agent": "agent-77ca",
+      "event": "review requested",
+      "note": "MY05: paper.ts (+test, fail-first output in notes/MY05.md) and export split into document/ pdf/ docx/ index+concern files; old document.ts/pdf.ts/docx.ts deleted, importers unchanged. tsc clean; vitest src/export src/page formatting passes with defaults snapshot unchanged; npm test 1472 pass; grep '\"a4\"' src/export src/editor/formatting.ts prints only the PaperId type at formatting.ts:112; max file 173 lines (pdf/index.ts). Model fields added. Legal/a5/b5/executive now export at own size (were letter)."
+    },
+    {
+      "at": "2026-12-01T10:51:09+00:00",
+      "agent": "agent-4ec7",
+      "event": "rejected",
+      "note": "Opus review. One defect, everything else passes; re-review will be narrow.\n1. scripts/render-export-fixtures.mjs lines 16-17 still load '/src/export/docx.ts' and '/src/export/pdf.ts' by explicit path; both files are deleted, so 'npm run render:export-fixtures' (package.json:14, documented in docs/validation.md:224 and :242, the only way to render the PDF fixture) can no longer load them (static finding, script not run). Change them to '/src/export/docx/index.ts' and '/src/export/pdf/index.ts', ask the coordinator to add scripts/render-export-fixtures.mjs to T351's paths, and record it in notes/MY05.md. Nothing else to change.\nEvidence: old files from HEAD vs the concatenated new folders, compared as sorted, trimmed line sets; every one-side-only line explained (imports, export keywords, factory signatures/returns, comments, the paper literals, d.blocks->docBlocks, p.notes->ids inside drawNotes). Read every factory against the old body: bodies identical; shared state is truly shared (embeddedFonts Map returned by reference and filled by embedUsed before font() is used; nextListId lives in createVisit, which is created once per documentBlocks, so nested and table-cell lists share it; numberById/notes live in createFootnotes, one per call); call order kept (custom fonts, then embedUsed, then layout, paginate, then images; Word footer/header built once outside buildDoc as before). Word page twips from paperPt round to the old 11906x16838 / 12240x15840. tsc: no errors in T351 paths (errors only in App.tsx and src/library, other tasks). vitest src/export src/page formatting: 15 files, 208 passed; other importers' tests (adversarial-wp3/wp7, bibliography, markdownNotes, src/print): 5 files, 61 passed. Snapshot untracked, mtime 05:01, unchanged. Max file 173 lines.\nRulings (Decision 18): (a) PaperId staying in formatting.ts with a type-only import in paper.ts: accepted (no runtime cycle). (b) legal/A5/B5/executive at their own size: accepted; plan step 1 asks for all six sizes, T348 ruling 5 expected it, the menu (Writer.tsx:1913-1918) offers only letter and A4, and letter/A4 are identical. Note paperGeometry changes too, so the screen page also follows. Six sizes checked: letter 612x792pt/816x1056px, A4 595.28x841.89/793.7x1122.5, legal 612x1008/816x1344, A5 419.53x595.28/559.4x793.7, B5 (ISO) 498.9x708.66/665.2x944.9, executive 522x756/696x1008. (c) noteParagraphs duplicated as before: accepted (move without editing). Grep: the single hit is the PaperId type union, not a size: meets the intent. Model fields: exactly those MY05 Interfaces names, optional, read nowhere."
+    },
+    {
+      "at": "2026-12-01T10:51:40+00:00",
+      "agent": "agent-8fff",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:51:40+00:00",
+      "agent": "agent-8fff",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:51:49+00:00",
+      "agent": "agent-8fff",
+      "event": "review requested",
+      "note": "Repair 1: scripts/render-export-fixtures.mjs lines 16-17 now load /src/export/docx/index.ts and /src/export/pdf/index.ts; node --check passes; grep for old paths: none (no hits in scripts, package.json, tests, docs/validation.md, src)"
+    },
+    {
+      "at": "2026-12-01T10:52:06+00:00",
+      "agent": "agent-b6bc",
+      "event": "approved",
+      "note": "Opus re-review of Repair 1 only. 1. git diff of scripts/render-export-fixtures.mjs is exactly lines 16-17, now /src/export/docx/index.ts and /src/export/pdf/index.ts; both files exist. 2. Nothing else of T351 changed since the first review: every src/export/{pdf,docx,document}, src/page and formatting.ts file was last written 05:40-05:44, before the first review's test run (05:47); the snapshot is still 05:01. 3. No old-path references remain in scripts, package.json, tests, docs/validation.md or src. The script was not run (static check). First review's rulings (a), (b), (c), grep and model fields stand."
+    }
+  ]
+}

@@ -640,7 +640,7 @@ describe("Adversarial WP3 Test Suite — Fragments & Archive Durability", () => 
       });
 
       await expect(readProjectArchive(dupArchive)).rejects.toThrow(
-        /Project archive lists the same image twice/,
+        /Project archive lists the same asset twice/,
       );
     });
 

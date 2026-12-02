@@ -19,6 +19,7 @@ import { createVisit } from "./blocks";
 import { createImageBlock } from "./images";
 import { createInline } from "./inline";
 import { createFootnotes } from "./notes";
+import { exportMargins } from "../../page/margins";
 export type ExportProject = Project & {
   research?: ResearchData;
   documentSettings?: Partial<DocumentSettings>;
@@ -32,6 +33,7 @@ export type Inline = {
   lineBreak?: boolean;
   superscript?: boolean;
   footnote?: number;
+  endnote?: number;
   link?: string;
   fontFamily?: string;
   fontSize?: number;
@@ -68,6 +70,8 @@ export type TableBlockData = {
 };
 export type Block = {
   runs: Inline[];
+  /** Keep this block on the same page as the one after it (an image and its caption). */
+  keepNext?: boolean;
   /** Present when kind is "image". */
   image?: ImageBlockData;
   /** Present when kind is "table". */
@@ -91,35 +95,48 @@ export function documentBlocks(
   const data = project.research ?? emptyResearch();
   const context = resolveCitationContext({ ...project, research: data });
   const settings = { ...defaultDocumentSettings, ...project.documentSettings };
-  const { notes, reference } = createFootnotes(data, context);
+  const { notes, reference } = createFootnotes(data, context, {
+    notes: settings.notes,
+    noteNumbering: settings.noteNumbering,
+  });
   const inline = createInline(reference);
   const blocks: Block[] = [];
   const { width: paperWidth, height: paperHeight } = paperPt(
     project.pageLayout?.paper,
   );
-  const textWidth = paperWidth - settings.marginInches * 144,
-    textHeight = paperHeight - settings.marginInches * 144;
-  const imageBlock = createImageBlock(assets, textHeight);
-  const visit = createVisit(blocks, textWidth, inline, imageBlock);
+  const margins = exportMargins(settings);
+  const textWidth = paperWidth - (margins.left + margins.right) * 72,
+    textHeight = paperHeight - (margins.top + margins.bottom) * 72;
+  const imageBlock = createImageBlock(assets, textHeight, settings.fontSize, settings.lineSpacing);
+  const visit = createVisit(blocks, textWidth, inline, imageBlock, settings.paragraphLook, settings.fontSize);
   // Same title set as the Markdown export. The Chicago template leaves the
   // project title to the writer's own first page; empty titles add nothing.
   const titleBlock = (title: string, level: number): Block[] =>
     title.trim() ? [{ kind: "heading", level, runs: [{ text: title }] }] : [];
   if (project.templateId !== "chicago")
     blocks.push(...titleBlock(project.title, 1));
+  const sections: { id: string; title: string; blocks: Block[] }[] = [];
+  let firstSection = true;
   for (const id of project.order) {
     const e = project.entries.find((e) => e.id === id && e.kind === "section");
+    const start = firstSection ? 0 : blocks.length;
     if (e) {
       // On Chicago the first section is the title page, so it carries no heading.
       if (!(project.templateId === "chicago" && id === project.order[0]))
         blocks.push(...titleBlock(e.title, 2));
       visit(e.content);
+      sections.push({ id: e.id, title: e.title, blocks: [] });
     }
     if (project.templateId === "chicago" && id === project.order[0])
       blocks.push({ kind: "pageBreak", runs: [] });
+    if (e) {
+      sections[sections.length - 1].blocks = blocks.slice(start);
+      firstSection = false;
+    }
   }
   return {
     blocks,
+    ...(settings.noteNumbering === "per-section" ? { sections } : {}),
     notes,
     settings,
     bibliography: settings.bibliography

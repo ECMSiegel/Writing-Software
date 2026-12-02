@@ -1,0 +1,58 @@
+{
+  "id": "T418",
+  "title": "MIY MY44e -- App.tsx defects found by MY44b/c: restore race, citation after block quote",
+  "description": "From T393 and T392 reports. (1) RISK TO SAVED WRITING: src/App.tsx restoreEntry (about 1628-1674) mutates the restored entry, then awaits queue.flush() before setEditorEpoch remounts the editor; typing in that gap writes the old editor's stale text over the restore. Fix: bump editorEpoch (or block input) BEFORE awaiting the flush; Playwright or unit test first. (2) Defect 74 (docs/limitations.md:74): check insertResearchNote (about 1785-1810) and insertFootnote (about 1732-1739) with the caret at the end of a block quotation; fix only if reproduced in a browser test. Sonnet. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY44e.md; read notes/MY44b.md and MY44c.md first.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T417"
+  ],
+  "files": [
+    "tests/my-defects-app.spec.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-ae2d",
+  "created_at": "2026-12-01T18:32:41+00:00",
+  "claimed_at": "2026-12-02T15:04:59+00:00",
+  "updated_at": "2026-12-02T15:05:15+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-e48f",
+    "at": "2026-12-02T15:05:15+00:00",
+    "verdict": "approved",
+    "note": "APPROVED as retired (Opus). Delivered under T430 and T446. Restore race fixed in both restores: restoreVersion (App.tsx ~1530-1551) and restoreEntry (~1828-1838) compare the safety snapshot signature before applying, then remountEditors() before the save. The editor-epoch guard drops stale writes from onEdit, onFootnoteTextChange, onFootnoteDelete, onDocumentSettingsChange and onLayoutChange (App.tsx 2059-2184). Covered by tests/my-defects-app.spec.ts:45 (whole version) and :66 (passage), both seen failing first in MY44g. Defect 74 (citation after a block quote) is not reproducible through insertFootnote; tests/my-defects-app.spec.ts:87 guards it. The quote-note path (insertResearchNote) is not separately tested, as MY44g says. Ran: tests/my-defects-app.spec.ts 3 passed (slot run earlier this session, same tree); vitest src/split.test.ts src/undo 41 passed."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T18:32:41+00:00",
+      "agent": "agent-ae2d",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T15:04:59+00:00",
+      "agent": "agent-9ea2",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T15:05:00+00:00",
+      "agent": "agent-9ea2",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T15:05:01+00:00",
+      "agent": "agent-9ea2",
+      "event": "review requested",
+      "note": "RETIRED, no work done under this task: superseded by T430 (MY44g, Opus-approved: full restore-race fix in both restores; citation after block quote found not reproducible and covered by a test) and its follow-ups under T446. Coordinator closes it so the board is accurate."
+    },
+    {
+      "at": "2026-12-02T15:05:15+00:00",
+      "agent": "agent-e48f",
+      "event": "approved",
+      "note": "APPROVED as retired (Opus). Delivered under T430 and T446. Restore race fixed in both restores: restoreVersion (App.tsx ~1530-1551) and restoreEntry (~1828-1838) compare the safety snapshot signature before applying, then remountEditors() before the save. The editor-epoch guard drops stale writes from onEdit, onFootnoteTextChange, onFootnoteDelete, onDocumentSettingsChange and onLayoutChange (App.tsx 2059-2184). Covered by tests/my-defects-app.spec.ts:45 (whole version) and :66 (passage), both seen failing first in MY44g. Defect 74 (citation after a block quote) is not reproducible through insertFootnote; tests/my-defects-app.spec.ts:87 guards it. The quote-note path (insertResearchNote) is not separately tested, as MY44g says. Ran: tests/my-defects-app.spec.ts 3 passed (slot run earlier this session, same tree); vitest src/split.test.ts src/undo 41 passed."
+    }
+  ]
+}

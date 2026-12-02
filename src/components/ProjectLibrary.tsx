@@ -8,8 +8,11 @@ import { ModalFrame } from "../app/ProjectDialogs";
 import { DropTarget, type DropItem } from "./DropTarget";
 import { Popover, PopoverItem } from "./Popover";
 import { play } from "../motion";
+import { getAction } from "../actions/registry";
+import Notice from "./Notice";
 import {
   LIBRARY_SORTS,
+  liveView,
   readLibraryPreferences,
   writeLibraryPreferences,
   type LibraryColumn,
@@ -19,9 +22,9 @@ import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import {
   ROOT,
   addFolder,
+  emptyLibrary,
   containerOf,
   deleteFolder,
-  emptyLibrary,
   fileProject,
   moveFolder,
   itemKey,
@@ -43,6 +46,9 @@ import { buildOutline, siblings, type OutlineRow } from "../library/outline";
 import { Outline, type OutlineRowWiring } from "../library/Outline.tsx";
 import { SortMenu } from "../library/SortMenu";
 import { columnMenuItems, toggleColumn } from "../library/columnMenu";
+import { moveColumn } from "../library/columnOrder";
+import { addProperty, removeProperty, setValue, type PropertyDef } from "../library/properties";
+import { PropertyEditor } from "../library/PropertyEditor";
 import { dropPins, stalePins } from "../library/pins";
 import { useLibrary } from "../library/useLibrary";
 import { useLibraryDrag, type DragRowInfo } from "../library/useLibraryDrag";
@@ -50,6 +56,8 @@ import type { Drop } from "../library/outlineDrag";
 import { keyboardMove } from "./dragReorder";
 import { folderDestinations, folderPath } from "../library/LibraryFolders";
 import "./library.css";
+
+const isPropertySort = (sort: LibraryPreferences["sort"]): sort is `prop:${string}` => sort.startsWith("prop:");
 
 export function ProjectLibrary({
   projects,
@@ -69,6 +77,7 @@ export function ProjectLibrary({
   dropEnabled,
   onDropError,
   settings,
+  settingsRequest,
   colours,
 }: {
   projects: Summary[];
@@ -92,23 +101,32 @@ export function ProjectLibrary({
   dropEnabled: boolean;
   onDropError: (message: string) => void;
   settings?: ReactNode;
+  /** Raised each time Settings is asked for while no project is open (Cmd+comma, the palette). */
+  settingsRequest?: number;
 }) {
   const [prefs, setPrefs] = useState<LibraryPreferences>(() =>
     readLibraryPreferences(window.localStorage),
   );
-  const { sort, reverse, fallbackSort, foldersFirst, columns } = prefs;
+  const { reverse, fallbackSort, foldersFirst } = prefs;
   const changePrefs = (change: Partial<LibraryPreferences>) => {
     const next = { ...prefs, ...change };
     // Choosing Custom remembers the sort the owner came from; that is what Custom shows
     // until the first hand-made order exists.
     if (change.sort === "custom")
-      next.fallbackSort = prefs.sort === "custom" ? prefs.fallbackSort : prefs.sort;
+      next.fallbackSort = prefs.sort === "custom" || isPropertySort(prefs.sort) ? prefs.fallbackSort : prefs.sort;
     setPrefs(next);
     writeLibraryPreferences(window.localStorage, next);
   };
   const [creating, setCreating] = useState(false);
   const [searching, setSearching] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Opens only when the request changes after this page mounted: the page unmounts while a project
+  // is open, and an old request must not reopen Settings when it comes back.
+  const seenSettingsRequest = useRef(settingsRequest);
+  useEffect(() => {
+    if (settingsRequest !== seenSettingsRequest.current) setSettingsOpen(true);
+    seenSettingsRequest.current = settingsRequest;
+  }, [settingsRequest]);
   const [query, setQuery] = useState("");
   const createButton = useRef<HTMLButtonElement>(null);
   const createPanel = useRef<HTMLDivElement>(null);
@@ -128,13 +146,39 @@ export function ProjectLibrary({
   // Folders (FB4). Until the library has been read, and for good if the read failed, every
   // project shows at the top level and nothing about folders can be changed.
   const { state: lib, update, ready } = useLibrary(onDropError);
+  const properties = lib.properties ?? [];
+  // What the page draws: a column, filter or sort for a property that is gone (or not read yet) is
+  // ignored here, never removed from the saved preferences.
+  const view = liveView(prefs, properties.map((p) => p.id), ready);
+  const { sort, columns } = view;
+  const activeFilters = Object.fromEntries(Object.entries(view.filters).filter(([, value]) => value.trim()));
+  const hasColumnFilter = Object.keys(activeFilters).length > 0;
+  const clearFilters = () => changePrefs({ filters: {} });
+  const clearFiltersLabel = getAction("library.clearFilters")?.label ?? "Clear all filters";
+  useEffect(() => {
+    // The palette's "Clear all filters" (src/actions/defs/library.ts) reaches the page this way.
+    const clear = () => setPrefs((now) => {
+      const next = { ...now, filters: {} };
+      writeLibraryPreferences(window.localStorage, next);
+      return next;
+    });
+    window.addEventListener("pw:library-clear-filters", clear);
+    return () => window.removeEventListener("pw:library-clear-filters", clear);
+  }, []);
   const tree = useRef<HTMLDivElement>(null);
   const newFolderButton = useRef<HTMLButtonElement>(null);
   /** The folder whose name field is showing; `fresh` = just made (Escape removes it). */
   const [editing, setEditing] = useState<{ id: string; fresh: boolean } | null>(null);
+  const [propertyEditor, setPropertyEditor] = useState<{
+    mode: "add" | "edit" | "choices" | "filter";
+    property?: PropertyDef;
+    column?: "name" | LibraryColumn;
+    label?: string;
+  } | null>(null);
+  const [undoNotice, setUndoNotice] = useState<{ text: string; run: () => void } | null>(null);
   type Point = { x: number; y: number; viaKeyboard: boolean };
   const [menu, setMenu] = useState<
-    (Point & { key: number; label: string; items: ContextMenuItem[]; focus: string }) | null
+    (Point & { key: number; label: string; items: ContextMenuItem[]; focus: string; target?: { kind: "project"; id: string } }) | null
   >(null);
   const menuSeq = useRef(0);
   const menuFocus = useRef<string | null>(null);
@@ -144,8 +188,8 @@ export function ProjectLibrary({
     setMenu(null);
     if (restore && selector) tree.current?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
   }, []);
-  const openMenu = (at: Point, label: string, focus: string, items: ContextMenuItem[]) =>
-    setMenu({ ...at, key: ++menuSeq.current, label, focus, items });
+  const openMenu = (at: Point, label: string, focus: string, items: ContextMenuItem[], target?: { kind: "project"; id: string }) =>
+    setMenu({ ...at, key: ++menuSeq.current, label, focus, items, target });
   /** Right-click, Shift+F10 and the ContextMenu key; a keyboard open sits below the target.
    *  Option+Up / Option+Down run `step` (FB5 keyboard reorder). */
   const menuHandlers = (open: (at: Point) => void, step: (dir: -1 | 1) => void) => ({
@@ -220,7 +264,7 @@ export function ProjectLibrary({
   // sort -- moves just that row inside its container's saved order (or, with none, the order on
   // screen) and switches the sort to Custom (changePrefs records the sort it came from). Off while
   // searching (a filtered list is never saved as an order) and until the library has loaded.
-  const canReorder = ready && !needle;
+  const canReorder = ready && !needle && !hasColumnFilter;
   const toCustom = () => {
     if (sort !== "custom") changePrefs({ sort: "custom" });
   };
@@ -250,15 +294,18 @@ export function ProjectLibrary({
   const knowsProjects = (now: { ids: string[]; listed: boolean }) => now.listed && now.ids.length > 0;
   // The page (OB1 model): one flat list of rows with depths. Search is a flat list of matches in
   // the active sort (Custom shows its fallback sort), with no folders and no pinned rows.
-  const outline = buildOutline({ projects, lib, sort, fallbackSort, reverse, foldersFirst });
+  const outline = buildOutline({ projects, lib, sort, fallbackSort, reverse, foldersFirst, filters: view.filters, dateStyle: prefs.dateStyle });
   const matches = needle
     ? buildOutline({
         projects: projects.filter((p) => p.title.toLocaleLowerCase().includes(needle)),
-        lib: emptyLibrary,
+        // Flat, so a project in a collapsed folder is found; the owner's columns still sort and filter.
+        lib: { ...emptyLibrary, properties: lib.properties, values: lib.values },
         sort: sort === "custom" ? fallbackSort : sort,
         fallbackSort,
         reverse,
         foldersFirst,
+        filters: view.filters,
+        dateStyle: prefs.dateStyle,
       }).rows.map((row): OutlineRow => {
         const at = containerOf(lib, row.id);
         return { ...row, container: at, path: at === ROOT ? undefined : folderPath(lib, at) };
@@ -277,7 +324,7 @@ export function ProjectLibrary({
       lib: opened(s),
       sort: asCustom ? "custom" : sort,
       // As toCustom/changePrefs: Custom falls back to the sort it came from.
-      fallbackSort: asCustom && sort !== "custom" ? sort : fallbackSort,
+      fallbackSort: asCustom && sort !== "custom" && !isPropertySort(sort) ? sort : fallbackSort,
       reverse,
       foldersFirst,
     });
@@ -483,14 +530,87 @@ export function ProjectLibrary({
             focusLater(projectFocus(p.id));
           }),
       },
-      { label: "Delete", danger: true, run: () => onDelete(p) },
     ];
   };
   /** A header click: another column sorts by it in its natural direction; the same one flips. */
   const sortBy = (column: "name" | LibraryColumn) => {
-    // Property columns ("prop:<id>") sort once T361 lets prefs.sort hold them.
-    const next = LIBRARY_SORTS.find((s) => s === column);
-    if (next) changePrefs(sort === next ? { reverse: !reverse } : { sort: next, reverse: false });
+    const known = column === "name" || LIBRARY_SORTS.some((s) => s === column) ||
+      (column.startsWith("prop:") && properties.some((p) => `prop:${p.id}` === column));
+    if (known) changePrefs(sort === column ? { reverse: !reverse } : { sort: column, reverse: false });
+  };
+  const reorderColumn = (from: LibraryColumn, to: LibraryColumn) => {
+    const start = columns.indexOf(from);
+    const end = columns.indexOf(to);
+    if (start < 0 || end < 0 || start === end) return;
+    changePrefs({ columns: moveColumn(prefs.columns, columns, from, to) });
+    announce(`Moved ${columnLabel(from)} to position ${end + 1} of ${columns.length}`);
+  };
+  const columnLabel = (column: "name" | LibraryColumn) => {
+    if (column === "name") return "Name";
+    if (column.startsWith("prop:")) return properties.find((p) => p.id === column.slice(5))?.name ?? "Column";
+    const labels: Record<Exclude<LibraryColumn, `prop:${string}`>, string> = {
+      edited: "Edited", words: "Words", sections: "Sections", added: "Added",
+    };
+    return labels[column as Exclude<LibraryColumn, `prop:${string}`>];
+  };
+  const headerMenu = (at: Point, column: "name" | LibraryColumn) => {
+    const items: ContextMenuItem[] = [
+      ...columnMenuItems(columns, properties, (c) => changePrefs({ columns: toggleColumn(prefs.columns, c) })),
+      { label: "Add column…", ruleBefore: true, disabled: !ready, run: () => setPropertyEditor({ mode: "add" }) },
+      {
+        label: view.filters[column]?.trim() ? "Edit filter…" : "Filter…",
+        ruleBefore: true,
+        run: () => setPropertyEditor({ mode: "filter", column, label: columnLabel(column) }),
+      },
+      ...(view.filters[column]?.trim() ? [{ label: "Clear filter", run: () => {
+        const filters = { ...prefs.filters };
+        delete filters[column];
+        changePrefs({ filters });
+      } }] : []),
+      ...(hasColumnFilter ? [{ label: clearFiltersLabel, run: clearFilters }] : []),
+      ...properties.flatMap((entry): ContextMenuItem[] => [
+        { label: `Rename ${entry.name}…`, ruleBefore: true, disabled: !ready, run: () => setPropertyEditor({ mode: "edit", property: entry }) },
+        ...(entry.kind === "choice" ? [{ label: `Edit choices for ${entry.name}…`, disabled: !ready, run: () => setPropertyEditor({ mode: "choices", property: entry }) }] : []),
+        { label: `Remove column ${entry.name}`, danger: true, disabled: !ready, run: () => {
+          const propertyIndex = properties.findIndex((item) => item.id === entry.id);
+          const savedValues = Object.fromEntries(Object.entries(lib.values ?? {}).flatMap(([projectId, values]) =>
+            values[entry.id] === undefined ? [] : [[projectId, values[entry.id]]],
+          ));
+          update((state) => removeProperty(state, entry.id));
+          setUndoNotice({ text: `Removed ${entry.name}`, run: () => update((state) => {
+            const nextProperties = [...(state.properties ?? [])];
+            if (!nextProperties.some((item) => item.id === entry.id)) nextProperties.splice(Math.max(0, propertyIndex), 0, entry);
+            const values = { ...(state.values ?? {}) };
+            for (const [projectId, value] of Object.entries(savedValues)) values[projectId] = { ...(values[projectId] ?? {}), [entry.id]: value };
+            return { ...state, properties: nextProperties, ...(Object.keys(values).length ? { values } : {}) };
+          }) });
+        } },
+      ]),
+    ];
+    openMenu(at, "Columns", "button.outline-sort", items);
+  };
+  const savePropertyEditor = (result: PropertyDef | string | undefined) => {
+    const editor = propertyEditor;
+    setPropertyEditor(null);
+    if (!editor) return;
+    if (editor.mode === "filter") {
+      const filters = { ...prefs.filters };
+      if (typeof result === "string" && result) filters[editor.column!] = result;
+      else delete filters[editor.column!];
+      changePrefs({ filters });
+      return;
+    }
+    if (!result || typeof result === "string") return;
+    if (editor.mode === "add") {
+      const id = `prop-${crypto.randomUUID()}`;
+      update((state) => addProperty(state, { ...result, id }));
+      changePrefs({ columns: [...prefs.columns, `prop:${id}`] });
+      return;
+    }
+    update((state) => ({
+      ...state,
+      properties: (state.properties ?? []).map((item) => item.id === result.id ? { ...result } : item),
+    }));
   };
   const wiring = (row: OutlineRow): OutlineRowWiring => {
     if (row.kind === "folder") {
@@ -515,7 +635,7 @@ export function ProjectLibrary({
     return {
       attrs: {
         ...menuHandlers(
-          (at) => openMenu(at, `${p.title} actions`, projectFocus(p.id), projectItems(p, at)),
+          (at) => openMenu(at, `${p.title} actions`, projectFocus(p.id), projectItems(p, at), { kind: "project", id: p.id }),
           (dir) => stepProject(p, dir),
         ),
         ...dragAttrs(row),
@@ -741,6 +861,8 @@ export function ProjectLibrary({
             sort={sort}
             reverse={reverse}
             foldersFirst={foldersFirst}
+            properties={properties}
+            dateStyle={prefs.dateStyle}
             onChange={changePrefs}
           />
           <button
@@ -778,23 +900,40 @@ export function ProjectLibrary({
         pinned={needle ? [] : outline.pinned}
         rows={needle ? matches : outline.rows}
         columns={columns}
+        properties={properties}
+        columnWidths={prefs.columnWidths}
         sort={sort}
         reverse={reverse}
+        filters={view.filters}
+        filterLabels={Object.keys(activeFilters).map((key) => columnLabel(key as "name" | LibraryColumn))}
+        onClearFilters={clearFilters}
+        clearFiltersLabel={clearFiltersLabel}
+        dateStyle={prefs.dateStyle}
         hasFolders={lib.folders.length > 0}
         showPaths={!!needle}
         onSort={sortBy}
-        onHeaderMenu={(at) =>
-          openMenu(at, "Columns", "button.outline-sort", columnMenuItems(columns, (c) =>
-            changePrefs({ columns: toggleColumn(columns, c) }),
-          ))
-        }
+        onResizeColumn={(column, width) => changePrefs({ columnWidths: { ...prefs.columnWidths, [column]: width } })}
+        onReorderColumn={reorderColumn}
+        onPropertyChange={(projectId, propertyId, value) => update((state) => setValue(state, projectId, propertyId, value))}
+        onHeaderMenu={headerMenu}
         renderRowProps={wiring}
         rootRef={tree}
         rootAttrs={{ "data-dragging": drag ? "" : undefined, onPointerDown: startDrag }}
       >
         {needle
-          ? projects.length > 0 && !matches.length && <p className="library-empty">No matching projects.</p>
-          : !projects.length && (
+          ? projects.length > 0 && !matches.length && (
+            <p className="library-empty">
+              No matching projects.
+              {hasColumnFilter && <> <button type="button" className="text-action" onClick={clearFilters}>{clearFiltersLabel}</button></>}
+            </p>
+          )
+          : hasColumnFilter && projects.length > 0
+            ? !outline.pinned.length && !outline.rows.length && (
+              <p className="library-empty">
+                No matching projects. <button type="button" className="text-action" onClick={clearFilters}>{clearFiltersLabel}</button>
+              </p>
+            )
+            : !projects.length && (
               <div className="library-empty">
                 <p>
                   Start with a blank page or a template, or bring in writing you
@@ -830,6 +969,7 @@ export function ProjectLibrary({
             y={menu.y}
             label={menu.label}
             items={menu.items}
+            target={menu.target}
             viaKeyboard={menu.viaKeyboard}
             onClose={closeMenu}
           />
@@ -839,6 +979,20 @@ export function ProjectLibrary({
       <div className="visually-hidden" role="status" aria-live="polite">
         {announcement}
       </div>
+      {propertyEditor && <PropertyEditor
+        key={`${propertyEditor.mode}:${propertyEditor.property?.id ?? propertyEditor.column ?? "new"}`}
+        mode={propertyEditor.mode}
+        property={propertyEditor.property}
+        initialFilter={propertyEditor.column ? view.filters[propertyEditor.column] : ""}
+        columnName={propertyEditor.label}
+        onSave={savePropertyEditor}
+        onCancel={() => setPropertyEditor(null)}
+      />}
+      {undoNotice && <Notice
+        text={undoNotice.text}
+        action={{ label: "Undo", run: () => { undoNotice.run(); setUndoNotice(null); } }}
+        onDismiss={() => setUndoNotice(null)}
+      />}
       {(damagedJournals.length > 0 || damagedFolders.length > 0) && (
         <div className="damaged" role="region" aria-label="Needs attention">
           <div className="eyebrow">NEEDS ATTENTION</div>

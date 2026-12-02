@@ -3,6 +3,7 @@ import { entry, newProject, validateProject, type Project } from "../model";
 import {
   addGroup,
   addSectionEntry,
+  bottomRows,
   deleteGroup,
   groupOf,
   groupTitle,
@@ -31,6 +32,15 @@ function seeded(): Project {
 }
 const titles = (p: Project) =>
   p.order.map((id) => p.entries.find((e) => e.id === id)!.title);
+
+describe("bottom sidebar rows", () => {
+  it("uses the saved order, appends missing visible rows, and always keeps Settings", () => {
+    const p = { ...newProject("Bottom rows"), bottomOrder: ["history", "read", "unknown", "history"] };
+    expect(bottomRows(p)).toEqual(["history", "read", "comments", "settings"]);
+    expect(bottomRows(p, ["comments", "settings"])).toEqual(["history", "read", "settings"]);
+    expect(bottomRows(newProject("Default"))).toEqual(["read", "comments", "history", "settings"]);
+  });
+});
 
 describe("top-level sections (HS9)", () => {
   it("leaves a project with no custom sections untouched (same order array)", () => {

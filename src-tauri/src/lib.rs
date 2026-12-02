@@ -13,6 +13,7 @@ mod backup;
 mod health;
 mod menu;
 mod peek;
+mod quit;
 mod search;
 mod shell;
 mod sources;
@@ -31,6 +32,14 @@ const MIRROR_INTERVAL: std::time::Duration = std::time::Duration::from_secs(3);
 /// The store, plus a lock that keeps portable-copy passes in order.
 struct State(Mutex<Store>, Mutex<()>);
 struct ExitAllowed(AtomicBool);
+#[derive(Default)]
+struct PendingLinks(Mutex<Vec<String>>);
+
+#[tauri::command]
+fn take_open_links(state: tauri::State<PendingLinks>) -> Result<Vec<String>, String> {
+    let mut pending = state.0.lock().map_err(|err| err.to_string())?;
+    Ok(std::mem::take(&mut *pending))
+}
 struct InstanceLock(std::fs::File);
 impl Drop for InstanceLock {
     fn drop(&mut self) {
@@ -70,10 +79,14 @@ fn finish_quit(
             app.exit(0);
             return Ok(());
         }
+        // A waiting Dock/log-out quit is answered "no", so the app stays open for Retry too.
+        quit::answer(&app, false);
         return Err(error);
     }
     // Like a failed save, a failed portable copy keeps the app open so Retry can repair it.
     allowed.0.store(true, Ordering::SeqCst);
+    // A waiting Dock/log-out quit is answered "yes" only now, after the portable copies.
+    quit::answer(&app, true);
     app.exit(0);
     Ok(())
 }
@@ -197,6 +210,8 @@ fn storage_path(state: tauri::State<State>) -> Result<String, String> {
 pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // Managed before build: a link can arrive before setup runs.
+        .manage(PendingLinks::default())
         .setup(|app| {
             let root = app.path().app_data_dir()?.join("projects");
             #[cfg(feature = "native-smoke")]
@@ -255,6 +270,7 @@ pub fn run() {
         });
     #[cfg(feature = "native-smoke")]
     let builder = smoke::configure(builder).invoke_handler(tauri::generate_handler![
+        take_open_links,
         list_projects,
         read_library,
         write_library,
@@ -284,6 +300,7 @@ pub fn run() {
         sysfonts::system_font_file,
         trash::list_trash,
         trash::restore_project,
+        trash::trash_mark,
         trash::trash_now,
         trash::sweep_trash,
         backup::backup_now,
@@ -313,6 +330,7 @@ pub fn run() {
     ]);
     #[cfg(not(feature = "native-smoke"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
+        take_open_links,
         list_projects,
         read_library,
         write_library,
@@ -342,6 +360,7 @@ pub fn run() {
         sysfonts::system_font_file,
         trash::list_trash,
         trash::restore_project,
+        trash::trash_mark,
         trash::trash_now,
         trash::sweep_trash,
         backup::backup_now,
@@ -393,19 +412,29 @@ pub fn run() {
                 .create = false;
         }
     }
-    builder
-        .build(context)
-        .expect("Could not launch Personal Word")
+    let app = builder.build(context).expect("Could not launch Personal Word");
+    // Dock Quit, log-out and shut-down are AppKit's terminate:; see quit.rs.
+    #[cfg(feature = "dock-quit-save")]
+    quit::install(&app);
+    app
         .run(|app, event| {
-            let _instance_lock = &app.state::<InstanceLock>().0;
+            // try_state: a URL event can arrive before setup has managed InstanceLock.
+            let _instance_lock = app.try_state::<InstanceLock>();
             // A link opened with the app (macOS only): hand the URLs to the page.
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = &event {
                 let urls: Vec<String> = urls.iter().map(|u| u.to_string()).collect();
+                // Retain startup links until the webview listener can retrieve them.
+                if let Some(links) = app.try_state::<PendingLinks>() {
+                    if let Ok(mut pending) = links.0.lock() {
+                        pending.extend(urls.iter().cloned());
+                    }
+                }
                 let _ = app.emit("folio:open-link", urls);
             }
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
-                if !app.state::<ExitAllowed>().0.load(Ordering::SeqCst) {
+                // try_state: an exit can be requested before setup has managed ExitAllowed.
+                if !app.try_state::<ExitAllowed>().is_some_and(|allowed| allowed.0.load(Ordering::SeqCst)) {
                     api.prevent_exit();
                     let _ = app.emit("folio:quit-requested", ());
                 }

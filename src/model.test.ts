@@ -3,6 +3,7 @@ import { textOf, words, newProject, validateProject, isValidGoalDeadline } from 
 import { createProjectArchive, readProjectArchive } from "./projectArchive";
 import { headerOf } from "./save-queue";
 import { normalized } from "./organization/groups";
+import { createPendingPageCopy } from "./assets/assets";
 it("preserves paragraph boundaries in quoted and list fragment exports", () => {
   const paragraph = (text: string) => ({
     type: "paragraph",
@@ -390,6 +391,7 @@ it.each([
   ["documentSettings.hyphenate", (v: unknown) => withDocumentSettings({ hyphenate: v }), false, 0],
   ["documentSettings.paragraphLook", (v: unknown) => withDocumentSettings({ paragraphLook: v }), "space", "block"],
   ["pageLayout.margins", (v: unknown) => withPageLayout({ margins: v }), fourSides, { top: 96, right: 96, bottom: 96 }],
+  ["pageLayout.marginsLinked", (v: unknown) => withPageLayout({ marginsLinked: v }), false, "no"],
   ["pageLayout.lineLength", (v: unknown) => withPageLayout({ lineLength: v }), 640, "wide"],
   ["pageLayout.paper legal", (v: unknown) => withPageLayout({ paper: v }), "legal", "tabloid"],
   ["Source.snapshot", (v: unknown) => withSnapshot(v), { assetId: "a".repeat(64), fetchedAt: "2026-01-02T03:04:05.000Z" }, { assetId: "not-hex", fetchedAt: "2026-01-02T03:04:05.000Z" }],
@@ -398,16 +400,27 @@ it.each([
   expect(() => validateProject(structuredClone(make(bad)))).toThrow();
 });
 
+it("validateProject drops an unsafe screenFont instead of refusing the project", () => {
+  const p = withDocumentSettings({ screenFont: "a;b", font: "serif" }) as never as ReturnType<typeof newProject>;
+  expect(() => validateProject(p)).not.toThrow();
+  expect(p.documentSettings).not.toHaveProperty("screenFont");
+  expect(p.documentSettings?.font).toBe("serif");
+  const ok = withDocumentSettings({ screenFont: "Source Sans 3" }) as never as ReturnType<typeof newProject>;
+  validateProject(ok);
+  expect(ok.documentSettings?.screenFont).toBe("Source Sans 3");
+});
+
 // MY02 round trip: one project carrying every new field comes back identical.
-function everyNewField() {
+function everyNewField(snapshotId = "a".repeat(64)) {
   const p = newProject("Every new field");
   return {
     ...p,
     settings: { theme: "quiet", count: 3, nested: { on: true } },
     bottomOrder: ["research", "history"],
-    pageLayout: { mode: "pages" as const, paper: "legal" as const, margin: 96, zoom: 100, margins: fourSides, lineLength: 640 },
+    pageLayout: { mode: "pages" as const, paper: "legal" as const, margin: 96, zoom: 100, margins: fourSides, marginsLinked: false, lineLength: 640 },
     documentSettings: {
       font: "Georgia",
+      screenFont: "Source Sans 3",
       margins: { top: 1, right: 1, bottom: 1, left: 1 },
       pageFooterText: "Short title",
       pageNumberStyle: "n-of-total" as const,
@@ -420,14 +433,144 @@ function everyNewField() {
     },
     research: {
       ...p.research!,
-      sources: [{ id: "s1", kind: "book" as const, title: "A Book", authors: ["Ada Lovelace"], snapshot: { assetId: "a".repeat(64), fetchedAt: "2026-01-02T03:04:05.000Z" } }],
+      sources: [{ id: "s1", kind: "book" as const, title: "A Book", authors: ["Ada Lovelace"], snapshot: { assetId: snapshotId, fetchedAt: "2026-01-02T03:04:05.000Z" } }],
     },
   };
 }
 it("keeps every new field identical through the archive and normalized()", async () => {
-  const full = everyNewField();
+  // The snapshot is a real page copy: the archive must carry its bytes, so the fixture has to supply them.
+  const copy = await createPendingPageCopy("<html><body><p>Saved page</p></body></html>");
+  const full = everyNewField(copy.id);
   expect(() => validateProject(structuredClone(full))).not.toThrow();
   expect(normalized(full)).toEqual(full);
-  const { project } = await readProjectArchive(await createProjectArchive(full as never, async () => { throw new Error("no assets"); }));
+  const { project, assets } = await readProjectArchive(await createProjectArchive(full as never, async (id) => {
+    if (id !== copy.id) throw new Error("no assets");
+    return copy;
+  }));
+  expect(assets.map((a) => a.id)).toEqual([copy.id]);
   expect(project).toEqual(full);
+});
+
+// MY62a: validateProject mirrors the Rust rich-text check in src-tauri/src/store.rs (about lines 1179-1325).
+const para = (text = "x", marks?: unknown[]) => ({ type: "paragraph", content: [{ type: "text", text, ...(marks ? { marks } : {}) }] });
+const cell = (attrs: Record<string, unknown> = {}, content: unknown[] = [para()]) => ({ type: "tableCell", attrs, content });
+const row = (...cells: unknown[]) => ({ type: "tableRow", content: cells });
+const table = (...rows: unknown[]) => ({ type: "table", content: rows });
+const withDoc = (...blocks: unknown[]) => {
+  const p = newProject("Rust mirror");
+  p.entries[0].content = { type: "doc", content: blocks } as never;
+  p.entries[0].text = "x";
+  return p;
+};
+const nestedQuotes = (n: number): unknown => {
+  let node: unknown = para();
+  for (let i = 0; i < n; i++) node = { type: "blockquote", content: [node] };
+  return node;
+};
+const nestedArray = (n: number): unknown => {
+  let v: unknown = 1;
+  for (let i = 0; i < n; i++) v = [v];
+  return v;
+};
+
+// A bullet list nested n deep whose innermost text carries a bold mark: content depth is 4n + 7 (doc = 1).
+const nestedLists = (n: number): unknown => {
+  let node: unknown = para("x", [{ type: "bold" }]);
+  for (let i = 0; i < n; i++) node = { type: "bulletList", content: [{ type: "listItem", content: [para(), node] }] };
+  return node;
+};
+it("MY62a depth cap sits at the save limit: 123 levels saves, more is refused", () => {
+  expect(() => validateProject(withDoc(nestedQuotes(30)))).not.toThrow();
+  expect(() => validateProject(withDoc(nestedQuotes(58)))).not.toThrow();
+  expect(() => validateProject(withDoc(nestedQuotes(60)))).toThrow("nested too deeply");
+  expect(() => validateProject(withDoc(nestedLists(24)))).not.toThrow();
+  expect(() => validateProject(withDoc(nestedLists(29)))).not.toThrow();
+  expect(() => validateProject(withDoc(nestedLists(30)))).toThrow("nested too deeply");
+  expect(() => validateProject(withDoc(nestedLists(20000)))).toThrow("nested too deeply");
+});
+it("MY62a refuses 200 nested arrays in a paragraph attribute", () => {
+  expect(() => validateProject(withDoc({ type: "paragraph", attrs: { textAlign: nestedArray(200) } }))).toThrow("nested too deeply");
+});
+it("MY62a refuses 200 nested arrays in a mark attribute", () => {
+  expect(() => validateProject(withDoc(para("x", [{ type: "bold", attrs: { x: nestedArray(200) } }])))).toThrow("nested too deeply");
+});
+it("MY62a refuses table spans outside 1..50", () => {
+  for (const bad of [0, 51, -1, 1.5])
+    expect(() => validateProject(withDoc(table(row(cell({ colspan: bad })))))).toThrow();
+  expect(() => validateProject(withDoc(table(row(cell({ rowspan: 51 })))))).toThrow();
+});
+it("MY62a refuses bad colwidth lists", () => {
+  expect(() => validateProject(withDoc(table(row(cell({ colwidth: Array(51).fill(10) })))))).toThrow();
+  expect(() => validateProject(withDoc(table(row(cell({ colwidth: [-1] })))))).toThrow();
+  expect(() => validateProject(withDoc(table(row(cell({ colwidth: "wide" })))))).toThrow();
+  expect(() => validateProject(withDoc(table(row(cell({ colwidth: [100_001] })))))).toThrow();
+  expect(() => validateProject(withDoc(table(row(cell({ colwidth: [120] })))))).not.toThrow();
+});
+it("MY62a refuses a ragged table and accepts a merged one that fills the grid", () => {
+  expect(() => validateProject(withDoc(table(row(cell(), cell()), row(cell()))))).toThrow();
+  expect(() => validateProject(withDoc(table(row(cell({ colspan: 2 })), row(cell(), cell()))))).not.toThrow();
+  expect(() => validateProject(withDoc(table(row(cell({ rowspan: 2 }), cell()), row(cell()))))).not.toThrow();
+  expect(() => validateProject(withDoc(table(row(cell({ rowspan: 2 })))))).toThrow();
+});
+it("MY62a refuses a table nested in a table cell, even through a list or quote", () => {
+  const inner = table(row(cell()));
+  expect(() => validateProject(withDoc(table(row(cell({}, [inner])))))).toThrow();
+  expect(() => validateProject(withDoc(table(row(cell({}, [{ type: "blockquote", content: [inner] }])))))).toThrow();
+});
+it("MY62a refuses image attributes the Rust check refuses", () => {
+  const id = "a".repeat(64);
+  expect(() => validateProject(withDoc({ type: "image", attrs: { assetId: id, alt: 5 } }))).toThrow();
+  expect(() => validateProject(withDoc({ type: "image", attrs: { assetId: id, caption: { a: 1 } } }))).toThrow();
+  expect(() => validateProject(withDoc({ type: "image", attrs: { assetId: id, alt: "ok", title: null, caption: "c" } }))).not.toThrow();
+});
+it("MY62a: structure rules the schema already enforces still refuse (empty nodes, wrong children, empty text)", () => {
+  expect(() => validateProject(withDoc({ type: "bulletList", content: [] }))).toThrow();
+  expect(() => validateProject(withDoc({ type: "bulletList", content: [para()] }))).toThrow();
+  expect(() => validateProject(withDoc({ type: "listItem", content: [para()] }))).toThrow();
+  expect(() => validateProject(withDoc({ type: "blockquote", content: [{ type: "text", text: "x" }] }))).toThrow();
+  expect(() => validateProject(withDoc({ type: "paragraph", content: [{ type: "text", text: "" }] }))).toThrow();
+  expect(() => validateProject(withDoc({ type: "codeBlock", content: [para()] }))).toThrow();
+  expect(() => validateProject(withDoc({ type: "horizontalRule", content: [para()] }))).toThrow();
+});
+const fmtAttrs = (p: ReturnType<typeof withDoc>) => p.entries[0].content.content![0].content![0].marks![0].attrs as Record<string, unknown>;
+it("MY62a: hostile textFormat fontFamily and fontSize are blanked", () => {
+  const hostile = [
+    "x; background: url(https://evil.example/a.png)",
+    "URL(https://evil.example)",
+    "a{b}",
+    "a}",
+    "a\\b",
+    "a<b>",
+    "a\nb",
+    "a\u0000b",
+    "a\u007fb",
+    "   ",
+    "",
+    12,
+  ];
+  for (const v of hostile) {
+    const p = withDoc(para("x", [{ type: "textFormat", attrs: { fontFamily: v, fontSize: v } }]));
+    validateProject(p);
+    expect(fmtAttrs(p)).toEqual({ fontFamily: null, fontSize: null });
+  }
+  const q = withDoc(para("x", [{ type: "textFormat", attrs: { fontSize: '12pt"x' } }]));
+  validateProject(q);
+  expect(fmtAttrs(q).fontSize).toBeNull();
+  const r = withDoc(para("x", [{ type: "textFormat", attrs: { fontFamily: '"Segoe UI", serif' } }]));
+  validateProject(r);
+  expect(fmtAttrs(r).fontFamily).toBe('"Segoe UI", serif');
+});
+it("MY62a: real-world textFormat values are kept unchanged", () => {
+  const families = [
+    "Georgia", "Times New Roman", "宋体", "Mrs. Saint Delafield", "M+ 1p", "Font_Awesome", "AT&T Font", "Calibri (Body)",
+    '"Source Sans 3", sans-serif', "'Noto Serif', serif",
+    '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif',
+  ];
+  const sizes = ["8pt", "12pt", "7.5pt", "10.5pt", "96pt", "0.5pt", "500pt", "1638pt", "16px", "1.2em", "120%", "medium", "x-large"];
+  for (const fontFamily of families)
+    for (const fontSize of sizes) {
+      const p = withDoc(para("x", [{ type: "textFormat", attrs: { fontFamily, fontSize, color: null } }]));
+      validateProject(p);
+      expect(fmtAttrs(p)).toEqual({ fontFamily, fontSize, color: null });
+    }
 });

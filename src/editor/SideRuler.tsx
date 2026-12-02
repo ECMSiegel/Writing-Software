@@ -12,7 +12,6 @@ type Edge = "top" | "bottom";
 type Props = {
   pageIndex: number;
   geometry: ReturnType<typeof paperGeometry>;
-  margin: number;
   onDragStart(event: ReactPointerEvent<HTMLDivElement>, edge: Edge): void;
   onDragMove(event: ReactPointerEvent<HTMLDivElement>): void;
   onDragEnd(event: ReactPointerEvent<HTMLDivElement>): void;
@@ -24,7 +23,6 @@ type Props = {
 export function SideRuler({
   pageIndex,
   geometry,
-  margin,
   onDragStart,
   onDragMove,
   onDragEnd,
@@ -32,22 +30,23 @@ export function SideRuler({
   onKeyDown,
 }: Props) {
   const count = Math.floor((geometry.height - 1) / 12) + 1;
-  const value = Math.round(margin);
+  const value = (edge: Edge) =>
+    Math.round(edge === "top" ? geometry.margins.top : geometry.margins.bottom);
   const marker = (edge: Edge) => (
     <div
       className={`side-ruler-marker side-ruler-marker--${edge}`}
       role="slider"
       aria-orientation="vertical"
-      aria-label={`Adjust top and bottom margins from the ${edge}`}
-      aria-valuemin={24}
+      aria-label={`Adjust ${edge} page margin`}
+      aria-valuemin={48}
       aria-valuemax={192}
-      aria-valuenow={value}
-      aria-valuetext={`${(margin / 96).toFixed(2)} inches`}
+      aria-valuenow={value(edge)}
+      aria-valuetext={`${(value(edge) / 96).toFixed(2)} inches`}
       tabIndex={0}
       style={
         edge === "top"
-          ? { top: margin - MARKER_HALF }
-          : { bottom: margin - MARKER_HALF }
+          ? { top: value(edge) - MARKER_HALF }
+          : { bottom: value(edge) - MARKER_HALF }
       }
       onPointerDown={(event) => onDragStart(event, edge)}
       onPointerMove={onDragMove}
@@ -63,8 +62,16 @@ export function SideRuler({
       aria-label={`Page ${pageIndex + 1} margin ruler`}
       style={{ top: pageIndex * (geometry.height + geometry.gap) }}
     >
-      <div className="side-ruler-band side-ruler-band--top" style={{ height: margin }} aria-hidden="true" />
-      <div className="side-ruler-band side-ruler-band--bottom" style={{ height: margin }} aria-hidden="true" />
+      <div
+        className="side-ruler-band side-ruler-band--top"
+        style={{ height: geometry.margins.top }}
+        aria-hidden="true"
+      />
+      <div
+        className="side-ruler-band side-ruler-band--bottom"
+        style={{ height: geometry.margins.bottom }}
+        aria-hidden="true"
+      />
       <div className="side-ruler-ticks" aria-hidden="true">
         {Array.from({ length: count }, (_, i) => (
           <span

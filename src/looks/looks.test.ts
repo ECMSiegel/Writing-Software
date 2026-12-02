@@ -3,7 +3,7 @@ import { useStorage, writeSetting } from "../settings/store";
 import { lookId } from "../settings/defs/look";
 import { applyAppearance, defaultAppearance, watchLook } from "../appearance";
 import {
-  LOOK_TOKENS, applyLook, customLooks, deleteCustomLook, parseLook, resolveLook, saveCustomLook,
+  LOOK_TOKENS, applyLook, customLooks, deleteCustomLook, lookSetsTheme, lookWindowTheme, parseLook, resolveLook, saveCustomLook,
   type Look,
 } from "./looks";
 import { BUILT_IN_LOOKS } from "./builtin";
@@ -133,10 +133,10 @@ describe("applyLook", () => {
   });
   it("applyAppearance applies the chosen look last", () => {
     const root = fakeRoot();
-    writeSetting(lookId, "night");
-    applyAppearance(root, { ...defaultAppearance, theme: "light" });
-    expect(root.dataset.theme).toBe("dark");
-    expect(root.props.get("--paper")).toBe(BUILT_IN_LOOKS.find((l) => l.id === "night")!.tokens["--paper"]);
+    writeSetting(lookId, "sepia");
+    applyAppearance(root, { ...defaultAppearance, theme: "dark" });
+    expect(root.dataset.theme).toBe("light");
+    expect(root.props.get("--paper")).toBe(BUILT_IN_LOOKS.find((l) => l.id === "sepia")!.tokens["--paper"]);
   });
   it("watchLook re-applies when the look setting changes", () => {
     const root = fakeRoot();
@@ -149,5 +149,100 @@ describe("applyLook", () => {
   });
   it("the token list is the twelve named in the plan", () => {
     expect(LOOK_TOKENS).toHaveLength(12);
+  });
+});
+
+const look = (id: string) => BUILT_IN_LOOKS.find((l) => l.id === id)!;
+function systemIsDark(dark: boolean) {
+  (globalThis as { matchMedia?: unknown }).matchMedia = () => ({
+    matches: dark, addEventListener: () => {}, removeEventListener: () => {},
+  });
+}
+
+describe("looks with a day and a night version", () => {
+  it("Night and High contrast keep their approved dark colours", () => {
+    expect(look("night").darkTokens).toMatchObject({
+      "--paper": "#14161c", "--surface": "#1b1e26", "--sidebar": "#181b22", "--line": "#2f3440",
+      "--text": "#e6e8ee", "--muted": "#9ca3b4", "--accent-plain": "#86b6ff", "--selection": "#26395c",
+      "--page": "#1a1d25", "--desk": "#0e1014",
+    });
+    expect(look("high-contrast").darkTokens).toMatchObject({
+      "--paper": "#000000", "--surface": "#141414", "--sidebar": "#0a0a0a", "--line": "#ffffff",
+      "--text": "#ffffff", "--muted": "#d6d6d6", "--accent-plain": "#6cb6ff", "--selection": "#17305e",
+      "--page": "#000000", "--desk": "#1f1f1f",
+    });
+  });
+  it("both follow the Theme choice; Paper and Sepia are fixed", () => {
+    for (const id of ["night", "high-contrast"]) expect(look(id).base).toBe("auto");
+    for (const id of ["night", "high-contrast"]) expect(lookSetsTheme(look(id)), id).toBe(false);
+    for (const id of ["paper", "sepia"]) expect(lookSetsTheme(look(id)), id).toBe(true);
+    expect(lookSetsTheme(look("default"))).toBe(false);
+  });
+  it("each day version is light and has the same tokens as the night version", () => {
+    for (const id of ["night", "high-contrast"]) {
+      expect(Object.keys(look(id).tokens).sort(), id).toEqual(Object.keys(look(id).darkTokens!).sort());
+      expect(luminance(look(id).tokens["--paper"]!), id).toBeGreaterThan(0.5);
+      expect(luminance(look(id).tokens["--page"]!), id).toBeGreaterThan(0.5);
+    }
+  });
+  it("High contrast day is black on white with at least the night contrast", () => {
+    const hc = look("high-contrast");
+    expect(hc.tokens["--paper"]).toBe("#ffffff");
+    expect(hc.tokens["--text"]).toBe("#000000");
+    const floor = (t: Look["tokens"]) => Math.min(
+      ...(["--text", "--muted"] as const).flatMap((k) => (["--paper", "--surface", "--sidebar", "--selection"] as const)
+        .map((s) => ratio(t[k]!, t[s]!))));
+    expect(floor(hc.tokens)).toBeGreaterThanOrEqual(7);
+    expect(floor(hc.tokens)).toBeGreaterThanOrEqual(floor(hc.darkTokens!));
+  });
+  it("Night day keeps body text readable (4.5:1)", () => {
+    const t = look("night").tokens;
+    for (const k of ["--text", "--muted"] as const) {
+      for (const s of ["--paper", "--surface", "--sidebar"] as const) expect(ratio(t[k]!, t[s]!), `${k} on ${s}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it("applyLook picks the version the Theme choice names", () => {
+    const night = look("night");
+    const root = fakeRoot();
+    applyLook(root, night, "light");
+    expect(root.props.get("--paper")).toBe(night.tokens["--paper"]);
+    expect(root.dataset.theme).toBe("light");
+    applyLook(root, night, "dark");
+    expect(root.props.get("--paper")).toBe(night.darkTokens!["--paper"]);
+    expect(root.dataset.theme).toBe("dark");
+  });
+  it("System follows the Mac, and the mode stays the stylesheet's own", () => {
+    const night = look("night");
+    systemIsDark(true);
+    const root = fakeRoot();
+    applyLook(root, night, "system");
+    expect(root.props.get("--paper")).toBe(night.darkTokens!["--paper"]);
+    expect(root.dataset.theme).toBeUndefined();
+    systemIsDark(false);
+    applyLook(root, night, "system");
+    expect(root.props.get("--paper")).toBe(night.tokens["--paper"]);
+  });
+  it("a fixed look ignores Theme and the Mac going dark", () => {
+    systemIsDark(true);
+    const root = fakeRoot();
+    applyLook(root, look("paper"), "dark");
+    expect(root.dataset.theme).toBe("light");
+    expect(root.props.get("--paper")).toBe(look("paper").tokens["--paper"]);
+  });
+  it("the title bar follows: a fixed look names its mode, others hand it to Theme", () => {
+    expect(lookWindowTheme(look("sepia"), "dark")).toBe("light");
+    expect(lookWindowTheme(look("night"), "dark")).toBe("dark");
+    expect(lookWindowTheme(look("night"), "system")).toBeNull();
+    expect(lookWindowTheme(look("default"), "light")).toBe("light");
+  });
+  it("a saved look id from before still resolves", () => {
+    expect(resolveLook("night").id).toBe("night");
+    expect(resolveLook("high-contrast").id).toBe("high-contrast");
+  });
+  it("parseLook keeps darkTokens and refuses a bad one", () => {
+    const dual = { ...good, base: "auto", darkTokens: { "--paper": "#000000" } };
+    expect(parseLook(dual)).toEqual(dual);
+    expect(parseLook({ ...dual, darkTokens: { "--paper": "url(x)" } })).toBeNull();
+    expect(parseLook({ ...dual, darkTokens: { "--bogus": "#000" } })).toBeNull();
   });
 });

@@ -1,0 +1,99 @@
+{
+  "id": "T426",
+  "title": "MIY MY64 -- Tooling: two build-and-browser-test slots",
+  "description": "Owner answer (12) item 3. TOOLING ONLY: no file under src/ or src-tauri/ changes. Today one lock (node_modules/.cache/personal-word-beta/serial-check.lock) serialises every build and Playwright run because all runs share port 1420 and the build folder dist/. Make two runs safe side by side: (1) a small script, scripts/test-slot.sh (bash 3.2 compatible, no arrays or backticks), that takes a slot by mkdir of serial-check.lock (slot 1) or serial-check.lock-2 (slot 2), whichever is free, polling every 5 seconds, writes the caller's label into owner.txt, exports PLAYWRIGHT_PORT (1420 for slot 1, 1421 for slot 2) and a build output folder (dist for slot 1, node_modules/.cache/personal-word-beta/dist-2 for slot 2), runs the command given to it, and ALWAYS releases the slot on exit (trap; rm owner.txt then rmdir; never rm -rf). Usage: scripts/test-slot.sh \"<label>\" -- <command...>. (2) playwright.config.ts: the preview/dev server serves the slot's build folder (vite preview --outDir, read from an env var with dist as the default) so nothing changes for a caller that sets nothing. (3) a documented build command per slot: vite build --outDir \"$PW_OUTDIR\" (tsc -b is read-only and may run in both). (4) cargo is NOT made parallel: cargo and debug app builds still take slot 1 only (say so in the usage text). Old callers that mkdir serial-check.lock directly must keep working and count as slot 1. Proof: two real runs at once, each a different small spec (for example tests/my-typing.spec.ts and tests/notice.spec.ts), both pass, each served from its own folder and port (show the two ports and folders in the logs); then a third caller waits until one finishes. Also prove the default path is unchanged: PLAYWRIGHT_PREVIEW=1 PLAYWRIGHT_PORT=1420 npm run test:e2e -- tests/my-typing.spec.ts after npm run build still passes. Write the usage into docs/agent-work/2026-12-01-make-it-yours/COORDINATOR.md under a new heading 'Two test slots' (region edit) and into notes/MY64.md. dist-2 must be git-ignored already (it is under node_modules); confirm. Sonnet. Opus review. The coordinator announces the new rule to all agents only after approval.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "scripts/test-slot.sh",
+    "playwright.config.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY64.md",
+    "docs/agent-work/2026-12-01-make-it-yours/COORDINATOR.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-ae2d",
+  "created_at": "2026-12-01T21:12:24+00:00",
+  "claimed_at": "2026-12-01T22:46:08+00:00",
+  "updated_at": "2026-12-02T00:16:01+00:00",
+  "handoff": {
+    "by": "agent-f26a",
+    "at": "2026-12-01T22:40:19+00:00",
+    "text": "REJECT (Opus review agent-f26a). Locking, ports, folders and the old-caller path are right; one real defect breaks other agents, plus doc gaps.\nREQUIRED:\n1. Interrupting a slot leaves the test server running after the slot is released. Reproduced: TERM to scripts/test-slot.sh during `PLAYWRIGHT_PREVIEW=1 npm run test:e2e -- tests/notice.spec.ts` in slot 2 -> script exits 143, serial-check.lock-2 removed, but `vite preview --port 1421` (and its `npm run preview` parent, reparented to pid 1) kept LISTENING on 1421 (lsof). The next slot-2 caller then fails on the port clash (loud, not wrong-build, but it breaks someone else's run). Cause: Playwright starts its webServer in its own process group and only kills it on a graceful shutdown; stop() sends TERM to the child and its direct children only and then exits without waiting (a nested `bash -c \"bash -c ...\"` grandchild is also orphaned: sleep survived in a scratch test). Fix in stop(): send INT first to the child and its children (Playwright shuts its webServer down on SIGINT), wait for the child to exit (bounded, e.g. up to 20 s, then TERM), then before release kill any process still LISTENING on this slot's $PLAYWRIGHT_PORT (`lsof -nP -t -iTCP:$PLAYWRIGHT_PORT -sTCP:LISTEN`; the slot owns that port), and only then release. Prove it: repeat the TERM-mid-spec run and show lsof empty for the port and no vite preview / headless_shell left, before the lock folder disappears.\n2. Stale slot after KILL (or a Bash-tool kill that skips traps) is not written down anywhere, and the text says \"always releases\". Add to the usage text, COORDINATOR.md and MY64.md: a slot whose owner.txt names a run that is no longer going (check `pgrep -fl test-slot` / the owner) may be freed with `rm node_modules/.cache/personal-word-beta/serial-check.lock-2/owner.txt; rmdir node_modules/.cache/personal-word-beta/serial-check.lock-2` (same for serial-check.lock), and check `lsof -nP -iTCP:1420-1421 -sTCP:LISTEN` for a leftover server; never rm -rf.\n3. Usage text must forbid the habit that tests the wrong build: inside a slot never run `npm run build` or a bare `vite build` (they write dist/, which slot 1 may be serving); always `npx vite build --outDir \"$PW_OUTDIR\"`, and always build before testing (a slot-2 run without a build serves whatever dist-2 the last caller left). Also drop `npx tsc -b &&` from the example: tsc is noEmit, needs no slot, and is often red from other agents' in-progress files; run it before taking a slot. Correct the COORDINATOR line \"tsc -b is read-only\": it writes tsconfig.tsbuildinfo (safe concurrently, see notes).\nNOTES (not blocking): a) tiny window between a successful mkdir and `held=$1` where a signal leaks the lock (recovery per 2 covers it). b) INT exits 143 (130 is usual). c) starvation: new callers poll 5-7 s and try slot 1 first while old-style waiters poll 20 s; my old-way waiter sat >15 min behind --slot1 callers. Once announced, everyone should use the script; consider trying slot 2 first for non --slot1 callers so slot 1 stays free for cargo. d) two dev-mode (no PLAYWRIGHT_PREVIEW) runs would share node_modules/.vite; usage should say slots are for preview runs. e) concurrent builds run ~5x slower (2 min vs 20 s): expected CPU contention.\nVERIFIED: overlap C slot1/1420/dist notice 7 passed 17:20:42-17:23:17 with D slot2/1421/dist-2 my-typing 2 passed 17:20:42-17:22:47; marker file written into dist-2 was served on 1421; --slot1 waits even with slot 2 free; killed waiter left another's lock untouched; exit 7 propagated; args with spaces survive; INT/TERM release the lock; TERM during vite build left no vite; vite build never touched node_modules/.vite (deps mtime 16:57 throughout) or dist; 2x concurrent tsc -b x3 identical results, buildinfo valid JSON; playwright diff byte-identical when PW_OUTDIR unset, reuseExistingServer false + --strictPort; reporter is list, only shared Playwright artefact is test-results/ unless --output is given. Logs: node_modules/.cache/personal-word-beta/T426-review/."
+  },
+  "review": {
+    "by": "agent-0b13",
+    "at": "2026-12-02T00:16:01+00:00",
+    "verdict": "approved",
+    "note": "Approved after checking repaired script/docs and prior evidence. bash -n clean; -h accurately documents preview-only slots, build-first and stale-lock recovery. I directly verified slot 2 env/lock release (exit 0) and the slot-2 npm run build refusal (exit 2 with lock released). The registered proof logs document real concurrent preview runs (7 and 2 passing), TERM/INT cleanup with port free before lock removal, detached listener cleanup, failures, and waiting cancellation."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T21:12:24+00:00",
+      "agent": "agent-ae2d",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:12:44+00:00",
+      "agent": "agent-ae2d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:25:50+00:00",
+      "agent": "agent-ae2d",
+      "event": "handoff",
+      "note": "released"
+    },
+    {
+      "at": "2026-12-01T21:26:48+00:00",
+      "agent": "agent-2f8c",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:26:53+00:00",
+      "agent": "agent-2f8c",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:11:57+00:00",
+      "agent": "agent-2f8c",
+      "event": "review requested",
+      "note": "scripts/test-slot.sh (new, bash 3.2, -h usage, --slot1 for cargo/debug builds) + playwright.config.ts (+vite preview --outDir only when PW_OUTDIR set). Proofs in node_modules/.cache/personal-word-beta/my64-proof/ and notes/MY64.md: (a) old-way slot 1, nothing set, my-typing '2 passed (7.9s)'; (b) overlapping 17:08:27-17:09:26 slot1/port1420/dist my-typing '2 passed' and 17:08:28-17:09:56 slot2/port1421/dist-2 notice '7 passed'; (c) third caller waited 16:29:52 -> got slot 16:40:59; (d) exit 7 released, script exit=7; (e) TERM released lock-2, no stray child. Two test slots section appended to COORDINATOR.md. bash -n ok. Note tsc -b was red from other agents' WIP so proof builds used vite build."
+    },
+    {
+      "at": "2026-12-01T22:40:19+00:00",
+      "agent": "agent-f26a",
+      "event": "rejected",
+      "note": "REJECT (Opus review agent-f26a). Locking, ports, folders and the old-caller path are right; one real defect breaks other agents, plus doc gaps.\nREQUIRED:\n1. Interrupting a slot leaves the test server running after the slot is released. Reproduced: TERM to scripts/test-slot.sh during `PLAYWRIGHT_PREVIEW=1 npm run test:e2e -- tests/notice.spec.ts` in slot 2 -> script exits 143, serial-check.lock-2 removed, but `vite preview --port 1421` (and its `npm run preview` parent, reparented to pid 1) kept LISTENING on 1421 (lsof). The next slot-2 caller then fails on the port clash (loud, not wrong-build, but it breaks someone else's run). Cause: Playwright starts its webServer in its own process group and only kills it on a graceful shutdown; stop() sends TERM to the child and its direct children only and then exits without waiting (a nested `bash -c \"bash -c ...\"` grandchild is also orphaned: sleep survived in a scratch test). Fix in stop(): send INT first to the child and its children (Playwright shuts its webServer down on SIGINT), wait for the child to exit (bounded, e.g. up to 20 s, then TERM), then before release kill any process still LISTENING on this slot's $PLAYWRIGHT_PORT (`lsof -nP -t -iTCP:$PLAYWRIGHT_PORT -sTCP:LISTEN`; the slot owns that port), and only then release. Prove it: repeat the TERM-mid-spec run and show lsof empty for the port and no vite preview / headless_shell left, before the lock folder disappears.\n2. Stale slot after KILL (or a Bash-tool kill that skips traps) is not written down anywhere, and the text says \"always releases\". Add to the usage text, COORDINATOR.md and MY64.md: a slot whose owner.txt names a run that is no longer going (check `pgrep -fl test-slot` / the owner) may be freed with `rm node_modules/.cache/personal-word-beta/serial-check.lock-2/owner.txt; rmdir node_modules/.cache/personal-word-beta/serial-check.lock-2` (same for serial-check.lock), and check `lsof -nP -iTCP:1420-1421 -sTCP:LISTEN` for a leftover server; never rm -rf.\n3. Usage text must forbid the habit that tests the wrong build: inside a slot never run `npm run build` or a bare `vite build` (they write dist/, which slot 1 may be serving); always `npx vite build --outDir \"$PW_OUTDIR\"`, and always build before testing (a slot-2 run without a build serves whatever dist-2 the last caller left). Also drop `npx tsc -b &&` from the example: tsc is noEmit, needs no slot, and is often red from other agents' in-progress files; run it before taking a slot. Correct the COORDINATOR line \"tsc -b is read-only\": it writes tsconfig.tsbuildinfo (safe concurrently, see notes).\nNOTES (not blocking): a) tiny window between a successful mkdir and `held=$1` where a signal leaks the lock (recovery per 2 covers it). b) INT exits 143 (130 is usual). c) starvation: new callers poll 5-7 s and try slot 1 first while old-style waiters poll 20 s; my old-way waiter sat >15 min behind --slot1 callers. Once announced, everyone should use the script; consider trying slot 2 first for non --slot1 callers so slot 1 stays free for cargo. d) two dev-mode (no PLAYWRIGHT_PREVIEW) runs would share node_modules/.vite; usage should say slots are for preview runs. e) concurrent builds run ~5x slower (2 min vs 20 s): expected CPU contention.\nVERIFIED: overlap C slot1/1420/dist notice 7 passed 17:20:42-17:23:17 with D slot2/1421/dist-2 my-typing 2 passed 17:20:42-17:22:47; marker file written into dist-2 was served on 1421; --slot1 waits even with slot 2 free; killed waiter left another's lock untouched; exit 7 propagated; args with spaces survive; INT/TERM release the lock; TERM during vite build left no vite; vite build never touched node_modules/.vite (deps mtime 16:57 throughout) or dist; 2x concurrent tsc -b x3 identical results, buildinfo valid JSON; playwright diff byte-identical when PW_OUTDIR unset, reuseExistingServer false + --strictPort; reporter is list, only shared Playwright artefact is test-results/ unless --output is given. Logs: node_modules/.cache/personal-word-beta/T426-review/."
+    },
+    {
+      "at": "2026-12-01T22:46:08+00:00",
+      "agent": "agent-2757",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:46:20+00:00",
+      "agent": "agent-2757",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T23:03:22+00:00",
+      "agent": "agent-2757",
+      "event": "review requested",
+      "note": "Repair of the 3 required changes + notes a,b,c,d. scripts/test-slot.sh replaced by mv: stop() sends INT to the child tree, waits up to 20s (ps/zombie-safe), then TERM (5s), then KILL; before release kills any LISTENER on this slot's own PLAYWRIGHT_PORT only (also on normal exit); exit 130 on INT, 143 on TERM; callers without --slot1 try slot 2 first; held recorded before mkdir and owner.txt carries pid=$$ so a spurious held never removes another's file; waiting uses interruptible sleep; slot 2 refuses 'npm run build' (exit 2). -h text, COORDINATOR.md 'Two test slots' (region edit) and notes/MY64.md now have: stale-slot recovery (rm owner.txt; rmdir; lsof 1420-1421; never rm -rf), build-first rule (npx vite build --outDir $PW_OUTDIR; never npm run build/bare vite build in a slot), tsc before taking a slot and writes tsbuildinfo, preview-only slots, own --output per run; 'always releases' removed. PROOF (node_modules/.cache/personal-word-beta/my64-proof2/): TERM mid-spec slot 2: term-notice.log lsof 1421 empty + no vite/node/headless_shell for run at the moment lock-2 vanished, exit 143; INT: int-notice.log same, exit 130; detached-listener backstop: backstop.log 'clearing leftover listener(s) on port 1421: 78616', lock gone, lsof empty, exit 143; failing cmd: fail.log exit=9 released; killed while WAITING: waiting-kill.log exit 143, foreign lock-2 + owner.txt intact; refusal rc=2. REAL OVERLAP: notice slot2/port1421/dist-2 18:01:41-18:03:00 '7 passed (43.1s)'; my-typing slot1/port1420/dist 18:01:42-18:02:36 '2 passed (15.1s)'. bash -n clean. Caveat: INT is ignored if the script itself is started as a background job from a non-interactive shell (bash rule); TERM always works."
+    },
+    {
+      "at": "2026-12-02T00:16:01+00:00",
+      "agent": "agent-0b13",
+      "event": "approved",
+      "note": "Approved after checking repaired script/docs and prior evidence. bash -n clean; -h accurately documents preview-only slots, build-first and stale-lock recovery. I directly verified slot 2 env/lock release (exit 0) and the slot-2 npm run build refusal (exit 2 with lock released). The registered proof logs document real concurrent preview runs (7 and 2 passing), TERM/INT cleanup with port free before lock removal, detached listener cleanup, failures, and waiting cancellation."
+    }
+  ]
+}

@@ -1,0 +1,160 @@
+{
+  "id": "T375",
+  "title": "MIY MY28 -- Tables: merged cells, column widths, repeated header row",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY28 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY28.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src-tauri/src/store.rs",
+    "src/editor/TableContextMenu.tsx",
+    "src/editor/tables.test.ts",
+    "src/editor/tables.ts",
+    "src/export/document/tables.ts",
+    "src/export/docx/tables.ts",
+    "src/export/pdf/tables.ts",
+    "tests/my-tables.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY28.md",
+    "src/editor/tables.css",
+    "src/export/pdf/geometry.ts",
+    "src/export/pdf/index.ts",
+    "src/export/tables.test.ts",
+    "node_modules/.cache/personal-word-beta/MY28-shots",
+    "tests/tables-context.spec.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:45+00:00",
+  "claimed_at": "2026-12-01T22:02:00+00:00",
+  "updated_at": "2026-12-02T00:03:03+00:00",
+  "handoff": {
+    "by": "agent-9006",
+    "at": "2026-12-01T21:51:24+00:00",
+    "text": "REJECT (third Opus review). The guards for commands, widths and pasted spans work, and the repair is safe. But a real paste can still make tables the native save refuses, so the rule does not hold yet. Probes and logs: node_modules/.cache/personal-word-beta/T375-review3/ (probe-out.txt, nest-out.txt, seed6-out.txt, browser-out.txt, review3.spec.mjs).\n\nREQUIRED\n(1) A library paste that throws is NOT a no-op in a real browser.\n- Repro, real Cmd+V (Playwright clipboard permission + ControlOrMeta+V; review3.spec.mjs \"real keyboard paste\"):\n  - document = a 2x3 header table, then a 50-row table: row 0 is th H0 + th rowspan 49; rows 1-48 one td each; row 49 two tds;\n  - caret in H0 of the second table;\n  - paste a plain 2x2 HTML table.\n- What happens:\n  - prosemirror-tables' insertCells throws (pageerror \"Not a table node: tableCell\"; headless the same spot throws \"No table found\" / \"No cell with offset 17\").\n  - tablePasteGuard's catch returns false, so tableEditing's handlePaste throws again on the live view.\n  - ProseMirror's editHandlers.paste therefore never calls preventDefault, and the browser's native paste goes into the contenteditable.\n  - Result: a NESTED table inside H0, plus rows pa|pb and pc|pd inserted into the merged table. The status never reaches Saved, and after reload the recovery-journal dialog shows (the save was refused).\n- Fix: when the trial throws, the guard must consume the paste (return true) and never let the live library paste run on that slice.\n  - Retrying with flattened cells inside try/catch is fine; if that also throws, do nothing and return true.\n  - Wrap the flattened re-paste (tables.ts ~line 457) in try/catch the same way.\n- Test it with a real keyboard paste. Synthetic ClipboardEvents never trigger the browser default, which is why the existing specs and the headless fuzz call this \"unchanged\".\n- Ruling on item 4: a silent no-op is acceptable once it really is one (owner question below).\n\n(2) Nested tables.\n- Pasting \"<p>lead</p><table>...</table>\" with the caret in a cell puts a table inside the cell. Browser: 1 \"td table\", status \"Save failed\" (src/model.ts:394 \"Tables cannot be nested\"; store.rs inside_table refuses too).\n- Headless, a pasted blockquote>table or ul>li>table into a cell nests the same way (default replaceSelection, no plugin handles it).\n- This predates the task (CELL_CONTENT allows blockquote/lists, and their content allows table; unchanged since HEAD). It still breaks the rule this task is held to, and the safety net does not see it: everyTableValid, repairTables and repairFragment all stop at a table, and neither tableIsValid nor rustProblem checks nesting. (Insert table itself is hidden inside a table: Writer.tsx:1022 isActive(\"table\").)\n- Fix:\n  - transformPasted, when the selection is inside a table: replace any table in the slice with its cells' blocks (keeps every word).\n  - The safety net: the same unwrap for any table found inside a cell, at any depth.\n  - Add the inside_table rule to rustProblem.\n  - Add mixed pastes (p+table, blockquote>table, list>table) into cells to the fuzz and a unit test.\n\nRULINGS / CHECKED (no change needed)\n- tableIsValid vs store.rs (validate_node 1248-1300), rule by rule: empty table/row/cell; span null=1, else typeof-number integer 1-50; widths null or ≤50 finite 0-100000 by index; grid with first free column, rowspan past end, overlap, every row exactly `columns` with no hole. All equal. Stricter only on NaN/Infinity spans (fine). rustProblem is equal too. Both are looser than Rust only on nesting (item 2).\n- The repair never loses text:\n  - flatten keeps every cell's content, and padding adds only empty cells;\n  - 8 valid fixtures (incl. the src/export/tables.test.ts merged() table, an 80-block rowspan table, attr-less old tables, colwidth count ≠ colspan) load eq with 0 transactions, and editing elsewhere keeps them valid;\n  - two tables with one invalid: the valid one is eq, untouched;\n  - the onCreate repair fires only for an invalid table and is not undoable;\n  - after a safety-net repair, undo returns to the pre-change doc and redo gives the repaired table.\n- Commands:\n  - add row/column in span 50: refused, doc unchanged;\n  - toggle header row, delete column crossed by colspan, delete row inside rowspan, split rowspan-50 / colspan-50, and every command on a cell selection across merges: all valid;\n  - undo/redo after a refused command: valid.\n- Widths: colwidth 200000, -5, NaN, Infinity written straight in are dropped by the net (that cell only); undo/redo stay valid. Resize drag uses max(cellMinWidth, ...), so never negative.\n- Browser: hostile pastes (200000 width -> 100000, 51 widths dropped, overlap) all come out valid.\n- T376 extra accepted: minimal; single pass, no loop; the current.lines.length guard prevents an empty page. media.test.ts now uses page 110 and passes. vitest tables+media+src/export: 18 files, 311 passed. Export snapshots unchanged.\n- store.rs: last modified 19:00Z, before this repair; the validation block was re-read. cargo store tests: 37 passed, both table tests ok. Run on a scratch copy because the real tree's lib tests do not compile (backup.rs:466 E0382 use of moved image_name, another task).\n- npm run build: clean. e2e my-tables + tables-context: 10 passed.\n\nSMALLER (notes)\n(a) repairTable leaves an empty cell or row-less table still invalid. No loop was seen (1 tx); unreachable through the schema. Padding empty cells with createAndFill would close it.\n(b) src/toolbar/groups/insert.tsx lines 126/141: Add row/column buttons need disabled={!editor.can().addRowAfter()/addColumnAfter()}. Today a click silently does nothing. Follow-up, not a defect.\n(c) TableContextMenu: autoFocus sits on \"Add row below\", which can now be disabled, so a disabled first item takes no focus. Move autoFocus to the first enabled item.\n(d) \"Merge cells\" / \"Split cell\" labels are typed in TableContextMenu.tsx, not in src/actions/defs (same as the existing items). Follow-up for the actions registry.\n\nOWNER QUESTION\nWhen a paste into a merged table cannot be done, should Personal Word do nothing silently, or show a short \"Couldn't paste here\" note? Recommended: do nothing for now and add the note later."
+  },
+  "review": {
+    "by": "agent-0b13",
+    "at": "2026-12-02T00:03:03+00:00",
+    "verdict": "approved",
+    "note": "Reviewed MY28's table work and prior rejection fixes. Fresh checks: CARGO(table) passed 3/3; npx vite build --outDir dist passed; Playwright tests/my-tables.spec.ts + tests/tables-context.spec.ts passed 13/13, including real keyboard clipboard paste cases, reload/save behavior, and light/dark interaction; UNIT suite has 310 passed, 1 failed. The sole failure is src/export/document.test.ts:498: MY27's PDF endnotes assertion finds no Notes heading. This is outside table behavior: MY27 is blocked awaiting its createEndnoteBlocks integration in src/export/pdf/index.ts, which is currently reserved by this MY28 task. I notified the coordinator and MY27 owner in messages #1245-#1246; the failure remains open and must be resolved when MY27's path is routed. Approved MY28; do not treat the full src/export suite as green."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:45+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:46:14+00:00",
+      "agent": "agent-fba0",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:46:23+00:00",
+      "agent": "agent-fba0",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T17:13:28+00:00",
+      "agent": "agent-fba0",
+      "event": "review requested",
+      "note": "Merged cells (colspan/rowspan), colwidth + dragging column borders, Merge/Split in the table menu, Word+PDF spans/widths, PDF repeats header row on continued pages, Rust validation counts spans (1-50) + MY24 textFormat guard test + MY29 caption. Checks: vitest src/editor/tables.test.ts src/export 16 files passed, snapshots unchanged; cargo 90 passed, 3 failed only in health.rs (other task); playwright my-tables+tables-context 6 passed; tsc clean for my files (errors only in others' files). Needs Writer.tsx edit by agent-525e (in review with T359). Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY28.md"
+    },
+    {
+      "at": "2026-12-01T18:42:45+00:00",
+      "agent": "agent-4111",
+      "event": "rejected",
+      "note": "REJECT (Opus review). store.rs itself is sound: cargo 93 passed / 0 failed (health.rs failures gone); vitest tables+export 214 passed; e2e my-tables+tables-context 6 passed; budget 0 for tables.css holds. But the editor can produce tables the new Rust check refuses, and a refused native save means nothing in that batch is saved. Required: (1) Merging cells that cover every cell of a row (2x2 merge all, a whole column of a 1-column table, two full rows) leaves a filler cell in the emptied row, so the table is ragged and the native save is refused (\"same number of cells\"). Seen headless with documentExtensions() + CellSelection + mergeCells: 2x1 col -> [[1x2],[filler]], 2x2 all -> [[2x2],[filler]]. Fix in the mergeCells wrapper in src/editor/tables.ts (drop the rows the merge empties and shorten the rowspan, or refuse that merge), plus a unit test that the merged JSON is a full rectangle. (2) mergeCells can make rowspan/colspan above 50 (60-row column merge -> rowspan 60), which Rust refuses. Make can().mergeCells() false when the result would go over 50, and test it. (3) Fix the changelog note in MY28.md: HEAD read() calls validate(), so the previous build cannot OPEN such a project at all (error on open; load fails before any write, so nothing on disk changes). A table with dragged widths but no merges opens and saves in the old build, which silently drops the widths. Should: add cargo cases for a fractional span (2.5), negative and over-100000 widths, and a colspan running into a rowspan from above. Notes (no change needed): Writer.tsx 3 lines accepted (they ride with T359; right-clicking a cell outside the selection keeps the old selection); export tests written after the code accepted, but \"long merged table over several pages\" also passes on HEAD; a fail-first check is on file for the Rust and editor tests; Word now repeats ALL leading header rows, not only the first; light menu shot is cropped mid-animation and no shot shows a merged table or the resize handle; Markdown export and Word import go to MY50, but htmlImport.ts is not in MY50 files. Strings or floats as spans and a non-string caption are newly refused (were accepted); the editor never writes those, so the risk is negligible."
+    },
+    {
+      "at": "2026-12-01T18:44:21+00:00",
+      "agent": "agent-ae2d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:54:01+00:00",
+      "agent": "agent-ae2d",
+      "event": "handoff",
+      "note": "released"
+    },
+    {
+      "at": "2026-12-01T18:55:04+00:00",
+      "agent": "agent-6a65",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:55:12+00:00",
+      "agent": "agent-6a65",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:16:11+00:00",
+      "agent": "agent-6a65",
+      "event": "review requested",
+      "note": "Repair after Opus rejection. (1) mergeCells wrapper in src/editor/tables.ts: computed on a private state copy; full-width merges drop the emptied filler rows and set rowspan 1; result must pass the Rust rectangle + span 1-50 rule else refused (can() false, menu item disabled, doc untouched). (2) span>50 refused, tested (60x2 col merge). (3) MY28.md changelog corrected. (4) cargo test table_span_and_width_edge_cases_are_refused added (2.5 span, -1 width, 100001 width, colspan into rowspan from above), validation unchanged, no hole. (5) six shots in MY28-shots incl. merged table and resize handle light/dark; light menu re-shot after settle; Playwright case merge-all-then-reload added. Checks: vitest tables.test.ts failed first 'Tests 5 failed | 3 passed (8)', now '8 passed (8)'; vitest tables.test.ts+src/export 'Test Files 16 passed (16) Tests 219 passed (219)'; playwright my-tables+tables-context '8 passed'; cargo (scratch copy, real tree does not compile because another task's trash.rs needs objc2-foundation NSFileManager feature) '100 passed; 1 failed' - the failure is trash::tests::sweep_dates_legacy_folders... (other task), both table tests ok; tsc -b: no errors in tables files. Details in notes/MY28.md."
+    },
+    {
+      "at": "2026-12-01T20:45:21+00:00",
+      "agent": "agent-e9c5",
+      "event": "rejected",
+      "note": "REJECT (second Opus review). The five first-round changes are done: (a) mergeCells works on a private EditorState copy; a refused merge returns false from can() and run(), the menu item is disabled, and the doc is untouched (headless and in the browser; chain().mergeCells() refused leaves nothing). (b) 2x2 merge all -> one cell; whole column of a 1-column table -> one cell; two full rows of 3x2 -> [2x1],[c,c]; all pass a port of store.rs. Fuzz: 4768 random merges on tables up to 5x5, 0 results Rust would refuse. (c) 60-row merge refused, 50 allowed. (d) MY28.md changelog corrected. (e) cargo test table_span_and_width_edge_cases_are_refused added. vitest tables+export 219 passed; e2e my-tables+tables-context 8 passed; shots fine. But the editor can still make tables the native save refuses (reproduced in the browser preview, judged with a TS port of store.rs since the preview never runs Rust). Required: (1) Add row / add column inside a span of 50 makes 51: merge column 0 of a 50x2 table (allowed), then Add row below on any row it spans -> rowspan 51; same for Add column after inside a colspan-50 cell -> colspan 51. Guard addRowAfter/addColumnAfter in src/editor/tables.ts the same way as merge (compute on a private copy, refuse if any span would pass 50, can() false so the menu item is disabled), and add unit tests. (2) Pasted HTML widths: the colwidth parseHTML in spanAttrs accepts any positive width and any number of entries; pasting <td data-colwidth=\"200000\"> keeps [200000] and a 51-entry data-colwidth keeps 51 entries after fixTables; Rust refuses both (0-100000, at most 50). Clamp or drop in parseHTML (drop widths when the count is not equal to colspan, as prosemirror-tables own getCellAttrs does, and cap at 100000), with a test. (3) Pasted overlapping spans: <table><tr><td>a</td><td rowspan=\"2\">b</td></tr><tr><td colspan=\"2\">c</td></tr></table> leaves, after fixTables, row 0 one column short (a hole) and Rust refuses it. HEAD forced pasted spans to 1, so this is new. Fix: after a paste (transformPasted or an appendTransaction after fixTables) any table that fails the rectangle check gets its spans flattened to 1 and refilled, or the pasted spans are dropped; test it. (4) tableIsValid in src/editor/tables.ts does not mirror Rust: row.every(Boolean) skips sparse holes ([true,,true].every(Boolean) is true), so a table with a hole passes; Rust fills holes with false and refuses. Use the explicit index loop the test mirror already uses (tables.test.ts rectangleProblem). Not reproduced through a merge, but required because the check is now the guard for (1) and (3). Notes: cargo could not compile the real tree (error E0432 unresolved import objc2_foundation::NSFileManager, trash.rs, waits on T367); not worked around. Nothing is committed, so \"store.rs repair changed only tests\" is inferred: the validation block matches what the first review described. Undo and redo around merges stayed valid in the browser. addRowAfter inside a 2x2 merged block makes a broken row in prosemirror-tables (addRow advances col but not index); fixTables repairs it in the live editor (headless fuzz with fixTables: 0 bad), so no change needed. Both TS mirrors also accept spans given as strings or booleans (Number(\"2\")); the editor never writes those."
+    },
+    {
+      "at": "2026-12-01T20:46:30+00:00",
+      "agent": "agent-479c",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:47:09+00:00",
+      "agent": "agent-479c",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:13:16+00:00",
+      "agent": "agent-479c",
+      "event": "review requested",
+      "note": "Third repair (Opus worker agent-479c). (1) Every table command (addRowAfter, deleteRow, addColumnAfter, deleteColumn, toggleHeaderRow, splitCell, deleteTable) goes through guarded(): run on a plugin-less private copy, fixTables applied, refused when any table fails tableIsValid; so can() is false, the doc is untouched, and the context menu disables Add row below / Add column after. addRowBefore/addColumnBefore are not editor commands. (2) The colwidth parse drops widths whose count is not the colspan and clamps each to 0..100000. (3) New plugin tablePasteGuard (before tableEditing): transformPasted repairs invalid pasted tables (widths dropped, else spans flattened to 1 and rows padded). Its handlePaste re-pastes cells flattened when the library's insertCells+fixTables would leave a hole. onCreate repairs loaded content (addToHistory false). (4) tableIsValid is exported and mirrors store.rs rule by rule (empty nodes, typeof-number spans 1-50, widths by index loop, grid by index loop); the notes map each rule. Safety net tableSafetyNet (after tableEditing) appendTransaction repairs anything left, with meta TABLE_REPAIR_META; the fuzz asserts it fired 0 times (paths relying on it: none found). Fuzz: 12 seeds x 220 steps of every command, selection, resize width, undo/redo and 10 hostile pastes; asserts both mirrors after every step. Test harness now installs plugins (headless editor ran none before). T376 extra: Line.keepNext + paginate counts the next line's height; the image Line carries keepNext. The media.test.ts keepNext test still fails: it expects 90+20 to fit a 100 page; coordinator told (use page 110). Checks: fail-first 'Tests  31 failed | 32 passed (63)'; mutation (guards off) 'Tests  15 failed | 22 passed | 30 skipped (67)'; tables.test.ts 'Tests  67 passed (67)'; tables+media+src/export 'Tests  1 failed | 308 passed (309)' (only the T376 test), snapshots unchanged; tsc -b clean; npm run build fails only in src/research/lookup.test.ts (other task) so vite build was used; playwright my-tables+tables-context '10 passed (20.3s)'; cargo real tree '112 passed; 1 failed; 1 ignored' (search timing test, other task), both table tests ok. Details: notes/MY28.md 'Third repair'."
+    },
+    {
+      "at": "2026-12-01T21:51:24+00:00",
+      "agent": "agent-9006",
+      "event": "rejected",
+      "note": "REJECT (third Opus review). The guards for commands, widths and pasted spans work, and the repair is safe. But a real paste can still make tables the native save refuses, so the rule does not hold yet. Probes and logs: node_modules/.cache/personal-word-beta/T375-review3/ (probe-out.txt, nest-out.txt, seed6-out.txt, browser-out.txt, review3.spec.mjs).\n\nREQUIRED\n(1) A library paste that throws is NOT a no-op in a real browser.\n- Repro, real Cmd+V (Playwright clipboard permission + ControlOrMeta+V; review3.spec.mjs \"real keyboard paste\"):\n  - document = a 2x3 header table, then a 50-row table: row 0 is th H0 + th rowspan 49; rows 1-48 one td each; row 49 two tds;\n  - caret in H0 of the second table;\n  - paste a plain 2x2 HTML table.\n- What happens:\n  - prosemirror-tables' insertCells throws (pageerror \"Not a table node: tableCell\"; headless the same spot throws \"No table found\" / \"No cell with offset 17\").\n  - tablePasteGuard's catch returns false, so tableEditing's handlePaste throws again on the live view.\n  - ProseMirror's editHandlers.paste therefore never calls preventDefault, and the browser's native paste goes into the contenteditable.\n  - Result: a NESTED table inside H0, plus rows pa|pb and pc|pd inserted into the merged table. The status never reaches Saved, and after reload the recovery-journal dialog shows (the save was refused).\n- Fix: when the trial throws, the guard must consume the paste (return true) and never let the live library paste run on that slice.\n  - Retrying with flattened cells inside try/catch is fine; if that also throws, do nothing and return true.\n  - Wrap the flattened re-paste (tables.ts ~line 457) in try/catch the same way.\n- Test it with a real keyboard paste. Synthetic ClipboardEvents never trigger the browser default, which is why the existing specs and the headless fuzz call this \"unchanged\".\n- Ruling on item 4: a silent no-op is acceptable once it really is one (owner question below).\n\n(2) Nested tables.\n- Pasting \"<p>lead</p><table>...</table>\" with the caret in a cell puts a table inside the cell. Browser: 1 \"td table\", status \"Save failed\" (src/model.ts:394 \"Tables cannot be nested\"; store.rs inside_table refuses too).\n- Headless, a pasted blockquote>table or ul>li>table into a cell nests the same way (default replaceSelection, no plugin handles it).\n- This predates the task (CELL_CONTENT allows blockquote/lists, and their content allows table; unchanged since HEAD). It still breaks the rule this task is held to, and the safety net does not see it: everyTableValid, repairTables and repairFragment all stop at a table, and neither tableIsValid nor rustProblem checks nesting. (Insert table itself is hidden inside a table: Writer.tsx:1022 isActive(\"table\").)\n- Fix:\n  - transformPasted, when the selection is inside a table: replace any table in the slice with its cells' blocks (keeps every word).\n  - The safety net: the same unwrap for any table found inside a cell, at any depth.\n  - Add the inside_table rule to rustProblem.\n  - Add mixed pastes (p+table, blockquote>table, list>table) into cells to the fuzz and a unit test.\n\nRULINGS / CHECKED (no change needed)\n- tableIsValid vs store.rs (validate_node 1248-1300), rule by rule: empty table/row/cell; span null=1, else typeof-number integer 1-50; widths null or ≤50 finite 0-100000 by index; grid with first free column, rowspan past end, overlap, every row exactly `columns` with no hole. All equal. Stricter only on NaN/Infinity spans (fine). rustProblem is equal too. Both are looser than Rust only on nesting (item 2).\n- The repair never loses text:\n  - flatten keeps every cell's content, and padding adds only empty cells;\n  - 8 valid fixtures (incl. the src/export/tables.test.ts merged() table, an 80-block rowspan table, attr-less old tables, colwidth count ≠ colspan) load eq with 0 transactions, and editing elsewhere keeps them valid;\n  - two tables with one invalid: the valid one is eq, untouched;\n  - the onCreate repair fires only for an invalid table and is not undoable;\n  - after a safety-net repair, undo returns to the pre-change doc and redo gives the repaired table.\n- Commands:\n  - add row/column in span 50: refused, doc unchanged;\n  - toggle header row, delete column crossed by colspan, delete row inside rowspan, split rowspan-50 / colspan-50, and every command on a cell selection across merges: all valid;\n  - undo/redo after a refused command: valid.\n- Widths: colwidth 200000, -5, NaN, Infinity written straight in are dropped by the net (that cell only); undo/redo stay valid. Resize drag uses max(cellMinWidth, ...), so never negative.\n- Browser: hostile pastes (200000 width -> 100000, 51 widths dropped, overlap) all come out valid.\n- T376 extra accepted: minimal; single pass, no loop; the current.lines.length guard prevents an empty page. media.test.ts now uses page 110 and passes. vitest tables+media+src/export: 18 files, 311 passed. Export snapshots unchanged.\n- store.rs: last modified 19:00Z, before this repair; the validation block was re-read. cargo store tests: 37 passed, both table tests ok. Run on a scratch copy because the real tree's lib tests do not compile (backup.rs:466 E0382 use of moved image_name, another task).\n- npm run build: clean. e2e my-tables + tables-context: 10 passed.\n\nSMALLER (notes)\n(a) repairTable leaves an empty cell or row-less table still invalid. No loop was seen (1 tx); unreachable through the schema. Padding empty cells with createAndFill would close it.\n(b) src/toolbar/groups/insert.tsx lines 126/141: Add row/column buttons need disabled={!editor.can().addRowAfter()/addColumnAfter()}. Today a click silently does nothing. Follow-up, not a defect.\n(c) TableContextMenu: autoFocus sits on \"Add row below\", which can now be disabled, so a disabled first item takes no focus. Move autoFocus to the first enabled item.\n(d) \"Merge cells\" / \"Split cell\" labels are typed in TableContextMenu.tsx, not in src/actions/defs (same as the existing items). Follow-up for the actions registry.\n\nOWNER QUESTION\nWhen a paste into a merged table cannot be done, should Personal Word do nothing silently, or show a short \"Couldn't paste here\" note? Recommended: do nothing for now and add the note later."
+    },
+    {
+      "at": "2026-12-01T22:02:00+00:00",
+      "agent": "agent-14b6",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:04:19+00:00",
+      "agent": "agent-14b6",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T23:17:13+00:00",
+      "agent": "agent-14b6",
+      "event": "review requested",
+      "note": "Fourth repair (agent-14b6). PLAN DIFFERENCE: in-table unwrap of pasted tables is in handlePaste, not transformPasted (transformPasted also runs for drops, where the selection is the drag source); transformPasted still unwraps tables inside pasted cells; drops rely on the safety net. (1) tablePasteGuard owns every paste in a table: the library paste runs only on a private copy inside try/catch (trialPaste), safe results are replayed on the live editor, a throw or refused result retries with flattened cells, else the paste is taken and nothing changes; whole handler wrapped, returns true on any error, so the browser never pastes natively. transformPasted and the safety net are wrapped too. (2) tableIsValid refuses nesting at any depth; unwrapTables/cellBlocks keep every word; repairTable/repairFragment unwrap inside cells; rustProblem has the inside_table rule. (3) repairTable: empty cell gets an empty paragraph, row with no cells removed, table with no cells replaced by an empty paragraph. (4) TableContextMenu autoFocus on the first enabled item; insert.tsx disabled lines sent to coordinator. Path table in notes/MY28.md. CHECKS: unit fail-first MY28-failfirst4-unit.txt \"Tests  27 failed | 63 passed (90)\"; now tables.test.ts \"Tests  91 passed (91)\" (empty-table load test shown failing by mutation \"expected empty to be null\"). Real Cmd+V Playwright fail-first (old code, MY28-failfirst.log): both cases failed: page error \"Not a table node: tableCell\", problems [\"nested\"], status \"Save failed\", after reload dialog \"The recovery journal for this project is damaged.\"; now my-tables+tables-context \"13 passed (37.2s)\" (vite build; npm run build fails only in writingAids.ts/looks/controls.test.ts, other tasks). vitest tables+media+src/export \"Tests  1 failed | 337 passed (338)\": the failure is the PDF endnotes test in document.test.ts (T374 hunk in pdf/index.ts, msg #1051), no snapshot changed. tsc -b: no errors in my files (others: native.test.ts, folderSources.test.ts, prose.test.ts, writingAids.ts, controls.test.ts). cargo store: \"38 passed; 0 failed; 1 ignored\", both table tests ok; store.rs not edited."
+    },
+    {
+      "at": "2026-12-02T00:03:03+00:00",
+      "agent": "agent-0b13",
+      "event": "approved",
+      "note": "Reviewed MY28's table work and prior rejection fixes. Fresh checks: CARGO(table) passed 3/3; npx vite build --outDir dist passed; Playwright tests/my-tables.spec.ts + tests/tables-context.spec.ts passed 13/13, including real keyboard clipboard paste cases, reload/save behavior, and light/dark interaction; UNIT suite has 310 passed, 1 failed. The sole failure is src/export/document.test.ts:498: MY27's PDF endnotes assertion finds no Notes heading. This is outside table behavior: MY27 is blocked awaiting its createEndnoteBlocks integration in src/export/pdf/index.ts, which is currently reserved by this MY28 task. I notified the coordinator and MY27 owner in messages #1245-#1246; the failure remains open and must be resolved when MY27's path is routed. Approved MY28; do not treat the full src/export suite as green."
+    }
+  ]
+}

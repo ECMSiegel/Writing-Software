@@ -1,0 +1,60 @@
+{
+  "id": "T417",
+  "title": "MIY MY44a-2 -- PDF removed while open beside: close the pane (defect 82)",
+  "description": "Follow-up from T391. In src/split.ts prune(): when the right pane is kind pdf, also require that the source still has a pdf. In src/App.tsx (about line 3039): a pdf pane whose source has no pdf closes (use the prune result) instead of showing the alert. Unit test in src/split.test.ts first. Haiku. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY44a.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T358"
+  ],
+  "files": [
+    "src/split.ts",
+    "src/split.test.ts",
+    "src/App.tsx"
+  ],
+  "review_required": true,
+  "created_by": "agent-ae2d",
+  "created_at": "2026-12-01T17:00:23+00:00",
+  "claimed_at": "2026-12-02T15:03:55+00:00",
+  "updated_at": "2026-12-02T15:04:45+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-e561",
+    "at": "2026-12-02T15:04:45+00:00",
+    "verdict": "approved",
+    "note": "APPROVED as retired (Opus). The whole description is delivered under T430: src/split.ts pdfHolderIds (sources that still hold a pdf, plus standalone pdfs) feeds every prune call through researchPdfHolderIds (App.tsx:155); the effect at App.tsx:1106-1111 closes a pdf pane whose pdf is gone and keeps the left entry; unit tests in src/split.test.ts (\"pdfHolderIds\", prune returns null for a pane whose pdf is gone). Plan difference, already accepted in the T430 review: the rule sits in pdfHolderIds, not inside prune. No browser case for the pdf part (MY44g notes; the description asked only for a unit test). Ran: vitest src/split.test.ts src/undo 41 passed; tests/my-defects-app.spec.ts in slot 3 passed."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T17:00:23+00:00",
+      "agent": "agent-ae2d",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T15:03:55+00:00",
+      "agent": "agent-9ea2",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T15:03:56+00:00",
+      "agent": "agent-9ea2",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T15:03:56+00:00",
+      "agent": "agent-9ea2",
+      "event": "review requested",
+      "note": "RETIRED, no work done under this task: superseded by T430 (MY44g: close a PDF pane whose PDF is gone; full restore-race fix; citation after block quote), Opus-approved, with its follow-ups done under T446. Coordinator closes it so the board is accurate."
+    },
+    {
+      "at": "2026-12-02T15:04:45+00:00",
+      "agent": "agent-e561",
+      "event": "approved",
+      "note": "APPROVED as retired (Opus). The whole description is delivered under T430: src/split.ts pdfHolderIds (sources that still hold a pdf, plus standalone pdfs) feeds every prune call through researchPdfHolderIds (App.tsx:155); the effect at App.tsx:1106-1111 closes a pdf pane whose pdf is gone and keeps the left entry; unit tests in src/split.test.ts (\"pdfHolderIds\", prune returns null for a pane whose pdf is gone). Plan difference, already accepted in the T430 review: the rule sits in pdfHolderIds, not inside prune. No browser case for the pdf part (MY44g notes; the description asked only for a unit test). Ran: vitest src/split.test.ts src/undo 41 passed; tests/my-defects-app.spec.ts in slot 3 passed."
+    }
+  ]
+}

@@ -4,6 +4,7 @@ import {
   collectAssetIds,
   createBrowserAssetStore,
   createPendingAsset,
+  createPendingPageCopy,
   fromBase64,
   inspectImage,
   sha256Hex,
@@ -63,6 +64,28 @@ describe("pending assets", () => {
     const tampered = a.bytes.slice();
     tampered[30] ^= 1;
     await expect(verifyPendingAsset({ ...a, bytes: tampered })).rejects.toThrow(/identifier/);
+  });
+});
+
+describe("saved page-copy assets", () => {
+  it("accepts bounded UTF-8 HTML and verifies its content address", async () => {
+    const html = "<!doctype html><main>Harbor &amp; Home</main>";
+    const asset = await createPendingPageCopy(html);
+    expect(asset.meta).toEqual({
+      mime: "text/html",
+      byteLength: new TextEncoder().encode(html).length,
+      width: 0,
+      height: 0,
+    });
+    await expect(verifyPendingAsset(asset)).resolves.toBeUndefined();
+  });
+
+  it("rejects invalid UTF-8, empty data, and copies over 5 MB", async () => {
+    await expect(createPendingPageCopy("")).rejects.toThrow(/empty/);
+    await expect(createPendingPageCopy("x".repeat(5 * 1024 * 1024 + 1))).rejects.toThrow(/5 MB/);
+    const invalid = new Uint8Array([0xc3, 0x28]);
+    await expect(createPendingPageCopy(invalid)).rejects.toThrow(/UTF-8/);
+    await expect(createPendingPageCopy("Plain text without markup")).rejects.toThrow(/HTML/);
   });
 });
 

@@ -1,0 +1,54 @@
+{
+  "id": "T357",
+  "title": "MIY GATE0 -- Wave 0 gate: full checks, budget compare, local commit",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, Decision 16. Coordinator only: tsc, npm test, cargo, full browser suite at three workers, layout budget compared with 90a0955, then one local commit of the wave's named paths. Never pushed.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [
+    "T347",
+    "T348",
+    "T349",
+    "T350",
+    "T351",
+    "T352",
+    "T353",
+    "T354",
+    "T355",
+    "T356"
+  ],
+  "files": [],
+  "review_required": false,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:40+00:00",
+  "claimed_at": "2026-12-01T14:53:25+00:00",
+  "updated_at": "2026-12-01T15:07:24+00:00",
+  "handoff": null,
+  "review": null,
+  "log": [
+    {
+      "at": "2026-12-01T09:14:40+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T14:53:25+00:00",
+      "agent": "agent-4914",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T14:53:26+00:00",
+      "agent": "agent-4914",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T15:07:24+00:00",
+      "agent": "agent-4914",
+      "event": "done",
+      "note": "Wave 0 gate passed on system Node 25: tsc clean; npm test 109 files 1559 passed; cargo 83 passed 1 ignored; tauri debug no-bundle build ok (not launched); full browser suite at three workers 831 passed, 84 skipped, 0 failed (11.0 min); layoutBudget.json: no number raised against 90a0955 (settings-nav.css removed, tabs.css and settings-page.css added at 0). Local commit made on main, not pushed. Logs: node_modules/.cache/personal-word-beta/gate0/."
+    }
+  ]
+}

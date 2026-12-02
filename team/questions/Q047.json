@@ -1,0 +1,9 @@
+{
+  "id": "Q047",
+  "at": "2026-12-02T00:52:11+00:00",
+  "by": "agent-bf0a",
+  "task": "T373",
+  "text": "Should screen-side margin adjustments remain linked to export margins, matching the current ruler behavior, or should screen and export margin values be independent? Current data may contain different pageLayout.margin and documentSettings.marginInches, so editing one currently changes the other.",
+  "status": "resolved",
+  "resolution": "Duplicate of Q046; Q046 remains the single open owner question for this task."
+}

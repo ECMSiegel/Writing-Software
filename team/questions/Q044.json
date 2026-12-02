@@ -1,0 +1,9 @@
+{
+  "id": "Q044",
+  "at": "2026-12-01T23:41:03+00:00",
+  "by": "agent-0b13",
+  "task": "T425",
+  "text": "T425 is blocked: The action/toolbar integration requires src/Writer.tsx (T362 in review) and src/toolbar/core.ts (T387 in progress); src/actions/context.ts is unowned. Existing MY63 handoff documents the exact minimal changes. Asked coordinator to route these paths in message #1193; cannot safely proceed until routed.",
+  "status": "resolved",
+  "resolution": "See team/DECISIONS.md, owner answers 2026-12-01 (16), and coordinator message #1353."
+}

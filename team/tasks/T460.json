@@ -1,0 +1,60 @@
+{
+  "id": "T460",
+  "title": "MIY MY70 -- Buttons in the toolbar's More menu do nothing under Reduce Motion (app defect found by T457)",
+  "description": "Diagnosis in docs/agent-work/2026-12-01-make-it-yours/notes/MY67.md part 3. At 1280 px, with the system's Reduce Motion on, clicking Page view inside the toolbar's More menu does nothing (also with Enter); it works with Reduce Motion off, in a wide window where the button is in the bar, and from the command palette. Likely cause (confirm first): under Reduce Motion the popover unmounts at once when it closes (src/motion.ts about line 237, `mounted: open`), and src/Writer.tsx closes the More panel in an onClickCapture (about lines 1301-1311) BEFORE the button's own onClick (about line 1193, t.run()) runs, so the click target is gone. Probably EVERY button in More is dead under Reduce Motion, which is an accessibility failure. Fix so the action runs before the panel closes (move the close into the item's click after t.run(), or defer it with queueMicrotask), keeping keyboard behaviour and focus return. Tests seen failing first: tests/editor-toolbar.spec.ts:287 goes green without being changed; add a case that clicks two other More-menu buttons (for example Prose check and a formatting toggle) under Reduce Motion and by keyboard. Writer.tsx is shared by many approved tasks: small region edit, re-read before editing, all eight markers still present afterwards (SelectionBar, smartTyping, CellSelection, focusHidesToolbar, paper-zoom, sameChord, exportMarginsFromScreen, togglePageView). Needed for the wave 1 gate. Sonnet; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "src/Writer.tsx",
+    "src/motion.ts",
+    "tests/editor-toolbar.spec.ts",
+    "tests/my-toolbar-more.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY70.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T10:30:00+00:00",
+  "claimed_at": "2026-12-02T11:11:28+00:00",
+  "updated_at": "2026-12-02T13:43:20+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-53b3",
+    "at": "2026-12-02T13:43:20+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus). Writer.tsx:1312 has the deferred, guarded close setPanel(p => p === 'more' ? null : p); no immediate setPanel(null) on popover items remains; all eight Writer markers present. Fail-first log (T460-failfirst.log): exactly the three Reduce-Motion-on cases fail (my-toolbar-more :25, :38; editor-toolbar:287), the Reduce-Motion-off and Page setup cases pass, which matches the diagnosed cause. Real-code log (T460-real.log, written after it): 56 passed. Cause and safety were judged in the T374 second review (notes/MY27.md Review 2). Specs not re-run here."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T10:30:00+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T11:11:28+00:00",
+      "agent": "agent-20b2",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T11:11:33+00:00",
+      "agent": "agent-20b2",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T11:20:27+00:00",
+      "agent": "agent-20b2",
+      "event": "review requested",
+      "note": "Hardened Writer.tsx line 1312 to updater form (p === more). Fail-first (immediate close): my-toolbar-more Reduce Motion click and Enter cases and editor-toolbar.spec.ts:287 dock case FAILED (3 failed, 20 passed). Real code: my-toolbar-more, editor-toolbar, my-toolbar, writing-aids, features: 56 passed, EXIT=0. Restored source verified identical to hardened copy. tsc: unrelated error src/storage.ts AssetId."
+    },
+    {
+      "at": "2026-12-02T13:43:20+00:00",
+      "agent": "agent-53b3",
+      "event": "approved",
+      "note": "APPROVE (Opus). Writer.tsx:1312 has the deferred, guarded close setPanel(p => p === 'more' ? null : p); no immediate setPanel(null) on popover items remains; all eight Writer markers present. Fail-first log (T460-failfirst.log): exactly the three Reduce-Motion-on cases fail (my-toolbar-more :25, :38; editor-toolbar:287), the Reduce-Motion-off and Page setup cases pass, which matches the diagnosed cause. Real-code log (T460-real.log, written after it): 56 passed. Cause and safety were judged in the T374 second review (notes/MY27.md Review 2). Specs not re-run here."
+    }
+  ]
+}

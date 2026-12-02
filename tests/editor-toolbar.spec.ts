@@ -402,21 +402,22 @@ test("format bar zoom, paragraph style and font dropdowns draw no border or fill
   }
 });
 
-test("Page setup Paper size and Page margins keep their 1 px box", async ({ page }) => {
+test("Page setup offers six paper sizes and four linked margin fields", async ({ page }) => {
   await page.goto("/");
   await create(page, "Page setup boxes");
   await bar(page).getByRole("button", { name: "More formatting", exact: true }).click();
   await moreRows(page).getByRole("button", { name: "Page setup", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "Page setup" });
   await expect(panel).toBeVisible();
-  for (const name of ["Paper size", "Page margins"]) {
-    const control = panel.getByRole("button", { name, exact: true });
-    await expect(control).toBeVisible();
-    const borders = await control.evaluate((el) => {
-      const s = getComputedStyle(el);
-      return [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth];
-    });
-    expect(borders, name).toEqual(["1px", "1px", "1px", "1px"]);
+  await panel.getByRole("button", { name: "Paper size" }).click();
+  for (const name of ["Letter", "A4", "Legal", "A5", "B5", "Executive"])
+    await expect(page.getByRole("option", { name, exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel.getByLabel("Link margins")).toBeChecked();
+  for (const side of ["top", "right", "bottom", "left"]) {
+    const input = panel.getByLabel(`${side} page margin in inches`);
+    await expect(input).toBeVisible();
+    await expect(input).toHaveAttribute("min", "0.5");
   }
 });
 

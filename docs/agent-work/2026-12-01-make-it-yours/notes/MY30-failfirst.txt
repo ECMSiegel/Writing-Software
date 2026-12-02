@@ -1,0 +1,60 @@
+       |                                       ^
+    177|   });
+    178|   it("falls back to Times New Roman for an unsafe name", async () => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  src/export/pdf-fonts.test.ts > PDF document typeface verdict (MY30) > is ok for a font file that may be embedded
+TypeError: pdfTypefaceVerdict is not a function
+ ❯ src/export/pdf-fonts.test.ts:170:21
+    168|   it("is ok for a font file that may be embedded", async () => {
+    169|     const { pdfTypefaceVerdict } = await import("./pdf/fonts");
+    170|     const verdict = pdfTypefaceVerdict("Georgia", {
+       |                     ^
+    171|       bytes: notoSerifLatin,
+    172|       family: "Georgia",
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+ FAIL  src/export/pdf-fonts.test.ts > PDF document typeface verdict (MY30) > says why a licence-restricted font falls back
+TypeError: pdfTypefaceVerdict is not a function
+ ❯ src/export/pdf-fonts.test.ts:180:21
+    178|   it("says why a licence-restricted font falls back", async () => {
+    179|     const { pdfTypefaceVerdict } = await import("./pdf/fonts");
+    180|     const verdict = pdfTypefaceVerdict("Georgia", {
+       |                     ^
+    181|       bytes: notoSerifLatin,
+    182|       family: "Georgia",
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/8]⎯
+
+ FAIL  src/export/pdf-fonts.test.ts > PDF document typeface verdict (MY30) > says why a missing or collection font falls back
+TypeError: pdfTypefaceVerdict is not a function
+ ❯ src/export/pdf-fonts.test.ts:191:21
+    189|   it("says why a missing or collection font falls back", async () => {
+    190|     const { pdfTypefaceVerdict } = await import("./pdf/fonts");
+    191|     const verdict = pdfTypefaceVerdict("Futura", null);
+       |                     ^
+    192|     expect(verdict.ok).toBe(false);
+    193|     expect(verdict.ok ? "" : verdict.reason).toMatch(/collection|not i…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+
+ FAIL  src/export/pdf-fonts.test.ts > PDF document typeface verdict (MY30) > gives every body run the document font and leaves notes alone
+TypeError: withDocumentFont is not a function
+ ❯ src/export/pdf-fonts.test.ts:197:17
+    195|   it("gives every body run the document font and leaves notes alone", …
+    196|     const { withDocumentFont } = await import("./pdf/fonts");
+    197|     const out = withDocumentFont(
+       |                 ^
+    198|       [{ kind: "paragraph", runs: [{ text: "Body" }, { text: "Bold", b…
+    199|       "Georgia",
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  8 failed | 18 passed (26)
+   Start at  06:14:18
+   Duration  6.28s (transform 2.15s, setup 0ms, import 5.54s, tests 2.66s, environment 3ms)
+

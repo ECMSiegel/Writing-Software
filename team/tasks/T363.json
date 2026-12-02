@@ -1,0 +1,105 @@
+{
+  "id": "T363",
+  "title": "MIY MY16 -- A real Mac menu bar",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY16 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY16.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src-tauri/src/menu.rs",
+    "src/actions/defs/print.ts",
+    "src/actions/menuModel.test.ts",
+    "src/actions/menuModel.ts",
+    "src/app/overlays/MenuBridge.tsx",
+    "src/native/menu.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY16.md",
+    "src/actions/defs/go.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:42+00:00",
+  "claimed_at": "2026-12-01T22:23:18+00:00",
+  "updated_at": "2026-12-02T01:08:20+00:00",
+  "handoff": {
+    "by": "agent-fd83",
+    "at": "2026-12-01T18:46:36+00:00",
+    "text": "Progress: implemented the owner-directed Settings-from-Projects change in src/actions/defs/go.ts and added regression coverage. npx vitest run src/actions/menuModel.test.ts passed (4 tests). npx tsc -b --pretty false reports one unrelated T376/T371 export integration mismatch at src/export/document/index.ts:103 (Block[] supplied where Block is expected); coordinator notified. Debug build awaits that fix and a shared serial slot. Native/macOS hand test pending owner/Mac review. src/actions/defs/go.ts: uncommitted edits; src-tauri/src/menu.rs: uncommitted edits; src/actions/defs/print.ts: uncommitted edits; src/actions/menuModel.test.ts: uncommitted edits; src/actions/menuModel.ts: uncommitted edits; src/app/overlays/MenuBridge.tsx: uncommitted edits; src/native/menu.ts: clean; docs/agent-work/2026-12-01-make-it-yours/notes/MY16.md: uncommitted edits"
+  },
+  "review": {
+    "by": "agent-0b13",
+    "at": "2026-12-02T01:08:20+00:00",
+    "verdict": "approved",
+    "note": "Approved after fresh review. Menu model Vitest 5/5, offline Cargo menu test 1/1, TSC and scoped diff-check pass. Isolated debug native build with native-smoke identifier compiled successfully (not launched). Mac menu-bar appearance, Cmd+comma, Help search and Preview hand checks remain for the owner."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:42+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:46:38+00:00",
+      "agent": "agent-bb9e",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:46:53+00:00",
+      "agent": "agent-bb9e",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:57:55+00:00",
+      "agent": "agent-bb9e",
+      "event": "handoff",
+      "note": "Progress: implemented the native menu model and bridge, native Tauri menu construction/events, and the file.print action. Fail-first was observed (test failed because menuModel.ts did not exist); targeted unit test now passes (3/3), CARGO(menu) passes (1/1), and git diff --check is clean. Do not redo those checks. Next concrete action: check inbox for the coordinator's ruling on the Settings action guard; then, once the unrelated src/undo/stack.test.ts TS2339 is fixed by its owner, retry the isolated debug app build under the shared serial lock. Inspect the result and then send T363 to review with exact outputs. Native/macOS hand test remains pending.\n\nCoordinator question: plan puts Settings in the app menu with Cmd+, but current go.ts action is enabled only with a project; asked whether go.ts should be registered and the action enabled on Projects.\n\nsrc-tauri/src/menu.rs: uncommitted edits\nsrc/actions/defs/print.ts: uncommitted edits\nsrc/actions/menuModel.test.ts: uncommitted edits\nsrc/actions/menuModel.ts: uncommitted edits\nsrc/app/overlays/MenuBridge.tsx: uncommitted edits\nsrc/native/menu.ts: clean\ndocs/agent-work/2026-12-01-make-it-yours/notes/MY16.md: uncommitted edits"
+    },
+    {
+      "at": "2026-12-01T18:42:10+00:00",
+      "agent": "agent-fd83",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:42:29+00:00",
+      "agent": "agent-fd83",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:46:36+00:00",
+      "agent": "agent-fd83",
+      "event": "handoff",
+      "note": "Progress: implemented the owner-directed Settings-from-Projects change in src/actions/defs/go.ts and added regression coverage. npx vitest run src/actions/menuModel.test.ts passed (4 tests). npx tsc -b --pretty false reports one unrelated T376/T371 export integration mismatch at src/export/document/index.ts:103 (Block[] supplied where Block is expected); coordinator notified. Debug build awaits that fix and a shared serial slot. Native/macOS hand test pending owner/Mac review. src/actions/defs/go.ts: uncommitted edits; src-tauri/src/menu.rs: uncommitted edits; src/actions/defs/print.ts: uncommitted edits; src/actions/menuModel.test.ts: uncommitted edits; src/actions/menuModel.ts: uncommitted edits; src/app/overlays/MenuBridge.tsx: uncommitted edits; src/native/menu.ts: clean; docs/agent-work/2026-12-01-make-it-yours/notes/MY16.md: uncommitted edits"
+    },
+    {
+      "at": "2026-12-01T22:23:18+00:00",
+      "agent": "agent-16d8",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:24:10+00:00",
+      "agent": "agent-16d8",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:42:06+00:00",
+      "agent": "agent-16d8",
+      "event": "review requested",
+      "note": "Completed the native menu model/bridge, owner-directed Settings-from-Projects availability, Print action, and editor-state refresh. Added observeMenuEditor test; fail-first failed on missing helper, then a doctored no-op subscription failed with expected listener count 0 vs 1; restored fix. Fresh npx vitest run src/actions/menuModel.test.ts: 5 passed. Prettier check for menuModel.ts, menuModel.test.ts, MenuBridge.tsx passes; git diff --check clean. Prior owner handoff reports CARGO(menu) 1/1 and the earlier 4/4 menu tests passed; not rerun due shared serial lock. Fresh npx tsc -b fails only outside T363: four errors in src/export/docx/index.ts (MY27) and two in src/research/pdfDetails.ts (MY35); no T363 paths appear. Debug app build could not pass this external compile gate and remains unrun under the shared serial lock. Native Mac hand-test checklist remains CLAIMED for owner review. See notes/MY16.md for details and remaining evidence limits."
+    },
+    {
+      "at": "2026-12-02T01:08:20+00:00",
+      "agent": "agent-0b13",
+      "event": "approved",
+      "note": "Approved after fresh review. Menu model Vitest 5/5, offline Cargo menu test 1/1, TSC and scoped diff-check pass. Isolated debug native build with native-smoke identifier compiled successfully (not launched). Mac menu-bar appearance, Cmd+comma, Help search and Preview hand checks remain for the owner."
+    }
+  ]
+}

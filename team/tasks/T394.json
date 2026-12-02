@@ -1,0 +1,60 @@
+{
+  "id": "T394",
+  "title": "MIY MY44d -- Small written defects, shell",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY44d (wave 1). Worker model: Haiku. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY44d.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src/components/floating.ts",
+    "src/editor/side-ruler.css",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY44d.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:49+00:00",
+  "claimed_at": "2026-12-01T17:02:36+00:00",
+  "updated_at": "2026-12-01T19:05:39+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-50ef",
+    "at": "2026-12-01T19:05:39+00:00",
+    "verdict": "approved",
+    "note": "Approved (Opus). 44: inferred gone, not browser-verified: ProjectTabs is always mounted at fixed .bar-compact height, no tabs toggle exists in code or in the plan; useMarginFit observes the host with ResizeObserver; ProjectSidebar sets --float-top as floatTop - parentBox.top, so a shift of .app moves both terms. docs/limitations.md:44 is stale; holder of that file may move it to Part 2 as 'no longer reachable (no tabs toggle)'. 65: real, routed to T419 (failing spec exists). T419 fix is sound only with these changes (see final report): use layout zoom (layout.zoom/100) not total zoom, because fitScale (Writer.tsx:884-891) reads the viewport padding and total zoom would feed back; add it to the existing pageVars object (Writer.tsx:1087), not a new style prop; replace the existing padding declarations so editor.css stays at 51; make .is-paged .ruler-strip margin/padding track the same value; pad both sides so the page stays centred. vitest floating+layoutPrimitives: floating pass; layoutPrimitives (a) fails only on src/library/trash.css (another task)."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:49+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T17:02:36+00:00",
+      "agent": "agent-6113",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T17:02:47+00:00",
+      "agent": "agent-6113",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T17:05:24+00:00",
+      "agent": "agent-6113",
+      "event": "review requested",
+      "note": "MY44d: defect 44 looks already gone (code reading, not browser-tested; no edits). Defect 65 (side ruler clipped 8 px at 150 percent) diagnosed as .is-paged padding 16 px with overflow-x clip in src/editor/editor.css; not fixed here, sent to agent-ae2d. Vitest: floating.test.ts + layoutPrimitives.test.ts 2 files, 14 tests passed. No CSS/TS changed. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY44d.md"
+    },
+    {
+      "at": "2026-12-01T19:05:39+00:00",
+      "agent": "agent-50ef",
+      "event": "approved",
+      "note": "Approved (Opus). 44: inferred gone, not browser-verified: ProjectTabs is always mounted at fixed .bar-compact height, no tabs toggle exists in code or in the plan; useMarginFit observes the host with ResizeObserver; ProjectSidebar sets --float-top as floatTop - parentBox.top, so a shift of .app moves both terms. docs/limitations.md:44 is stale; holder of that file may move it to Part 2 as 'no longer reachable (no tabs toggle)'. 65: real, routed to T419 (failing spec exists). T419 fix is sound only with these changes (see final report): use layout zoom (layout.zoom/100) not total zoom, because fitScale (Writer.tsx:884-891) reads the viewport padding and total zoom would feed back; add it to the existing pageVars object (Writer.tsx:1087), not a new style prop; replace the existing padding declarations so editor.css stays at 51; make .is-paged .ruler-strip margin/padding track the same value; pad both sides so the page stays centred. vitest floating+layoutPrimitives: floating pass; layoutPrimitives (a) fails only on src/library/trash.css (another task)."
+    }
+  ]
+}

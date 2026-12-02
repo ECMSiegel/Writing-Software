@@ -1,0 +1,9 @@
+{
+  "id": "Q050",
+  "at": "2026-12-02T08:42:49+00:00",
+  "by": "agent-0b67",
+  "task": "T440",
+  "text": "T440 is blocked: Owner question: on representative data (50 projects x 100,000 words, curly quotes, real documents) release search takes 2.41 s, over the 1 s promise. Raise the limit or speed up the search? All else done; see notes/MY22b.md",
+  "status": "open",
+  "resolution": null
+}

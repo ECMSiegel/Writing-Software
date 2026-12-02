@@ -1,0 +1,59 @@
+{
+  "id": "T422",
+  "title": "MIY MY43b -- Storage health: release the lock before the check, damaged file shows Problem, failed state in the popover",
+  "description": "From the T390 review (notes/MY43.md, ruling section). src-tauri/src/health.rs: take read_only(id) and dir(id) under the store lock, release it, then run the queries and quick_check; run quick_check before reading the project row so a damaged file reports Problem, not an error; order snapshots by created_at DESC. src/app/HealthPopover.tsx: when failed is set, rows 2-4 say it could not be read instead of Checking. Still strictly read-only. Tests first (cargo and vitest). Haiku.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src-tauri/src/health.rs",
+    "src/app/HealthPopover.tsx",
+    "src/app/health.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY43b.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-ae2d",
+  "created_at": "2026-12-01T18:49:22+00:00",
+  "claimed_at": "2026-12-01T20:54:43+00:00",
+  "updated_at": "2026-12-01T21:14:13+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-60be",
+    "at": "2026-12-01T21:14:13+00:00",
+    "verdict": "approved",
+    "note": "Approved (Opus). Read-only confirmed (Store::read_only, no folder created, no unwrap/expect outside tests); store lock released before quick_check and queries (guard scoped to block, owned Connection/PathBuf); quick_check first, damaged file -> Ok with problem; created_at DESC. New cargo tests would fail on old code by reading. Rerun: cargo health 8 passed, vitest 15 passed. Rulings: row 1 'Could not be read' accepted; removed duplicate failure row accepted; nullable savedAt/revision handled by all readers. Follow-up for MY55 (not blocking): when check != ok, rows 1/3/4 should say 'Could not be read' instead of Unknown/None yet/Out of date; add tests for row 1 on failed read and null savedAt. Note: src/native/health.ts edited outside T422 paths (T390's, done), minimal, accepted. Ruling in notes/MY43b.md."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T18:49:22+00:00",
+      "agent": "agent-ae2d",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:54:43+00:00",
+      "agent": "agent-7ab9",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:54:49+00:00",
+      "agent": "agent-7ab9",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:07:24+00:00",
+      "agent": "agent-7ab9",
+      "event": "review requested",
+      "note": "Lock released before the queries and quick_check; quick_check runs first so a damaged file reports Problem; safety copy ordered by created_at DESC; popover says Could not be read when the read failed. Files: src-tauri/src/health.rs, src/native/health.ts, src/app/HealthPopover.tsx, src/app/health.test.ts, notes docs/agent-work/2026-12-01-make-it-yours/notes/MY43b.md. Checks: vitest health+native 2 files 15 passed; cargo health 8 passed 0 failed; full cargo 110 passed 2 failed (backup.rs:484 keep-count, search.rs:310 timing, both other tasks' files); tsc -b one error in src/editor/tables.test.ts:331 (not mine). Rust fail-first not run against old code (inferred, see notes)."
+    },
+    {
+      "at": "2026-12-01T21:14:13+00:00",
+      "agent": "agent-60be",
+      "event": "approved",
+      "note": "Approved (Opus). Read-only confirmed (Store::read_only, no folder created, no unwrap/expect outside tests); store lock released before quick_check and queries (guard scoped to block, owned Connection/PathBuf); quick_check first, damaged file -> Ok with problem; created_at DESC. New cargo tests would fail on old code by reading. Rerun: cargo health 8 passed, vitest 15 passed. Rulings: row 1 'Could not be read' accepted; removed duplicate failure row accepted; nullable savedAt/revision handled by all readers. Follow-up for MY55 (not blocking): when check != ok, rows 1/3/4 should say 'Could not be read' instead of Unknown/None yet/Out of date; add tests for row 1 on failed read and null savedAt. Note: src/native/health.ts edited outside T422 paths (T390's, done), minimal, accepted. Ruling in notes/MY43b.md."
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useNewFragmentRow } from "../research/snipMotion";
 import {
   Book,
@@ -25,11 +25,12 @@ import type { ResearchNote } from "../research/types";
 import type { PaneContent } from "../split";
 import { readSidebarPreferences, writeSidebarPreferences } from "../sidebarPreferences";
 import { Dropdown } from "./Dropdown";
+import { tintPaint } from "../looks/controls";
 import { ContextMenu, type ContextMenuItem, type ContextMenuSwatches } from "./ContextMenu";
 import { SWATCHES, type SectionColours, type Swatch } from "../appearance";
 import { keyboardMove } from "./dragReorder";
 import { useDragReorder } from "./useDragReorder";
-import { groupOf, groupTitle, isManuscriptGroup, manuscriptGroupOrder, topGroupOrder } from "../organization/groups";
+import { bottomRows, groupOf, groupTitle, isManuscriptGroup, manuscriptGroupOrder, topGroupOrder } from "../organization/groups";
 import { useSpyDock } from "./scrollspy";
 import { SpyRail, type RailItem } from "./SpyRail";
 import { watchScrollFade } from "./scrollFade";
@@ -108,6 +109,7 @@ type Props = {
   onDestination?: (id: string) => void;
   groupOrder?: string[];
   onGroupOrder?: (ids: string[]) => void;
+  onBottomOrder?: (ids: string[]) => void;
   /** Bottom features switched off for this project; "settings" is never hidden. */
   hiddenGroups?: string[];
   collectionItems?: Record<string, CollectionRow[]>;
@@ -180,12 +182,15 @@ function headerColourRow(
   colours: SectionColours,
   pick: (id: string, colour: Swatch) => void,
   own?: Swatch,
+  onCustom?: (id: string, current: string) => void,
 ): ContextMenuSwatches {
   const builtIn = id === "manuscript" || id === "fragments" || id === "research";
+  const value = builtIn ? colours[id] : (own ?? colours.manuscript);
   return {
     kind: "swatches",
     label: "Colour",
-    value: builtIn ? colours[id] : (own ?? colours.manuscript),
+    value,
+    onCustom: onCustom && (() => onCustom(id, value)),
     options: SWATCHES.map((s) => ({ id: s, label: s[0].toUpperCase() + s.slice(1), colour: `var(--swatch-${s})` })),
     onPick: (colour) => pick(id, colour as Swatch),
   };
@@ -211,6 +216,43 @@ export function ProjectSidebar(props: Props) {
     const { width, pinned } = readSidebarPreferences(localStorage);
     return { width, pinned };
   });
+  // Settings "Reset everything" rewrites the stored width and pin, then fires this event.
+  useEffect(() => {
+    const reread = () => {
+      const { width, pinned } = readSidebarPreferences(localStorage);
+      setPrefs((old) => (old.width === width && old.pinned === pinned ? old : { width, pinned }));
+    };
+    window.addEventListener("personal-word:sidebar-prefs-changed", reread);
+    return () => window.removeEventListener("personal-word:sidebar-prefs-changed", reread);
+  }, []);
+  // Custom header colours are painted for the mode showing (tintPaint): re-render when the Mac switches light/dark.
+  const [, setSchemeTick] = useState(0);
+  useEffect(() => {
+    const media = matchMedia("(prefers-color-scheme: dark)");
+    const bump = () => setSchemeTick((n) => n + 1);
+    media.addEventListener("change", bump);
+    return () => media.removeEventListener("change", bump);
+  }, []);
+  // The Custom colour picker lives here, outside the menu, so it stays mounted while the native
+  // panel is open. Only the native `change` event commits: a drag in the panel fires `input`.
+  const customInput = useRef<HTMLInputElement>(null);
+  const customFor = useRef("");
+  const onHeaderColourRef = useRef(props.onHeaderColour);
+  onHeaderColourRef.current = props.onHeaderColour;
+  const openCustomColour = (id: string, current: string) => {
+    const input = customInput.current;
+    if (!input) return;
+    customFor.current = id;
+    const shown = current.startsWith("#") ? current : getComputedStyle(document.documentElement).getPropertyValue(`--swatch-${current}`).trim();
+    input.value = /^#[0-9a-f]{6}$/i.test(shown) ? shown : "#000000";
+    try { if (input.showPicker) input.showPicker(); else input.click(); } catch { input.click(); }
+  };
+  useEffect(() => {
+    const input = customInput.current;
+    const commit = () => onHeaderColourRef.current?.(customFor.current, input!.value as Swatch);
+    input?.addEventListener("change", commit);
+    return () => input?.removeEventListener("change", commit);
+  }, []);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
   const titleButtonRef = useRef<HTMLButtonElement>(null);
@@ -277,6 +319,7 @@ export function ProjectSidebar(props: Props) {
   }, [views, project.id]);
   useEffect(() => setCollapsed({}), [project.id]);
   const [localOrder, setLocalOrder] = useState(workspaceGroups);
+  const [localBottomOrder, setLocalBottomOrder] = useState(() => bottomRows(project));
   const aside = useRef<HTMLElement>(null);
   useNewFragmentRow(aside, props.newFragmentId);
   useEffect(() => {
@@ -290,6 +333,7 @@ export function ProjectSidebar(props: Props) {
   }, [prefs, hoverReveal]);
   useEffect(() => {
     setLocalOrder(workspaceGroups);
+    setLocalBottomOrder(bottomRows(project));
   }, [project.id]);
   const hiddenGroups = props.hiddenGroups ?? [];
   // The three built-in sections plus any custom top-level sections (HS9), in sidebar order.
@@ -302,22 +346,29 @@ export function ProjectSidebar(props: Props) {
   const isTop = (id: string) => topOrder.includes(id);
   const msGroups = manuscriptGroupOrder(project);
   const labelOf = (id: string) => (isTop(id) ? groupTitle(project, id) : labels[id]);
-  // The bottom rows keep a fixed order and only disappear when a feature is
-  // switched off; Settings is never hidden.
-  const order = [
-    ...topOrder,
-    ...bottomGroups.filter(
-      (id) => id === "settings" || !hiddenGroups.includes(id),
-    ),
-  ];
+  const bottomOrder = bottomRows({
+    ...project,
+    bottomOrder: props.onBottomOrder ? project.bottomOrder : localBottomOrder,
+  }, hiddenGroups);
+  const order = [...topOrder, ...bottomOrder];
   const moveGroup = (id: string, to: number) => {
-    // Only the collapsible top sections reorder; the bottom rows are fixed.
     if (!isTop(id)) return;
     const top = topOrder.filter((x) => x !== id);
     top.splice(Math.max(0, Math.min(topOrder.length - 1, to)), 0, id);
     const next = [...top, ...bottomGroups];
     setLocalOrder(next);
     props.onGroupOrder?.(next);
+  };
+  const moveBottom = (id: string, to: number) => {
+    if (isTop(id)) return;
+    const next = bottomOrder.filter((x) => x !== id);
+    next.splice(Math.max(0, Math.min(bottomOrder.length - 1, to)), 0, id);
+    const hiddenOrder = (project.bottomOrder ?? []).filter(
+      (row) => bottomGroups.includes(row) && hiddenGroups.includes(row) && !next.includes(row),
+    );
+    const saved = [...next, ...hiddenOrder];
+    if (props.onBottomOrder) props.onBottomOrder(saved);
+    else setLocalBottomOrder(saved);
   };
   const selectDestination = (id: string) => {
     props.onDestination?.(id);
@@ -386,6 +437,11 @@ export function ProjectSidebar(props: Props) {
   const groupDrag = useDragReorder({
     items: topOrder,
     onReorder: (from, to) => moveGroup(topOrder[from], to),
+  });
+  const bottomDrag = useDragReorder({
+    items: bottomOrder,
+    onReorder: (from, to) => moveBottom(bottomOrder[from], to),
+    byPointer: true,
   });
   const fragmentDrag = useDragReorder({
     items: fragmentEntries,
@@ -477,6 +533,7 @@ export function ProjectSidebar(props: Props) {
     rowId: string;
     label: string;
     items: ContextMenuItem[];
+    target?: { kind: "section" | "fragment"; id: string };
     viaKeyboard: boolean;
   } | null>(null);
   const menuRow = useRef<string | null>(null);
@@ -512,16 +569,17 @@ export function ProjectSidebar(props: Props) {
     title: string,
     items: () => ContextMenuItem[],
     onKeyDown?: (e: React.KeyboardEvent) => void,
+    target?: { kind: "section" | "fragment"; id: string },
   ) => ({
     onContextMenu: (e: React.MouseEvent) => {
       e.preventDefault();
-      setMenu({ x: e.clientX, y: e.clientY, rowId, label: `${title} actions`, items: items(), viaKeyboard: false });
+      setMenu({ x: e.clientX, y: e.clientY, rowId, label: `${title} actions`, items: items(), target, viaKeyboard: false });
     },
     onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
       if ((e.shiftKey && e.key === "F10") || e.key === "ContextMenu") {
         e.preventDefault();
         const r = e.currentTarget.getBoundingClientRect();
-        setMenu({ x: r.left, y: r.bottom, rowId, label: `${title} actions`, items: items(), viaKeyboard: true });
+        setMenu({ x: r.left, y: r.bottom, rowId, label: `${title} actions`, items: items(), target, viaKeyboard: true });
         return;
       }
       onKeyDown?.(e);
@@ -667,6 +725,7 @@ export function ProjectSidebar(props: Props) {
   const group = (id: string, index: number) => {
     const ms = isManuscriptGroup(project, id);
     const custom = ms && id !== "manuscript";
+    const customTint = custom ? project.groups?.find((g) => g.id === id)?.colour : undefined;
     const collection = ms || [
       "manuscript",
       "fragments",
@@ -687,7 +746,11 @@ export function ProjectSidebar(props: Props) {
           ? fragmentEntries
           : [];
     const groupAll = ms ? allIn(id).map((x) => x.id) : [];
-    const dragGroup = isTop(id) ? groupDrag.rowProps(index) : null;
+    const dragGroup = isTop(id)
+      ? groupDrag.rowProps(index)
+      : bottomDrag.rowProps(bottomOrder.indexOf(id));
+    const reorderRows = isTop(id) ? topOrder : bottomOrder;
+    const reorder = isTop(id) ? moveGroup : moveBottom;
     // Manuscript has no page of its own: its heading lights only through an open section
     // (below), so a stale destination cannot light it over a fragment on screen (T244).
     const titleSelected =
@@ -796,6 +859,7 @@ export function ProjectSidebar(props: Props) {
                             allFragments.map((x) => x.id),
                             props.onReorderFragment,
                           ),
+                    { kind: ms ? "section" : "fragment", id: e.id },
                   )}
                 >
                   <FileText size={16} />
@@ -814,7 +878,7 @@ export function ProjectSidebar(props: Props) {
                     title="More actions"
                     onClick={(event) => {
                       const r = event.currentTarget.getBoundingClientRect();
-                      setMenu({ x: r.left, y: r.bottom, rowId: e.id, label: `${e.title} actions`, items: rowItems(), viaKeyboard: event.detail === 0 });
+                      setMenu({ x: r.left, y: r.bottom, rowId: e.id, label: `${e.title} actions`, items: rowItems(), target: { kind: ms ? "section" : "fragment", id: e.id }, viaKeyboard: event.detail === 0 });
                     }}
                   >
                     <MoreHorizontal size={16} />
@@ -875,10 +939,11 @@ export function ProjectSidebar(props: Props) {
         }
         data-group={id}
         data-group-kind={ms ? "manuscript" : undefined}
-        data-tint={custom ? project.groups?.find((g) => g.id === id)?.colour : undefined}
+        data-tint={customTint}
         data-open={open ? "" : undefined}
         key={id}
         {...dragGroup}
+        style={customTint?.startsWith("#") ? { ...dragGroup.style, "--tint": tintPaint(customTint, document.documentElement.dataset.theme) } as CSSProperties : dragGroup.style}
         onPointerDown={
           dragGroup
             ? (e) => {
@@ -900,16 +965,18 @@ export function ProjectSidebar(props: Props) {
             }
             data-row-id={id}
             onClick={() => selectDestination(ms ? "manuscript" : id)}
-            {...(isTop(id)
-              ? menuProps(
+            {...menuProps(
                   id,
                   labelOf(id),
                   () => [
+                    ...(isTop(id) ? [
                     {
                       label: collapsed[id] ? "Expand" : "Collapse",
                       run: () => setCollapsed((c) => ({ ...c, [id]: !c[id] })),
                     },
-                    ...moveItems(id, labelOf(id), topOrder, topOrder, moveGroup),
+                    ] : []),
+                    ...moveItems(id, labelOf(id), reorderRows, reorderRows, reorder),
+                    ...(isTop(id) ? [
                     ...(ms ? [{ label: "New section", run: () => onAdd("section", id) }] : []),
                     ...(props.onAddGroup ? [{ label: "Add header", run: props.onAddGroup }] : []),
                     ...(props.onRenameGroup ? [{ label: "Rename", run: () => props.onRenameGroup?.(id) }] : []),
@@ -920,12 +987,12 @@ export function ProjectSidebar(props: Props) {
                       ? [{ label: "Delete", danger: true, run: () => props.onDeleteGroup?.(id) }]
                       : []),
                     ...(props.headerColours && props.onHeaderColour
-                      ? [headerColourRow(id, props.headerColours, props.onHeaderColour, project.groups?.find((g) => g.id === id)?.colour)]
+                      ? [headerColourRow(id, props.headerColours, props.onHeaderColour, project.groups?.find((g) => g.id === id)?.colour, openCustomColour)]
                       : []),
+                    ] : []),
                   ],
-                  (e) => chord(e, id, labelOf(id), topOrder, topOrder, moveGroup),
-                )
-              : {})}
+                  (e) => chord(e, id, labelOf(id), reorderRows, reorderRows, reorder),
+                )}
           >
             {ms && <FileText size={16} />}
             {id === "fragments" && <Layers size={16} />}
@@ -1266,9 +1333,7 @@ export function ProjectSidebar(props: Props) {
           ref={bottomGroupsContainer}
           aria-label="Project features"
         >
-          {order
-            .filter((id) => !isTop(id))
-            .map((id) => group(id, order.indexOf(id)))}
+          {bottomOrder.map((id, index) => group(id, index))}
         </nav>
         {menu && (
           <ContextMenu
@@ -1277,10 +1342,12 @@ export function ProjectSidebar(props: Props) {
             y={menu.y}
             label={menu.label}
             items={menu.items}
+            target={menu.target}
             viaKeyboard={menu.viaKeyboard}
             onClose={closeMenu}
           />
         )}
+        <input ref={customInput} type="color" className="visually-hidden" aria-label="Choose custom colour" tabIndex={-1} defaultValue="#000000" />
         <div className="visually-hidden" role="status" aria-live="polite">
           {announcement}
         </div>

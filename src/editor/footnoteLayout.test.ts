@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { assignPages, computeReserve } from "./footnoteLayout";
+import { assignPages, computeReserve, footnoteNumbersForSection } from "./footnoteLayout";
 
 describe("assignPages", () => {
   const pitch = 816 - 96 * 2 + 2 * 96 + 32;
@@ -50,5 +50,20 @@ describe("computeReserve", () => {
 
   it("caps the reserve", () => {
     expect(computeReserve([900], 432)).toBe(432);
+  });
+});
+
+describe("footnoteNumbersForSection", () => {
+  it("numbers unique references in document order and ignores repeats", () => {
+    expect(footnoteNumbersForSection({
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [
+          { type: "footnoteReference", attrs: { id: "a" } },
+          { type: "footnoteReference", attrs: { id: "a" } },
+        ] },
+        { type: "paragraph", content: [{ type: "footnoteReference", attrs: { id: "b" } }] },
+      ],
+    })).toEqual({ a: 1, b: 2 });
   });
 });

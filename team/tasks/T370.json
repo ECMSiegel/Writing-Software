@@ -1,0 +1,91 @@
+{
+  "id": "T370",
+  "title": "MIY MY23 -- Peek at a project",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY23 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY23.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src-tauri/src/peek.rs",
+    "src/library/Peek.tsx",
+    "src/library/peek.css",
+    "src/library/peek.test.ts",
+    "src/native/peek.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY23.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:43+00:00",
+  "claimed_at": "2026-12-01T21:41:13+00:00",
+  "updated_at": "2026-12-01T23:57:41+00:00",
+  "handoff": {
+    "by": "agent-e52e",
+    "at": "2026-12-01T21:39:13+00:00",
+    "text": "REJECT (Opus review, agent-e52e). Read-only open (SQLITE_OPEN_READ_ONLY via Store::read_only), UUID id check (Store::dir parses the id, so no path escape), no unwrap/panic on a damaged DB (every error returns Err), text-only rendering (React text nodes, no dangerouslySetInnerHTML), nothing mounted (ProjectLibrary.tsx and Outline.tsx contain no Peek reference), peek.css at 0 in layoutBudget.json, tokens exist, TSC clean, UNIT(peek.test.ts) 3/3, CARGO peek 2/2 (full run: 112 passed, 1 failed = search timing test, not this task). Two required changes, both named in the review brief:\n1. Store lock held during the read. peek.rs:22-24 keeps `state.0.lock()` alive for the whole of peek_from, so every save, load and mirror pass waits while a project is read. Take the connection in a short scope and drop the guard first, e.g. `let db = state.0.lock().map_err(..)?.read_only(&id)?;` and change peek_from to take the Connection (tests can call store.read_only(id) themselves).\n2. Whole project loaded into memory. peek.rs:31-54 selects every section's full `data` (rich-text content plus text), parses each into a serde Value and keeps every section's full text in a HashMap. Per row, compute the word count immediately and keep only (title, words); keep text only for header.order[0], clipped to 1,200 chars. Better still, have SQLite extract just the fields (`json_extract(data,'$.title')`, `json_extract(data,'$.text')`) so the content tree is never parsed. Add a cargo test that the opening comes from order[0] when it is not the first stored row (already covered) and keep the existing tests green.\nNotes (not blocking): (a) section list sent to the page is unbounded; fine for now, MY48 may cap it visually. (b) add a unit test that an opening/title containing `<b>x</b>` renders escaped, so the text-only promise is tested. (c) the command is sync, so Tauri runs it on the main thread; acceptable as the existing pattern. (d) No screenshots: positioning inside the window at any row is unproven until MY48 mounts it; MY48's reviewer must check light/dark and window edges. Plan differences: none noted by the worker; none found."
+  },
+  "review": {
+    "by": "agent-0b13",
+    "at": "2026-12-01T23:57:41+00:00",
+    "verdict": "approved",
+    "note": "Reviewed MY23 against plan and the prior rejection. Current implementation releases the Store mutex before querying and uses SQLite JSON field extraction so rich-text trees are not deserialized; opening follows manuscript order, clips to 1,200 Unicode characters, and the preview renders text nodes. Fresh checks: npx vitest run src/layoutPrimitives.test.ts src/library/peek.test.ts --reporter=dot passed 6/6; CARGO(peek) passed 4/4; rustfmt --edition 2021 --check src-tauri/src/peek.rs passed. The Projects-page mount and light/dark/window-edge screenshots are explicitly deferred to MY48 by ruling #822. Approved."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:43+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:38:26+00:00",
+      "agent": "agent-7aef",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:38:37+00:00",
+      "agent": "agent-7aef",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:06:39+00:00",
+      "agent": "agent-7aef",
+      "event": "review requested",
+      "note": "Implemented the read-only native peek query, browser preview mapper, and isolated Popover component. UNIT: src/library/peek.test.ts = 3 passed; BUDGET + peek unit = 6 passed; CARGO(peek) = 2 passed. npx vite build fallback passed; npm run build/tsc is blocked only by external TS2322 in src/editor/tables.test.ts. rustfmt on peek.rs and scoped diff check pass. Screenshot not taken per coordinator rule requiring owner's go; component remains unmounted until MY48. See notes/MY23.md."
+    },
+    {
+      "at": "2026-12-01T21:39:13+00:00",
+      "agent": "agent-e52e",
+      "event": "rejected",
+      "note": "REJECT (Opus review, agent-e52e). Read-only open (SQLITE_OPEN_READ_ONLY via Store::read_only), UUID id check (Store::dir parses the id, so no path escape), no unwrap/panic on a damaged DB (every error returns Err), text-only rendering (React text nodes, no dangerouslySetInnerHTML), nothing mounted (ProjectLibrary.tsx and Outline.tsx contain no Peek reference), peek.css at 0 in layoutBudget.json, tokens exist, TSC clean, UNIT(peek.test.ts) 3/3, CARGO peek 2/2 (full run: 112 passed, 1 failed = search timing test, not this task). Two required changes, both named in the review brief:\n1. Store lock held during the read. peek.rs:22-24 keeps `state.0.lock()` alive for the whole of peek_from, so every save, load and mirror pass waits while a project is read. Take the connection in a short scope and drop the guard first, e.g. `let db = state.0.lock().map_err(..)?.read_only(&id)?;` and change peek_from to take the Connection (tests can call store.read_only(id) themselves).\n2. Whole project loaded into memory. peek.rs:31-54 selects every section's full `data` (rich-text content plus text), parses each into a serde Value and keeps every section's full text in a HashMap. Per row, compute the word count immediately and keep only (title, words); keep text only for header.order[0], clipped to 1,200 chars. Better still, have SQLite extract just the fields (`json_extract(data,'$.title')`, `json_extract(data,'$.text')`) so the content tree is never parsed. Add a cargo test that the opening comes from order[0] when it is not the first stored row (already covered) and keep the existing tests green.\nNotes (not blocking): (a) section list sent to the page is unbounded; fine for now, MY48 may cap it visually. (b) add a unit test that an opening/title containing `<b>x</b>` renders escaped, so the text-only promise is tested. (c) the command is sync, so Tauri runs it on the main thread; acceptable as the existing pattern. (d) No screenshots: positioning inside the window at any row is unproven until MY48 mounts it; MY48's reviewer must check light/dark and window edges. Plan differences: none noted by the worker; none found."
+    },
+    {
+      "at": "2026-12-01T21:41:13+00:00",
+      "agent": "agent-e3f0",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:41:29+00:00",
+      "agent": "agent-e3f0",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:51:55+00:00",
+      "agent": "agent-e3f0",
+      "event": "review requested",
+      "note": "Repaired MY23 Opus findings: take and release the store mutex when opening the read-only Connection, then query only title/text with SQLite json_extract and compute each row count without retaining all text. Added mutex-release and deep-content tests. Fail-first: legacy parser caused the new test to fail with recursion limit exceeded at column 2038. Pass: scripts/test-slot.sh --slot1 cargo test --locked --offline --manifest-path src-tauri/Cargo.toml --jobs 1 peek -- --test-threads=1 => 4 passed, 0 failed. UNIT: npx vitest run src/library/peek.test.ts --maxWorkers=1 --reporter=dot => 3 passed. rustfmt and T370 git diff checks pass. Awaiting Opus review; no native run or new screenshot."
+    },
+    {
+      "at": "2026-12-01T23:57:41+00:00",
+      "agent": "agent-0b13",
+      "event": "approved",
+      "note": "Reviewed MY23 against plan and the prior rejection. Current implementation releases the Store mutex before querying and uses SQLite JSON field extraction so rich-text trees are not deserialized; opening follows manuscript order, clips to 1,200 Unicode characters, and the preview renders text nodes. Fresh checks: npx vitest run src/layoutPrimitives.test.ts src/library/peek.test.ts --reporter=dot passed 6/6; CARGO(peek) passed 4/4; rustfmt --edition 2021 --check src-tauri/src/peek.rs passed. The Projects-page mount and light/dark/window-edge screenshots are explicitly deferred to MY48 by ruling #822. Approved."
+    }
+  ]
+}

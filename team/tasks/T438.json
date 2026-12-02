@@ -1,0 +1,85 @@
+{
+  "id": "T438",
+  "title": "MIY MY11d -- Undo restores comments exactly; toolbar Undo reaches the undo stack",
+  "description": "From the Opus audit of T429 and owner answer (17) item 2. (1) An app-level undo restores the whole earlier project but runs through withCommentRevisions, which marks comments in changed sections detached: make the undo restore skip comment remapping so comments return exactly as they were (src/undo/stack.ts and its call in src/App.tsx); unit test and one Playwright case (comment on a passage, delete a footnote in that section with Backspace, undo: the comment is still attached). (2) src/toolbar/groups/history.tsx disables Undo on !editor.can().undo(), so after a delete with no typing history the toolbar button cannot reach the undo stack: enable it when either the editor or the app-level stack can undo. (3) Hardening: appCtx().project read at call time (getter over current.current). Do not weaken the revision checks. Depends on T430 (src/App.tsx). Any agent; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T430"
+  ],
+  "files": [
+    "src/undo/stack.ts",
+    "src/undo/stack.test.ts",
+    "src/toolbar/groups/history.tsx",
+    "src/App.tsx",
+    "tests/my-undo.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY11d.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T04:19:18+00:00",
+  "claimed_at": "2026-12-02T10:00:08+00:00",
+  "updated_at": "2026-12-02T10:10:31+00:00",
+  "handoff": {
+    "by": "agent-ac4b",
+    "at": "2026-12-02T09:59:44+00:00",
+    "text": "Fixes in src/undo/stack.ts, src/App.tsx (mutate restore flag, appCtx getter), src/toolbar/groups/history.tsx. Unit test passes (fail-first shown). Toolbar browser case: fail-first shown, passes. Comment browser case (MY11d Backspace footnote + undo): still failing on fixed build because Backspace marker delete is not undone by the app-level stack; see docs/agent-work/2026-12-01-make-it-yours/notes/MY11d.md. Final six-spec run: 55 passed, 1 failed (that case). Next worker: pick an app-level footnote delete path for the comment case."
+  },
+  "review": {
+    "by": "agent-4350",
+    "at": "2026-12-02T10:10:31+00:00",
+    "verdict": "approved",
+    "note": "APPROVED (Opus). Bypass in mutate (App.tsx:616): only undoLast (src/undo/stack.ts:90) sets restore. AppContext.mutate is typed {label?, undo?} (context.ts:44), so an action writing {restore:true} as a literal gets a type error; stack.ts gets through only by passing a RestoreOptions variable. The undo entry stores the WHOLE before-project (UndoEntry.before: Project), not pieces, and undoLast refuses and clears unless project.revision === entry.after. Every editor keystroke moves the revision, so the restore is exactly the project before the change with nothing typed since, and its comment anchors match its own text. The as-is path still raises the revision, still goes through apply/SaveQueue, and still hits the remount check (if !edit, after apply) plus onUndone remount and the epoch guard. validateProject is not called in mutate for any change, so nothing changed there. Split/merge undo and restoreEntry/restoreVersion are unaffected; undo of a merge now brings comments back attached (it used to detach them). Toolbar Undo now runs edit.undo, the same action Cmd+Z runs, with the same editor-newer-than-stack decision (undo.ts:13-25). At HEAD it called a non-existent \"undo\" id. The appCtx project getter was needed: the toolbar holds the ctx built at render, and undoLast with an older revision would clearUndo the whole stack. Other holders now read live; only activeEntryId is still a value. Tests: the footnote-from-Notes case is a real reproduction (section stays, its text changes, fails on old code), so no extra merge case is required. Ignoring anchor.entryRevision: acceptable, because the baseline is taken before the footnote insert, which itself moves the revision. Recommended tightening (not blocking): also capture the comment right before Delete and compare it exactly, entryRevision included. FOLLOW-UP (recommend, not blocking): restore puts contentRevision back DOWN, so after undo plus typing a revision number repeats with different text (ABA). Every check found uses the live selection or a quote, so no harm was found. Cleaner: on restore, give changed entries contentRevision = current+1 and move their attached annotations to that revision. Ran: tsc -b clean; vitest src/undo src/organization commentAnchors 87 passed; slot: my-undo, housekeeping, comments, my-split-merge, revisions, split-view, my-defects-app, of1-text-notes, footnotes 71 passed, 0 failed."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T04:19:18+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:45:54+00:00",
+      "agent": "agent-ac4b",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:45:58+00:00",
+      "agent": "agent-ac4b",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:59:44+00:00",
+      "agent": "agent-ac4b",
+      "event": "handoff",
+      "note": "Fixes in src/undo/stack.ts, src/App.tsx (mutate restore flag, appCtx getter), src/toolbar/groups/history.tsx. Unit test passes (fail-first shown). Toolbar browser case: fail-first shown, passes. Comment browser case (MY11d Backspace footnote + undo): still failing on fixed build because Backspace marker delete is not undone by the app-level stack; see docs/agent-work/2026-12-01-make-it-yours/notes/MY11d.md. Final six-spec run: 55 passed, 1 failed (that case). Next worker: pick an app-level footnote delete path for the comment case."
+    },
+    {
+      "at": "2026-12-02T10:00:08+00:00",
+      "agent": "agent-2e65",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T10:00:09+00:00",
+      "agent": "agent-2e65",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T10:06:50+00:00",
+      "agent": "agent-2e65",
+      "event": "review requested",
+      "note": "MY11d. Fixes: src/undo/stack.ts (undo restore passes {restore:true}), src/App.tsx (mutate skips comment remap for restore; appCtx project getter), src/toolbar/groups/history.tsx (Undo enabled when app stack can undo). Unit test fails on old code and passes now. Browser: footnote-from-Notes comment case fails on old (status detached) and passes now; section-with-comment case passes both (regression guard only). Six-spec run: 57 passed, 0 failed. tsc -b exit 0. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY11d.md"
+    },
+    {
+      "at": "2026-12-02T10:10:31+00:00",
+      "agent": "agent-4350",
+      "event": "approved",
+      "note": "APPROVED (Opus). Bypass in mutate (App.tsx:616): only undoLast (src/undo/stack.ts:90) sets restore. AppContext.mutate is typed {label?, undo?} (context.ts:44), so an action writing {restore:true} as a literal gets a type error; stack.ts gets through only by passing a RestoreOptions variable. The undo entry stores the WHOLE before-project (UndoEntry.before: Project), not pieces, and undoLast refuses and clears unless project.revision === entry.after. Every editor keystroke moves the revision, so the restore is exactly the project before the change with nothing typed since, and its comment anchors match its own text. The as-is path still raises the revision, still goes through apply/SaveQueue, and still hits the remount check (if !edit, after apply) plus onUndone remount and the epoch guard. validateProject is not called in mutate for any change, so nothing changed there. Split/merge undo and restoreEntry/restoreVersion are unaffected; undo of a merge now brings comments back attached (it used to detach them). Toolbar Undo now runs edit.undo, the same action Cmd+Z runs, with the same editor-newer-than-stack decision (undo.ts:13-25). At HEAD it called a non-existent \"undo\" id. The appCtx project getter was needed: the toolbar holds the ctx built at render, and undoLast with an older revision would clearUndo the whole stack. Other holders now read live; only activeEntryId is still a value. Tests: the footnote-from-Notes case is a real reproduction (section stays, its text changes, fails on old code), so no extra merge case is required. Ignoring anchor.entryRevision: acceptable, because the baseline is taken before the footnote insert, which itself moves the revision. Recommended tightening (not blocking): also capture the comment right before Delete and compare it exactly, entryRevision included. FOLLOW-UP (recommend, not blocking): restore puts contentRevision back DOWN, so after undo plus typing a revision number repeats with different text (ABA). Every check found uses the live selection or a quote, so no harm was found. Cleaner: on restore, give changed entries contentRevision = current+1 and move their attached annotations to that revision. Ran: tsc -b clean; vitest src/undo src/organization commentAnchors 87 passed; slot: my-undo, housekeeping, comments, my-split-merge, revisions, split-view, my-defects-app, of1-text-notes, footnotes 71 passed, 0 failed."
+    }
+  ]
+}

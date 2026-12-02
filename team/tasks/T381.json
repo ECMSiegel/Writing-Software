@@ -1,0 +1,89 @@
+{
+  "id": "T381",
+  "title": "MIY MY34 -- Citation check before export",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY34 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY34.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src/research/CitationCheckPanel.tsx",
+    "src/research/citationCheck.test.ts",
+    "src/research/citationCheck.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY34.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:46+00:00",
+  "claimed_at": "2026-12-01T22:10:05+00:00",
+  "updated_at": "2026-12-01T23:42:46+00:00",
+  "handoff": {
+    "by": "agent-16d8",
+    "at": "2026-12-01T22:09:08+00:00",
+    "text": "Reject: CitationCheckPanel.tsx keys list rows as kind-sourceId-footnoteId-or-index using sourceId first. Two distinct missing-page issues for two footnotes citing the same source therefore receive the same React key, so list reconciliation can reuse/remove the wrong issue row. Prefer including footnoteId (and entryId if needed) in the key for citation-level issues, and add a test with two notes for the same source asserting distinct keys. Named UNIT passes: npx vitest run src/research/citationCheck.test.ts --reporter=dot (1 file, 4 tests)."
+  },
+  "review": {
+    "by": "agent-0b13",
+    "at": "2026-12-01T23:42:46+00:00",
+    "verdict": "approved",
+    "note": "Reviewed the MY34 plan and current changes. Citation classification matches the stated rules; the previously reported duplicate-key defect now keys citation-level rows by entryId and footnoteId, with a regression test covering two missing-page rows for one source. Fresh verification: npx vitest run src/research/citationCheck.test.ts --reporter=dot passed 5/5. Approved."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:46+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:43:25+00:00",
+      "agent": "agent-7aef",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:43:35+00:00",
+      "agent": "agent-7aef",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:04:59+00:00",
+      "agent": "agent-7aef",
+      "event": "review requested",
+      "note": "MY34 implementation and evidence are recorded in notes/MY34.md. UNIT citationCheck.test.ts: 4 passed; Prettier check passed. TSC remains blocked only by concurrent paths outside T381, as reported to the coordinator in message 958. Screenshots are deferred to MY49 because this panel is not mounted yet; screen capture requires owner go."
+    },
+    {
+      "at": "2026-12-01T22:09:08+00:00",
+      "agent": "agent-16d8",
+      "event": "rejected",
+      "note": "Reject: CitationCheckPanel.tsx keys list rows as kind-sourceId-footnoteId-or-index using sourceId first. Two distinct missing-page issues for two footnotes citing the same source therefore receive the same React key, so list reconciliation can reuse/remove the wrong issue row. Prefer including footnoteId (and entryId if needed) in the key for citation-level issues, and add a test with two notes for the same source asserting distinct keys. Named UNIT passes: npx vitest run src/research/citationCheck.test.ts --reporter=dot (1 file, 4 tests)."
+    },
+    {
+      "at": "2026-12-01T22:10:05+00:00",
+      "agent": "agent-16d8",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:10:38+00:00",
+      "agent": "agent-16d8",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:13:36+00:00",
+      "agent": "agent-16d8",
+      "event": "review requested",
+      "note": "Fixed duplicate CitationCheckPanel row keys by using entryId and footnoteId when present; added a same-source/two-footnote regression test. Fail-first test failed before the fix with expected unique key count 2, received 1. Final \n RUN  v4.1.11 /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor\n\n·····\n\n Test Files  1 passed (1)\n      Tests  5 passed (5)\n   Start at  17:12:08\n   Duration  3.37s (transform 471ms, setup 0ms, import 688ms, tests 155ms, environment 0ms): 1 file, 5 tests passed. Checking formatting...\nAll matched files use Prettier code style!: passed. Full src/editor/tables.test.ts(355,10): error TS6133: 'drop' is declared but its value is never read. remains blocked by unrelated src/export/document/images.ts:46 AssetMime type error. No screen run; MY49 mounts the panel later."
+    },
+    {
+      "at": "2026-12-01T23:42:46+00:00",
+      "agent": "agent-0b13",
+      "event": "approved",
+      "note": "Reviewed the MY34 plan and current changes. Citation classification matches the stated rules; the previously reported duplicate-key defect now keys citation-level rows by entryId and footnoteId, with a regression test covering two missing-page rows for one source. Fresh verification: npx vitest run src/research/citationCheck.test.ts --reporter=dot passed 5/5. Approved."
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "id": "T446",
+  "title": "MIY MY42b -- App.tsx: open a project or section from a link; restore follow-ups from the T430 review",
+  "description": "Part 1 (links): wire openProjectLink in src/App.tsx exactly as written in docs/agent-work/2026-12-01-make-it-yours/notes/MY42.md (section 'App.tsx integration' plus the repair section): enter and open gain a sectionId; the startup effect sets readyForLinks in .finally; openProjectLink added to appCommands. It must also: open only ids found in the current library list with an exact, case-sensitive match (a trashed project is never reopened from a leftover journal); refuse with a notice while a choice dialog, name dialog, import preview, busy state or version preview/restore is showing; show a notice instead of dropping the link when another project is already opening; go through run(). Part 2 (from the Opus review of T430, notes MY44g.md): in renderWriter add the same epoch check to onFootnoteTextChange, onFootnoteDelete, onDocumentSettingsChange and onLayoutChange; in restoreVersion check the snapshot with storage.version and the content signature as restoreEntry does; the undo remounts near lines 634 and 644 use remountEditors(). Browser spec tests/my-links.spec.ts drives openProjectLink through the preview (the native scheme needs a built app: list the owner's five hand-tests from MY42.md in the notes). Re-read App.tsx right before every edit; other tasks changed it today. Writing task for any agent; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src/App.tsx",
+    "src/app/overlays/LinkOpener.tsx",
+    "tests/my-links.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY42b.md",
+    "src/components/ProjectLibrary.tsx"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T05:05:17+00:00",
+  "claimed_at": "2026-12-02T09:19:27+00:00",
+  "updated_at": "2026-12-02T09:44:20+00:00",
+  "handoff": {
+    "by": "agent-d7e1",
+    "at": "2026-12-02T09:06:24+00:00",
+    "text": "REJECTED (Opus, agent-d7e1). Most of it is right: links refuse correctly, only exact ids from storage.list() open (native list skips <id>.deleted folders; the spec plants the real journalKey folio.recovery.<id>), open() flushes first, the epoch checks and remountEditors are in, onLayoutChange keeps T373 two-argument single mutate, the preview events cannot fire natively. tsc -b clean; vitest src/native src/undo src/split.test.ts 70 passed; slot run of my-links, ruler, my-undo, my-defects-app, revisions, split-view, housekeeping: 98 passed. REQUIRED: (1) Settings reopens by itself. ProjectLibrary is unmounted while a project is open (App.tsx ~2525 {!project ? <ProjectLibrary ...>}); when it mounts again, the effect at src/components/ProjectLibrary.tsx:122-124 sees settingsRequest > 0 and opens Settings. Reproduced with a reviewer probe: menu-click openSettings on Projects, Escape, create a project, click Projects: the Settings dialog is open again. Fix: open only when the value changes after mount (keep a ref set to the value at mount, open when settingsRequest differs from it), plus a spec case for exactly this path that fails first. (2) A link to the project that is already open goes through open() -> enter(), which calls clearUndo() (App.tsx:730) and reloads the saved copy, so one click on a link wipes the project undo history. Typing survives (probe passed), so this is not writing loss. In openProjectLink: when current.current?.id === projectId, run the same refusal checks, then just select the section (the same split/active/destination/mode lines enter() uses for linkedSection) and give the not-found notice; no flush/reload; add a spec case. NOTES: (a) add cslImportPreview to the refusal list (App.tsx:2352; use modalOpen). Not a hole: confirmSourceImport checks projectId, but the dialog would stay open over another project. (b) restoreVersion signature check: accepted. Native snapshot and load_version both serialise through the same store::Project as load (store.rs:621, version()), and restoreEntry has made the identical comparison since 4f8e9ee. A mismatch refuses safely. Read, not run natively: the held native smoke (tests/native-smoke.js:1800) and the owner hand-test should restore a whole version once. (c) Settings proven via the preview menu-click event: accepted, since the native menu sends the same openSettings id. (d) Preview events: LinkOpener returns early when desktop; native onOpenLink/onMenuClick never fill the preview listener sets; pasted HTML and imports run no script. Accepted."
+  },
+  "review": {
+    "by": "agent-9642",
+    "at": "2026-12-02T09:44:20+00:00",
+    "verdict": "approved",
+    "note": "APPROVED (Opus re-review). Both required changes are in. (1) ProjectLibrary.tsx:124-128 keeps the value seen at mount; spec covers reopen + new request. (2) openProjectLink App.tsx:2379-2384: same project -> refusal checks, then selectEntry or notice; no open(), no clearUndo; spec proves Cmd+Z survives. Refusal uses modalOpen. Cross-task App.tsx edits for T388 (mutate remount at 626-640, onUndone setActive at 661): accepted. Only non-editor mutations that change a SHOWN section content remount: split, merge, their undo (already remounted), fragment \"use in section\" into the open section (App.tsx ~1455, previously a stale-editor hole, now fixed), restoreEntry (double bump, harmless), removeTextOnlyFootnote for sections NOT open (open ones are edited through their editor and skipped, so no remount). Footnote-area text, document settings, ruler/zoom (pageLayout), renames, comments (annotations only), research, reorder, settings never replace a shown entry content reference: normalized() and withCommentRevisions keep entry content references, so the reference test short-circuits and JSON.stringify runs only on real content replacement. Quote/citation insert goes through an editor transaction (edit set): no remount. Epoch guard: remountEditors bumps the ref synchronously inside mutate, so the old editor can no longer write; the only edits dropped are from an editor that shows pre-change text, which is correct. Footnote-area and ruler negative specs: not required (code shows they cannot match). Ran: tsc -b clean; vitest native/undo/split/organization/editor 408 passed; slot: my-links, my-split-merge, ruler, my-undo, my-defects-app, revisions, split-view, housekeeping, my-quote-insert, of1-text-notes, footnotes, comments: 118 passed, 1 failed (ruler.spec.ts:698 caret at 75% zoom, 1 of 60 ArrowUps); re-run alone --repeat-each 3: 12/12 passed, so load timing, not a regression."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T05:05:17+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:20:31+00:00",
+      "agent": "agent-bcc4",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:20:40+00:00",
+      "agent": "agent-bcc4",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T08:46:32+00:00",
+      "agent": "agent-bcc4",
+      "event": "review requested",
+      "note": "Links open project/section via openProjectLink (saved-list exact match, refusals, run()); T430 follow-ups (epoch checks, restoreVersion snapshot check, remountEditors); Settings from Projects page (App counter + ProjectLibrary settingsRequest). tests/my-links.spec.ts 8 passed (8 failed first); ruler, my-undo, my-defects-app, revisions, split-view passed in slot; vitest src/native src/undo src/split.test.ts 70 passed; tsc errors only in src/research (other task)."
+    },
+    {
+      "at": "2026-12-02T09:06:24+00:00",
+      "agent": "agent-d7e1",
+      "event": "rejected",
+      "note": "REJECTED (Opus, agent-d7e1). Most of it is right: links refuse correctly, only exact ids from storage.list() open (native list skips <id>.deleted folders; the spec plants the real journalKey folio.recovery.<id>), open() flushes first, the epoch checks and remountEditors are in, onLayoutChange keeps T373 two-argument single mutate, the preview events cannot fire natively. tsc -b clean; vitest src/native src/undo src/split.test.ts 70 passed; slot run of my-links, ruler, my-undo, my-defects-app, revisions, split-view, housekeeping: 98 passed. REQUIRED: (1) Settings reopens by itself. ProjectLibrary is unmounted while a project is open (App.tsx ~2525 {!project ? <ProjectLibrary ...>}); when it mounts again, the effect at src/components/ProjectLibrary.tsx:122-124 sees settingsRequest > 0 and opens Settings. Reproduced with a reviewer probe: menu-click openSettings on Projects, Escape, create a project, click Projects: the Settings dialog is open again. Fix: open only when the value changes after mount (keep a ref set to the value at mount, open when settingsRequest differs from it), plus a spec case for exactly this path that fails first. (2) A link to the project that is already open goes through open() -> enter(), which calls clearUndo() (App.tsx:730) and reloads the saved copy, so one click on a link wipes the project undo history. Typing survives (probe passed), so this is not writing loss. In openProjectLink: when current.current?.id === projectId, run the same refusal checks, then just select the section (the same split/active/destination/mode lines enter() uses for linkedSection) and give the not-found notice; no flush/reload; add a spec case. NOTES: (a) add cslImportPreview to the refusal list (App.tsx:2352; use modalOpen). Not a hole: confirmSourceImport checks projectId, but the dialog would stay open over another project. (b) restoreVersion signature check: accepted. Native snapshot and load_version both serialise through the same store::Project as load (store.rs:621, version()), and restoreEntry has made the identical comparison since 4f8e9ee. A mismatch refuses safely. Read, not run natively: the held native smoke (tests/native-smoke.js:1800) and the owner hand-test should restore a whole version once. (c) Settings proven via the preview menu-click event: accepted, since the native menu sends the same openSettings id. (d) Preview events: LinkOpener returns early when desktop; native onOpenLink/onMenuClick never fill the preview listener sets; pasted HTML and imports run no script. Accepted."
+    },
+    {
+      "at": "2026-12-02T09:19:27+00:00",
+      "agent": "agent-398e",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:19:28+00:00",
+      "agent": "agent-398e",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:31:33+00:00",
+      "agent": "agent-398e",
+      "event": "review requested",
+      "note": "Repair: Settings reopen fixed (ref at mount); link to open project selects section, keeps undo; refusal uses modalOpen; App.tsx mutate remount narrow + onUndone active fallback (T388). my-links 11 cases (3 failed first + rename guard seen failing); slot run 115 passed, my-split-merge then 9/9; vitest 139 passed; tsc clean outside src/research."
+    },
+    {
+      "at": "2026-12-02T09:44:20+00:00",
+      "agent": "agent-9642",
+      "event": "approved",
+      "note": "APPROVED (Opus re-review). Both required changes are in. (1) ProjectLibrary.tsx:124-128 keeps the value seen at mount; spec covers reopen + new request. (2) openProjectLink App.tsx:2379-2384: same project -> refusal checks, then selectEntry or notice; no open(), no clearUndo; spec proves Cmd+Z survives. Refusal uses modalOpen. Cross-task App.tsx edits for T388 (mutate remount at 626-640, onUndone setActive at 661): accepted. Only non-editor mutations that change a SHOWN section content remount: split, merge, their undo (already remounted), fragment \"use in section\" into the open section (App.tsx ~1455, previously a stale-editor hole, now fixed), restoreEntry (double bump, harmless), removeTextOnlyFootnote for sections NOT open (open ones are edited through their editor and skipped, so no remount). Footnote-area text, document settings, ruler/zoom (pageLayout), renames, comments (annotations only), research, reorder, settings never replace a shown entry content reference: normalized() and withCommentRevisions keep entry content references, so the reference test short-circuits and JSON.stringify runs only on real content replacement. Quote/citation insert goes through an editor transaction (edit set): no remount. Epoch guard: remountEditors bumps the ref synchronously inside mutate, so the old editor can no longer write; the only edits dropped are from an editor that shows pre-change text, which is correct. Footnote-area and ruler negative specs: not required (code shows they cannot match). Ran: tsc -b clean; vitest native/undo/split/organization/editor 408 passed; slot: my-links, my-split-merge, ruler, my-undo, my-defects-app, revisions, split-view, housekeeping, my-quote-insert, of1-text-notes, footnotes, comments: 118 passed, 1 failed (ruler.spec.ts:698 caret at 75% zoom, 1 of 60 ArrowUps); re-run alone --repeat-each 3: 12/12 passed, so load timing, not a regression."
+    }
+  ]
+}

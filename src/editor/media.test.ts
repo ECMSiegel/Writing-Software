@@ -2,7 +2,16 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { Node as PMNode } from "@tiptap/pm/model";
 import { documentExtensions } from "./extensions";
-import { Image, setImageSourceResolver } from "./media";
+import { Image, setImageSourceResolver, resizedWidth, steppedWidth, captionText } from "./media";
+import * as mediaFunctions from "./media";
+import { paginate, type Line } from "../export/pdf/geometry";
+import { createBlockLines } from "../export/pdf/tables";
+import { createText } from "../export/pdf/text";
+import { createParagraph } from "../export/docx/runs";
+import { defaultDocumentSettings } from "../research/types";
+import { newProject } from "../model";
+import { documentBlocks } from "../export/document";
+import { image as exportImage, imageAssets, PNG_ID } from "../export/media-fixtures";
 
 // No DOM library is installed, so HTML parsing is checked through the schema's parse
 // rules (what ProseMirror's DOMParser runs) using small stand-in elements.
@@ -27,7 +36,7 @@ const table2x2: JSONContent = {
     { type: "tableRow", content: [cell("tableCell", "1"), cell("tableCell", "2")] },
   ],
 };
-const image: JSONContent = { type: "image", attrs: { assetId: ID, alt: "A cat", title: null, width: 100, height: 50 } };
+const image: JSONContent = { type: "image", attrs: { assetId: ID, alt: "A cat", title: null, width: 100, height: 50, caption: null } };
 
 function shape(editor: Editor) {
   const rows: string[][] = [];
@@ -201,5 +210,200 @@ describe("table nodes", () => {
     expect(selectedText(editor)).toBe("1");
     press(editor, "Shift-Tab");
     expect(selectedText(editor)).toBe("B");
+  });
+});
+
+describe("image caption and resize (MY29)", () => {
+  it("keeps a caption string, defaults to null, and writes a figcaption", () => {
+    const editor = make({ type: "doc", content: [image, { ...image, attrs: { ...image.attrs, caption: "Figure 1" } }] });
+    const [plain, captioned] = editor.getJSON().content!;
+    expect(plain.attrs!.caption).toBeNull();
+    expect(captioned.attrs!.caption).toBe("Figure 1");
+    const spec = editor.schema.nodes.image.spec;
+    const dom = (n: PMNode) => JSON.stringify(spec.toDOM!(n));
+    expect(dom(editor.state.doc.child(0))).not.toContain("figcaption");
+    expect(dom(editor.state.doc.child(1))).toContain('"figcaption"');
+    expect(dom(editor.state.doc.child(1))).toContain("Figure 1");
+  });
+
+  it("reads a caption back from a figcaption element", () => {
+    const attr = make().schema.nodes.image.spec.attrs!.caption as { default: unknown };
+    expect(attr.default).toBeNull();
+    const figure = (cap: string | null) =>
+      ({
+        tagName: "FIGURE",
+        getAttribute: () => null,
+        querySelector: (sel: string) => (sel === "figcaption" && cap !== null ? { textContent: cap } : null),
+      }) as unknown as HTMLElement;
+    const ext = Image.config.addAttributes!.call({ name: "image", options: {}, storage: {}, parent: undefined } as never) as Record<string, { parseHTML: (el: HTMLElement) => unknown }>;
+    expect(ext.caption.parseHTML(figure("Figure 1"))).toBe("Figure 1");
+    expect(ext.caption.parseHTML(figure(null))).toBeNull();
+    expect(ext.caption.parseHTML(figure(""))).toBeNull();
+  });
+
+  it("resizedWidth follows the drag, never passes the column, never goes below the minimum", () => {
+    expect(resizedWidth(200, 50, 600)).toBe(250);
+    expect(resizedWidth(200, -50, 600)).toBe(150);
+    expect(resizedWidth(500, 400, 600)).toBe(600);
+    expect(resizedWidth(200, -900, 600)).toBe(24);
+    expect(resizedWidth(200, 10.4, 600)).toBe(210);
+  });
+
+  it("converts pointer travel from drawn pixels into the layout zoom", () => {
+    expect(mediaFunctions.pointerDeltaInLayoutPixels(150, 1.5)).toBe(100);
+    expect(mediaFunctions.imageDragScale(1.5, true, 200, 200)).toBe(1.5);
+    expect(mediaFunctions.imageDragScale(1.5, false, 300, 200)).toBe(1.5);
+  });
+
+  it("uses the stored image width when the image file has no measurable width", () => {
+    expect(mediaFunctions.imageResizeStartWidth(0, 240)).toBe(240);
+    expect(mediaFunctions.imageResizeStartWidth(160, 240)).toBe(160);
+    expect(mediaFunctions.imageResizeStartWidth(0, null)).toBe(0);
+  });
+
+  it("exports the caption centred under the image, one size smaller than the body", () => {
+    const p = newProject("Captions");
+    p.entries[0].content = { type: "doc", content: [exportImage(PNG_ID, { caption: "Figure 1" }), exportImage(PNG_ID)] };
+    const d = documentBlocks(p, imageAssets());
+    const blocks = d.blocks.filter((b) => b.kind !== "heading");
+    expect(blocks.map((b) => b.kind)).toEqual(["image", "paragraph", "image"]);
+    expect(blocks[1]).toMatchObject({ align: "center", runs: [{ text: "Figure 1", fontSize: d.settings.fontSize - 1 }] });
+  });
+
+  it("an image wider than the column is still fitted to it, with or without a caption", () => {
+    const p = newProject("Wide");
+    p.entries[0].content = { type: "doc", content: [exportImage(PNG_ID, { width: 5000, caption: "x" })] };
+    const d = documentBlocks(p, imageAssets());
+    const img = d.blocks.find((b) => b.kind === "image")!;
+    expect(img.image!.width).toBeLessThanOrEqual(612 - d.settings.marginInches * 144 + 0.001);
+  });
+});
+
+describe("image repairs (T376 review)", () => {
+  const body = (caption?: string, width = 200) => {
+    const p = newProject("Repair");
+    p.entries[0].content = { type: "doc", content: [exportImage(PNG_ID, { width, height: 5000, caption })] };
+    const d = documentBlocks(p, imageAssets());
+    return { d, blocks: d.blocks.filter((b) => b.kind !== "heading") };
+  };
+
+  it("the caption is not indented even with the first-line indent on", () => {
+    const { d, blocks } = body("Figure 1");
+    expect(d.settings.firstLineIndent).toBe(true);
+    expect(blocks[1].firstLineIndent).toBe(0);
+  });
+
+  it("a caption of only spaces is the same as none", () => {
+    expect(captionText("   ")).toBeNull();
+    expect(captionText("")).toBeNull();
+    expect(captionText(" Figure ")).toBe(" Figure ");
+    expect(body("   ").blocks.map((b) => b.kind)).toEqual(["image"]);
+  });
+
+  it("a captioned image keeps room and stays with its caption; an uncaptioned one is unchanged", () => {
+    const withCaption = body("Figure 1");
+    const without = body();
+    const [image, caption] = withCaption.blocks;
+    expect(image.keepNext).toBe(true);
+    expect(without.blocks[0].keepNext).toBeUndefined();
+    const full = without.blocks[0].image!.height;
+    expect(image.image!.height).toBeLessThan(full);
+    // image + its 12 pt padding + the caption's room fit the text height
+    const s = withCaption.d.settings;
+    const room = (s.fontSize - 1) * s.lineSpacing * 2;
+    expect(image.image!.height + 12 + room).toBeLessThanOrEqual(full + 0.001);
+    expect(caption.kind).toBe("paragraph");
+  });
+
+  it("PDF pagination keeps a keepNext line with its follower, and never starts a page with the follower", () => {
+    const line = (height: number, keepNext = false) => ({ runs: [], height, notes: [], keepNext });
+    const heights = (pages: ReturnType<typeof paginate>) => pages.map((p) => p.lines.map((l) => l.height));
+    // pair fits the page: image and caption share it
+    expect(heights(paginate([line(90, true), line(20)], () => 0, 110))).toEqual([[90, 20]]);
+    // pair does not fit what is left of the page: both move on together
+    expect(heights(paginate([line(10), line(90, true), line(20)], () => 0, 110))).toEqual([[10], [90, 20]]);
+    // without keepNext the follower is orphaned onto the next page
+    expect(heights(paginate([line(10), line(90), line(20)], () => 0, 100))).toEqual([[10, 90], [20]]);
+  });
+
+  it("a full-height image and a two-line caption land on one PDF page (real layout path)", () => {
+    const captionText = `Figure 1 ${"caption ".repeat(10)}`;
+    const p = newProject("Pair");
+    p.entries[0].content = {
+      type: "doc",
+      content: [
+        ...Array.from({ length: 10 }, (_, i) => ({ type: "paragraph", content: [{ type: "text", text: `Before ${i}` }] })),
+        exportImage(PNG_ID, { width: 200, height: 5000, caption: captionText }),
+      ],
+    };
+    const d = documentBlocks(p, imageAssets());
+    const s = d.settings;
+    const height = 648;
+    const wrap = createText(
+      s,
+      s.fontSize,
+      468,
+      (() => ({ widthOfTextAtSize: (text: string, size: number) => text.length * size * 0.5 })) as never,
+      () => new Error("unexpected text-shaping error"),
+    ).wrap;
+    const { blockLines } = createBlockLines(s, s.fontSize, 468, height, wrap as never, () => "", (r) => [r]);
+    const lines = d.blocks.flatMap((b) => blockLines(b));
+    const pages = paginate(lines, () => 0, height);
+    const where = (pred: (l: Line) => boolean) => pages.findIndex((pg) => pg.lines.some(pred));
+    const imagePage = where((l) => !!l.image);
+    const captionPage = where((l) => l.runs.some((r) => r.text.startsWith("Figure")));
+    expect(imagePage).toBeGreaterThanOrEqual(0);
+    expect(captionPage).toBe(imagePage);
+    expect(pages[captionPage].lines[0].image).toBeDefined();
+    expect(pages[captionPage].lines.filter((l) => l.runs.some((r) => captionText.includes(r.text.trim())))).toHaveLength(2);
+  });
+
+  it("a full-height image and a two-line caption stay on one page at 11 pt, 1.2 spacing and 1 inch margins", () => {
+    const captionText = `Figure 1 ${"caption ".repeat(14)}`;
+    const p = newProject("Pair");
+    p.documentSettings = { ...defaultDocumentSettings, fontSize: 11, lineSpacing: 1.2, marginInches: 1 };
+    p.entries[0].content = {
+      type: "doc",
+      content: [
+        ...Array.from({ length: 10 }, (_, i) => ({ type: "paragraph", content: [{ type: "text", text: `Before ${i}` }] })),
+        exportImage(PNG_ID, { width: 200, height: 5000, caption: captionText }),
+      ],
+    };
+    const d = documentBlocks(p, imageAssets());
+    const s = d.settings;
+    const height = 648;
+    const wrap = createText(
+      s,
+      s.fontSize,
+      468,
+      (() => ({ widthOfTextAtSize: (text: string, size: number) => text.length * size * 0.5 })) as never,
+      () => new Error("unexpected text-shaping error"),
+    ).wrap;
+    const { blockLines } = createBlockLines(s, s.fontSize, 468, height, wrap as never, () => "", (r) => [r]);
+    const lines = d.blocks.flatMap((b) => blockLines(b));
+    const pages = paginate(lines, () => 0, height);
+    const where = (pred: (l: Line) => boolean) => pages.findIndex((pg) => pg.lines.some(pred));
+    const imagePage = where((l) => !!l.image);
+    const captionPage = where((l) => l.runs.some((r) => r.text.startsWith("Figure")));
+    expect(imagePage).toBeGreaterThanOrEqual(0);
+    expect(captionPage).toBe(imagePage);
+    expect(pages[captionPage].lines[0].image).toBeDefined();
+    expect(pages[captionPage].lines.filter((l) => l.runs.some((r) => captionText.includes(r.text.trim())))).toHaveLength(2);
+  });
+
+  it("Word keeps a captioned image paragraph with the next one", () => {
+    const para = createParagraph(defaultDocumentSettings);
+    const kept = JSON.stringify(para({ kind: "paragraph", runs: [], keepNext: true }, false));
+    const loose = JSON.stringify(para({ kind: "paragraph", runs: [] }, false));
+    expect(kept).toContain("keepNext");
+    expect(loose).not.toContain("keepNext");
+  });
+
+  it("keyboard steps are 10 percent of the column with the drag's clamps, height left to follow", () => {
+    expect(steppedWidth(200, 1, 600)).toBe(260);
+    expect(steppedWidth(200, -1, 600)).toBe(140);
+    expect(steppedWidth(580, 1, 600)).toBe(600);
+    expect(steppedWidth(30, -1, 600)).toBe(24);
+    expect(steppedWidth(200, 1, 555)).toBe(256); // 55.5 rounds to whole pixels
   });
 });

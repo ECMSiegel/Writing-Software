@@ -92,22 +92,25 @@ test("Delete in a section that is not open: confirm, cancel, snapshot, renumber,
   await twoNotes(page, "One");
   await expect(del(page, 0)).toBeVisible();
 
-  // Cancel (button and Escape) changes nothing.
+  // Delete happens at once (no dialog); the notice offers Undo.
   await del(page, 0).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("in “Two”");
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(dialog).toHaveCount(0);
-  await del(page, 0).click();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
-  await expect(rows(page)).toHaveCount(2);
-  expect(await storedFootnotes(page)).toHaveLength(2);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(1);
 
-  // Confirm removes the first note.
+  // Undo in the notice brings the note back, and its marker with it.
+  await page.locator(".notice").getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(rows(page)).toHaveCount(2);
+  await expect.poll(async () => (await storedFootnotes(page)).length, { timeout: 15000 }).toBe(2);
+  await sidebarRow(page, "Two").click();
+  await expect(editorBox(page).locator("[data-footnote-id]")).toHaveCount(2);
+  // Opening Two closes Research: reopen it on Notes, as twoNotes does.
+  await sidebarRow(page, "One").click();
+  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+  await tab(page, "Notes").click();
+
+  // Delete again: the first note goes.
   await del(page, 0).click();
-  await dialog.getByRole("button", { name: "Delete footnote" }).click();
-  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).first().locator("textarea")).toHaveValue("Note B");
   await expect.poll(async () => (await storedFootnotes(page)).map((n) => n.text), { timeout: 15000 }).toEqual(["Note B"]);
@@ -120,7 +123,8 @@ test("Delete in a section that is not open: confirm, cancel, snapshot, renumber,
 
   // A safety snapshot exists in History.
   await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
-  await expect(page.locator(".versions").getByRole("button", { name: /Before deleting a footnote/ })).toBeVisible();
+  // Two deletes ran (the undone one and the real one), so two snapshots; one is enough to check.
+  await expect(page.locator(".versions").getByRole("button", { name: /Before deleting a footnote/ }).first()).toBeVisible();
 
   // Still gone after a reload.
   await page.reload();
@@ -134,8 +138,8 @@ test("Delete while the section is open in the editor removes the marker and surv
   await twoNotes(page, "Two");
   await del(page, 1).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("dialog")).toContainText("in “Two”");
-  await page.getByRole("dialog").getByRole("button", { name: "Delete footnote" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await expect(rows(page)).toHaveCount(1);
   await expect(editorBox(page).locator("[data-footnote-id]")).toHaveCount(1);
   // Keep typing: a stale editor copy must not bring the note back.

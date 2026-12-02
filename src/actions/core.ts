@@ -1,7 +1,7 @@
 // The one list of things a person can do. Menus, the palette, the shortcuts tab,
 // toolbar hints and right-click menus all read it; no label or key is typed elsewhere.
 import { formatChord, type Chord } from "../shortcuts/chords";
-import { getShortcutOverrides } from "../shortcuts/store";
+import { chordFor as storeChordFor, getShortcutOverrides } from "../shortcuts/store";
 import type { AppContext } from "./context";
 
 export type ActionGroup = "File" | "Edit" | "View" | "Insert" | "Format" | "Go" | "Window" | "Help";
@@ -12,6 +12,8 @@ export type ActionDef = {
   label: string;
   /** Wording for the palette and menus when it differs, such as "Export..." for an action that opens a dialog. */
   menuLabel?: string;
+  /** Wording in the Personal Word (app) menu only; the palette keeps menuLabel ?? label. */
+  appMenuLabel?: string;
   group: ActionGroup;
   order?: number;
   /** "app": works anywhere. "editor": needs the open editor. "projects": the Projects page. */
@@ -23,7 +25,8 @@ export type ActionDef = {
   /** List it in Settings > Shortcuts as a read-only row although its key is fixed (page break was always shown there). */
   listFixed?: boolean;
   run: (ctx: AppContext, target?: { id: string }) => void | Promise<void>;
-  enabled?: (ctx: AppContext) => boolean;
+  /** Target actions are disabled on global surfaces until a row supplies its target. */
+  enabled?: (ctx: AppContext, target?: { id: string }) => boolean;
   checked?: (ctx: AppContext) => boolean;
 };
 
@@ -54,14 +57,14 @@ export function getAction(id: string): ActionDef | undefined {
 /** Runs an action unless it is disabled. Returns true when it ran. */
 export function runAction(id: string, ctx: AppContext, target?: { id: string }): boolean {
   const action = actions.get(id);
-  if (!action || (action.enabled && !action.enabled(ctx))) return false;
+  if (!action || (action.enabled && !action.enabled(ctx, target))) return false;
   void action.run(ctx, target);
   return true;
 }
 
 /** The chord an action has now: the person's own, else its default. */
 export function chordFor(id: string): Chord | undefined {
-  return getShortcutOverrides()[id] ?? actions.get(id)?.defaultChord;
+  return storeChordFor(id, getShortcutOverrides());
 }
 
 /** Key hint text such as "⇧⌘F", or "" when the action has no key. */

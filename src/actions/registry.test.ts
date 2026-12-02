@@ -31,7 +31,7 @@ describe("actions list", () => {
     expect(() => defineAction({ ...getAction("save")! })).toThrow(/twice/);
   });
   it("keeps today's keys, and only the editor-library keys are fixed", () => {
-    expect(hintFor("snapshot")).toBe("⇧⌘S");
+    expect(hintFor("snapshot")).toBe("⌥⌘S");
     expect(hintFor("focusMode")).toBe("⇧⌘F");
     expect(hintFor("bold")).toBe("⌘B");
     expect(hintFor("normalText")).toBe("⌥⌘0");
@@ -40,9 +40,15 @@ describe("actions list", () => {
     expect(getAction("insertPageBreak")?.fixedChord).toBe(true);
     expect(getAction("focusMode")?.fixedChord).toBeFalsy();
   });
-  it("gives Take snapshot the Shift+Cmd+S key; Strikethrough has none", () => {
-    expect(resolveChord({ key: "s", code: "", metaKey: true, shiftKey: true, altKey: false, ctrlKey: false }, {})).toBe("snapshot");
-    expect(chordFor("strikethrough")).toBeUndefined();
+  it("gives Strikethrough Shift+Cmd+S and Take snapshot Option+Cmd+S", () => {
+    expect(resolveChord({ key: "s", code: "", metaKey: true, shiftKey: true, altKey: false, ctrlKey: false }, {})).toBe("strikethrough");
+    expect(resolveChord({ key: "s", code: "", metaKey: true, shiftKey: false, altKey: true, ctrlKey: false }, {})).toBe("snapshot");
+    expect(chordFor("strikethrough")).toEqual({ key: "s", meta: true, shift: true });
+    const keyed = allActions().filter((a) => a.defaultChord);
+    for (const a of keyed)
+      expect(keyed.filter((b) => sameChord(b.defaultChord!, a.defaultChord!)), a.id).toHaveLength(1);
+  });
+  it("keeps default action chords unique", () => {
     const keyed = allActions().filter((a) => a.defaultChord);
     for (const a of keyed)
       expect(keyed.filter((b) => sameChord(b.defaultChord!, a.defaultChord!)), a.id).toHaveLength(1);

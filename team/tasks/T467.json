@@ -1,0 +1,68 @@
+{
+  "id": "T467",
+  "title": "MIY MY76 -- Wave 1 gate app fixes: one Trash path that saves first; palette wording; resize-handle hover; Export settings lands on its section",
+  "description": "Four app fixes ruled by the Opus review of T466 (rulings a, b, c, g with file and line in docs/agent-work/2026-12-01-make-it-yours/notes/MY75.md). (b) GATE-BLOCKING, protects saved writing: the project right-click menu has both the old 'Delete' (src/components/ProjectLibrary.tsx about line 533; Delete key about 645; both call App.tsx about line 1261: it confirms, flushes saves, on the Mac renames the folder to <id>.deleted with NO deletion date, in the browser preview ERASES the project, then discards the recovery journal and closes tabs) and the new 'Move to Trash' (src/actions/defs/trash.ts: snapshot, set aside with a date, Undo, but it does NOT flush pending saves or close the project's open tab). Keep one item, 'Move to Trash': remove the Delete row; add trashProject(id) in src/App.tsx that in this order flushes pending saves, takes a snapshot, sets the folder aside with its date, only then discards the journal, forgets the last project and closes its tabs, refreshes the library and shows 'Moved to Trash' with Undo; defs/trash.ts calls ctx.app.trashProject; the Delete key calls the same function with no confirm dialog (Undo replaces it). The app never erases a project folder itself, in the preview too. Spec: move an OPEN project with an unsaved edit to Trash, Undo, reopen: the edit is there. (a) Palette wording: add appMenuLabel?: string to src/actions/core.ts (wording in the Personal Word menu only); src/actions/defs/go.ts openSettings uses appMenuLabel 'Settings...' instead of menuLabel; src/actions/menuModel.ts uses action.appMenuLabel ?? action.menuLabel ?? action.label; menuModel.test.ts asserts the app-menu item reads 'Settings...' and the palette wording is 'Go to Settings'. (c) src/styles.css: add `.outline-resize,` after `.library-display > button,` in BOTH :not(...) lists (the scale rule about line 413 and the shared hover rule about line 446); budget stays 106. (g) 'Export settings...' must land on the export settings: in src/App.tsx about lines 2842-2845 set a pending-section ref beside openSettingsTab('page'); after the Settings page renders find section[aria-label='Export document'], scrollIntoView({block:'start'}) (instant), focus its first control with preventScroll, clear the ref. When done these five tests must pass UNEDITED by this task: tests/command-palette.spec.ts:80, tests/my-bottom-rows.spec.ts:32, tests/fb-folders.spec.ts:109, tests/hover-emphasis.spec.ts:161, tests/w9-export-menu.spec.ts:45 (T466's worker is setting the first three to their correct expectations in parallel). Sonnet; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "src/App.tsx",
+    "src/components/ProjectLibrary.tsx",
+    "src/actions/defs/trash.ts",
+    "src/actions/core.ts",
+    "src/actions/defs/go.ts",
+    "src/actions/menuModel.ts",
+    "src/actions/menuModel.test.ts",
+    "src/actions/context.ts",
+    "src/styles.css",
+    "tests/my-trash-open.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY76.md",
+    "src/actions/trashOrder.ts",
+    "src/actions/trashOrder.test.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T16:17:25+00:00",
+  "claimed_at": "2026-12-02T16:18:12+00:00",
+  "updated_at": "2026-12-02T16:33:52+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-dc25",
+    "at": "2026-12-02T16:33:52+00:00",
+    "verdict": "approved",
+    "note": "Opus review (Claude Code). Full ruling in notes/MY76.md. tsc clean; vitest 262; cargo trash 8; slot run 131 passed, 1 load flake (fb-folders:243, 3/3 alone); my-bottom-rows 3/3 alone. (b) verified: flush, snapshot, set-aside with date, then journal/last/tabs, refresh, Undo; a failed step stops all later ones; the Mac renames to <id>.deleted and never erases; a missing date is listed by modified time and dated at the first sweep, so never sooner; the preview copies to folio.preview.trash.* with rollback, never erases (housekeeping must allow those keys, T468); no typing is possible during the awaits (Projects page only); split and second tabs close; no keyboard Delete handler is fine (context menu and trash button cover it). (a), (c) and (g) as ruled. Not blocking: clear pendingSettingsSection when leaving Settings."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T16:17:25+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T16:18:12+00:00",
+      "agent": "agent-183f",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T16:18:12+00:00",
+      "agent": "agent-183f",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T16:26:52+00:00",
+      "agent": "agent-183f",
+      "event": "review requested",
+      "note": "One Trash path (trashProject: flush, snapshot, set aside with date, then journal/tabs, Undo); Delete row removed; appMenuLabel; .outline-resize in both :not lists; Export settings lands on section. tsc clean; vitest 26 files/262+ tests pass; slot run 129 passed, 2 failed: housekeeping.spec.ts:18 (still clicks the removed confirm dialog and expects no folio.preview.trash.project keys) and my-bottom-rows:32 (passed on rerun alone). Notes MY76.md."
+    },
+    {
+      "at": "2026-12-02T16:33:52+00:00",
+      "agent": "agent-dc25",
+      "event": "approved",
+      "note": "Opus review (Claude Code). Full ruling in notes/MY76.md. tsc clean; vitest 262; cargo trash 8; slot run 131 passed, 1 load flake (fb-folders:243, 3/3 alone); my-bottom-rows 3/3 alone. (b) verified: flush, snapshot, set-aside with date, then journal/last/tabs, refresh, Undo; a failed step stops all later ones; the Mac renames to <id>.deleted and never erases; a missing date is listed by modified time and dated at the first sweep, so never sooner; the preview copies to folio.preview.trash.* with rollback, never erases (housekeeping must allow those keys, T468); no typing is possible during the awaits (Projects page only); split and second tabs close; no keyboard Delete handler is fine (context menu and trash button cover it). (a), (c) and (g) as ruled. Not blocking: clear pendingSettingsSection when leaving Settings."
+    }
+  ]
+}

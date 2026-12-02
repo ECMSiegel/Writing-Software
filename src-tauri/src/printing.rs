@@ -65,7 +65,11 @@ pub fn parse_paper(name: &str) -> Result<Paper, String> {
     match name {
         "letter" => Ok(Paper { width: 612.0, height: 792.0 }),
         "a4" => Ok(Paper { width: 595.28, height: 841.89 }),
-        other => Err(format!("Unsupported paper '{other}'; use 'letter' or 'a4'")),
+        "legal" => Ok(Paper { width: 612.0, height: 1008.0 }),
+        "a5" => Ok(Paper { width: 419.53, height: 595.28 }),
+        "b5" => Ok(Paper { width: 498.90, height: 708.66 }),
+        "executive" => Ok(Paper { width: 522.0, height: 756.0 }),
+        other => Err(format!("Unsupported paper '{other}'; use letter, a4, legal, a5, b5, or executive")),
     }
 }
 
@@ -777,6 +781,10 @@ mod tests {
     fn papers_and_margins_are_bounded() {
         assert_eq!(parse_paper("letter").unwrap(), Paper { width: 612.0, height: 792.0 });
         assert_eq!(parse_paper("a4").unwrap(), Paper { width: 595.28, height: 841.89 });
+        assert_eq!(parse_paper("legal").unwrap(), Paper { width: 612.0, height: 1008.0 });
+        assert_eq!(parse_paper("a5").unwrap(), Paper { width: 419.53, height: 595.28 });
+        assert_eq!(parse_paper("b5").unwrap(), Paper { width: 498.90, height: 708.66 });
+        assert_eq!(parse_paper("executive").unwrap(), Paper { width: 522.0, height: 756.0 });
         assert!(parse_paper("tabloid").is_err());
         let mut r = request(snapshot(None), "<p>x</p>");
         r.geometry.margin_inches = 5.0;

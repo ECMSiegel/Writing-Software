@@ -309,6 +309,24 @@ function detachedAnnotation(annotation: Annotation, entryRevision: number) {
   };
 }
 
+/**
+ * True when split or merge already rebased this annotation to the new entry
+ * revision and it still resolves in the new document. Anything else is
+ * detached by the caller.
+ */
+function keepsValidRebase(
+  annotation: Annotation,
+  entryRevision: number,
+  doc: ProseMirrorNode | null,
+) {
+  return (
+    annotation.anchor?.status === "attached" &&
+    annotation.anchor.entryRevision === entryRevision &&
+    doc !== null &&
+    resolveCommentAnchor(annotation, doc) !== null
+  );
+}
+
 function withEntryRevision(entry: Entry, revision: number) {
   const wasVersioned = entry.contentRevision !== undefined;
   if (!wasVersioned && revision === 0) return entry;
@@ -385,7 +403,8 @@ export function withCommentRevisions(
       );
     } else {
       updated = annotations.map((annotation) =>
-        annotation.entryId === candidate.id
+        annotation.entryId === candidate.id &&
+        !keepsValidRebase(annotation, nextRevision, nextDoc)
           ? detachedAnnotation(annotation, nextRevision)
           : annotation,
       );

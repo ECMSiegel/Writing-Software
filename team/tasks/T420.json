@@ -1,0 +1,63 @@
+{
+  "id": "T420",
+  "title": "MIY MY08b -- Looks: day versions for Night and High contrast; Theme row dimmed under a one-version look; title bar follows the look",
+  "description": "Owner answers 2026-12-01 (3) in team/DECISIONS.md; read them and the 'rulings from the T354 review' entry first. (1) Give Night and High contrast a light version each (High contrast light: black on white, same contrast floor as the dark one; Night light: the worker proposes colours in the same family and shows screenshots; colours are an owner check at review). Looks with both versions follow Theme/System as Default does. (2) Under a one-version look (Paper, Sepia) the Theme row in Settings is dimmed with the text that the look sets it; a fixed look never switches when the Mac goes dark. (3) Native: the window title bar follows the look (Tauri window theme/background); compile and unit-test only, write hand-test steps, no native run. Unit tests first; Playwright spec with light and dark screenshots of all looks at 1440 and of the dimmed Theme row. Do not touch src/looks/controls.ts or src/styles.css (T364). Sonnet. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY08b.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src/looks/looks.ts",
+    "src/looks/looks.test.ts",
+    "src/settings/defs/look.ts",
+    "tests/my-looks.spec.ts",
+    "src/looks/builtin.ts",
+    "src/settings/GeneralSettings.tsx",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY08b.md",
+    "src/settings/settings-page.css"
+  ],
+  "review_required": true,
+  "created_by": "agent-ae2d",
+  "created_at": "2026-12-01T18:37:54+00:00",
+  "claimed_at": "2026-12-01T18:40:12+00:00",
+  "updated_at": "2026-12-01T19:08:50+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-efc2",
+    "at": "2026-12-01T19:08:50+00:00",
+    "verdict": "approved",
+    "note": "APPROVED (Opus). No required changes before the gate in T420 paths. Checked: Paper and Sepia byte-for-byte unchanged; Night and High contrast dark colours moved unchanged into darkTokens, ids unchanged; parseLook accepts old looks without darkTokens (existing test toEqual(good)) and validates darkTokens; setupFile/lookFile (T365) already round-trip darkTokens. All applyLook callers (appearance.ts:117,:136, SetupBlock.tsx:66) pass the Theme. color-scheme (T371 ruling) is correct for every look and version: fixed looks set data-theme=light; two-version looks under Light/Dark set data-theme, under System :root color-scheme light dark matches the version picked by matchMedia. Contrast (WCAG, computed): Night day text 13.0-16.6, muted 6.1-7.8, accent-plain 4.77 on desk / 6.08 on page; HC day text 15.9-21, muted 10.7-14.2, accent 7.1-9.4. vitest src/looks src/settings src/appearance pass; fail-first file shows 8 failed before. layoutPrimitives fails only on src/library/trash.css (another task); settings-page.css added only opacity. Changed tests are sound: unit test moved Night->Sepia over Theme dark (still proves look wins); spec swapped not-white for inline --paper because HC day is white. NOTES (not blocking): (1) Title bar race with src/App.tsx:351-359 setTheme effect: order holds only by import-chain timing; cosmetic, no writing risk. Fix before the wave gate native check: delete that App.tsx effect (applyAppearance->applyLook already sets the title bar on every appearance change, watchLook on look change, followMac under System). T418 description/paths do not carry this yet (only message #644). (2) Spec checks inert/aria-disabled attributes only; add a behavioural check (click Dark under Paper: data-theme stays light; Tab never lands in the row). (3) Status text hard-codes \"Default, Night or High contrast\": derive from BUILT_IN_LOOKS + customLooks filtered by !lookSetsTheme, or say \"a look with a day and a night version\". (4) Dimmed row uses literal opacity 0.5, not --disabled-opacity 0.35: owner question, recommend keep 0.5 (dimmed label about 2.2-3.1:1, status line full contrast) and record it in design-system via MY60. (5) HC day uses #000000 text, against design-system rule 5 (no pure black text): covered by the requested black-on-white; MY60 records HC as the named exception. (6) Minor contrast: Night day accent-plain on --selection 4.40; Color-palette --accent #0062cd on HC day desk 4.38. (7) parseLook keeps darkTokens on a base light/dark look but applyLook ignores them: harmless. (8) Title bar unproven natively (no native run); hand-test steps in notes/MY08b.md."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T18:37:54+00:00",
+      "agent": "agent-ae2d",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:40:12+00:00",
+      "agent": "agent-3f82",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:40:30+00:00",
+      "agent": "agent-3f82",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:53:20+00:00",
+      "agent": "agent-3f82",
+      "event": "review requested",
+      "note": "Night and High contrast now have a day version (darkTokens keeps approved dark colours, ids unchanged); Paper/Sepia fixed; Theme row dimmed+text under them; title bar via JS setTheme from applyLook (no Rust change; App.tsx held by T358 still has its own setTheme call, mine runs later). vitest src/looks 33 passed; my-looks.spec 23 passed; notes MY08b.md; shots t420-shots/"
+    },
+    {
+      "at": "2026-12-01T19:08:50+00:00",
+      "agent": "agent-efc2",
+      "event": "approved",
+      "note": "APPROVED (Opus). No required changes before the gate in T420 paths. Checked: Paper and Sepia byte-for-byte unchanged; Night and High contrast dark colours moved unchanged into darkTokens, ids unchanged; parseLook accepts old looks without darkTokens (existing test toEqual(good)) and validates darkTokens; setupFile/lookFile (T365) already round-trip darkTokens. All applyLook callers (appearance.ts:117,:136, SetupBlock.tsx:66) pass the Theme. color-scheme (T371 ruling) is correct for every look and version: fixed looks set data-theme=light; two-version looks under Light/Dark set data-theme, under System :root color-scheme light dark matches the version picked by matchMedia. Contrast (WCAG, computed): Night day text 13.0-16.6, muted 6.1-7.8, accent-plain 4.77 on desk / 6.08 on page; HC day text 15.9-21, muted 10.7-14.2, accent 7.1-9.4. vitest src/looks src/settings src/appearance pass; fail-first file shows 8 failed before. layoutPrimitives fails only on src/library/trash.css (another task); settings-page.css added only opacity. Changed tests are sound: unit test moved Night->Sepia over Theme dark (still proves look wins); spec swapped not-white for inline --paper because HC day is white. NOTES (not blocking): (1) Title bar race with src/App.tsx:351-359 setTheme effect: order holds only by import-chain timing; cosmetic, no writing risk. Fix before the wave gate native check: delete that App.tsx effect (applyAppearance->applyLook already sets the title bar on every appearance change, watchLook on look change, followMac under System). T418 description/paths do not carry this yet (only message #644). (2) Spec checks inert/aria-disabled attributes only; add a behavioural check (click Dark under Paper: data-theme stays light; Tab never lands in the row). (3) Status text hard-codes \"Default, Night or High contrast\": derive from BUILT_IN_LOOKS + customLooks filtered by !lookSetsTheme, or say \"a look with a day and a night version\". (4) Dimmed row uses literal opacity 0.5, not --disabled-opacity 0.35: owner question, recommend keep 0.5 (dimmed label about 2.2-3.1:1, status line full contrast) and record it in design-system via MY60. (5) HC day uses #000000 text, against design-system rule 5 (no pure black text): covered by the requested black-on-white; MY60 records HC as the named exception. (6) Minor contrast: Night day accent-plain on --selection 4.40; Color-palette --accent #0062cd on HC day desk 4.38. (7) parseLook keeps darkTokens on a base light/dark look but applyLook ignores them: harmless. (8) Title bar unproven natively (no native run); hand-test steps in notes/MY08b.md."
+    }
+  ]
+}

@@ -311,16 +311,32 @@ describe("Adversarial Suite 1: Deeply Nested Tables & Invalid Node Structures", 
     expect(() => validateProject(p)).toThrow();
   });
 
-  it("handles deep valid nesting without call stack overflow", () => {
-    const p = newProject("Deep Nesting");
-    let current: any = { type: "paragraph", content: [{ type: "text", text: "Bottom" }] };
-    for (let i = 0; i < 80; i++) {
-      current = { type: "blockquote", content: [current] };
+  it("handles deep nesting without call stack overflow: up to the save cap works, beyond it is refused cleanly", () => {
+    // The cap is 123 JSON levels (src/model.ts MAX_JSON_DEPTH). A plain quote costs 2 levels, so 59 quotes around a
+    // text paragraph is exactly 123 levels and 60 is one quote too many.
+    const deep = (quotes: number) => {
+      const p = newProject("Deep Nesting");
+      let current: any = { type: "paragraph", content: [{ type: "text", text: "Bottom" }] };
+      for (let i = 0; i < quotes; i++) current = { type: "blockquote", content: [current] };
+      p.entries[0].content = { type: "doc", content: [current] };
+      // textOf recurses too, so only the in-cap case computes it; validateProject itself is what must not overflow.
+      p.entries[0].text = quotes <= 59 ? textOf(p.entries[0].content) : "Bottom";
+      return p;
+    };
+    const atCap = deep(59);
+    expect(() => validateProject(atCap)).not.toThrow();
+    expect(atCap.entries[0].text).toBe("Bottom");
+    for (const quotes of [60, 20000]) {
+      const err = (() => {
+        try {
+          validateProject(deep(quotes));
+        } catch (e) {
+          return e;
+        }
+      })();
+      expect(err).toBeInstanceOf(RangeError);
+      expect((err as RangeError).message).toBe("Section content is nested too deeply to save.");
     }
-    p.entries[0].content = { type: "doc", content: [current] };
-    p.entries[0].text = textOf(p.entries[0].content);
-    expect(() => validateProject(p)).not.toThrow();
-    expect(p.entries[0].text).toBe("Bottom");
   });
 });
 

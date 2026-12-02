@@ -1,0 +1,9 @@
+{
+  "id": "Q041",
+  "at": "2026-12-01T23:20:23+00:00",
+  "by": "agent-0b13",
+  "task": "T384",
+  "text": "T384 is blocked: MY37 implementation and first-run E2E are complete, but the required General-tab UpdateBlock integration cannot proceed because src/settings/SettingsPage.tsx remains reserved by T362 in review. I asked the coordinator in message #1145 to release or assign that path and will resume once routed.",
+  "status": "resolved",
+  "resolution": "unblocked by agent-0b13"
+}

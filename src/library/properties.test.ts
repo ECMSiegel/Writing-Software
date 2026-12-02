@@ -8,18 +8,31 @@ import {
   valueOf,
 } from "./properties";
 
-const lib = (over: Partial<LibraryState> = {}): LibraryState => ({ ...emptyLibrary, ...over });
+const lib = (over: Partial<LibraryState> = {}): LibraryState => ({
+  ...emptyLibrary,
+  ...over,
+});
 
 describe("library file without properties", () => {
   it("parses and serialises to identical JSON", () => {
     const raw = {
       version: 1,
-      folders: [{ id: "a", name: "A", parent: null, colour: "#123456", collapsed: true }],
+      folders: [
+        {
+          id: "a",
+          name: "A",
+          parent: null,
+          colour: "#123456",
+          collapsed: true,
+        },
+      ],
       placement: { p1: "a" },
       order: { root: ["p2"], "items:root": ["f:a", "p:p2"] },
       pins: ["f:a"],
     };
-    expect(JSON.stringify(parseLibrary(JSON.parse(JSON.stringify(raw))))).toBe(JSON.stringify(raw));
+    expect(JSON.stringify(parseLibrary(JSON.parse(JSON.stringify(raw))))).toBe(
+      JSON.stringify(raw),
+    );
     const bare = { version: 1, folders: [], placement: {}, order: {} };
     expect(JSON.stringify(parseLibrary(bare))).toBe(JSON.stringify(bare));
   });
@@ -28,9 +41,17 @@ describe("library file without properties", () => {
 describe("parseLibrary properties and values", () => {
   it("keeps good definitions and values, drops bad ones one by one", () => {
     const state = parseLibrary({
-      version: 1, folders: [], placement: {}, order: {},
+      version: 1,
+      folders: [],
+      placement: {},
+      order: {},
       properties: [
-        { id: "s", name: "Status", kind: "choice", options: ["Draft", "Done", 3] },
+        {
+          id: "s",
+          name: "Status",
+          kind: "choice",
+          options: ["Draft", "Done", 3],
+        },
         { id: "s", name: "Duplicate id", kind: "text" },
         { id: "x", name: "Bad kind", kind: "number" },
         { id: "", name: "No id", kind: "text" },
@@ -45,10 +66,46 @@ describe("parseLibrary properties and values", () => {
     });
     expect(state.properties).toEqual([
       { id: "s", name: "Status", kind: "choice", options: ["Draft", "Done"] },
+      { id: "x", name: "Bad kind", kind: "number" },
       { id: "t", name: "Tags", kind: "tags" },
     ]);
     // Values of projects not in the library (maybe in the Trash) are kept.
-    expect(state.values).toEqual({ p1: { s: "Draft", t: ["a", "b"] }, gone: { s: "Done" } });
+    expect(state.values).toEqual({
+      p1: { s: "Draft", t: ["a", "b"], bad: 5, t2: ["a", 2] },
+      gone: { s: "Done" },
+    });
+  });
+  it("preserves unknown property kinds and non-string values through unrelated edits", () => {
+    const raw = {
+      version: 1,
+      folders: [],
+      placement: {},
+      order: {},
+      properties: [
+        {
+          id: "future",
+          name: "Future field",
+          kind: "rating-v2",
+          scale: { min: 0, max: 5 },
+        },
+        { id: "notes", name: "Notes", kind: "text" },
+      ],
+      values: {
+        p1: { future: 4, notes: "keep me" },
+        p2: { future: { score: 5, labels: ["new", "schema"] } },
+      },
+    };
+    const parsed = parseLibrary(raw);
+    const future = addProperty(parsed, {
+      id: "extra",
+      name: "Extra",
+      kind: "text",
+    });
+    const reparsed = parseLibrary(JSON.parse(JSON.stringify(future)));
+    expect(reparsed.properties?.find((p) => p.id === "future")).toEqual(
+      raw.properties[0],
+    );
+    expect(reparsed.values).toEqual(raw.values);
   });
   it("round-trips through JSON and survives copies by other operations", () => {
     let state = addProperty(lib(), { id: "n", name: "Notes", kind: "text" });
@@ -61,9 +118,15 @@ describe("parseLibrary properties and values", () => {
 describe("property functions", () => {
   it("adds, ignoring a repeated id or a blank name", () => {
     let state = addProperty(lib(), { id: "n", name: " Notes ", kind: "text" });
-    expect(state.properties).toEqual([{ id: "n", name: "Notes", kind: "text" }]);
-    expect(addProperty(state, { id: "n", name: "Other", kind: "text" })).toBe(state);
-    expect(addProperty(state, { id: "m", name: "  ", kind: "text" })).toBe(state);
+    expect(state.properties).toEqual([
+      { id: "n", name: "Notes", kind: "text" },
+    ]);
+    expect(addProperty(state, { id: "n", name: "Other", kind: "text" })).toBe(
+      state,
+    );
+    expect(addProperty(state, { id: "m", name: "  ", kind: "text" })).toBe(
+      state,
+    );
   });
   it("renames", () => {
     const state = addProperty(lib(), { id: "n", name: "Notes", kind: "text" });

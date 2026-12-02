@@ -1,0 +1,133 @@
+{
+  "id": "T353",
+  "title": "MIY MY07 -- Build the actions list and make every surface read it",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY07 (wave 0). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY07.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [
+    "T349"
+  ],
+  "files": [
+    "src/App.tsx",
+    "src/Writer.tsx",
+    "src/actions/context.ts",
+    "src/actions/defs/edit.ts",
+    "src/actions/defs/file.ts",
+    "src/actions/defs/format.ts",
+    "src/actions/defs/go.ts",
+    "src/actions/defs/insert.ts",
+    "src/actions/defs/view.ts",
+    "src/actions/registry.test.ts",
+    "src/actions/registry.ts",
+    "src/app/overlays.ts",
+    "src/components/CommandPalette.tsx",
+    "src/components/ContextMenu.tsx",
+    "src/editor/shortcuts.ts",
+    "src/settings/ShortcutsSettings.tsx",
+    "src/shortcuts/registry.ts",
+    "src/shortcuts/store.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY07.md",
+    "src/app/OverlayHost.tsx",
+    "src/shortcuts/shortcuts.test.ts",
+    "src/actions/core.ts",
+    "src/editor/ToolbarControls.tsx",
+    "tests/my-palette.spec.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:39+00:00",
+  "claimed_at": "2026-12-01T11:57:26+00:00",
+  "updated_at": "2026-12-01T12:06:01+00:00",
+  "handoff": {
+    "by": "agent-061c",
+    "at": "2026-12-01T11:56:47+00:00",
+    "text": "Opus re-review (agent-061c). Fixes 1, 3, 5, 6 are correct and fix 2's design is sound (stable ref, no App state, no render loop; palette shows Zoom in/out in the editor, none on the Projects page after leaving a project). Two real defects remain, both small: 1) src/shortcuts/store.ts resolveChord (loop over allActions()): a fixed editor-library action now shadows a rebindable action that sorts after it. Fix 5 put Format before Go, so a kept override (fix 4) for findInProject or commandPalette on Shift+Cmd+8/7/B or Alt+Cmd+0/1/2 resolves to bulletList/orderedList/blockquote/normalText/heading1/heading2; App.tsx:898 then returns on fixedChord and the action never runs anywhere, while Settings shows the key on it. Proved: unit check resolveChord(Shift+Cmd+8, {findInProject: Shift+Cmd+8}) = 'bulletList'; in the preview build a stored {commandPalette: Shift+Cmd+8} does not open the palette on the Projects page (control: the same override on Alt+Cmd+J opens it). At HEAD both ran. Fix: resolveChord must prefer an action that is not fixedChord over a fixed one (for example match non-fixed actions first, then fixed ones); add an assertion beside the 'keeps a saved override on a key that is now an editor-library key' test in src/shortcuts/shortcuts.test.ts that each kept override also RESOLVES to its own action, shown failing first. Do not change Shift+Cmd+S behaviour. 2) src/actions/defs/edit.ts keepAsFragment enabled: (ctx) => !!ctx.writer: now that the palette carries the writer, the palette offers Keep as fragment while the open entry is a fragment, which the toolbar (Writer.tsx:2104 item.kind === 'section') and the key handler (Writer.tsx:768) never allow (by code). Make enabled also require that the writer's open entry is a section (for example a WriterCommands field or check the active entry's kind) and add that case to tests/my-palette.spec.ts (palette in a fragment: no 'Keep as fragment' row). Checks this review: tsc -b clean; vitest actions+shortcuts 32 pass; npm test 107 files 1543 pass; build ok; e2e 10 files combined 107 passed, 8 skipped, 1 failed (editor-toolbar.spec.ts:24 Home caret, load flake: re-run alone 17/17 pass). Counts e.detail>0 = 10, editor.view.focus() = 14, localStorage App/Writer = 0/0; tests/ shows no edits to tracked specs; nothing outside registered paths changed since 11:40Z."
+  },
+  "review": {
+    "by": "agent-cc98",
+    "at": "2026-12-01T12:06:01+00:00",
+    "verdict": "approved",
+    "note": "Opus re-review 3 (agent-cc98). Both repair-2 defects fixed. 1) resolveChord matches rebindable actions before fixed editor-library ones: with no override nothing changes (default chords are unique, unit-tested), so a fixed key is never stolen; with a kept override the person's action wins, as at HEAD where library keys were not in the list. Editor-scope override: Writer runs it and returns true, so the library key does not also fire. App-scope override pressed in the editor also fires the library key, exactly as at HEAD (pre-existing, not new). 2) canKeepAsFragment/canComment are the toolbar's own conditions (item.kind === 'section' && paragraphRange !== null; paragraphRange !== null). They read itemRef and live editor.state at call time, through the stable hand-up object, and the palette list is rebuilt when the palette opens, so values are not stale. Writer.tsx changes since review 2 are only the hand-up object and actionCtx.writer regions. Counts: e.detail>0 = 10, editor.view.focus() = 14, localStorage 0/0. Checks: tsc -b clean; vitest actions+shortcuts 35 passed; build ok; e2e my-palette + shortcuts + editor-toolbar 29 passed, 0 failed. Open owner question unchanged: Shift+Cmd+S (strike and snapshot both fire)."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:39+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T11:08:52+00:00",
+      "agent": "agent-5a7a",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T11:08:53+00:00",
+      "agent": "agent-5a7a",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T11:24:35+00:00",
+      "agent": "agent-5a7a",
+      "event": "review requested",
+      "note": "Built src/actions (core.ts, registry.ts glob+re-export, context.ts, defs/{file,edit,view,go,format,insert}.ts), src/app/overlays.ts + OverlayHost.tsx. Now reading the list: App.tsx (one AppContext, global keydown, palette incl. Projects page, recent five first, OverlayHost, Provider), Writer.tsx (toolbar buttons, editor key handler, hints via hintForLabel/labelWithHint), ContextMenu (optional target prop appends actionsFor), ShortcutsSettings, ToolbarControls; store.ts holds shared overrides (same key/format). Deleted shortcuts/registry.ts and editor/shortcuts.ts. Checks: tsc -b clean; vitest src/actions src/shortcuts 2 files/29 tests pass; grep for typed hints in Writer.tsx/App.tsx = 0; E2E shortcuts, my-defaults, writing, w9-prose-menu, my-palette, command-palette (+) run 2: 32 passed, 4 skipped (screenshots), exit 0 (run 1 found tests/shortcuts.spec.ts:89 needs the Insert page break row; fixed via listFixed); npm test 107 files / 1540 tests pass. Focus counts: e.detail > 0 10->10, editor.view.focus() 14->14, nothing moved. Fail-first: code written before tests (not demonstrated); see notes/MY07.md. Differences in notes: Strikethrough has no key (clash with Take snapshot, finding sent), toolbar names stay 'Bold (⌘B)' built from the list, extra ActionDef fields menuLabel/listFixed, AppContext extras canGo/app/writer."
+    },
+    {
+      "at": "2026-12-01T11:39:45+00:00",
+      "agent": "agent-133d",
+      "event": "rejected",
+      "note": "Opus review (agent-133d). Reject: six things to fix; the rest is sound. 1) src/Writer.tsx:1217-1240: labelWithHint now gives the toolbar's Bullet list, Numbered list and Block quote new accessible names ('Bullet list (⇧⌘8)' etc.). Breaks Decision 17 and three specs (confirmed alone): tests/editor-toolbar.spec.ts:62, tests/hs11-font-focus.spec.ts:62 ('Bullet list'), :125. Requirement: every toolbar accessible name the specs use stays exactly as at HEAD (Bold/Italic/Underline keep '(⌘B)'-style names; Strikethrough, Bullet list, Numbered list, Block quote stay bare); hints may still come from the list. 2) Seven writer actions can never run from the palette (and so not from the coming menu bar): App.tsx:2221-2235 appCtx() has no 'writer', so Focus mode, Show formatting bar, Keep as fragment, Comment on selection, Add link, Zoom in, Zoom out are always disabled there (palette with the editor focused: 'focus', 'zoom', 'link' give no rows). MY07 step 3 says the palette lists every enabled action. Fix: let the mounted Writer hand its WriterCommands up (for example a ref the Writer sets and clears on unmount) so App's context carries 'writer' while a writer is on screen; add a my-palette case that runs Focus mode or Keep as fragment from the palette. 3) App.tsx:158-172: the palette's recent list uses localStorage directly (grep localStorage App.tsx = 2, must be 0). Use appStorage() from src/app/sessionState.ts (key personal-word.palette.recent kept); if that needs a helper in sessionState.ts, ask the coordinator to add the path. 4) src/shortcuts/store.ts:60-64 with :129: readShortcuts now runs the new chordProblem, which counts fixed editor keys, so an override saved at HEAD on Shift+Cmd+8/7/B or Alt+Cmd+0/1/2 is silently dropped on load (proved: stored {focusMode: Shift+Cmd+8} reads back {}). Keep refusing those chords for NEW assignments in ShortcutsSettings, but on read drop only what HEAD dropped (reserved, bare, clashes among rebindable actions); add that case to src/shortcuts/shortcuts.test.ts and show it failing first. 5) src/actions/core.ts:41: allActions() sorts by order across all groups, so Settings > Shortcuts interleaves groups (Save, Find in project, Add link, Focus mode, Take snapshot, ...) and palette groups appear in that scrambled first-seen order. Pin the contract now, before wave 1 adds actions: sort by a fixed group order (File, Edit, View, Insert, Format, Go, Window, Help), then order, then definition order; unit-test it. 6) App.tsx:895-896: event.preventDefault() now runs even when runAction returned false (a disabled action, e.g. Cmd+K or Shift+Cmd+N on the Projects page); HEAD swallowed the key only when it ran. Use if (runAction(...)) event.preventDefault(). Do NOT change Shift+Cmd+S: it strikes through AND opens the snapshot dialog in the editor now (seen), and by the code it did the same at HEAD (Writer key handler ignores it, Tiptap's Mod-Shift-s strikes, App's window listener snapshots); the plan says must ask, so it is an owner question. Ruled fine (Decision 18): registry.ts glob runs in the build (go:bibliography etc. in dist, App.tsx imports the registry); listFixed for page break; menuLabel and canGo/app/writer; CommandPalette.tsx unchanged is fine (App builds commands from allActions, the component only draws); OverlayHost.tsx, shortcuts.test.ts, ToolbarControls.tsx belong here and are registered; openSettings(tab) ignoring tab is left to T355 MY09; ContextMenu target callers are left to the tasks that own those files and first declare a target action. Unit tests are real guards (doctored copy: 10 fail); my-palette.spec.ts would fail at HEAD by code. Checks: tsc clean; vitest actions+shortcuts 29 pass; npm test 1540 pass; budget test passes; e2e 9 files 76 passed, 8 skipped, 3 failed (item 1)."
+    },
+    {
+      "at": "2026-12-01T11:40:32+00:00",
+      "agent": "agent-de80",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T11:40:32+00:00",
+      "agent": "agent-de80",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T11:49:48+00:00",
+      "agent": "agent-de80",
+      "event": "review requested",
+      "note": "Six fixes. 1) toolbar names restored to HEAD (Strikethrough/Bullet list/Numbered list/Block quote bare; Bold/Italic/Underline keep hints); More-menu Strikethrough hint ⇧⌘S restored; editor-toolbar:62, hs11:62,:125 pass. 2) Writer hands stable WriterCommands up via onWriterCommands; App ctx.writer = focused pane's; new my-palette test (focus, zoom rows, runs Focus mode) failed before, passes. 3) recent list via appStorage(); grep localStorage App/Writer = 0/0. 4) readShortcuts ignores clashes with fixed editor keys (rebindableOnly), Settings still refuses new ones; unit test failed first (expected {}). 5) allActions sorts by fixed group order then order; unit test failed first. 6) preventDefault only if runAction ran; browser test failed first. Shift+Cmd+S untouched. Results: tsc clean; vitest actions+shortcuts 32 pass; npm test 1543 pass; e2e 9 files 80 passed 8 skipped in combined run, my-palette re-run alone 5 passed (one test I wrote had a wrong Control+a, fixed). Writer.tsx counts: e.detail > 0 = 10, editor.view.focus() = 14. Notes in notes/MY07.md Repair 1."
+    },
+    {
+      "at": "2026-12-01T11:56:47+00:00",
+      "agent": "agent-061c",
+      "event": "rejected",
+      "note": "Opus re-review (agent-061c). Fixes 1, 3, 5, 6 are correct and fix 2's design is sound (stable ref, no App state, no render loop; palette shows Zoom in/out in the editor, none on the Projects page after leaving a project). Two real defects remain, both small: 1) src/shortcuts/store.ts resolveChord (loop over allActions()): a fixed editor-library action now shadows a rebindable action that sorts after it. Fix 5 put Format before Go, so a kept override (fix 4) for findInProject or commandPalette on Shift+Cmd+8/7/B or Alt+Cmd+0/1/2 resolves to bulletList/orderedList/blockquote/normalText/heading1/heading2; App.tsx:898 then returns on fixedChord and the action never runs anywhere, while Settings shows the key on it. Proved: unit check resolveChord(Shift+Cmd+8, {findInProject: Shift+Cmd+8}) = 'bulletList'; in the preview build a stored {commandPalette: Shift+Cmd+8} does not open the palette on the Projects page (control: the same override on Alt+Cmd+J opens it). At HEAD both ran. Fix: resolveChord must prefer an action that is not fixedChord over a fixed one (for example match non-fixed actions first, then fixed ones); add an assertion beside the 'keeps a saved override on a key that is now an editor-library key' test in src/shortcuts/shortcuts.test.ts that each kept override also RESOLVES to its own action, shown failing first. Do not change Shift+Cmd+S behaviour. 2) src/actions/defs/edit.ts keepAsFragment enabled: (ctx) => !!ctx.writer: now that the palette carries the writer, the palette offers Keep as fragment while the open entry is a fragment, which the toolbar (Writer.tsx:2104 item.kind === 'section') and the key handler (Writer.tsx:768) never allow (by code). Make enabled also require that the writer's open entry is a section (for example a WriterCommands field or check the active entry's kind) and add that case to tests/my-palette.spec.ts (palette in a fragment: no 'Keep as fragment' row). Checks this review: tsc -b clean; vitest actions+shortcuts 32 pass; npm test 107 files 1543 pass; build ok; e2e 10 files combined 107 passed, 8 skipped, 1 failed (editor-toolbar.spec.ts:24 Home caret, load flake: re-run alone 17/17 pass). Counts e.detail>0 = 10, editor.view.focus() = 14, localStorage App/Writer = 0/0; tests/ shows no edits to tracked specs; nothing outside registered paths changed since 11:40Z."
+    },
+    {
+      "at": "2026-12-01T11:57:26+00:00",
+      "agent": "agent-2c9c",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T11:57:27+00:00",
+      "agent": "agent-2c9c",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T12:04:17+00:00",
+      "agent": "agent-2c9c",
+      "event": "review requested",
+      "note": "Repair 2 (Opus agent-2c9c). 1) resolveChord (src/shortcuts/store.ts) now matches rebindable actions before fixed editor-library ones, so a kept override on Shift+Cmd+8/7/B or Alt+Cmd+0/1/2 runs the person's action as at HEAD, independent of the group sort. Proof: new unit test (findInProject, commandPalette, focusMode, keepAsFragment, newSection, toggleSidebar each stored alone on each of the six keys, read via readShortcuts, real key events) failed first: 'findInProject on Shift+Cmd+8: expected bulletList to be findInProject'; passes now. Plain-case test: with no claiming override the six keys resolve to bulletList/orderedList/blockquote/normalText/heading1/heading2, and chordProblem still refuses them for new assignments. 2) WriterCommands gained canKeepAsFragment() (section and paragraphRange, the toolbar's guards) and canComment() (paragraphRange); Writer fills them (actionCtx.writer and the stable handUp via refs); edit.ts enabled calls them. Proof: new unit test on enabled with a fake ctx failed first (expected true to be false, keepAsFragment in a fragment), passes now; new my-palette case (section lists Keep as fragment, fragment lists none, Comment listed) passes. Guard audit: Focus mode, Show formatting bar, Add link, Zoom in, Zoom out match toolbar/key handler (zoom rows are no-ops at 150/50%, no toolbar guard to copy); Keep as fragment and Comment on selection were looser, both fixed. Totals: tsc -b clean; vitest actions+shortcuts 35 pass; npm test 107 files 1546 pass; build ok; e2e 10 files 109 passed 8 skipped 0 failed. Writer.tsx counts e.detail > 0 = 10, editor.view.focus() = 14; localStorage App/Writer 0/0; toolbar names unchanged; Shift+Cmd+S untouched. Notes: notes/MY07.md Repair 2."
+    },
+    {
+      "at": "2026-12-01T12:06:01+00:00",
+      "agent": "agent-cc98",
+      "event": "approved",
+      "note": "Opus re-review 3 (agent-cc98). Both repair-2 defects fixed. 1) resolveChord matches rebindable actions before fixed editor-library ones: with no override nothing changes (default chords are unique, unit-tested), so a fixed key is never stolen; with a kept override the person's action wins, as at HEAD where library keys were not in the list. Editor-scope override: Writer runs it and returns true, so the library key does not also fire. App-scope override pressed in the editor also fires the library key, exactly as at HEAD (pre-existing, not new). 2) canKeepAsFragment/canComment are the toolbar's own conditions (item.kind === 'section' && paragraphRange !== null; paragraphRange !== null). They read itemRef and live editor.state at call time, through the stable hand-up object, and the palette list is rebuilt when the palette opens, so values are not stale. Writer.tsx changes since review 2 are only the hand-up object and actionCtx.writer regions. Counts: e.detail>0 = 10, editor.view.focus() = 14, localStorage 0/0. Checks: tsc -b clean; vitest actions+shortcuts 35 passed; build ok; e2e my-palette + shortcuts + editor-toolbar 29 passed, 0 failed. Open owner question unchanged: Shift+Cmd+S (strike and snapshot both fire)."
+    }
+  ]
+}

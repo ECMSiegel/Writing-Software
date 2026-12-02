@@ -1,0 +1,9 @@
+MY15 fail-first evidence
+
+Command (built preview, with the `bold` action deliberately marked `fixedChord` so the Shortcuts UI excludes it):
+
+`PLAYWRIGHT_PREVIEW=1 PLAYWRIGHT_PORT=1420 npx playwright test tests/my-keys.spec.ts --grep 'rebind Bold' --trace off --output test-results/my-keys-fail-first`
+
+Expected failure: `locator.click` timed out looking for `getByRole('region', { name: 'Shortcuts' }).locator('[data-shortcut="bold"]').getByRole('button', { name: 'Change' })`. This proved the test detects the missing editable Bold row. Restored the action definition and rebuilt before acceptance.
+
+Pass after implementation: `tests/my-keys.spec.ts tests/shortcuts.spec.ts` -- 7 passed, including Bold rebind/reload, `.pwkeys` save/load, and snapshot on Option+Cmd+S.

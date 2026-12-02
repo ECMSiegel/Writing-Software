@@ -229,13 +229,14 @@ describe("design tokens", () => {
       body
         .split(";")
         .map((part) => part.split(":")[0].trim())
-        .filter((prop) => prop.startsWith("--") && !/^--(type|space|ease|duration|focus|pressed|disabled|elevation|shadow-raised|control|header|icon|emph|bar-height|row-height|slot|edge|layer|page$|desk$|density$)/.test(prop))
+        .filter((prop) => prop.startsWith("--") && !/^--(type|space|ease|duration|focus|pressed|disabled|elevation|shadow-raised|control|header|icon|emph|bar-height|row-height|slot|edge|layer|page$|desk$|page-text$|page-muted$|density$)/.test(prop))
         .sort();
     const lightNames = names(find(":root")!.body);
     const darkNames = names(find(':root[data-theme="dark"]')!.body);
     // The light block defines --accent and --danger as aliases of the --*-plain
     // values; the dark blocks override the --*-plain values only. Everything
-    // else (the colour token names) must match exactly.
+    // else (the colour token names) must match exactly. --page, --desk, --page-text and --page-muted are
+    // var() defaults that follow whichever --paper/--text/--muted is in force, so they are not repeated per theme.
     const alias = (list: string[]) =>
       list.filter((n) => n !== "--accent" && n !== "--danger");
     expect(alias(darkNames)).toEqual(alias(lightNames));

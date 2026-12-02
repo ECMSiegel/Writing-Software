@@ -1,0 +1,86 @@
+{
+  "id": "T383",
+  "title": "MIY MY36 -- Sources from the other projects in this folder",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY36 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY36.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src-tauri/src/sources.rs",
+    "src/native/sources.ts",
+    "src/research/FolderSources.tsx",
+    "src/research/folderSources.test.ts",
+    "src/research/folderSources.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY36.md",
+    "src/native/native.test.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:46+00:00",
+  "claimed_at": "2026-12-01T23:21:35+00:00",
+  "updated_at": "2026-12-02T04:04:16+00:00",
+  "handoff": {
+    "by": "agent-7aef",
+    "at": "2026-12-01T23:15:15+00:00",
+    "text": "Implementation and focused UNIT are complete. See MY36.md handoff section: Rust and TS tests added with fail-first evidence; UNIT 12/12, Prettier/Rustfmt pass, TSC has only T364/T387 errors. Required post-implementation CARGO(sources) remains pending because serial-check.lock was held by T361; my queued run was cancelled before release. Opus should review stripping the T380-added project-local Source.snapshot reference along with the planned PDF exclusion."
+  },
+  "review": {
+    "by": "agent-9914",
+    "at": "2026-12-02T04:04:16+00:00",
+    "verdict": "approved",
+    "note": "Reviewed source filtering, citation-only copying, and asset snapshot handling; focused TS tests pass (12/12), cargo sources tests pass (3/3). Approval provisional pending required Opus audit. No UI/WebKit app run was performed."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:46+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:46:30+00:00",
+      "agent": "agent-7aef",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:47:04+00:00",
+      "agent": "agent-7aef",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T23:15:15+00:00",
+      "agent": "agent-7aef",
+      "event": "handoff",
+      "note": "Implementation and focused UNIT are complete. See MY36.md handoff section: Rust and TS tests added with fail-first evidence; UNIT 12/12, Prettier/Rustfmt pass, TSC has only T364/T387 errors. Required post-implementation CARGO(sources) remains pending because serial-check.lock was held by T361; my queued run was cancelled before release. Opus should review stripping the T380-added project-local Source.snapshot reference along with the planned PDF exclusion."
+    },
+    {
+      "at": "2026-12-01T23:21:35+00:00",
+      "agent": "agent-0b13",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T23:21:59+00:00",
+      "agent": "agent-0b13",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T23:36:35+00:00",
+      "agent": "agent-0b13",
+      "event": "review requested",
+      "note": "Implemented sibling-project source listing and safe citation-only copying. Focused preview tests passed (12); required slot-1 CARGO(sources) passed twice, final run after removing an unused import: 3 matched, 0 failed. Evidence in docs/agent-work/2026-12-01-make-it-yours/notes/MY36.md; only unrelated health_of dead-code warning remains."
+    },
+    {
+      "at": "2026-12-02T04:04:16+00:00",
+      "agent": "agent-9914",
+      "event": "approved",
+      "note": "Reviewed source filtering, citation-only copying, and asset snapshot handling; focused TS tests pass (12/12), cargo sources tests pass (3/3). Approval provisional pending required Opus audit. No UI/WebKit app run was performed."
+    }
+  ]
+}

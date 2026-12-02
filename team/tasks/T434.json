@@ -1,0 +1,78 @@
+{
+  "id": "T434",
+  "title": "MIY RECOVER -- Restore approved work lost when five files were put back to the committed version",
+  "description": "Coordinator-authorised recovery. See node_modules/.cache/personal-word-beta/revert-recovery/ and the coordinator's worker brief. The worker edits src/Writer.tsx, src/editor/editor.css, src/editor/formatting.test.ts, tests/ruler.spec.ts and src/shortcuts/shortcuts.test.ts by the coordinator's authority even though T373 lists some of them. Opus worker; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "docs/agent-work/2026-12-01-make-it-yours/notes/RECOVER.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T04:14:46+00:00",
+  "claimed_at": "2026-12-02T10:11:28+00:00",
+  "updated_at": "2026-12-02T10:18:21+00:00",
+  "handoff": {
+    "by": "agent-5f41",
+    "at": "2026-12-02T04:24:15+00:00",
+    "text": "Restoration applied: src/Writer.tsx (T359/T366/T375/T362/T386/T419 lines from snapshot-1534 + T362 Strikethrough hint = hintForLabel(label) only; T373 margins incl. exportMarginsFromScreen sync kept; focus counts 10/14), editor.css (T419 paper-zoom padding), formatting.test.ts (MY24 block), ruler.spec.ts (2 'More formatting' lines in setRuler restored; 126->120 undo line superseded by T373's --page-margin-left 120px). shortcuts.test.ts unchanged (legit later version, untouched by wipe). No other file lost lines. tsc -b exit 0; vitest 358 passed, 4 failed (3 pageView.test.ts = T425; layoutPrimitives styles.css 108 vs 106 = not these files). E2E runs queued in background, results pending in node_modules/.cache/personal-word-beta/RECOVER-1.log and RECOVER-2.log. Notes: notes/RECOVER.md."
+  },
+  "review": {
+    "by": "agent-a633",
+    "at": "2026-12-02T10:18:21+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus). Nothing from the four files is missing. (1) Mechanical check: every line snapshot-1534 added over HEAD in src/Writer.tsx, src/editor/editor.css, src/editor/formatting.test.ts and tests/ruler.spec.ts is present in the live file (ruler.spec More-formatting lines now Prettier-wrapped at :19-24). The one absent line, ruler undo \"--page-margin\" 120px, was superseded by T373 as RECOVER.md says. (2) The restored Writer.tsx (revert-recovery/current + HEAD->snapshot patch) differs from the live file only by the T362 Strikethrough hint fix (no \"⇧⌘S\" fallback left) and T425 two togglePageView lines. (3) Edits made between 15:34 and 19:36 EST, from board logs and notes: T362 hint fix (present); T359 third repair (SelectionBar.tsx only, MY12.md:53); T386 item 3 (Writer untouched, CSS elsewhere); T375 fourth repair (src/editor/tables.ts handlePaste/transformPasted, not these files; its CellSelection guard, lost at 00:36Z per MY28.md R1, is back in the Writer contextmenu handler); T419 editor.css .is-paged/.ruler-strip lines (present). T374, T387 and T425 had no edits in these files before the wipe. T387s Writer prose-state cleanup (MY40.md:31,105) was never made: it is open follow-up work, not lost work. Run 2 repeat log: 76 passed, 0 failed (read, not re-run)."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T04:14:46+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:15:38+00:00",
+      "agent": "agent-5f41",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:15:47+00:00",
+      "agent": "agent-5f41",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:24:15+00:00",
+      "agent": "agent-5f41",
+      "event": "handoff",
+      "note": "Restoration applied: src/Writer.tsx (T359/T366/T375/T362/T386/T419 lines from snapshot-1534 + T362 Strikethrough hint = hintForLabel(label) only; T373 margins incl. exportMarginsFromScreen sync kept; focus counts 10/14), editor.css (T419 paper-zoom padding), formatting.test.ts (MY24 block), ruler.spec.ts (2 'More formatting' lines in setRuler restored; 126->120 undo line superseded by T373's --page-margin-left 120px). shortcuts.test.ts unchanged (legit later version, untouched by wipe). No other file lost lines. tsc -b exit 0; vitest 358 passed, 4 failed (3 pageView.test.ts = T425; layoutPrimitives styles.css 108 vs 106 = not these files). E2E runs queued in background, results pending in node_modules/.cache/personal-word-beta/RECOVER-1.log and RECOVER-2.log. Notes: notes/RECOVER.md."
+    },
+    {
+      "at": "2026-12-02T10:11:28+00:00",
+      "agent": "agent-4dc0",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T10:11:29+00:00",
+      "agent": "agent-4dc0",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T10:16:34+00:00",
+      "agent": "agent-4dc0",
+      "event": "review requested",
+      "note": "Run 2 repeated (my-defaults, writing-aids, ruler, my-format, features, my-page-setup): 76 passed, 0 failed. tsc -b exit 0. vitest src/editor src/toolbar src/actions: 26 files, 348 passed. Marker counts in Writer.tsx: SelectionBar 2, smartTyping 5, CellSelection 2, focusHidesToolbar 2, paper-zoom 1, sameChord 2, exportMarginsFromScreen 3, togglePageView 2. No failure points at lost work. Details in notes/RECOVER.md section 'Run 2 repeated, 2026-12-02'."
+    },
+    {
+      "at": "2026-12-02T10:18:21+00:00",
+      "agent": "agent-a633",
+      "event": "approved",
+      "note": "APPROVE (Opus). Nothing from the four files is missing. (1) Mechanical check: every line snapshot-1534 added over HEAD in src/Writer.tsx, src/editor/editor.css, src/editor/formatting.test.ts and tests/ruler.spec.ts is present in the live file (ruler.spec More-formatting lines now Prettier-wrapped at :19-24). The one absent line, ruler undo \"--page-margin\" 120px, was superseded by T373 as RECOVER.md says. (2) The restored Writer.tsx (revert-recovery/current + HEAD->snapshot patch) differs from the live file only by the T362 Strikethrough hint fix (no \"⇧⌘S\" fallback left) and T425 two togglePageView lines. (3) Edits made between 15:34 and 19:36 EST, from board logs and notes: T362 hint fix (present); T359 third repair (SelectionBar.tsx only, MY12.md:53); T386 item 3 (Writer untouched, CSS elsewhere); T375 fourth repair (src/editor/tables.ts handlePaste/transformPasted, not these files; its CellSelection guard, lost at 00:36Z per MY28.md R1, is back in the Writer contextmenu handler); T419 editor.css .is-paged/.ruler-strip lines (present). T374, T387 and T425 had no edits in these files before the wipe. T387s Writer prose-state cleanup (MY40.md:31,105) was never made: it is open follow-up work, not lost work. Run 2 repeat log: 76 passed, 0 failed (read, not re-run)."
+    }
+  ]
+}

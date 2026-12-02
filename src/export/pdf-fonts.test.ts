@@ -163,3 +163,58 @@ describe("PDF document fonts", () => {
     },
   );
 });
+
+describe("PDF document typeface verdict (MY30)", () => {
+  it("is ok for a font file that may be embedded", async () => {
+    const { pdfTypefaceVerdict } = await import("./pdf/fonts");
+    const verdict = pdfTypefaceVerdict("Georgia", {
+      bytes: notoSerifLatin,
+      family: "Georgia",
+      exact: true,
+      embedding: "installable",
+    });
+    expect(verdict).toEqual({ ok: true, family: "Georgia" });
+  });
+  it("says why a licence-restricted font falls back", async () => {
+    const { pdfTypefaceVerdict } = await import("./pdf/fonts");
+    const verdict = pdfTypefaceVerdict("Georgia", {
+      bytes: notoSerifLatin,
+      family: "Georgia",
+      exact: true,
+      embedding: "restricted",
+    });
+    expect(verdict.ok).toBe(false);
+    expect(verdict.ok ? "" : verdict.reason).toMatch(/licen[cs]e/i);
+  });
+  it("says why a missing or collection font falls back", async () => {
+    const { pdfTypefaceVerdict } = await import("./pdf/fonts");
+    const verdict = pdfTypefaceVerdict("Futura", null);
+    expect(verdict.ok).toBe(false);
+    expect(verdict.ok ? "" : verdict.reason).toMatch(/collection|not installed/i);
+  });
+  it("gives every body run the document font and leaves notes alone", async () => {
+    const { withDocumentFont } = await import("./pdf/fonts");
+    const out = withDocumentFont(
+      [{ kind: "paragraph", runs: [{ text: "Body" }, { text: "Bold", bold: true, fontFamily: "Verdana" }] }] as never,
+      "Georgia",
+    );
+    expect(out[0].runs.map((r: { fontFamily?: string }) => r.fontFamily)).toEqual(["Georgia", "Verdana"]);
+  });
+});
+
+describe("the on-screen font never reaches an export (MY30b)", () => {
+  it("Word and the PDF blocks are identical with and without screenFont", async () => {
+    const { createExportFixture } = await import("./export-fixtures");
+    const { exportDocx } = await import("./docx");
+    const { documentBlocks } = await import("./document");
+    const JSZip = (await import("jszip")).default;
+    const base = createExportFixture();
+    const screen = { ...base, documentSettings: { ...base.documentSettings!, screenFont: "Source Sans 3" } };
+    const parts = async (p: typeof base) => {
+      const zip = await JSZip.loadAsync(await (await exportDocx(p)).arrayBuffer());
+      return Promise.all(["word/document.xml", "word/styles.xml"].map((f) => zip.file(f)!.async("text")));
+    };
+    expect(await parts(screen)).toEqual(await parts(base));
+    expect(documentBlocks(screen).blocks).toEqual(documentBlocks(base).blocks);
+  });
+});

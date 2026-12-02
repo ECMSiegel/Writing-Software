@@ -5,6 +5,10 @@ import type { TabId } from "../settings/store";
 
 /** App-level commands an action can call. App.tsx fills this in once. */
 export type AppCommands = {
+  /** Opens a link through the usual project loading and save path. */
+  openProjectLink?: (projectId: string, sectionId: string | null) => Promise<void>;
+  /** Moves a project to the Trash the safe way: saves first, snapshots, sets it aside with its date, closes its tabs, offers Undo. */
+  trashProject: (id: string) => Promise<void>;
   save: () => void;
   toggleSidebar: () => void;
   findInProject: () => void;
@@ -29,6 +33,8 @@ export type WriterCommands = {
   link: () => void;
   comment: () => void;
   zoomStep: (direction: 1 | -1) => void;
+  /** Page view on or off, the same toggle as the toolbar button. */
+  togglePageView: () => void;
 };
 
 export type AppContext = {

@@ -70,7 +70,7 @@ test("Reset all settings puts defaults back and Undo brings the choices back", a
   await page.getByLabel("Reveal sidebar on hover").uncheck();
   await page.getByRole("tab", { name: "General" }).click();
   await page.getByRole("button", { name: "Reset all settings" }).click();
-  await expect(page.getByRole("tabpanel").getByRole("status")).toContainText("All settings reset");
+  await expect(page.getByRole("tabpanel").getByRole("status").filter({ hasText: "All settings reset" })).toBeVisible();
   await page.getByRole("tab", { name: "Sidebar" }).click();
   await expect(page.getByLabel("Reveal sidebar on hover")).toBeChecked();
   await page.getByRole("tab", { name: "General" }).click();
@@ -94,7 +94,7 @@ async function openDialog(page: Page) {
   await expect(dialog.getByRole("tablist", { name: "Settings tabs" })).toBeVisible();
   return dialog;
 }
-const DIALOG_NAMES = NAMES.filter((n) => n !== "Page" && n !== "Goals" && n !== "Writing");
+const DIALOG_NAMES = NAMES.filter((n) => n !== "Page" && n !== "Goals");
 
 test("the Projects-page dialog shows the same tabs minus the ones that need a project", async ({ page }) => {
   const dialog = await openDialog(page);
@@ -232,12 +232,12 @@ test("Reset shows only on row hover or keyboard focus, and the reach mark is sma
   await page.mouse.move(0, 0);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   const rest = await panel.evaluate((el) => ({
-    resets: Array.from(el.querySelectorAll("button.settings-reset")).map((b) => getComputedStyle(b).visibility),
+    resets: Array.from(el.querySelectorAll("button.settings-reset")).map((b) => getComputedStyle(b).opacity),
     reach: Array.from(el.querySelectorAll(".settings-reach")).map((m) => ({ color: getComputedStyle(m).color, size: getComputedStyle(m).fontSize })),
   }));
   console.log("RESET-REST", JSON.stringify({ tokens, rest }));
   expect(rest.resets.length).toBeGreaterThanOrEqual(5);
-  for (const v of rest.resets) expect(v, JSON.stringify(rest.resets)).toBe("hidden");
+  for (const v of rest.resets) expect(v, JSON.stringify(rest.resets)).toBe("0"); // faded, not hidden: it stays in the tab order
   for (const m of rest.reach) expect(m, JSON.stringify(rest.reach)).toEqual({ color: tokens.muted, size: tokens.small });
 
   const row = page.locator('[data-setting="sidebar.hover"]');
@@ -249,16 +249,16 @@ test("Reset shows only on row hover or keyboard focus, and the reach mark is sma
   const before = await row.boundingBox();
   const resetBefore = await reset.boundingBox();
   await row.hover();
-  const hovered = { visibility: await reset.evaluate((b) => getComputedStyle(b).visibility), row: await row.boundingBox(), reset: await reset.boundingBox() };
+  const hovered = { visibility: await reset.evaluate((b) => getComputedStyle(b).opacity), row: await row.boundingBox(), reset: await reset.boundingBox() };
   await page.mouse.move(0, 0);
   // Keyboard: focus the checkbox, then Tab reaches the row's Reset.
   await box.focus();
   await page.keyboard.press("Tab");
   await expect(reset).toBeFocused();
-  const focused = { visibility: await reset.evaluate((b) => getComputedStyle(b).visibility), row: await row.boundingBox(), reset: await reset.boundingBox(), ringCut: (await ringOf(reset)).cut };
+  const focused = { visibility: await reset.evaluate((b) => getComputedStyle(b).opacity), row: await row.boundingBox(), reset: await reset.boundingBox(), ringCut: (await ringOf(reset)).cut };
   console.log("RESET-STATES", JSON.stringify({ before, resetBefore, hovered, focused }));
-  expect(hovered.visibility).toBe("visible");
-  expect(focused.visibility).toBe("visible");
+  expect(hovered.visibility).toBe("1");
+  expect(focused.visibility).toBe("1");
   // The scrolling panel does not cut the focus ring of a Reset on its right edge.
   expect(focused.ringCut, JSON.stringify(focused)).toEqual([]);
   expect(hovered.row).toEqual(before);
@@ -357,7 +357,7 @@ test("the dialog's search offers only what the dialog can show", async ({ page }
 test("Reset all says what was kept without naming a project when none is open", async ({ page }) => {
   const dialog = await openDialog(page);
   await dialog.getByRole("button", { name: "Reset all settings" }).click();
-  const note = dialog.getByRole("status");
+  const note = dialog.getByRole("status").filter({ hasText: "All settings reset" });
   await expect(note).toContainText("All settings reset");
   await expect(note).not.toContainText("this project");
   // The notice is muted text.
@@ -379,3 +379,101 @@ test("a stored sidebar choice is read by the Sidebar tab", async ({ page }) => {
   await page.getByRole("tab", { name: "Sidebar" }).click();
   await expect(page.getByLabel("Reveal sidebar on hover")).not.toBeChecked();
 });
+
+// MY09b: below about 900 px the tab strip scrolls sideways; the cut side fades (scroll-fade, horizontal),
+// and a clicked end tab comes fully into view. At 1440 px nothing about the strip changes.
+const STRIP = '[role="tablist"][aria-label="Settings tabs"]';
+async function stripState(page: Page) {
+  return page.locator(STRIP).evaluate((el) => {
+    const mask = getComputedStyle(el).maskImage;
+    return {
+      overflows: el.scrollWidth > el.clientWidth + 1,
+      left: el.hasAttribute("data-scroll-left"),
+      right: el.hasAttribute("data-scroll-right"),
+      masked: mask !== "none" && mask.includes("gradient"),
+      atEnd: el.scrollLeft + el.clientWidth >= el.scrollWidth - 1,
+    };
+  });
+}
+
+for (const width of [800, 850]) {
+  test(`at ${width} px the tab strip scrolls and fades only the side that is cut`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openSettings(page, `Strip fade ${width}`);
+    const strip = page.locator(STRIP);
+    await expect.poll(() => stripState(page)).toMatchObject({ overflows: true, left: false, right: true, masked: true });
+    await strip.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+    await expect.poll(() => stripState(page)).toMatchObject({ left: true, right: false, masked: true, atEnd: true });
+  });
+
+  test(`at ${width} px a clicked end tab comes fully into view`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openSettings(page, `Strip click ${width}`);
+    // A DOM click, not a Playwright click: Playwright scrolls the tab itself, which would hide a missing scroll.
+    await page.getByRole("tab", { name: "Storage", exact: true }).evaluate((el) => (el as HTMLElement).click());
+    const box = await page.getByRole("tab", { name: "Storage", exact: true }).boundingBox();
+    const strip = await page.locator(STRIP).boundingBox();
+    expect(box && strip, "tab and strip are laid out").toBeTruthy();
+    expect(box!.x, JSON.stringify({ box, strip })).toBeGreaterThanOrEqual(strip!.x - 1);
+    expect(box!.x + box!.width, JSON.stringify({ box, strip })).toBeLessThanOrEqual(strip!.x + strip!.width + 1);
+  });
+}
+
+// A middle tab reached by keyboard or click lands clear of the fade: its right edge is at most 16 px
+// inside the strip's right edge while the right fade is on. The scroll position snaps to whole
+// pixels, so the edge may sit up to 1 px inside the 16 px line (the spec's usual pixel tolerance).
+async function expectGoalsClearOfFade(page: Page) {
+  const goals = await page.getByRole("tab", { name: "Goals", exact: true }).boundingBox();
+  const strip = await page.locator(STRIP).boundingBox();
+  const state = await stripState(page);
+  expect(state.right, JSON.stringify({ goals, strip })).toBe(true);
+  expect(goals!.x + goals!.width, JSON.stringify({ goals, strip })).toBeLessThanOrEqual(strip!.x + strip!.width - 16 + 1);
+}
+
+test("at 800 px a tab reached by ArrowRight lands clear of the right fade", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 800 });
+  await openSettings(page, "Strip key middle 800");
+  await page.getByRole("tab", { name: "General", exact: true }).focus();
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Goals", exact: true })).toBeFocused();
+  await expectGoalsClearOfFade(page);
+});
+
+test("at 800 px a clicked tab in the middle lands clear of the right fade", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 800 });
+  await openSettings(page, "Strip click middle 800");
+  // A DOM click, not a Playwright click: Playwright scrolls the tab itself, which would hide a missing scroll.
+  await page.getByRole("tab", { name: "Goals", exact: true }).evaluate((el) => (el as HTMLElement).click());
+  await expect(page.getByRole("tab", { name: "Goals", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expectGoalsClearOfFade(page);
+});
+
+test("at 1440 px the tab strip does not scroll and carries no fade", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await openSettings(page, "Strip fade 1440");
+  const state = await stripState(page);
+  expect(state).toMatchObject({ overflows: false, left: false, right: false, masked: false });
+});
+
+// MY09b screenshots: run with MY09B_SHOTS=<folder> to save the strip at 800 and 1440, light and dark.
+for (const width of [800, 1440]) {
+  for (const scheme of ["light", "dark"] as const) {
+    test(`MY09b shots ${width} ${scheme}`, async ({ page }) => {
+      test.skip(!process.env.MY09B_SHOTS, "screenshots only on request");
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width, height: 800 });
+      await openSettings(page, `MY09b shots ${width} ${scheme}`);
+      if (width === 800) {
+        // Goals selected by keyboard, so the screenshot shows the chosen tab clear of the fade.
+        await page.getByRole("tab", { name: "General", exact: true }).focus();
+        for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
+        await expect(page.getByRole("tab", { name: "Goals", exact: true })).toHaveAttribute("aria-selected", "true");
+        await page.screenshot({ path: `${process.env.MY09B_SHOTS}/strip-${width}-${scheme}-goals.png`, clip: { x: 0, y: 0, width, height: 300 } });
+      } else {
+        await page.screenshot({ path: `${process.env.MY09B_SHOTS}/strip-${width}-${scheme}-start.png`, clip: { x: 0, y: 0, width, height: 300 } });
+        await page.locator(STRIP).evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+        await page.screenshot({ path: `${process.env.MY09B_SHOTS}/strip-${width}-${scheme}-end.png`, clip: { x: 0, y: 0, width, height: 300 } });
+      }
+    });
+  }
+}

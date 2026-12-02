@@ -22,6 +22,18 @@ describe("findProseIssues", () => {
   it("flags very and in order to", () => {
     expect(findProseIssues("It is very useful in order to learn.").filter((issue) => issue.kind === "filler")).toHaveLength(2);
   });
+  it("supports remembered thresholds, added rules and ignored terms", () => {
+    const text = "Quickly, the river river moved swiftly. Quickly, it was a blessing in disguise.";
+    const issues = findProseIssues(text, {
+      longSentence: 6,
+      ignore: ["river"],
+    });
+    expect(issues.filter((issue) => issue.kind === "adverbs").map((issue) => text.slice(issue.from, issue.to))).toEqual(["Quickly", "swiftly", "Quickly"]);
+    expect(issues.filter((issue) => issue.kind === "cliches")).toHaveLength(1);
+    expect(issues.filter((issue) => issue.kind === "openers")).toHaveLength(1);
+    expect(issues.filter((issue) => issue.kind === "long")).toHaveLength(1);
+    expect(issues.some((issue) => issue.kind === "repeat" && text.slice(issue.from, issue.to).toLowerCase() === "river")).toBe(false);
+  });
   it("flags a 41-word sentence and not a 40-word one", () => {
     const sentence = (count: number) => Array.from({ length: count }, (_, i) => `word${i}`).join(" ") + ".";
     expect(findProseIssues(sentence(40)).some((issue) => issue.kind === "long")).toBe(false);
@@ -116,5 +128,15 @@ describe("prose worker block cache", () => {
     const edited = handle({ entryId: "entry", revision: 2, requestId: 2, changedBlocks: [{ id: "block", from: 1, text: "The the cats." }], blockPositions: [{ id: "block", from: 1 }] });
     expect(first.issues[0].message).toBe(edited.issues[0].message);
     expect(first.issues[0].id).not.toBe(edited.issues[0].id);
+  });
+
+  it("reanalyzes cached blocks when a remembered threshold changes", () => {
+    const analyze = vi.fn(findProseIssues);
+    const handle = createProseWorkerHandler(analyze);
+    const first = handle({ entryId: "entry", revision: 1, requestId: 1, analysisOptions: { longSentence: 2, ignore: [] }, changedBlocks: [{ id: "block", from: 1, text: "River flows." }], blockPositions: [{ id: "block", from: 1 }] });
+    expect(first.issues.some((issue) => issue.kind === "long")).toBe(false);
+    const changed = handle({ entryId: "entry", revision: 2, requestId: 2, analysisOptions: { longSentence: 1, ignore: [] }, changedBlocks: [], blockPositions: [{ id: "block", from: 1 }] });
+    expect(analyze).toHaveBeenCalledTimes(2);
+    expect(changed.issues.some((issue) => issue.kind === "long")).toBe(true);
   });
 });

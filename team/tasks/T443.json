@@ -1,0 +1,58 @@
+{
+  "id": "T443",
+  "title": "MIY MY29c -- Caption room: one point of slack so a two-line caption never spills",
+  "description": "From the Opus audit of T427 (section 'Opus audit, 2026-12-01' in docs/agent-work/2026-12-01-make-it-yours/notes/MY29b.md; sweep at node_modules/.cache/personal-word-beta/T427-audit/). In src/export/document/images.ts the caption room is an exact fit and floating-point rounding pushes a two-line caption's second line to the next page for 75 of 700 font-size/spacing/margin cases (for example 11 pt, 1.2 spacing, 1 in margins). Add slack: 12 + bodySize * lineSpacing * 2 + 1. Unit case in src/editor/media.test.ts next to the 648 pt test, 11 pt and 1.2 spacing with a two-line caption, seen failing first. Export snapshots for documents without captions unchanged. Haiku; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src/export/document/images.ts",
+    "src/editor/media.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY29c.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T04:41:26+00:00",
+  "claimed_at": "2026-12-02T04:42:43+00:00",
+  "updated_at": "2026-12-02T05:02:27+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-9ce2",
+    "at": "2026-12-02T05:02:27+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus agent-9ce2). Ran: the audit sweep copied to node_modules/.cache/personal-word-beta/T443-review/ (writes its own sweep.out, the audit's is untouched). Against the real src/export/document/images.ts: 1764 combos, 700 two-line, 0 bad. Same sweep with the old room (T427-audit/images.ctrl.ts): 75 bad, so the sweep can fail. The new media.test.ts case fails with the old room through T443-review/vitest.ctrlmedia.mts ('expected ... length of 2 but got 1') and passes now. npx vitest run src/editor/media.test.ts src/export: 253 passed, 1 failed (known document.test.ts endnotes order, T374). Snapshots: the +1 is used only on the hasCaption branch (images.ts:40), so uncaptioned exports are unchanged by construction; src/export/__snapshots__/defaults.test.ts.snap has no captions; no snapshot files changed. Notes, not blocking: (1) images.ts:13 comment could say the +1 is rounding slack; (2) the audit's other follow-ups stand (keepNext looks one line ahead; index.ts:106-107 textHeight uses marginInches not exportMargins; drag start raw offsetWidth)."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T04:41:26+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:42:43+00:00",
+      "agent": "agent-cd38",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:43:47+00:00",
+      "agent": "agent-cd38",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:47:22+00:00",
+      "agent": "agent-cd38",
+      "event": "review requested",
+      "note": "Added +1 pt slack to captionRoom in src/export/document/images.ts; new 11 pt/1.2/1 in two-line caption test in src/editor/media.test.ts (failed before: 'expected ... length of 2 but got 1'; passes after). npx vitest run src/editor/media.test.ts src/export: 253 passed, 1 failed (known endnotes order test in src/export/document.test.ts, not ours). No snapshot changes. npx tsc -b exit 0. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY29c.md"
+    },
+    {
+      "at": "2026-12-02T05:02:27+00:00",
+      "agent": "agent-9ce2",
+      "event": "approved",
+      "note": "APPROVE (Opus agent-9ce2). Ran: the audit sweep copied to node_modules/.cache/personal-word-beta/T443-review/ (writes its own sweep.out, the audit's is untouched). Against the real src/export/document/images.ts: 1764 combos, 700 two-line, 0 bad. Same sweep with the old room (T427-audit/images.ctrl.ts): 75 bad, so the sweep can fail. The new media.test.ts case fails with the old room through T443-review/vitest.ctrlmedia.mts ('expected ... length of 2 but got 1') and passes now. npx vitest run src/editor/media.test.ts src/export: 253 passed, 1 failed (known document.test.ts endnotes order, T374). Snapshots: the +1 is used only on the hasCaption branch (images.ts:40), so uncaptioned exports are unchanged by construction; src/export/__snapshots__/defaults.test.ts.snap has no captions; no snapshot files changed. Notes, not blocking: (1) images.ts:13 comment could say the +1 is rounding slack; (2) the audit's other follow-ups stand (keepNext looks one line ahead; index.ts:106-107 textHeight uses marginInches not exportMargins; drag start raw offsetWidth)."
+    }
+  ]
+}

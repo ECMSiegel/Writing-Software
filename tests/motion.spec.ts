@@ -84,7 +84,7 @@ test("(d) opening the Sort dropdown animates only allowed properties and marks o
   const opacities = await listbox
     .locator("[data-popover-item]")
     .evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity));
-  expect(opacities.length).toBe(10); // Sort by 6, Direction 2, Folders 2 (OB3 sort menu)
+  expect(opacities.length).toBe(12); // Sort by 6, Direction 2, Folders 2, Dates 2 (OB3 sort menu; MY14 added Exact/Relative dates)
   expect(opacities.filter((o) => o !== "1")).toEqual([]);
 });
 

@@ -1,0 +1,185 @@
+{
+  "id": "T361",
+  "title": "MIY MY14 -- Your own columns on the Projects page",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY14 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY14.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357",
+    "T350"
+  ],
+  "files": [
+    "src/components/ProjectLibrary.tsx",
+    "src/library/Outline.tsx",
+    "src/library/PropertyCell.tsx",
+    "src/library/PropertyEditor.tsx",
+    "src/library/columnMenu.test.ts",
+    "src/library/columnMenu.ts",
+    "src/library/outline.css",
+    "src/library/useLibrary.ts",
+    "tests/my-columns.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY14.md",
+    "src/library/outline.test.ts",
+    "src/library/outline.ts",
+    "src/libraryPreferences.ts",
+    "src/libraryPreferences.test.ts",
+    "src/library/SortMenu.tsx",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/my14-projects-light.png",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/my14-projects-dark.png",
+    "tests/my-columns-shots.spec.ts",
+    "src/actions/defs/library.ts",
+    "src/actions/libraryFilters.test.ts",
+    "src/library/useLibraryDrag.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:41+00:00",
+  "claimed_at": "2026-12-01T23:42:54+00:00",
+  "updated_at": "2026-12-02T00:26:01+00:00",
+  "handoff": {
+    "by": "agent-260e",
+    "at": "2026-12-01T22:17:43+00:00",
+    "text": "REJECTED (Opus review, T361 MY14). Checks: vitest src/library + libraryPreferences + layoutPrimitives 134/134 pass (outline.css budget still 0); tsc only errors in src/export/document/images.ts (T380, not this task); under the lock: my-columns, ob-outline, ob-pins, ob-drag, ob-sort-menu, w9-projects-page = 67 passed, 9 skipped; git diff of tests/ob-*.spec.ts and w9-projects-page.spec.ts is empty; with no custom column every row is 40 px, no preferences are written, library.json is untouched. Reviewer probes and shots: node_modules/.cache/personal-word-beta/t361-review/ (probe.log, *.png).\nREQUIRED:\n1. Search regression (ProjectLibrary.tsx, `matches`): search now walks the real library, so a project inside a collapsed folder is never found (probe: \"novel\" in collapsed folder -> no rows; HEAD used emptyLibrary, flat). Build search from {...emptyLibrary, properties: lib.properties, values: lib.values}; drop the pinned merge.\n2. Stale property keys hide every project. After \"Remove column\" (Undo notice gone) + reload, or whenever library.json cannot be read, prefs still hold prop:<id> in columns/filters/sort: every project vanished, \"No matching projects.\", no header to clear it from (after-remove.png, unreadable-filter.png). At render, ignore any prop:<id> column, filter or sort not in lib.properties (and all prop filters until `ready`), without rewriting the saved prefs (so Undo and a later good read bring them back). The sort button must not read \"Custom\" for an unknown sort.\n3. A filter must always be visible and clearable: a filter on a hidden column, or any filter under 700 px (no header), hides rows with no mark and no menu item to clear it (narrow-filter.png). Recommended: \"Clear all filters\" in every header menu when any filter is on, and a \"Clear filters\" button in the \"No matching projects.\" state. Owner question if you want another design.\n4. Name column collapses with two custom columns at 1280 px (two-columns-light/dark.png: \"Es...\", \"E.\", Deep draft shows no name). Give the name track a minimum (from a token, no new spacing) and a narrower default for property tracks; take the plan's missing screenshots: two custom columns, three depths, light and dark.\n5. Resize from the edge does not work with the mouse: drag of +58 px on the Words handle left it at 72 px (the header's HTML5 draggable takes the gesture). Keep header drag off the handle; add a pointer-drag resize test to my-columns.spec.ts. Keyboard resize of a built-in starts from 120, not the real width (Sections 90 -> 128 on one key) and aria-valuenow says 120: use the measured width. Drop `icon-button` from .outline-resize instead of undoing min-width/padding/::after (Decision 11.2).\n6. toggleColumn: re-ticking a built-in now appends it at the end (HEAD put it back in its LIBRARY_COLUMNS place) and the existing unit expectation in columnMenu.test.ts was edited to match. Restore the HEAD placement for built-ins (properties may append) and the original expectation.\n7. A choice value not in the list shows as \"--\" (probe: \"Archived\" -> selectedIndex 0, \"--\"). Show it (extra option for the current value) so it reads as text; it is kept on blur today, keep that.\n8. Built-in filters match raw stored data, not what is shown: Edited \"Mar\" matched nothing (ISO strings), Words matches unformatted numbers. Match the shown text (dates per dateStyle, formatted counts) or offer Filter only on Name and property columns.\nRULINGS: Alt+Left/Right column reorder ACCEPTED (keyboard path, same convention as rows) but use keyboardMove(e, \"x\") from components/dragReorder.ts so Shift/Cmd/Ctrl combos do not fire, and announce the move like rows. Hand reorder off while a column filter is on: ACCEPTED (answers T350 ruling 5). Property sort keeps foldersFirst, reverse within groups: verified. Custom after a property sort keeps the last built-in fallback: verified. Empty folders hide under a filter and return when cleared: verified (unit + spec). Add-column dialog CSS in outline.css: acceptable stopgap (no spacing, budget 0), but the notes' \"match the Name field\" is wrong: select/textarea have no inset (property-editor-light.png); follow-up for the styles.css holder to put select/textarea in the shared dialog field rule, then delete these lines.\nNOTES (not blocking): remove deletes values from library.json at once; Undo restores them for 10 s, page-local -- acceptable per plan step 4, say so in notes. Header menu lists Rename/Remove for every property on every header; prefer only the right-clicked property's items. My column-menu shots caught the open fade, so menu opacity is unconfirmed: retake after the animation. select is missing from NO_DRAG (useLibraryDrag.ts:9). Row menus still do not pass target={kind:'project',id} (T368 follow-up). Native WebKit header drag/resize CLAIMED only.\nOWNER QUESTIONS: (a) resize grab edge is 4 px, under the 24 px hit-area rule; recommend accept up to 8 px since a keyboard path exists. (b) native date input (mm/dd/yyyy + calendar icon) and native select chevrons in rows; recommend accept for now."
+  },
+  "review": {
+    "by": "agent-0b13",
+    "at": "2026-12-02T00:26:01+00:00",
+    "verdict": "approved",
+    "note": "Approved. Independent verification: focused Vitest 5 files / 58 tests passed; tsc -b passed; registered-path diff check clean; fresh slot-2 Vite build succeeded; built-preview MY14 browser batch passed 68 with 9 screenshot cases skipped. The MY14 column search/filter/resize cases passed. Existing broader layout-invariants failures from Prose Check, backup row sizing, and colour menu are documented in MY14.md and are outside T361 scope."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:41+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:44:06+00:00",
+      "agent": "agent-ae2d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:58:19+00:00",
+      "agent": "agent-ae2d",
+      "event": "handoff",
+      "note": "released"
+    },
+    {
+      "at": "2026-12-01T17:00:11+00:00",
+      "agent": "agent-7eb0",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T17:00:31+00:00",
+      "agent": "agent-7eb0",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T17:30:50+00:00",
+      "agent": "agent-7eb0",
+      "event": "handoff",
+      "note": "MY14 implementation is substantial and the focused unit/type/build checks pass, but browser acceptance is incomplete. The original sandbox browser server hit listen EPERM at 127.0.0.1:1420. An escalated retry started Playwright (110 tests, 3 workers); I interrupted after 1m40s to avoid occupying the shared slot, so do not treat this as a full suite. The new tests/my-columns.spec.ts failed; existing outline/layout/pins tests also showed failures and 3 tests were interrupted. Capture/review the precise my-columns failure and rerun the focused spec under the shared serial lock before deciding whether issues are regressions. No screenshots or native app checks were performed. Production build: npm run build passed. Focused unit: npx vitest run src/library src/libraryPreferences.test.ts src/hoverEmphasis.test.ts passed (126 tests). TypeScript: npx tsc -b passed before the final browser run. Fail-first behavior for hiding empty folders was recorded and then fixed; src/library/outline.test.ts passes 24/24. Remaining coordinator questions: whether reorder is supported while filtered, and whether reverse property sort may reverse foldersFirst groups. Keep the existing ContextMenu target integration request coordinated with T368. Paths: src/components/ProjectLibrary.tsx: uncommitted edits; src/library/Outline.tsx: uncommitted edits; src/library/PropertyCell.tsx: uncommitted edits; src/library/PropertyEditor.tsx: uncommitted edits; src/library/columnMenu.test.ts: uncommitted edits; src/library/columnMenu.ts: uncommitted edits; src/library/outline.css: uncommitted edits; src/library/useLibrary.ts: clean; tests/my-columns.spec.ts: uncommitted edits; docs/agent-work/2026-12-01-make-it-yours/notes/MY14.md: uncommitted edits; src/library/outline.test.ts: uncommitted edits; src/library/outline.ts: uncommitted edits; src/libraryPreferences.ts: uncommitted edits; src/libraryPreferences.test.ts: uncommitted edits; src/library/SortMenu.tsx: uncommitted edits"
+    },
+    {
+      "at": "2026-12-01T18:03:18+00:00",
+      "agent": "agent-7aef",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:03:38+00:00",
+      "agent": "agent-7aef",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:43:12+00:00",
+      "agent": "agent-f652",
+      "event": "reclaimed from agent-7aef",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:43:19+00:00",
+      "agent": "agent-f652",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:57:48+00:00",
+      "agent": "agent-f652",
+      "event": "handoff",
+      "note": "Fixed this session: invalid grid template ([name-end] next to [edited]) and project-row grid-row placement; resize handle narrowed. Last run (t361-r6.log): 57 passed, 9 skipped, 1 failed = ob-sort-menu.spec.ts:185 S3 (click at top-right corner of the Words header cell does not sort; check document.elementFromPoint there, suspects: draggable/position:relative on .outline-heading or .outline-resize .icon-button). my-columns passes; w9-projects-page passed in run 4, rerun once. npm run build currently fails on another task's src/native/peek.ts, so run 6 used vite build. Screenshots in node_modules/.cache/personal-word-beta/t361-shots. Details in docs/agent-work/2026-12-01-make-it-yours/notes/MY14.md."
+    },
+    {
+      "at": "2026-12-01T20:59:01+00:00",
+      "agent": "agent-ae2d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:59:33+00:00",
+      "agent": "agent-ae2d",
+      "event": "handoff",
+      "note": "released"
+    },
+    {
+      "at": "2026-12-01T20:59:53+00:00",
+      "agent": "agent-9de5",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:00:05+00:00",
+      "agent": "agent-9de5",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:41:04+00:00",
+      "agent": "agent-9de5",
+      "event": "review requested",
+      "note": "S3 fixed: .outline-resize::after hit area hidden. Alt+Arrow keyboard reorder added. Add-column dialog controls styled. Runs: 59 passed/9 skipped (my-columns, shots, ob-outline, ob-pins, ob-drag, ob-sort-menu); 71 passed (w9-projects-page, projects-screen, fb-projects-meta, sb-motion-projects, research-library). vitest 134 passed; tsc clean for my files. Notes: notes/MY14.md"
+    },
+    {
+      "at": "2026-12-01T22:17:43+00:00",
+      "agent": "agent-260e",
+      "event": "rejected",
+      "note": "REJECTED (Opus review, T361 MY14). Checks: vitest src/library + libraryPreferences + layoutPrimitives 134/134 pass (outline.css budget still 0); tsc only errors in src/export/document/images.ts (T380, not this task); under the lock: my-columns, ob-outline, ob-pins, ob-drag, ob-sort-menu, w9-projects-page = 67 passed, 9 skipped; git diff of tests/ob-*.spec.ts and w9-projects-page.spec.ts is empty; with no custom column every row is 40 px, no preferences are written, library.json is untouched. Reviewer probes and shots: node_modules/.cache/personal-word-beta/t361-review/ (probe.log, *.png).\nREQUIRED:\n1. Search regression (ProjectLibrary.tsx, `matches`): search now walks the real library, so a project inside a collapsed folder is never found (probe: \"novel\" in collapsed folder -> no rows; HEAD used emptyLibrary, flat). Build search from {...emptyLibrary, properties: lib.properties, values: lib.values}; drop the pinned merge.\n2. Stale property keys hide every project. After \"Remove column\" (Undo notice gone) + reload, or whenever library.json cannot be read, prefs still hold prop:<id> in columns/filters/sort: every project vanished, \"No matching projects.\", no header to clear it from (after-remove.png, unreadable-filter.png). At render, ignore any prop:<id> column, filter or sort not in lib.properties (and all prop filters until `ready`), without rewriting the saved prefs (so Undo and a later good read bring them back). The sort button must not read \"Custom\" for an unknown sort.\n3. A filter must always be visible and clearable: a filter on a hidden column, or any filter under 700 px (no header), hides rows with no mark and no menu item to clear it (narrow-filter.png). Recommended: \"Clear all filters\" in every header menu when any filter is on, and a \"Clear filters\" button in the \"No matching projects.\" state. Owner question if you want another design.\n4. Name column collapses with two custom columns at 1280 px (two-columns-light/dark.png: \"Es...\", \"E.\", Deep draft shows no name). Give the name track a minimum (from a token, no new spacing) and a narrower default for property tracks; take the plan's missing screenshots: two custom columns, three depths, light and dark.\n5. Resize from the edge does not work with the mouse: drag of +58 px on the Words handle left it at 72 px (the header's HTML5 draggable takes the gesture). Keep header drag off the handle; add a pointer-drag resize test to my-columns.spec.ts. Keyboard resize of a built-in starts from 120, not the real width (Sections 90 -> 128 on one key) and aria-valuenow says 120: use the measured width. Drop `icon-button` from .outline-resize instead of undoing min-width/padding/::after (Decision 11.2).\n6. toggleColumn: re-ticking a built-in now appends it at the end (HEAD put it back in its LIBRARY_COLUMNS place) and the existing unit expectation in columnMenu.test.ts was edited to match. Restore the HEAD placement for built-ins (properties may append) and the original expectation.\n7. A choice value not in the list shows as \"--\" (probe: \"Archived\" -> selectedIndex 0, \"--\"). Show it (extra option for the current value) so it reads as text; it is kept on blur today, keep that.\n8. Built-in filters match raw stored data, not what is shown: Edited \"Mar\" matched nothing (ISO strings), Words matches unformatted numbers. Match the shown text (dates per dateStyle, formatted counts) or offer Filter only on Name and property columns.\nRULINGS: Alt+Left/Right column reorder ACCEPTED (keyboard path, same convention as rows) but use keyboardMove(e, \"x\") from components/dragReorder.ts so Shift/Cmd/Ctrl combos do not fire, and announce the move like rows. Hand reorder off while a column filter is on: ACCEPTED (answers T350 ruling 5). Property sort keeps foldersFirst, reverse within groups: verified. Custom after a property sort keeps the last built-in fallback: verified. Empty folders hide under a filter and return when cleared: verified (unit + spec). Add-column dialog CSS in outline.css: acceptable stopgap (no spacing, budget 0), but the notes' \"match the Name field\" is wrong: select/textarea have no inset (property-editor-light.png); follow-up for the styles.css holder to put select/textarea in the shared dialog field rule, then delete these lines.\nNOTES (not blocking): remove deletes values from library.json at once; Undo restores them for 10 s, page-local -- acceptable per plan step 4, say so in notes. Header menu lists Rename/Remove for every property on every header; prefer only the right-clicked property's items. My column-menu shots caught the open fade, so menu opacity is unconfirmed: retake after the animation. select is missing from NO_DRAG (useLibraryDrag.ts:9). Row menus still do not pass target={kind:'project',id} (T368 follow-up). Native WebKit header drag/resize CLAIMED only.\nOWNER QUESTIONS: (a) resize grab edge is 4 px, under the 24 px hit-area rule; recommend accept up to 8 px since a keyboard path exists. (b) native date input (mm/dd/yyyy + calendar icon) and native select chevrons in rows; recommend accept for now."
+    },
+    {
+      "at": "2026-12-01T22:52:58+00:00",
+      "agent": "agent-dc6b",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:53:39+00:00",
+      "agent": "agent-dc6b",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T23:42:54+00:00",
+      "agent": "agent-499c",
+      "event": "reclaimed from agent-dc6b",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T23:58:54+00:00",
+      "agent": "agent-499c",
+      "event": "review requested",
+      "note": "T361 repair complete and submitted for Opus re-review. Focused unit/layout budget: 58/58 passed. Fresh TSC and npm run build pass. The MY14 E2E specs passed (103 passed overall); four shared layout-invariants cases failed and were independently rerun, persisting alone. Their T3 Prose and T12 swatch issues are outside T361; T6 includes other-task settings rows, including T379 Automatic backups at 98px. Fresh two-custom-column (Status + Due), three-depth light/dark screenshots were visually inspected and added to notes. Coordinator notified; no unrelated paths edited."
+    },
+    {
+      "at": "2026-12-02T00:26:01+00:00",
+      "agent": "agent-0b13",
+      "event": "approved",
+      "note": "Approved. Independent verification: focused Vitest 5 files / 58 tests passed; tsc -b passed; registered-path diff check clean; fresh slot-2 Vite build succeeded; built-preview MY14 browser batch passed 68 with 9 screenshot cases skipped. The MY14 column search/filter/resize cases passed. Existing broader layout-invariants failures from Prose Check, backup row sizing, and colour menu are documented in MY14.md and are outside T361 scope."
+    }
+  ]
+}

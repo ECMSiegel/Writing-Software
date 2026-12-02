@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/react";
 import type { Inline } from "./index";
+import { printColour, printHighlight } from "../../editor/colours";
 
 export function points(value: unknown): number | undefined {
   if (value === null || value === undefined || value === "") return undefined;
@@ -10,6 +11,13 @@ export function points(value: unknown): number | undefined {
     : String(value).endsWith("px")
       ? n * 0.75
       : n;
+}
+
+// Colour and highlight as print hex; the keys are absent (not undefined) when unset.
+function tint(attrs?: Record<string, unknown>) {
+  const color = printColour(attrs?.color);
+  const highlight = printHighlight(attrs?.highlight);
+  return { ...(color ? { color } : {}), ...(highlight ? { highlight } : {}) };
 }
 
 // Turns a rich-text node into styled runs; footnote references go to the notes list.
@@ -33,6 +41,7 @@ export function createInline(reference: (node: JSONContent) => Inline[]) {
             parseFloat(
               node.marks?.find((m) => m.type === "textFormat")?.attrs?.fontSize,
             ) || undefined,
+          ...tint(node.marks?.find((m) => m.type === "textFormat")?.attrs),
         },
       ];
     return (node.content ?? []).flatMap(inline);

@@ -1,0 +1,58 @@
+{
+  "id": "T450",
+  "title": "MIY MY34e -- Citations never print empty slots (from the Opus review of T449)",
+  "description": "In src/research/citations.ts, two older oddities; each with a unit test in src/research/citations.test.ts seen failing first. (1) A book with neither publisher nor year prints empty parentheses. Now: note 'Jane Author, T, ed. J E (), 5.' and bibliography 'Author, Jane. T. Edited by J E. .' Must print: note 'Jane Author, T, ed. J E, 5.' and bibliography 'Author, Jane. T. Edited by J E.' The rule holds for any book with neither publisher nor year (with or without an editor): no empty parentheses, no stray ' .'. A book with only one of the two keeps its parentheses as today. (2) A website with no site name, no date and no access date. Now: note '“W,” , https://e.org.' and bibliography '“W.” . https://e.org.' Must print: note '“W,” https://e.org.' and bibliography '“W.” https://e.org.' Every source that has those fields prints exactly as before: existing tests pass and no snapshot changes. Haiku; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 3,
+  "depends_on": [],
+  "files": [
+    "src/research/citations.ts",
+    "src/research/citations.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY34e.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T08:58:15+00:00",
+  "claimed_at": "2026-12-02T08:59:13+00:00",
+  "updated_at": "2026-12-02T09:01:51+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-2096",
+    "at": "2026-12-02T09:01:51+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus review agent-2096). Specified strings exact: book with editor, no publisher/year: \"Jane Author, Title, ed. J E, 5.\" / \"Author, Jane. Title. Edited by J E.\"; website with no site/date/access: \"“W,” https://e.org.\" / \"“W.” https://e.org.\". Also probed (node_modules/.cache/personal-word-beta/T448-review/probe4-out.txt): editor-led book \"J E, ed., Title, 5.\"; publisher only \"Jane Author, Title (P), 5.\" / \"Author, Jane. Title. P.\"; year only \"(2020)\" / \"Title. 2020.\"; site only, date only, access only each print one clean segment. probe-out-v5 identical to v4; probe3 differs from v4 only in the two specified cases. Fail-first file shows both tests failing. Test diff additions only. vitest citations + bibliography + src/export: 265 pass, 1 known endnotes-order fail; no .snap changed. Follow-up (not blocking, all on sources the citation check already flags or older): (a) book title ending ? or ! with nothing after it prints \"Jane Author, Why?.\" / \"Author, Jane. Why?.\" (was \"Why? ().\" before), and with a publisher the bibliography prints \"Why?. P, 2020.\" (older): should be \"Jane Author, Why?\" / \"Author, Jane. Why? P, 2020.\"; (b) website with no URL and nothing after the title prints \"A B, “W”.\" : should be \"A B, “W.”\" (closing full stop inside the quote); (c) website bibliography access date: Chicago 18 makes it its own sentence, \"“W.” Site. Accessed January 2, 2024. https://e.org.\" (today \"Site, accessed ...\" and, with no site, lower-case \"“W.” accessed ...\")."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T08:58:15+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T08:59:13+00:00",
+      "agent": "agent-0e9d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T08:59:19+00:00",
+      "agent": "agent-0e9d",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:00:43+00:00",
+      "agent": "agent-0e9d",
+      "event": "review requested",
+      "note": "MY34e: book with neither publisher nor year prints no empty parentheses or stray ' .'; website with no site/date/access prints no empty comma slot. Fail-first MY34e-before.txt (2 tests). citations, bibliography, export: 265 pass, 1 known endnotes-order fail; no snapshot changed; tsc -b exit 0. Notes: MY34e.md"
+    },
+    {
+      "at": "2026-12-02T09:01:51+00:00",
+      "agent": "agent-2096",
+      "event": "approved",
+      "note": "APPROVE (Opus review agent-2096). Specified strings exact: book with editor, no publisher/year: \"Jane Author, Title, ed. J E, 5.\" / \"Author, Jane. Title. Edited by J E.\"; website with no site/date/access: \"“W,” https://e.org.\" / \"“W.” https://e.org.\". Also probed (node_modules/.cache/personal-word-beta/T448-review/probe4-out.txt): editor-led book \"J E, ed., Title, 5.\"; publisher only \"Jane Author, Title (P), 5.\" / \"Author, Jane. Title. P.\"; year only \"(2020)\" / \"Title. 2020.\"; site only, date only, access only each print one clean segment. probe-out-v5 identical to v4; probe3 differs from v4 only in the two specified cases. Fail-first file shows both tests failing. Test diff additions only. vitest citations + bibliography + src/export: 265 pass, 1 known endnotes-order fail; no .snap changed. Follow-up (not blocking, all on sources the citation check already flags or older): (a) book title ending ? or ! with nothing after it prints \"Jane Author, Why?.\" / \"Author, Jane. Why?.\" (was \"Why? ().\" before), and with a publisher the bibliography prints \"Why?. P, 2020.\" (older): should be \"Jane Author, Why?\" / \"Author, Jane. Why? P, 2020.\"; (b) website with no URL and nothing after the title prints \"A B, “W”.\" : should be \"A B, “W.”\" (closing full stop inside the quote); (c) website bibliography access date: Chicago 18 makes it its own sentence, \"“W.” Site. Accessed January 2, 2024. https://e.org.\" (today \"Site, accessed ...\" and, with no site, lower-case \"“W.” accessed ...\")."
+    }
+  ]
+}

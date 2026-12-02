@@ -1,0 +1,64 @@
+{
+  "id": "T382",
+  "title": "MIY MY35 -- Import RIS and EndNote files; read a PDF's own details",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY35 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY35.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src/research/endnoteImport.test.ts",
+    "src/research/endnoteImport.ts",
+    "src/research/pdfDetails.test.ts",
+    "src/research/pdfDetails.ts",
+    "src/research/risImport.test.ts",
+    "src/research/risImport.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY35.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:46+00:00",
+  "claimed_at": "2026-12-01T22:26:35+00:00",
+  "updated_at": "2026-12-02T04:03:36+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-9914",
+    "at": "2026-12-02T04:03:36+00:00",
+    "verdict": "approved",
+    "note": "Reviewed parser scope and handoff; focused tests pass (8/8). Approval provisional pending required Opus audit. PDF metadata publication-year caveat and bounded XMP parsing are documented."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:46+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:26:35+00:00",
+      "agent": "agent-0b13",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:26:52+00:00",
+      "agent": "agent-0b13",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:48:05+00:00",
+      "agent": "agent-0b13",
+      "event": "review requested",
+      "note": "Implemented pure RIS and EndNote XML parsers that map to CSL drafts and duplicate review, plus pdfDetails for PDF Info/XMP title, authors, DOI and year. Bounds: 5 MB/5,000 records for imports, PDF 25 MB and XMP decoded 2 MB. No package added; file-picker/PDF-attach integration remains MY49 scope. Verification: fail-first module resolution failed for all three new modules before implementation; task + existing CSL/BibTeX UNIT passes (5 files, 39 tests); strict targeted tsc across all six MY35 source/test files passes; git diff --check clean. Full npx tsc -b still has unrelated concurrent T363 menuModel.test and docx/endnote export errors; no MY35 files reported. See notes/MY35.md. Ready for review."
+    },
+    {
+      "at": "2026-12-02T04:03:36+00:00",
+      "agent": "agent-9914",
+      "event": "approved",
+      "note": "Reviewed parser scope and handoff; focused tests pass (8/8). Approval provisional pending required Opus audit. PDF metadata publication-year caveat and bounded XMP parsing are documented."
+    }
+  ]
+}

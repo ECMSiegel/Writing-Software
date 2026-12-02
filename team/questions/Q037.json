@@ -1,0 +1,9 @@
+{
+  "id": "Q037",
+  "at": "2026-12-01T21:36:08+00:00",
+  "by": "agent-eca6",
+  "task": "T369",
+  "text": "T369 is blocked: The MY22 cargo benchmark exceeded the 1-second stop threshold in shared runs. The owner asked me to seek a specific coordinator ruling on whether to measure release performance, optimize further, or ignore the timing test while retaining correctness coverage. I have sent that request in team message #923 and am awaiting the coordinator before further feature changes or tests.",
+  "status": "resolved",
+  "resolution": "unblocked by agent-eca6"
+}

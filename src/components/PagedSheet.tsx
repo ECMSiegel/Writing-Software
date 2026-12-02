@@ -35,7 +35,7 @@ export function PagedSheet({
   children: ReactNode;
 }) {
   const geometry = paperGeometry(layout);
-  const { width, height, gap, margin } = geometry;
+  const { width, height, gap, margin, margins } = geometry;
   const viewport = useRef<HTMLDivElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const [pages, setPages] = useState(1);
@@ -43,9 +43,9 @@ export function PagedSheet({
   const run = useCallback(() => {
     const el = surface.current;
     if (!el) return;
-    const count = paginateStatic(el, { pageHeight: height, gap, margin, reserve: 0 });
+    const count = paginateStatic(el, { pageHeight: height, gap, margin, marginTop: margins.top, marginBottom: margins.bottom, reserve: 0 });
     setPages((previous) => (previous === count ? previous : count));
-  }, [height, gap, margin]);
+  }, [height, gap, margin, margins.top, margins.right, margins.bottom, margins.left]);
   // A pane narrower than the page scales the paper down (CSS zoom), never reflows it.
   useLayoutEffect(() => {
     const el = viewport.current;
@@ -81,6 +81,10 @@ export function PagedSheet({
     "--page-width": `${width}px`,
     "--page-height": `${height}px`,
     "--page-margin": `${margin}px`,
+    "--page-margin-top": `${margins.top}px`,
+    "--page-margin-right": `${margins.right}px`,
+    "--page-margin-bottom": `${margins.bottom}px`,
+    "--page-margin-left": `${margins.left}px`,
     "--content-width": `${geometry.contentWidth}px`,
     "--content-height": `${geometry.contentHeight}px`,
     "--page-gap": `${gap}px`,
@@ -102,7 +106,6 @@ export function PagedSheet({
         <PageLabels
           pages={pages}
           geometry={geometry}
-          margin={margin}
           settings={settings}
           templateId={templateId}
         />

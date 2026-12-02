@@ -1,0 +1,59 @@
+{
+  "id": "T455",
+  "title": "MIY MY34g -- Markdown export: manual bibliography placeholder gained a trailing full stop (research.spec.ts:519)",
+  "description": "Found by the Opus review of T452: tests/research.spec.ts about lines 446-519 fails every time, also alone. The Markdown export writes '- [Manual bibliography entry required: Atlas of Tides].' with a trailing full stop that the Bibliography page line does not have. It comes from one of tonight's citation changes in src/research/citations.ts (most likely T453, which moved where the closing full stop is added, or T450) or from src/export/document/notes.ts. Find which change causes it (the placeholder must print exactly as it did at commit cc94462: compare with `git show cc94462:src/research/citations.ts`, read-only), fix it with a unit test in src/research/citations.test.ts or src/research/bibliography.test.ts seen failing first (placeholder line for a source that needs a manual bibliography entry, in the bibliography and through the Markdown export path), and run tests/research.spec.ts in a test slot until it passes. Nothing else may change: the approved probe outputs in node_modules/.cache/personal-word-beta/T448-review/ (probe-out-v7.txt, probe3-out.txt, probe4-out.txt, probe5-out.txt) must print the same. Haiku; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src/research/citations.ts",
+    "src/research/citations.test.ts",
+    "src/research/bibliography.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY34g.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T09:19:19+00:00",
+  "claimed_at": "2026-12-02T09:19:39+00:00",
+  "updated_at": "2026-12-02T09:27:47+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-ca9c",
+    "at": "2026-12-02T09:27:47+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus review agent-ca9c). Diagnosis right: bibliography() ran end() over the placeholder; Markdown and plain-text exports use item.text (textExport.ts:193-194, 273), while the page (BibliographyPage.tsx:52), Word (docx/index.ts:88) and PDF (pdf/index.ts:76, 121) print item.parts, which never had the full stop, so only Markdown/plain text differed. RULING: keep the broad fix: a placeholder is not a sentence, and every export now matches the page for every kind; no extra test required (one WeakSet check covers all kinds), a second-kind test is optional. Manual typed bibliography text and every other entry unchanged. Probes: probe-out, probe3, probe4 identical to approved v7/v6; probe5 identical apart from the already approved webSiteDot line. Fail-first file shows the new test failing. vitest src/research src/export: 542 pass, 1 known endnotes-order fail; no .snap changed. tests/research.spec.ts in slot 1 (vite build + preview): 20/20 passed, including 446 (Bibliography page matches Markdown)."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T09:19:19+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:19:39+00:00",
+      "agent": "agent-37ac",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:19:43+00:00",
+      "agent": "agent-37ac",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:23:19+00:00",
+      "agent": "agent-37ac",
+      "event": "review requested",
+      "note": "MY34g: Markdown/PDF export text added a full stop after a manual-required bibliography placeholder (end() over the placeholder); now the placeholder prints as the Bibliography page shows it. Fail-first MY34g-before.txt. src/research src/export: 542 pass, 1 known endnotes-order fail; tsc -b exit 0; tests/research.spec.ts 20/20 in slot 2. Flag: all manual-required bibliography placeholders (thesis, newspaper, interview, media, chapter) also lose the stray full stop in export text. Notes: MY34g.md"
+    },
+    {
+      "at": "2026-12-02T09:27:47+00:00",
+      "agent": "agent-ca9c",
+      "event": "approved",
+      "note": "APPROVE (Opus review agent-ca9c). Diagnosis right: bibliography() ran end() over the placeholder; Markdown and plain-text exports use item.text (textExport.ts:193-194, 273), while the page (BibliographyPage.tsx:52), Word (docx/index.ts:88) and PDF (pdf/index.ts:76, 121) print item.parts, which never had the full stop, so only Markdown/plain text differed. RULING: keep the broad fix: a placeholder is not a sentence, and every export now matches the page for every kind; no extra test required (one WeakSet check covers all kinds), a second-kind test is optional. Manual typed bibliography text and every other entry unchanged. Probes: probe-out, probe3, probe4 identical to approved v7/v6; probe5 identical apart from the already approved webSiteDot line. Fail-first file shows the new test failing. vitest src/research src/export: 542 pass, 1 known endnotes-order fail; no .snap changed. tests/research.spec.ts in slot 1 (vite build + preview): 20/20 passed, including 446 (Bibliography page matches Markdown)."
+    }
+  ]
+}

@@ -2,9 +2,10 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "re
 import { Check, ChevronDown } from "lucide-react";
 import { Popover } from "../components/Popover";
 import type { LibraryPreferences, LibrarySort } from "../libraryPreferences";
+import type { PropertyDef } from "./properties";
 import "../components/dropdown.css";
 
-const SORT_ROWS: { value: LibrarySort; label: string }[] = [
+const BUILTIN_SORT_ROWS: { value: LibrarySort; label: string }[] = [
   { value: "name", label: "Name" },
   { value: "edited", label: "Edited" },
   { value: "added", label: "Added" },
@@ -14,9 +15,14 @@ const SORT_ROWS: { value: LibrarySort; label: string }[] = [
 ];
 
 /** The two Direction rows for a sort: [reverse=false label, reverse=true label]. */
-export function directionLabels(sort: LibrarySort): [string, string] {
+export function directionLabels(sort: LibrarySort, properties: PropertyDef[] = []): [string, string] {
   if (sort === "name") return ["A to Z", "Z to A"];
   if (sort === "words" || sort === "sections") return ["Most first", "Fewest first"];
+  if (sort.startsWith("prop:")) {
+    const property = properties.find((p) => p.id === sort.slice(5));
+    if (property?.kind === "date") return ["Oldest first", "Newest first"];
+    return ["A to Z", "Z to A"];
+  }
   return ["Newest first", "Oldest first"];
 }
 
@@ -32,11 +38,15 @@ export function SortMenu({
   sort,
   reverse,
   foldersFirst,
+  properties = [],
+  dateStyle = "exact",
   onChange,
 }: {
   sort: LibrarySort;
   reverse: boolean;
   foldersFirst: boolean;
+  properties?: PropertyDef[];
+  dateStyle?: "exact" | "relative";
   onChange: (change: Partial<LibraryPreferences>) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -45,10 +55,14 @@ export function SortMenu({
   const menu = useRef<HTMLDivElement>(null);
   const id = useId();
 
-  const [forward, backward] = directionLabels(sort);
+  const sortRows = [...BUILTIN_SORT_ROWS, ...properties.map((property) => ({
+    value: `prop:${property.id}` as LibrarySort,
+    label: property.name,
+  }))];
+  const [forward, backward] = directionLabels(sort, properties);
   const custom = sort === "custom";
   const rows: Row[] = [
-    ...SORT_ROWS.map((r) => ({
+    ...sortRows.map((r) => ({
       group: "Sort by",
       label: r.label,
       checked: r.value === sort,
@@ -59,11 +73,13 @@ export function SortMenu({
     { group: "Direction", label: backward, checked: !custom && reverse, disabled: custom, change: { reverse: true } },
     { group: "Folders", label: "On top", checked: foldersFirst, disabled: false, change: { foldersFirst: true } },
     { group: "Folders", label: "Mixed with projects", checked: !foldersFirst, disabled: false, change: { foldersFirst: false } },
+    { group: "Dates", label: "Exact dates", checked: dateStyle === "exact", disabled: false, change: { dateStyle: "exact" } },
+    { group: "Dates", label: "Relative dates", checked: dateStyle === "relative", disabled: false, change: { dateStyle: "relative" } },
   ];
   const enabled = rows.map((r, i) => (r.disabled ? -1 : i)).filter((i) => i >= 0);
   const firstRow = enabled[0];
   const lastRow = enabled[enabled.length - 1];
-  const groups = ["Sort by", "Direction", "Folders"];
+  const groups = ["Sort by", "Direction", "Folders", "Dates"];
 
   useLayoutEffect(() => {
     if (open) menu.current?.focus();
@@ -80,7 +96,7 @@ export function SortMenu({
   }, [open, highlight, id, firstRow, lastRow]);
 
   const openMenu = () => {
-    const current = rows.findIndex((r, i) => i < SORT_ROWS.length && r.checked);
+    const current = rows.findIndex((r, i) => i < sortRows.length && r.checked);
     setHighlight(current >= 0 ? current : 0);
     setOpen(true);
   };
@@ -134,7 +150,7 @@ export function SortMenu({
         onClick={() => (open ? setOpen(false) : openMenu())}
         onKeyDown={onButtonKeyDown}
       >
-        <span className="dropdown-value">{SORT_ROWS.find((r) => r.value === sort)?.label}</span>
+        <span className="dropdown-value">{sortRows.find((r) => r.value === sort)?.label ?? "Custom"}</span>
         <ChevronDown size={14} aria-hidden="true" />
       </button>
       <Popover

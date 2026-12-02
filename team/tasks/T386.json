@@ -1,0 +1,117 @@
+{
+  "id": "T386",
+  "title": "MIY MY39 -- Focus mode options",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY39 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY39.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src/editor/writingAids.test.ts",
+    "src/editor/writingAids.ts",
+    "src/settings/defs/focus.ts",
+    "src/toolbar/FocusOptions.tsx",
+    "src/toolbar/groups/aids.tsx",
+    "tests/my-focus.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY39.md",
+    "src/editor/focus-options.css"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:47+00:00",
+  "claimed_at": "2026-12-01T20:14:26+00:00",
+  "updated_at": "2026-12-01T20:52:19+00:00",
+  "handoff": {
+    "by": "agent-d6b8",
+    "at": "2026-12-01T20:13:24+00:00",
+    "text": "Items 1 and 2 done and tested. Item 1: focus-options.css hide rules scoped with :has(.writer); new my-focus spec (Read keeps the sidebar) failed first, now passes (my-focus.spec.ts: 6 passed). Item 2: sentenceBounds moves leading U+FFFC onto the previous sentence; new unit test failed first, now passes (writingAids.test.ts 19 passed; with layoutPrimitives.test.ts 22 passed; tsc -b exit 0). Item 3 WAITS on Writer.tsx: grep hideToolbar src/Writer.tsx still empty after 15 minutes (15:13). Not done: delete keep-toolbar block in focus-options.css and data-focus-keep-toolbar code in writingAids.ts (applyFocusRoot set line). Once the Writer line exists: delete those, rerun vitest, npm run build under lock, then my-focus/writing-aids/my-defaults specs. Screenshots in node_modules/.cache/personal-word-beta/t386-shots/. Details in notes/MY39.md (Repair section)."
+  },
+  "review": {
+    "by": "agent-beab",
+    "at": "2026-12-01T20:52:19+00:00",
+    "verdict": "approved",
+    "note": "Opus second review: APPROVE. All three required changes done. (1) focus-options.css hide rules are scoped :root[...]:has(.writer). Browser probe (Chromium, vite build) with Focus on + hide sidebar/footer: editor hidden/hidden; Read, Comments, Settings visible/visible with 0 .writer; back in editor hidden again; Projects page has no sidebar/footer. Snapshots & history and Research open as side panels beside a live editor, so the sidebar stays hidden there: sensible, the editor and its Focus button are on screen. Bibliography not probed (needs sources); it renders in the Settings branch of App.tsx:2715 replacing the writer, so inferred same as Settings. Split view: the right pane is an entry or a PDF only (never Read); the left pane is always a writer, so the sidebar hides: sensible. :has() needs Safari/WebKit 15.4 (macOS 12.3+); already used across styles.css; native WebKit stays CLAIMED. (2) Node ICU probe confirms Segmenter puts U+FFFC after a full stop at the start of the next segment; fix moves it back. Checked: marker at paragraph start (kept, no previous), two markers (both move back), mid-sentence marker (untouched), leading spaces without a marker (untouched), hard break after full stop (also U+FFFC, moves back: harmless). Inline images do not occur: image nodes are group block (media.ts:61); footnoteReference is the only custom inline atom. (3) grep focus-keep-toolbar empty; Writer.tsx:325 hidesBar requires focus.hideToolbar. New case can fail: if hidesBar ignored the setting the bar gets data-focus-hidden (opacity 0) and Escape (Writer.tsx:1351) jumps to the editor, both asserted. Runs: vitest writingAids+layoutPrimitives 22 passed; focus-options.css budget 0; tsc fails only in src/native/backup.test.ts (not this task); vite build ok; my-focus + writing-aids + my-defaults 27 passed. Screenshots (6) opened: sidebar column blank via visibility in editor, Read shows sidebar, kept toolbar in light/dark look right. Notes only: dead .focus .sidebar-shell rule in styles.css is not this task's."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:47+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:44:02+00:00",
+      "agent": "agent-ae2d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:32:30+00:00",
+      "agent": "agent-ae2d",
+      "event": "handoff",
+      "note": "released"
+    },
+    {
+      "at": "2026-12-01T18:36:30+00:00",
+      "agent": "agent-87c2",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:36:36+00:00",
+      "agent": "agent-87c2",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:54:17+00:00",
+      "agent": "agent-87c2",
+      "event": "review requested",
+      "note": "Focus options as Settings rows (focus.unit/dim/hideToolbar/hideSidebar/hideFooter), sentence mode, root attrs + focus-options.css. writingAids.test.ts 18 passed; layoutPrimitives 3 passed; my-focus.spec 5 passed; tsc clean for my files. Plan diff: no FocusOptions popover, hide array = 3 toggles. See notes/MY39.md (2 failing specs not mine)."
+    },
+    {
+      "at": "2026-12-01T19:38:55+00:00",
+      "agent": "agent-93d0",
+      "event": "rejected",
+      "note": "Opus: REJECT. Accepted: no popover/FocusOptions.tsx (owner answer (2)1); focus.hide as three toggles (same defaults); writing.focusMode stays in NOT_ROWS (owner: on/off is toolbar only; T421 no edit). Defaults reproduce today (paragraph, 0.35, toolbar hidden; .focus .sidebar-shell rule is dead). Required: (1) hide sidebar/footer only while a writer is on screen: root attrs follow the stored setting in every view, so Read/Comments/Settings lose the sidebar with no way to turn Focus off there (focusMode action needs ctx.writer). Scope with :has(.writer) in focus-options.css + spec case in Read. (2) Footnote markers: Intl.Segmenter puts a U+FFFC after a full stop at the start of the NEXT sentence (seen in Chromium and Node); move leading U+FFFC (and spaces before it) back onto the previous segment in sentenceBounds; unit test with a footnoteReference. (3) Keep-toolbar: ask coordinator for Writer-chain one-liner src/Writer.tsx:322 hidesBar && readSetting focus.hideToolbar, then delete the keep-toolbar block (it overrides toolbar-motion.css, checklist 2; border-top:16px is padding in disguise; Escape in a kept bar still jumps to the editor). Paper position measured unchanged, so look is fine. Runs: my-focus 5/5, writing-aids and my-defaults pass (incl. :182 now), BUDGET 0 for focus-options.css. Details in notes/MY39.md."
+    },
+    {
+      "at": "2026-12-01T19:40:43+00:00",
+      "agent": "agent-d6b8",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:13:24+00:00",
+      "agent": "agent-d6b8",
+      "event": "handoff",
+      "note": "Items 1 and 2 done and tested. Item 1: focus-options.css hide rules scoped with :has(.writer); new my-focus spec (Read keeps the sidebar) failed first, now passes (my-focus.spec.ts: 6 passed). Item 2: sentenceBounds moves leading U+FFFC onto the previous sentence; new unit test failed first, now passes (writingAids.test.ts 19 passed; with layoutPrimitives.test.ts 22 passed; tsc -b exit 0). Item 3 WAITS on Writer.tsx: grep hideToolbar src/Writer.tsx still empty after 15 minutes (15:13). Not done: delete keep-toolbar block in focus-options.css and data-focus-keep-toolbar code in writingAids.ts (applyFocusRoot set line). Once the Writer line exists: delete those, rerun vitest, npm run build under lock, then my-focus/writing-aids/my-defaults specs. Screenshots in node_modules/.cache/personal-word-beta/t386-shots/. Details in notes/MY39.md (Repair section)."
+    },
+    {
+      "at": "2026-12-01T20:14:26+00:00",
+      "agent": "agent-5c79",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:14:33+00:00",
+      "agent": "agent-5c79",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:33:00+00:00",
+      "agent": "agent-5c79",
+      "event": "review requested",
+      "note": "Item 3 done: keep-toolbar CSS block and data-focus-keep-toolbar attribute removed; Writer.tsx untouched. vitest writingAids+layoutPrimitives 22 passed; tsc -b exit 0; npm run build exit 0; e2e my-focus+writing-aids+my-defaults 33 passed (exit 0). Screenshots t386-shots/focus-toolbar-kept-{light,dark}.png. Notes MY39.md updated."
+    },
+    {
+      "at": "2026-12-01T20:52:19+00:00",
+      "agent": "agent-beab",
+      "event": "approved",
+      "note": "Opus second review: APPROVE. All three required changes done. (1) focus-options.css hide rules are scoped :root[...]:has(.writer). Browser probe (Chromium, vite build) with Focus on + hide sidebar/footer: editor hidden/hidden; Read, Comments, Settings visible/visible with 0 .writer; back in editor hidden again; Projects page has no sidebar/footer. Snapshots & history and Research open as side panels beside a live editor, so the sidebar stays hidden there: sensible, the editor and its Focus button are on screen. Bibliography not probed (needs sources); it renders in the Settings branch of App.tsx:2715 replacing the writer, so inferred same as Settings. Split view: the right pane is an entry or a PDF only (never Read); the left pane is always a writer, so the sidebar hides: sensible. :has() needs Safari/WebKit 15.4 (macOS 12.3+); already used across styles.css; native WebKit stays CLAIMED. (2) Node ICU probe confirms Segmenter puts U+FFFC after a full stop at the start of the next segment; fix moves it back. Checked: marker at paragraph start (kept, no previous), two markers (both move back), mid-sentence marker (untouched), leading spaces without a marker (untouched), hard break after full stop (also U+FFFC, moves back: harmless). Inline images do not occur: image nodes are group block (media.ts:61); footnoteReference is the only custom inline atom. (3) grep focus-keep-toolbar empty; Writer.tsx:325 hidesBar requires focus.hideToolbar. New case can fail: if hidesBar ignored the setting the bar gets data-focus-hidden (opacity 0) and Escape (Writer.tsx:1351) jumps to the editor, both asserted. Runs: vitest writingAids+layoutPrimitives 22 passed; focus-options.css budget 0; tsc fails only in src/native/backup.test.ts (not this task); vite build ok; my-focus + writing-aids + my-defaults 27 passed. Screenshots (6) opened: sidebar column blank via visibility in editor, Read shows sidebar, kept toolbar in light/dark look right. Notes only: dead .focus .sidebar-shell rule in styles.css is not this task's."
+    }
+  ]
+}

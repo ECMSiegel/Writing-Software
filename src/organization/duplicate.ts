@@ -1,0 +1,182 @@
+import type { PendingAsset } from "../assets/types";
+import type { PendingPdf } from "../assets/pdf";
+import type { JSONContent } from "@tiptap/react";
+import type { Entry, Project } from "../model";
+
+/** Duplicate one section or fragment in place, preserving its group and remapping owned notes. */
+export function duplicateEntry(project: Project, entryId: string): Project {
+  const original = project.entries.find((entry) => entry.id === entryId);
+  if (!original) throw new Error("Entry to duplicate was not found.");
+
+  const copy: Entry = {
+    ...structuredClone(original),
+    id: crypto.randomUUID(),
+    title: `${original.title} copy`,
+    updatedAt: new Date().toISOString(),
+    uses: [],
+  };
+  const footnoteIds = new Set<string>();
+  const collect = (node: JSONContent) => {
+    if (node.type === "footnoteReference" && typeof node.attrs?.id === "string")
+      footnoteIds.add(node.attrs.id);
+    node.content?.forEach(collect);
+  };
+  collect(copy.content);
+  const referencedNotes = (project.research?.footnotes ?? []).filter((note) =>
+    footnoteIds.has(note.id),
+  );
+  const footnotes = new Map(
+    referencedNotes.map((note) => [note.id, crypto.randomUUID()]),
+  );
+  const remap = (node: JSONContent) => {
+    if (
+      node.type === "footnoteReference" &&
+      typeof node.attrs?.id === "string"
+    ) {
+      const id = footnotes.get(node.attrs.id);
+      if (id) node.attrs.id = id;
+    }
+    node.content?.forEach(remap);
+  };
+  remap(copy.content);
+  const newNotes = referencedNotes.map((note) => ({
+    ...structuredClone(note),
+    id: footnotes.get(note.id)!,
+  }));
+
+  const annotations = project.annotations ?? [];
+  const copiedAnnotations = annotations
+    .filter((annotation) => annotation.entryId === original.id)
+    .map((annotation) => ({
+      ...structuredClone(annotation),
+      id: crypto.randomUUID(),
+      entryId: copy.id,
+    }));
+  // Only sections belong in `order`; a fragment's place is its position in `entries`.
+  const at = project.order.indexOf(original.id);
+  const order =
+    original.kind === "fragment"
+      ? project.order
+      : at < 0
+        ? [...project.order, copy.id]
+        : [
+            ...project.order.slice(0, at + 1),
+            copy.id,
+            ...project.order.slice(at + 1),
+          ];
+  const entryAt = project.entries.indexOf(original);
+  const research = project.research
+    ? {
+        ...structuredClone(project.research),
+        footnotes: [...project.research.footnotes, ...newNotes],
+      }
+    : undefined;
+
+  return {
+    ...project,
+    revision: project.revision + 1,
+    updatedAt: new Date().toISOString(),
+    order,
+    entries: [
+      ...project.entries.slice(0, entryAt + 1),
+      copy,
+      ...project.entries.slice(entryAt + 1),
+    ],
+    ...(research ? { research } : {}),
+    ...(copiedAnnotations.length
+      ? { annotations: [...annotations, ...copiedAnnotations] }
+      : {}),
+  };
+}
+
+/** Give a full project copy its own identity while keeping its content and staged assets. */
+export function duplicateProject(
+  project: Project,
+  assets: PendingAsset[],
+): { project: Project; assets: PendingAsset[] } {
+  const timestamp = new Date().toISOString();
+  return {
+    project: {
+      ...structuredClone(project),
+      id: crypto.randomUUID(),
+      title: `${project.title} copy`,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      revision: 1,
+    },
+    assets: assets.map((asset) => ({
+      ...asset,
+      meta: { ...asset.meta },
+      bytes: new Uint8Array(asset.bytes),
+    })),
+  };
+}
+
+/** The browser store and the native store each say this when a PDF is not in the project's store. */
+const NOT_STORED_MESSAGES = [
+  "This PDF is not stored in this project.",
+  "This image is not stored in the project.",
+];
+
+/** True only for a genuine "not stored" error; any other read failure must stop the copy. */
+function isNotStored(error: unknown): boolean {
+  const text = error instanceof Error ? error.message : String(error);
+  return NOT_STORED_MESSAGES.includes(text);
+}
+
+/**
+ * Duplicate a project and write the attachments stored outside its JSON in the same create step,
+ * so the copy exists whole or not at all. A PDF missing from the original's own store is skipped
+ * (the copy keeps the reference as the original has it) and named in `missing`.
+ */
+export async function duplicateProjectWithAssets(
+  project: Project,
+  assets: PendingAsset[],
+  api: {
+    readPdf: (projectId: string, id: string) => Promise<PendingPdf>;
+    readPageCopy: (
+      projectId: string,
+      sourceId: string,
+      id: string,
+    ) => Promise<PendingAsset>;
+    createProjectWithAssets: (
+      project: Project,
+      assets: (PendingAsset | PendingPdf)[],
+    ) => Promise<void>;
+  },
+): Promise<{ project: Project; missing: string[] }> {
+  const copy = duplicateProject(project, assets);
+  const sources = project.research?.sources ?? [];
+  const pdfNames = new Map<string, string>();
+  for (const source of sources)
+    if (source.pdf?.assetId) pdfNames.set(source.pdf.assetId, source.pdf.name);
+  for (const pdf of project.research?.pdfs ?? [])
+    pdfNames.set(pdf.assetId, pdf.name);
+
+  const missing: string[] = [];
+  const pdfs = (
+    await Promise.all(
+      [...pdfNames].map(([id, name]) =>
+        api.readPdf(project.id, id).catch((error: unknown) => {
+          if (!isNotStored(error)) throw error;
+          missing.push(name);
+          return null;
+        }),
+      ),
+    )
+  ).flatMap((pdf) => (pdf ? [pdf] : []));
+  const pageCopies = await Promise.all(
+    sources.flatMap((source) =>
+      source.snapshot?.assetId
+        ? [api.readPageCopy(project.id, source.id, source.snapshot.assetId)]
+        : [],
+    ),
+  );
+
+  await api.createProjectWithAssets(copy.project, [
+    ...copy.assets,
+    ...pageCopies,
+    ...pdfs,
+  ]);
+  return { project: copy.project, missing };
+}

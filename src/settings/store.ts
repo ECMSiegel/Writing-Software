@@ -22,6 +22,8 @@ export type SettingDef<T> = {
   group: string;
   order?: number;
   keywords?: string[];
+  /** A row that holds only file buttons: no reach mark and no Reset. */
+  buttonsOnly?: true;
   control: Control;
   /** A setting that exists today keeps its own key and its exact stored text. */
   legacy?: {

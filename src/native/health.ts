@@ -2,8 +2,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { desktop } from "../storage";
 
 export type Health = {
-  savedAt: string;
-  revision: number;
+  /** Null when the database could not be read (a damaged file). */
+  savedAt: string | null;
+  /** Null when the database could not be read (a damaged file). */
+  revision: number | null;
   check: string;
   safetyCopyAt: string | null;
   readableCopyCurrent: boolean;

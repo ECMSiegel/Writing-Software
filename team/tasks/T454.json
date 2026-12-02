@@ -1,0 +1,57 @@
+{
+  "id": "T454",
+  "title": "MIY MY22c -- Search tests: honest word count, WAL fixture, fail-first for never-creates (from the Opus review of T440)",
+  "description": "Tests only, in src-tauri/src/search.rs (no behaviour change). (1) The speed test's filler makes about 200,000 words per project, not 100,000 (each repeat at about line 368 is two words): use 4,167 repeats so a project really is 100,000 words, and keep the printed label and doc comment true. (2) In never_creates_or_migrates_a_project_database (about lines 439-453) the fixture database is not in WAL mode although real projects are (store.rs:195): put the fixture in WAL mode, assert the main database file is byte-identical after a search, and allow only -wal and -shm side files to appear (nothing else). Do NOT change how search opens databases (no immutable=1). (3) Record one fail-first run for that test: on a scratch doctored copy make the open use default create flags, see the test fail, restore, confirm with diff. Run the debug search tests and the release speed test once (slot rule, --slot1; release command is in docs/agent-work/2026-12-01-make-it-yours/notes/MY22b.md); record the release time. Haiku; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 3,
+  "depends_on": [],
+  "files": [
+    "src-tauri/src/search.rs",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY22c.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T09:14:32+00:00",
+  "claimed_at": "2026-12-02T09:15:13+00:00",
+  "updated_at": "2026-12-02T09:25:56+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-5b52",
+    "at": "2026-12-02T09:25:56+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus). Real code unchanged from the approved T440 version: read-only open flags (search.rs:97-99), async command plus spawn_blocking, lock released in library_root; no OpenFlags::default left. The WAL fixture does exercise a read-only open of a closed WAL database: the read transaction runs before the header lookup fails. Fail-first is shown: the doctored default flags fail at :461. Debug search tests ran here in slot 1: 7 passed, 0 failed, 1 ignored (log T454-review.log). The worker's release log shows 1.316 s against 3 s. Note, not blocking: make the word-count debug_assert! a plain assert!, so the release run, the only one that counts, also checks it. It runs outside the timed part and costs almost nothing."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T09:14:32+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:15:13+00:00",
+      "agent": "agent-5980",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:15:18+00:00",
+      "agent": "agent-5980",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:24:31+00:00",
+      "agent": "agent-5980",
+      "event": "review requested",
+      "note": "search.rs tests only: speed test 4,167 repeats (about 100,000 words a project, debug assertion 99,000-101,000); never-creates fixture in WAL, byte-identical main file, only -wal/-shm allowed. Fail-first: doctored default flags -> FAILED at search.rs:461 left 1 right 0; restored and diff-checked. Debug search: 7 passed, 1 ignored. Release speed: 50 projects x 100,000 words: 1.31614204s (limit 3s), 1 passed. Notes: notes/MY22c.md"
+    },
+    {
+      "at": "2026-12-02T09:25:56+00:00",
+      "agent": "agent-5b52",
+      "event": "approved",
+      "note": "APPROVE (Opus). Real code unchanged from the approved T440 version: read-only open flags (search.rs:97-99), async command plus spawn_blocking, lock released in library_root; no OpenFlags::default left. The WAL fixture does exercise a read-only open of a closed WAL database: the read transaction runs before the header lookup fails. Fail-first is shown: the doctored default flags fail at :461. Debug search tests ran here in slot 1: 7 passed, 0 failed, 1 ignored (log T454-review.log). The worker's release log shows 1.316 s against 3 s. Note, not blocking: make the word-count debug_assert! a plain assert!, so the release run, the only one that counts, also checks it. It runs outside the timed part and costs almost nothing."
+    }
+  ]
+}

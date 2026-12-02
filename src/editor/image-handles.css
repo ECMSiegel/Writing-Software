@@ -1,0 +1,48 @@
+/* A selected image: corner drag handles and the caption under it (MY29). Spacing of the figure itself stays in editor.css. */
+.ProseMirror figure.doc-image .doc-image-frame {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+}
+.ProseMirror figure.doc-image .doc-image-handle {
+  position: absolute;
+  display: none;
+  width: 10px;
+  aspect-ratio: 1;
+  background: var(--accent);
+  border: 1px solid var(--paper);
+  touch-action: none;
+}
+.ProseMirror figure.doc-image.ProseMirror-selectednode .doc-image-handle {
+  display: block;
+}
+.ProseMirror figure.doc-image .doc-image-handle-nw { top: -5px; left: -5px; cursor: nwse-resize; }
+.ProseMirror figure.doc-image .doc-image-handle-ne { top: -5px; right: -5px; cursor: nesw-resize; }
+.ProseMirror figure.doc-image .doc-image-handle-sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
+.ProseMirror figure.doc-image .doc-image-handle-se { bottom: -5px; right: -5px; cursor: nwse-resize; }
+.ProseMirror figure.doc-image .doc-image-caption {
+  display: none;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.9em;
+  text-align: center;
+  outline: none;
+}
+.ProseMirror figure.doc-image.has-caption .doc-image-caption,
+.ProseMirror figure.doc-image.ProseMirror-selectednode .doc-image-caption,
+.ProseMirror figure.doc-image .doc-image-caption:focus {
+  display: block;
+}
+.ProseMirror figure.doc-image.has-caption .doc-image-caption {
+  color: inherit;
+}
+/* The stand-in label must not show beside a loaded picture (it would stretch the handle frame). */
+.ProseMirror figure.doc-image .doc-image-frame [hidden] {
+  display: none;
+}

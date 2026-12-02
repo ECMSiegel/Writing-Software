@@ -88,3 +88,7 @@ Run expensive builds, Playwright, cargo, and native checks one at a time, in the
 ## Addendum 2026-11-22 -- Projects page outline rebuild
 The owner hand-tested the folders batch ("the folders work") and asked for a ground-up rebuild of the Projects page as one outline list. Plan: `docs/agent-work/2026-11-22-projects-outline/PLAN.md` (tasks OB1-OB9 = T335-T343, map in BOARD-MAP.md beside it). Card view on the Projects page is removed; the sidebar's cards stay.
 - [x] Projects outline rebuild done (OB1-OB9 approved, app rebuilt, owner hand test pending)
+
+## Addendum 2026-12-01 -- Make it yours
+The owner approved `docs/agent-work/2026-12-01-make-it-yours/PLAN.md` on 2026-12-01 (61 plan tasks in five waves; board T347-T414, titles start "MIY"; map in `BOARD-MAP.md` beside it). Every agent reads that plan's Decisions 1-18 and "Notes for the implementer", its own task, and the section "For agents who join the board" in `COORDINATOR.md` in the same folder before claiming. Claim only "MIY MYxx" tasks; never T250, T253, T278 or a "MIY GATE" task. Reviews are done by the coordinator's Opus reviewers.
+- [ ] Make it yours plan done (T347-T414 approved, wave gates committed locally, app rebuilt, owner hand test prepared with status CLAIMED)

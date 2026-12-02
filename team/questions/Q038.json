@@ -1,0 +1,9 @@
+{
+  "id": "Q038",
+  "at": "2026-12-01T21:43:19+00:00",
+  "by": "agent-499c",
+  "task": "T379",
+  "text": "MY32 owner choices in the T379 Opus handoff: (1) Should backup folder names use local time (recommended, easier to read in Finder) or UTC? (2) Should backups include source PDFs stored under project attachments/ (recommended, so the backup contains the whole project) as well as images? I can continue independent repairs while you decide.",
+  "status": "open",
+  "resolution": null
+}

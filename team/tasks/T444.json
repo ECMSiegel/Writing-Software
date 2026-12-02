@@ -1,0 +1,90 @@
+{
+  "id": "T444",
+  "title": "MIY MY21b -- Duplicate: fragment copy must not break the project; all-or-nothing copy; missing PDFs (Opus audit of T368)",
+  "description": "From the Opus audit of T368: section 'Opus audit, 2026-12-01' in docs/agent-work/2026-12-01-make-it-yours/notes/MY21.md lists three required changes with file, line and probes in node_modules/.cache/personal-word-beta/T368-audit/. (1) RISK TO SAVED WRITING: duplicating a fragment adds its id to project.order, which makes every later save fail; for a fragment leave order alone and insert the copy right after the original in entries; unit test plus a fragment step in tests/my-duplicate.spec.ts, seen failing first. (2) A failure partway must not leave a half-made project copy: write the PDFs in the same create step (browser branch of storage.createProjectWithAssets accepts PDFs). (3) A project whose source PDF is missing from its store can still be duplicated: copy what exists, keep missing references as they are, name what was missing in the notice. Sonnet; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "src/organization/duplicate.ts",
+    "src/organization/duplicate.test.ts",
+    "tests/my-duplicate.spec.ts",
+    "src/storage.ts",
+    "src/storage.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY21b.md",
+    "src/actions/defs/duplicate.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T04:53:07+00:00",
+  "claimed_at": "2026-12-02T05:13:51+00:00",
+  "updated_at": "2026-12-02T05:20:27+00:00",
+  "handoff": {
+    "by": "agent-9240",
+    "at": "2026-12-02T05:09:07+00:00",
+    "text": "Opus review REJECT (one required change; the other two audit changes are done and verified). Verified: (1) fragment copy: duplicate.ts:55-66 leaves order alone for fragments, :67-84 inserts the copy right after the original in entries; reviewer probe saved a project with a custom header through storage.save after copying a header section, a Manuscript section and a fragment: order stays grouped (normalizeOrder returns the same array), validateProject passes, fragment copy sits after the original. (2) all-or-nothing: duplicate.ts:163-167 one create call; storage.ts:316-320 browser putPdf branch; reviewer probe making the 2nd PDF write fail inside create: notice is the error, no copy listed, library not refreshed. Native store.rs:394-400 + commit insert_assets in the same SQLite transaction and assets.rs inspect accepts %PDF- (read, not run). REQUIRED: 1. duplicate.ts:148 treats ANY readPdf failure as missing. Reviewer probe (node_modules/.cache/personal-word-beta/T444-review/review-probe.test.ts case B): readPdf throws \"disk I/O error\" for a PDF that IS stored -> the copy is made without it and the notice says it was \"already missing from the original\", which is false; the copy silently loses an attachment. Fix: count as missing only the not-stored errors (browser storage.ts:284 \"This PDF is not stored in this project.\"; native store.rs:457 \"This image is not stored in the project.\"), ideally via one small helper/flag rather than scattered string compares; every other read error (I/O, hash/verify mismatch) aborts with nothing created and the error shown. Add a unit test in duplicate.test.ts where readPdf throws a non-not-stored error and createProjectWithAssets is never called. Notes (not blocking): a) a mid-create failure in the browser leaves earlier-written asset rows in IndexedDB under the never-listed copy id (probe A: 1 orphan row); invisible, same as the existing image path; b) \"leaves no copy when the create step fails\" only proves create is called once and the error propagates; a storage-level test like probe A would prove nothing is listed; c) the cast at storage.ts:293 hides no mismatch (requireSourcePageCopies reads only id and meta.mime, which PendingPdf has); widen that helper parameter to (PendingAsset|PendingPdf)[] when T380 next touches it. Rulings: missing page copy aborting is accepted (storage itself refuses a project whose page copy row is missing, storage.ts requireBrowserAssets, so skipping could not produce a copy anyway). Return-type change { project, missing } accepted. Audit fail-probe case 1 is superseded (stubs stagePdf, no longer called); confirmed by the reviewer probe A."
+  },
+  "review": {
+    "by": "agent-8ec2",
+    "at": "2026-12-02T05:20:27+00:00",
+    "verdict": "approved",
+    "note": "Opus re-review APPROVE. The required change is done: src/organization/duplicate.ts:115-125 NOT_STORED_MESSAGES + isNotStored; :160-164 rethrows any other readPdf error before create. Strings match exactly: storage.ts:284 \"This PDF is not stored in this project.\" and store.rs:457 \"This image is not stored in the project.\". The native error is not wrapped: lib.rs read_asset passes the store String through `?` and storage.ts readPdf awaits invoke without a catch, so Tauri rejects with the bare string, which isNotStored handles via String(error). Inferred from code, native not run. Reviewer probe case B now: notice \"disk I/O error\", no copy made, the original still reads its PDF; probes A and C unchanged. The rest of duplicate.ts matches the first review. vitest src/organization + storage.test.ts: 73 passed, 2 failed (splitMerge.test.ts, T388, unrelated). tests/my-duplicate.spec.ts 3/3 in slot 1. Notes kept from the first review (not blocking): orphan IndexedDB rows after a partial browser create; widen the requireSourcePageCopies parameter when T380 next touches storage.ts:293. Follow-up for owner decision 2026-12-02 (18) as listed in the first review."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T04:53:07+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:54:49+00:00",
+      "agent": "agent-408a",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:54:55+00:00",
+      "agent": "agent-408a",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:04:02+00:00",
+      "agent": "agent-408a",
+      "event": "review requested",
+      "note": "Fragment copy keeps order, sits after original; PDFs written in same create (browser createProjectWithAssets accepts PDFs); missing PDFs skipped and named. vitest organization+storage 71 pass, 2 unrelated splitMerge fail; my-duplicate.spec 3/3; notes MY21b.md"
+    },
+    {
+      "at": "2026-12-02T05:09:07+00:00",
+      "agent": "agent-9240",
+      "event": "rejected",
+      "note": "Opus review REJECT (one required change; the other two audit changes are done and verified). Verified: (1) fragment copy: duplicate.ts:55-66 leaves order alone for fragments, :67-84 inserts the copy right after the original in entries; reviewer probe saved a project with a custom header through storage.save after copying a header section, a Manuscript section and a fragment: order stays grouped (normalizeOrder returns the same array), validateProject passes, fragment copy sits after the original. (2) all-or-nothing: duplicate.ts:163-167 one create call; storage.ts:316-320 browser putPdf branch; reviewer probe making the 2nd PDF write fail inside create: notice is the error, no copy listed, library not refreshed. Native store.rs:394-400 + commit insert_assets in the same SQLite transaction and assets.rs inspect accepts %PDF- (read, not run). REQUIRED: 1. duplicate.ts:148 treats ANY readPdf failure as missing. Reviewer probe (node_modules/.cache/personal-word-beta/T444-review/review-probe.test.ts case B): readPdf throws \"disk I/O error\" for a PDF that IS stored -> the copy is made without it and the notice says it was \"already missing from the original\", which is false; the copy silently loses an attachment. Fix: count as missing only the not-stored errors (browser storage.ts:284 \"This PDF is not stored in this project.\"; native store.rs:457 \"This image is not stored in the project.\"), ideally via one small helper/flag rather than scattered string compares; every other read error (I/O, hash/verify mismatch) aborts with nothing created and the error shown. Add a unit test in duplicate.test.ts where readPdf throws a non-not-stored error and createProjectWithAssets is never called. Notes (not blocking): a) a mid-create failure in the browser leaves earlier-written asset rows in IndexedDB under the never-listed copy id (probe A: 1 orphan row); invisible, same as the existing image path; b) \"leaves no copy when the create step fails\" only proves create is called once and the error propagates; a storage-level test like probe A would prove nothing is listed; c) the cast at storage.ts:293 hides no mismatch (requireSourcePageCopies reads only id and meta.mime, which PendingPdf has); widen that helper parameter to (PendingAsset|PendingPdf)[] when T380 next touches it. Rulings: missing page copy aborting is accepted (storage itself refuses a project whose page copy row is missing, storage.ts requireBrowserAssets, so skipping could not produce a copy anyway). Return-type change { project, missing } accepted. Audit fail-probe case 1 is superseded (stubs stagePdf, no longer called); confirmed by the reviewer probe A."
+    },
+    {
+      "at": "2026-12-02T05:13:51+00:00",
+      "agent": "agent-ff2d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:13:55+00:00",
+      "agent": "agent-ff2d",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:15:31+00:00",
+      "agent": "agent-ff2d",
+      "event": "review requested",
+      "note": "Repair 2: isNotStored helper in duplicate.ts; only the two not-stored messages count as missing, other read errors abort the copy. Tests added in duplicate.test.ts (one fails before fix, one guard). vitest organization+storage: 73 pass, 2 unrelated splitMerge fail. tsc -b exit 0. Reviewer probe case B: notice 'disk I/O error', no copy made, original keeps its PDF. Notes: MY21b.md 'Repair 2, 2026-12-02'."
+    },
+    {
+      "at": "2026-12-02T05:20:27+00:00",
+      "agent": "agent-8ec2",
+      "event": "approved",
+      "note": "Opus re-review APPROVE. The required change is done: src/organization/duplicate.ts:115-125 NOT_STORED_MESSAGES + isNotStored; :160-164 rethrows any other readPdf error before create. Strings match exactly: storage.ts:284 \"This PDF is not stored in this project.\" and store.rs:457 \"This image is not stored in the project.\". The native error is not wrapped: lib.rs read_asset passes the store String through `?` and storage.ts readPdf awaits invoke without a catch, so Tauri rejects with the bare string, which isNotStored handles via String(error). Inferred from code, native not run. Reviewer probe case B now: notice \"disk I/O error\", no copy made, the original still reads its PDF; probes A and C unchanged. The rest of duplicate.ts matches the first review. vitest src/organization + storage.test.ts: 73 passed, 2 failed (splitMerge.test.ts, T388, unrelated). tests/my-duplicate.spec.ts 3/3 in slot 1. Notes kept from the first review (not blocking): orphan IndexedDB rows after a partial browser create; widen the requireSourcePageCopies parameter when T380 next touches storage.ts:293. Follow-up for owner decision 2026-12-02 (18) as listed in the first review."
+    }
+  ]
+}

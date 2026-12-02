@@ -1,0 +1,60 @@
+{
+  "id": "T459",
+  "title": "MIY MY41b -- Split a section: refuse if the active section changed during the snapshot; cursor lands in the new section",
+  "description": "Two small follow-ups from the Opus reviews of T388 (notes/MY41.md). (1) In src/actions/defs/splitMerge.ts, after the safety-snapshot wait the split re-reads the cursor and refuses if the section's content changed; it must ALSO refuse with a notice when the active section is no longer the one being split (ctx.activeEntryId !== id), otherwise another section's cursor position is used. Unit or browser test seen failing first. (2) After a split the editor has no focus: put the cursor at the start of the new section; after a merge put it at the join. If this cannot be done from the action context, write the exact lines needed in the file that can (src/App.tsx or src/Writer.tsx) in the notes and leave that part. (3) After a merge, fragments whose origin or uses point at the removed section must point at the merged section instead; unit test. Haiku or Sonnet; Opus review. Not required for the wave 1 gate.",
+  "status": "done",
+  "owner": null,
+  "priority": 3,
+  "depends_on": [],
+  "files": [
+    "src/actions/defs/splitMerge.ts",
+    "src/organization/splitMerge.ts",
+    "src/organization/splitMerge.test.ts",
+    "tests/my-split-merge.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY41b.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T09:59:22+00:00",
+  "claimed_at": "2026-12-02T10:14:02+00:00",
+  "updated_at": "2026-12-02T10:20:45+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-6d60",
+    "at": "2026-12-02T10:20:45+00:00",
+    "verdict": "approved",
+    "note": "APPROVED (Opus). (1) The active-section check in src/actions/defs/splitMerge.ts never fires in the app until appCtx exposes activeEntryId as a live getter. Approve now; FOLLOW-UP for the App.tsx holder (T437 or next): in appCtx (App.tsx ~2432) use `get activeEntryId() { return activeRef.current; }`. It is safe for other actions: synchronous reads return the same value as today (activeRef.current = active on every render), and only reads after an await see the live section, which is the intended meaning; actions that act on a section already capture its id first. (2) origin.from/to are editor positions in the source section when the selection was extracted (App.tsx ~1380-1395). The text was then removed, so they were stale from that moment. Nothing in src reads origin.from/to (only sectionId, sectionTitle, removedAt are shown). The shift by firstDoc.content.size is the same offset merge uses for comments and is arithmetically right for doc-level positions. Either way a wrong value only leaves a stale pointer and cannot harm writing: accepted as is. (3) Cursor placement after split/merge: fine as a follow-up (needs a focus call in the action context). Ran: tsc -b clean; vitest src/organization src/actions commentAnchors src/undo 138 passed; my-split-merge in slot 3 passed."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T09:59:22+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T10:14:02+00:00",
+      "agent": "agent-113c",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T10:14:03+00:00",
+      "agent": "agent-113c",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T10:17:34+00:00",
+      "agent": "agent-113c",
+      "event": "review requested",
+      "note": "MY41b: (1) split and merge refuse with a notice when the active section changed during the snapshot (unit test fail-first: 2 failed; now pass). CAVEAT: in the app ctx.activeEntryId is a frozen snapshot, so the check is inert until App.tsx appCtx gets a live getter (exact line in notes; not applied). (2) mergeEntries re-points fragment origin (ids and offsets) and uses from the removed section to the kept one, deduped (fail-first: 1 failed; now pass; validateProject ok; input not mutated). (3) cursor placement NOT done: AppContext has no focus or selection call; exact addition in notes. Checks: npx tsc -b exit 0; npx vitest run src/organization src/actions src/editor/commentAnchors.test.ts src/undo: 14 files, 138 passed; tests/my-split-merge.spec.ts slot 2, --repeat-each 2: 6 passed. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY41b.md"
+    },
+    {
+      "at": "2026-12-02T10:20:45+00:00",
+      "agent": "agent-6d60",
+      "event": "approved",
+      "note": "APPROVED (Opus). (1) The active-section check in src/actions/defs/splitMerge.ts never fires in the app until appCtx exposes activeEntryId as a live getter. Approve now; FOLLOW-UP for the App.tsx holder (T437 or next): in appCtx (App.tsx ~2432) use `get activeEntryId() { return activeRef.current; }`. It is safe for other actions: synchronous reads return the same value as today (activeRef.current = active on every render), and only reads after an await see the live section, which is the intended meaning; actions that act on a section already capture its id first. (2) origin.from/to are editor positions in the source section when the selection was extracted (App.tsx ~1380-1395). The text was then removed, so they were stale from that moment. Nothing in src reads origin.from/to (only sectionId, sectionTitle, removedAt are shown). The shift by firstDoc.content.size is the same offset merge uses for comments and is arithmetically right for doc-level positions. Either way a wrong value only leaves a stale pointer and cannot harm writing: accepted as is. (3) Cursor placement after split/merge: fine as a follow-up (needs a focus call in the action context). Ran: tsc -b clean; vitest src/organization src/actions commentAnchors src/undo 138 passed; my-split-merge in slot 3 passed."
+    }
+  ]
+}

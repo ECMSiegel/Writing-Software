@@ -49,6 +49,15 @@ async function storedFootnotes(
   });
 }
 
+async function storedMarker(page: any): Promise<boolean> {
+  return page.evaluate(() => {
+    const key = Object.keys(localStorage).find((name) =>
+      name.startsWith("folio.preview.project."),
+    );
+    return key ? localStorage.getItem(key)!.includes("footnoteReference") : false;
+  });
+}
+
 test("Backspace in an empty text-only footnote removes marker, row and record", async ({
   page,
 }) => {
@@ -94,6 +103,27 @@ test("Backspace in an empty text-only footnote removes marker, row and record", 
     page.getByRole("textbox", { name: "Writing editor" }),
   ).toContainText("Evidence here.!");
   expect(await storedFootnotes(page)).toEqual([]);
+});
+
+test("Cmd-Z after Backspace restores the empty text-only footnote record and marker", async ({ page }) => {
+  await page.goto("/");
+  await create(page, "Undo empty footnote");
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await editor.fill("Evidence here.");
+  await insertTextOnlyFootnote(page);
+  await expect(editor.locator("[data-footnote-id]")).toHaveCount(1);
+  await expect.poll(async () => (await storedFootnotes(page)).length).toBe(1);
+  await expect.poll(async () => storedMarker(page)).toBe(true);
+  await page.keyboard.press("Backspace");
+  await expect(editor.locator("[data-footnote-id]")).toHaveCount(0);
+  await expect.poll(async () => (await storedFootnotes(page)).length).toBe(0);
+  await expect(page.locator(".notice")).toContainText("Undo is available");
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await storedFootnotes(page)).length).toBe(1);
+  await expect.poll(async () => storedMarker(page)).toBe(true);
+  await expect(editor.locator("[data-footnote-id]")).toHaveCount(1);
+  expect(await storedFootnotes(page)).toEqual([{ text: "", sourced: false }]);
 });
 
 test("Backspace in an empty citation footnote keeps its marker", async ({

@@ -1,0 +1,95 @@
+{
+  "id": "T350",
+  "title": "MIY MY04 -- Build the properties model for the Projects page",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY04 (wave 0). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY04.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [
+    "T348"
+  ],
+  "files": [
+    "src/library/folders.test.ts",
+    "src/library/folders.ts",
+    "src/library/outline.test.ts",
+    "src/library/outline.ts",
+    "src/library/properties.test.ts",
+    "src/library/properties.ts",
+    "src/libraryPreferences.test.ts",
+    "src/libraryPreferences.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY04.md",
+    "src/components/ProjectLibrary.tsx"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:38+00:00",
+  "claimed_at": "2026-12-01T10:54:13+00:00",
+  "updated_at": "2026-12-01T10:55:19+00:00",
+  "handoff": {
+    "by": "agent-8bc6",
+    "at": "2026-12-01T10:53:32+00:00",
+    "text": "Opus review of T350 (MY04). The model is right and backward compatible; ONE fix is needed because Wave 0 must end with tsc -b clean. I re-ran: UNIT(src/library src/libraryPreferences.test.ts) 7 files 112 passed; npx tsc -b now shows exactly ONE error, src/components/ProjectLibrary.tsx(490,74) (the App.tsx errors are gone). Fix exactly this, nothing else:\n1. Ruling (Decision 18, changed file list): repair option (b). Keep LibraryColumn widened as the plan says (option (a), a second type name, would distort the plan Interfaces that T361 builds on) and keep LibrarySort narrow. Run: python3 team/team.py files add T350 --agent <you> \"src/components/ProjectLibrary.tsx\" (unowned now; T361 is not live). Touch only these two places, no behaviour change:\n   a) the import from \"../libraryPreferences\" (lines 11-16): add LIBRARY_SORTS.\n   b) replace lines 489-490 (const sortBy = ...) with:\n      const sortBy = (column: \"name\" | LibraryColumn) => {\n        // Property columns (\"prop:<id>\") sort once T361 lets prefs.sort hold them.\n        const next = LIBRARY_SORTS.find((s) => s === column);\n        if (next) changePrefs(sort === next ? { reverse: !reverse } : { sort: next, reverse: false });\n      };\n   Every built-in header (name, edited, words, sections, added) is in LIBRARY_SORTS, so clicks behave exactly as before. No cast.\n2. Then run npx tsc -b (must print nothing) and npx vitest run src/library src/libraryPreferences.test.ts (112 pass); paste both outputs into notes/MY04.md with this ruling, and send back to review. No other file changes.\nRulings on the open choices (all accepted, none needs the owner now): property sort ascending, empty last, ties by name, reverse flips the whole list -- identical to the built-in edited/added compareBy (outline.ts:102-113), so it is the existing convention. Filters apply only to prop:<id> keys and hide projects only -- plan MY04 step 4 defines filters on property values only; folders have no values, so hiding them would hide whole subtrees. setValue on a missing property is a no-op; empty value clears -- per plan. LibrarySort left narrow -- correct; widening needs fallbackSort/Custom design that belongs to T361.\nChecked and fine: old library.json and preview copy re-serialise identically (properties/values omitted when empty, tested); version stays 1; LibraryVersionError path untouched; older order keys and pins untouched; copyState carries the new fields through every folder/pin/order op (tested); values of projects not in the list kept (tested). Preferences saved before the change load to the same sort/reverse/foldersFirst/columns with defaults for the 3 new fields (tested); the only edited existing tests are the defaults object and the writes-JSON literal, both forced by full equality. Fail-first tail is consistent (15 failed / 103 before code).\nMinor, no action: compareValues compares a parseable date with an unparseable one as strings (non-transitive); date inputs give ISO so leave it."
+  },
+  "review": {
+    "by": "agent-177a",
+    "at": "2026-12-01T10:55:19+00:00",
+    "verdict": "approved",
+    "note": "1. ProjectLibrary.tsx diff is exactly the ordered repair: LIBRARY_SORTS import plus the sortBy narrowing (one comment line, no cast, same behaviour for every built-in header). 2. npx tsc -b: exit 0, no output. 3. npx vitest run src/library src/libraryPreferences.test.ts: 7 files, 112 passed. 4. The other T350 files are unchanged since the first review (same diff stat, 175+/11-). 5. Repair 1 recorded in notes/MY04.md. Earlier rulings stand; the T361 notes went to the coordinator as message #275."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:38+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:46:02+00:00",
+      "agent": "agent-9c56",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:46:03+00:00",
+      "agent": "agent-9c56",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:49:52+00:00",
+      "agent": "agent-9c56",
+      "event": "review requested",
+      "note": "Added src/library/properties.ts (PropertyDef, add/rename/remove/setValue/valueOf, parse, compareValues); folders.ts parse/copy carry properties+values (omitted when empty; old-shape file re-serialises identically, tested); prefs gain columnWidths/dateStyle/filters + prop:<id> columns; buildOutline takes prop:<id> sort and filters, project rows carry values. UNIT src/library + libraryPreferences: 7 files, 112 tests pass; npm test: 105 files, 1508 tests pass. tsc: 1 error in ProjectLibrary.tsx:490 (not my file, see notes) plus T349's App.tsx errors. Fail-first output: docs/agent-work/2026-12-01-make-it-yours/notes/MY04-failfirst.txt; notes in notes/MY04.md."
+    },
+    {
+      "at": "2026-12-01T10:53:32+00:00",
+      "agent": "agent-8bc6",
+      "event": "rejected",
+      "note": "Opus review of T350 (MY04). The model is right and backward compatible; ONE fix is needed because Wave 0 must end with tsc -b clean. I re-ran: UNIT(src/library src/libraryPreferences.test.ts) 7 files 112 passed; npx tsc -b now shows exactly ONE error, src/components/ProjectLibrary.tsx(490,74) (the App.tsx errors are gone). Fix exactly this, nothing else:\n1. Ruling (Decision 18, changed file list): repair option (b). Keep LibraryColumn widened as the plan says (option (a), a second type name, would distort the plan Interfaces that T361 builds on) and keep LibrarySort narrow. Run: python3 team/team.py files add T350 --agent <you> \"src/components/ProjectLibrary.tsx\" (unowned now; T361 is not live). Touch only these two places, no behaviour change:\n   a) the import from \"../libraryPreferences\" (lines 11-16): add LIBRARY_SORTS.\n   b) replace lines 489-490 (const sortBy = ...) with:\n      const sortBy = (column: \"name\" | LibraryColumn) => {\n        // Property columns (\"prop:<id>\") sort once T361 lets prefs.sort hold them.\n        const next = LIBRARY_SORTS.find((s) => s === column);\n        if (next) changePrefs(sort === next ? { reverse: !reverse } : { sort: next, reverse: false });\n      };\n   Every built-in header (name, edited, words, sections, added) is in LIBRARY_SORTS, so clicks behave exactly as before. No cast.\n2. Then run npx tsc -b (must print nothing) and npx vitest run src/library src/libraryPreferences.test.ts (112 pass); paste both outputs into notes/MY04.md with this ruling, and send back to review. No other file changes.\nRulings on the open choices (all accepted, none needs the owner now): property sort ascending, empty last, ties by name, reverse flips the whole list -- identical to the built-in edited/added compareBy (outline.ts:102-113), so it is the existing convention. Filters apply only to prop:<id> keys and hide projects only -- plan MY04 step 4 defines filters on property values only; folders have no values, so hiding them would hide whole subtrees. setValue on a missing property is a no-op; empty value clears -- per plan. LibrarySort left narrow -- correct; widening needs fallbackSort/Custom design that belongs to T361.\nChecked and fine: old library.json and preview copy re-serialise identically (properties/values omitted when empty, tested); version stays 1; LibraryVersionError path untouched; older order keys and pins untouched; copyState carries the new fields through every folder/pin/order op (tested); values of projects not in the list kept (tested). Preferences saved before the change load to the same sort/reverse/foldersFirst/columns with defaults for the 3 new fields (tested); the only edited existing tests are the defaults object and the writes-JSON literal, both forced by full equality. Fail-first tail is consistent (15 failed / 103 before code).\nMinor, no action: compareValues compares a parseable date with an unparseable one as strings (non-transitive); date inputs give ISO so leave it."
+    },
+    {
+      "at": "2026-12-01T10:54:13+00:00",
+      "agent": "agent-9d20",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:54:14+00:00",
+      "agent": "agent-9d20",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:54:51+00:00",
+      "agent": "agent-9d20",
+      "event": "review requested",
+      "note": "Repair 1: ProjectLibrary.tsx imports LIBRARY_SORTS and sortBy narrows the column through it, no cast, no behaviour change; tsc -b clean; vitest 7 files 112 passed"
+    },
+    {
+      "at": "2026-12-01T10:55:19+00:00",
+      "agent": "agent-177a",
+      "event": "approved",
+      "note": "1. ProjectLibrary.tsx diff is exactly the ordered repair: LIBRARY_SORTS import plus the sortBy narrowing (one comment line, no cast, same behaviour for every built-in header). 2. npx tsc -b: exit 0, no output. 3. npx vitest run src/library src/libraryPreferences.test.ts: 7 files, 112 passed. 4. The other T350 files are unchanged since the first review (same diff stat, 175+/11-). 5. Repair 1 recorded in notes/MY04.md. Earlier rulings stand; the T361 notes went to the coordinator as message #275."
+    }
+  ]
+}

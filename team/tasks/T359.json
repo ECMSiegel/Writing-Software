@@ -1,0 +1,162 @@
+{
+  "id": "T359",
+  "title": "MIY MY12 -- A toolbar you can rearrange, hide, or replace with a selection bar",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY12 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY12.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src/Writer.tsx",
+    "src/settings/defs/toolbar.ts",
+    "src/toolbar/CustomiseToolbar.tsx",
+    "src/toolbar/SelectionBar.tsx",
+    "src/toolbar/registry.ts",
+    "src/toolbar/toolbar-extra.css",
+    "tests/my-toolbar.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY12.md",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/my12-shots",
+    "tests/my-keys-writer.spec.ts",
+    "src/toolbar/order.test.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:40+00:00",
+  "claimed_at": "2026-12-01T20:15:27+00:00",
+  "updated_at": "2026-12-01T20:53:26+00:00",
+  "handoff": {
+    "by": "agent-ae2d",
+    "at": "2026-12-01T20:14:40+00:00",
+    "text": "Opus second review (recorded by the coordinator on the reviewer's behalf; the reviewer's full report is in the coordinator's session): REJECT, second rejection. Fixes 1 (labels) and 3 (group order) are done. Writer.tsx edits A (old key swallowed, T362), B (--paper-zoom, T419) and C (hidesBar needs focus.hideToolbar, T386) are accepted. Focus-call counts 10 and 14 unchanged; tests/my-defaults.spec.ts unedited; e2e 36 passed, 1 failed (features.spec.ts:123 line 159, not T359: toolbar Undo does nothing after a Page view toggle; goes to the undo task). REQUIRED: 1. src/toolbar/SelectionBar.tsx: with the selection's top about 10 px below the top of the writing area, the bar sits ON the selected text (bar y 72-90 over text at y 82, at 100 and 150 percent). Cause: top: Math.max(scroller.top, top - 52). When top - 52 < scroller.top, place the bar BELOW the selection (bottom + gap); same for a selection whose top is scrolled partly out of view. Add a Playwright case that scrolls the selection to just under the top of the writing area and asserts no overlap; it must fail against the current code. Also: measure flow view at 100 and 150 percent (not yet checked); retake customise-light/dark so they show the Text colour and Alignment rows. Notes: a two-line selection centres on the midpoint of start and end (64-88 px left of the box centre): acceptable. CustomiseToolbar FIXED_VISIBLE is a hand list (history, right) rather than reading overflowRank: fine today. A cleared key (override null or empty) is not swallowed: minor."
+  },
+  "review": {
+    "by": "agent-4ffd",
+    "at": "2026-12-01T20:53:26+00:00",
+    "verdict": "approved",
+    "note": "Opus third review: APPROVE. The selection-bar fix in src/toolbar/SelectionBar.tsx matches what was asked: above when it fits in the visible part of its own pane's .writer-scroll, otherwise 8 px below, hidden when neither fits or wholly out of view, clamped to the room +-8 px, measured size. Diff is SelectionBar.tsx plus 4 new Playwright cases only. Writer.tsx mtime predates this repair (edits A/B/C only); tests/my-defaults.spec.ts unedited (0 diff lines); focus counts 10 and 14. Screenshots: customise-light/dark show Text colour and Alignment; selection-neartop-light/dark show the bar below line 40, selection uncovered. Checks: vitest src/toolbar 7 passed; npm run build fails only on tsc in other tasks' files (BackupTimer.tsx, backup.test.ts, peek.ts, BackupBlock.tsx), vite build ok; my-toolbar + my-defaults + my-keys-writer + a temporary reviewer probe: 18 passed (probe file removed afterwards). Reviewer measurements: SPLIT view at 1440x900, right pane scroller x 855-1440 y 104-868: selection 10 px under the top -> bar 952,143-1050,161 below it, inside the right pane; selection 60 px down -> bar above at y 138-156. Never over the divider or the left pane. TALL selection (lines 2-78, top -665 bottom 1628) -> bar hidden, confirmed; top only in view -> above; bottom only in view -> below. FLICKER: mouse drag upward across the threshold, recorded every frame: bar went 147,123,99,75 (above) then flipped once to below and followed the autoscroll smoothly; no frame-to-frame swapping between above and below. Shift+Up probe was muddied by the editor scrolling the caret into view, but its frames also showed no swapping. RULING on the trade-off: placing the bar over the next UNSELECTED line when there is no room above is accepted. It never covers selected text and matches common selection bars. Not an owner question. Notes only: the bar still shows for an unfocused pane's leftover selection (known from earlier reviews). Known and not T359: features.spec.ts:123 (T358)."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:40+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:45:28+00:00",
+      "agent": "agent-525e",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:45:34+00:00",
+      "agent": "agent-525e",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T17:32:31+00:00",
+      "agent": "agent-525e",
+      "event": "review requested",
+      "note": "Implemented configurable toolbar group order/visibility and full/selection toolbar modes; added settings UI, More-menu dismissal fix, and light/dark screenshots. Also integrated requested MY19 smart typing and MY28 table cell-selection preservation in held Writer path. Verified: tsc clean, Vite build passed, layout primitive Vitest 3/3, focused Playwright 4/4; visually inspected all four captures. Prior broader targeted failures affecting T361 and T371 were sent to their owners and recorded in notes/MY12.md for follow-up after those tasks settle."
+    },
+    {
+      "at": "2026-12-01T18:56:57+00:00",
+      "agent": "agent-fe23",
+      "event": "rejected",
+      "note": "REJECT (Opus). Most of it is sound: Writer.tsx diff is region edits only; focus-call totals unchanged (10 e.detail > 0, 14 editor.view.focus() across Writer.tsx and src/toolbar); MY28 right-click CellSelection edit present and correct (T375 reviewer accepted it); MY19 smart-typing wiring present and correct (T366 approved); toolbar-extra.css 0 spacing declarations, budget entry 0 (layoutPrimitives fails only on src/editor/focus-options.css, another task); tests/my-defaults.spec.ts unedited and passes; my-toolbar 4/4. Reviewer ad-hoc run confirmed saved order and hidden groups apply to the real bar (Font left of Undo, Bold gone, History/Comment cannot be hidden, Cmd+B still bolds). REQUIRED: (1) Settings > Writing > Customise toolbar shows raw ids 'colour' and 'align' (see notes/my12-shots/customise-light.png): src/toolbar/CustomiseToolbar.tsx LABELS lacks the T371 groups. Add 'Text colour' and 'Alignment' (recommended names) and never show a raw id (fallback: capitalised id). (2) SelectionBar stays on screen when its selection scrolls out of view: with the selection scrolled to y=-542 the bar still sat at y=8 over other text. It is placed once per transaction and never on scroll. Re-place it on scroll of .writer-scroll and on resize, and hide it when the selection is outside the visible writer area. Also centre it with the bar's measured width (it assumes 240 px; real width is 98, so it sits about 70 px left of the selection's centre). (3) src/toolbar/registry.ts toolbarGroups: a group missing from a saved toolbar.order (any group added later, e.g. Wave 2) is sorted after every saved id, so it lands right of Comment; the comment says it keeps its declared place. Insert unknown groups at their default position relative to their default neighbours, and add a registry unit test that fails first. Rerun tests/my-toolbar.spec.ts and tests/my-defaults.spec.ts and retake the four screenshots. Rulings (Decision 18): docs/limitations.md:81 edit done by T358 owner ACCEPTED; computing order lists per render inside Writer is what the T356 ruling required, ACCEPTED. NOT T359's defect (inferred, route to T371 owner/coordinator): tests/popover-bounds.spec.ts:179 now sees Spacing, Prose check and Page setup in More at 1440 px, and hover-emphasis.spec.ts:161 crawl skips 'page setup' (click timeout), both consistent with the two new colour/align groups widening the bar. Notes: SelectionBar positions with its own maths, not the floating helper (zoom in WebKit unchecked, CLAIMED); it also shows for node/cell selections and when the editor has lost focus."
+    },
+    {
+      "at": "2026-12-01T18:57:45+00:00",
+      "agent": "agent-ae2d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:01:58+00:00",
+      "agent": "agent-ae2d",
+      "event": "handoff",
+      "note": "released"
+    },
+    {
+      "at": "2026-12-01T19:03:45+00:00",
+      "agent": "agent-482d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:04:00+00:00",
+      "agent": "agent-482d",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:34:26+00:00",
+      "agent": "agent-482d",
+      "event": "handoff",
+      "note": "All code done (tsc clean, vitest src/toolbar 7 pass). Fixes 1-3 + Writer edits A (T362 old-key swallow) and B (--paper-zoom = layout.zoom/100 in pageVars) in; notes appended to notes/MY12.md. NOT DONE: Playwright run + screenshots. Background script node_modules/.cache/personal-word-beta/my12-run.sh (nohup, pid 1846) waits for the serial lock, then runs npm run build and tests/my-toolbar.spec.ts, my-defaults, my-typing, my-keys-writer.spec.ts with MY_SHOTS=1 (shots land in notes/my12-shots); results in node_modules/.cache/personal-word-beta/my12-build.log and my12-e2e.log (ends with FINISHED). Playwright cases (selection bar scroll in my-toolbar.spec.ts, new tests/my-keys-writer.spec.ts) have never run: fix them if they fail. Then add exact output to notes, run layoutPrimitives test, check focus-call counts (10 e.detail > 0, 14 editor.view.focus()), done, leave. Registry tests are in new src/toolbar/order.test.ts (registry.test.ts is T423's)."
+    },
+    {
+      "at": "2026-12-01T19:35:33+00:00",
+      "agent": "agent-ae2d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:39:40+00:00",
+      "agent": "agent-ae2d",
+      "event": "handoff",
+      "note": "released"
+    },
+    {
+      "at": "2026-12-01T20:05:24+00:00",
+      "agent": "agent-a045",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:05:28+00:00",
+      "agent": "agent-a045",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:07:26+00:00",
+      "agent": "agent-a045",
+      "event": "review requested",
+      "note": "Repair done: group labels (Text colour, Alignment, no raw ids), SelectionBar re-places on scroll/resize, hides when out of view, centres on measured width; mergedGroupIds puts new groups at their default place (src/toolbar/order.test.ts, seen failing first: 'expected 15 to be 6'). Writer.tsx edits: A (T362 old key swallowed, tests/my-keys-writer.spec.ts), B (--paper-zoom = layout.zoom/100 in pageVars), C (T386 hidesBar requires focus.hideToolbar). Checks: e2e 34 passed 4 skipped (my-toolbar, my-defaults, my-typing, my-keys-writer, writing-aids, my-focus); vitest src/toolbar + layoutPrimitives 3 files 10 tests passed; tsc -b clean; focus counts 10 and 14 unchanged. Playwright cases for selection-bar scroll and old-key were not run against the old build (not failing-first). Screenshots: see notes/my12-shots."
+    },
+    {
+      "at": "2026-12-01T20:14:40+00:00",
+      "agent": "agent-ae2d",
+      "event": "rejected",
+      "note": "Opus second review (recorded by the coordinator on the reviewer's behalf; the reviewer's full report is in the coordinator's session): REJECT, second rejection. Fixes 1 (labels) and 3 (group order) are done. Writer.tsx edits A (old key swallowed, T362), B (--paper-zoom, T419) and C (hidesBar needs focus.hideToolbar, T386) are accepted. Focus-call counts 10 and 14 unchanged; tests/my-defaults.spec.ts unedited; e2e 36 passed, 1 failed (features.spec.ts:123 line 159, not T359: toolbar Undo does nothing after a Page view toggle; goes to the undo task). REQUIRED: 1. src/toolbar/SelectionBar.tsx: with the selection's top about 10 px below the top of the writing area, the bar sits ON the selected text (bar y 72-90 over text at y 82, at 100 and 150 percent). Cause: top: Math.max(scroller.top, top - 52). When top - 52 < scroller.top, place the bar BELOW the selection (bottom + gap); same for a selection whose top is scrolled partly out of view. Add a Playwright case that scrolls the selection to just under the top of the writing area and asserts no overlap; it must fail against the current code. Also: measure flow view at 100 and 150 percent (not yet checked); retake customise-light/dark so they show the Text colour and Alignment rows. Notes: a two-line selection centres on the midpoint of start and end (64-88 px left of the box centre): acceptable. CustomiseToolbar FIXED_VISIBLE is a hand list (history, right) rather than reading overflowRank: fine today. A cleared key (override null or empty) is not swallowed: minor."
+    },
+    {
+      "at": "2026-12-01T20:15:27+00:00",
+      "agent": "agent-606a",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:15:34+00:00",
+      "agent": "agent-606a",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:41:07+00:00",
+      "agent": "agent-606a",
+      "event": "review requested",
+      "note": "SelectionBar: bar goes above the selection when it fits, else below (bottom + 8 px); hidden when neither side fits (a selection taller than the visible area) or wholly out of view; kept inside its own pane's visible scroller rect, using the bar's measured size. Fail-first on the original code under vite build: 4 failed, e.g. 'top: bar {542,72,640,90} covers selection {543,82,638,103}'. Fixed: tsc -b exit 0; npm run build exit 0; e2e my-toolbar/my-defaults/my-keys-writer/writing-aids/my-focus: 37 passed, 6 skipped; vitest src/toolbar + layoutPrimitives: 10 passed; focus counts 10/14 unchanged; Writer.tsx untouched. Measurements table (page/flow x 100/150 x top/middle/bottom) and six screenshots in notes/MY12.md and notes/my12-shots."
+    },
+    {
+      "at": "2026-12-01T20:53:26+00:00",
+      "agent": "agent-4ffd",
+      "event": "approved",
+      "note": "Opus third review: APPROVE. The selection-bar fix in src/toolbar/SelectionBar.tsx matches what was asked: above when it fits in the visible part of its own pane's .writer-scroll, otherwise 8 px below, hidden when neither fits or wholly out of view, clamped to the room +-8 px, measured size. Diff is SelectionBar.tsx plus 4 new Playwright cases only. Writer.tsx mtime predates this repair (edits A/B/C only); tests/my-defaults.spec.ts unedited (0 diff lines); focus counts 10 and 14. Screenshots: customise-light/dark show Text colour and Alignment; selection-neartop-light/dark show the bar below line 40, selection uncovered. Checks: vitest src/toolbar 7 passed; npm run build fails only on tsc in other tasks' files (BackupTimer.tsx, backup.test.ts, peek.ts, BackupBlock.tsx), vite build ok; my-toolbar + my-defaults + my-keys-writer + a temporary reviewer probe: 18 passed (probe file removed afterwards). Reviewer measurements: SPLIT view at 1440x900, right pane scroller x 855-1440 y 104-868: selection 10 px under the top -> bar 952,143-1050,161 below it, inside the right pane; selection 60 px down -> bar above at y 138-156. Never over the divider or the left pane. TALL selection (lines 2-78, top -665 bottom 1628) -> bar hidden, confirmed; top only in view -> above; bottom only in view -> below. FLICKER: mouse drag upward across the threshold, recorded every frame: bar went 147,123,99,75 (above) then flipped once to below and followed the autoscroll smoothly; no frame-to-frame swapping between above and below. Shift+Up probe was muddied by the editor scrolling the caret into view, but its frames also showed no swapping. RULING on the trade-off: placing the bar over the next UNSELECTED line when there is no room above is accepted. It never covers selected text and matches common selection bars. Not an owner question. Notes only: the bar still shows for an unfocused pane's leftover selection (known from earlier reviews). Known and not T359: features.spec.ts:123 (T358)."
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "id": "Q048",
+  "at": "2026-12-02T00:55:27+00:00",
+  "by": "agent-bf0a",
+  "task": "T373",
+  "text": "T373 is blocked: Waiting for the owner’s required Q046 decision on whether screen ruler margins remain linked to export margins; the approved MY26 plan has no default. Full asymmetric export validation also needs a handoff of T374’s blocked document/index/footnote paths. Implementation, focused checks, screenshots, and notes are otherwise ready; do not run the disputed ruler case before the owner answer.",
+  "status": "resolved",
+  "resolution": "See team/DECISIONS.md, owner answers 2026-12-01 (16), and coordinator message #1353."
+}

@@ -4,6 +4,8 @@ Dated history, newest first, built from `git log --date=short` and [app history]
 
 ## Unreleased
 
+## 0.3.0
+
 2026-11-11 owner fixes (CLAIMED; Chromium, unit evidence only; native WebKit not checked). Notes: [owner-fixes folder](agent-work/2026-11-11-owner-fixes/).
 
 - Research: Text-only notes moved from Sources to the Notes tab; each has a red **Delete footnote** with a confirmation, a "Before deleting a footnote" snapshot is taken first, and the marker is removed from whichever section holds it. Cited footnotes cannot be deleted this way.

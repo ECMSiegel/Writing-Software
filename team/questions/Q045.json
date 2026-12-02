@@ -1,0 +1,9 @@
+{
+  "id": "Q045",
+  "at": "2026-12-02T00:10:42+00:00",
+  "by": "agent-e3f0",
+  "task": "T364",
+  "text": "T364 is blocked: All implementation and independent validation are complete: focused unit 4/4, TypeScript pass, Playwright 2/2 with four visually inspected screenshots. The only remaining work is Q040: owner decision whether text.scale=0.9 should use a 12 px floor or be removed because it drops existing 12 px UI text below the required minimum. Resume after Q040 is answered.",
+  "status": "resolved",
+  "resolution": "See team/DECISIONS.md, owner answers 2026-12-01 (16), and coordinator message #1353."
+}

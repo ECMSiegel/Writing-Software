@@ -1072,8 +1072,9 @@ fn image_ids(node: &Value, out: &mut HashSet<String>) {
         image_ids(child, out);
     }
 }
-/// Asset ids of the PDFs attached to research sources (`research.sources[*].pdf.assetId`)
-/// and of standalone research PDFs (`research.pdfs[*].assetId`).
+/// Asset ids of the PDFs attached to research sources (`research.sources[*].pdf.assetId`),
+/// of standalone research PDFs (`research.pdfs[*].assetId`) and of saved page copies
+/// (`research.sources[*].snapshot.assetId`).
 fn pdf_ids(extra: &serde_json::Map<String, Value>) -> HashSet<String> {
     let research = extra.get("research");
     let listed = |key: &str, pointer: &'static str| {
@@ -1089,6 +1090,7 @@ fn pdf_ids(extra: &serde_json::Map<String, Value>) -> HashSet<String> {
     };
     listed("sources", "/pdf/assetId")
         .into_iter()
+        .chain(listed("sources", "/snapshot/assetId"))
         .chain(listed("pdfs", "/assetId"))
         .collect()
 }
@@ -1236,7 +1238,7 @@ fn validate_node_in_context(node: &Value, depth: usize, inside_table: bool) -> R
             .and_then(|a| a.get("assetId"))
             .and_then(Value::as_str)
             .is_some_and(assets::is_asset_id);
-        let text_ok = ["alt", "title"].iter().all(|key| {
+        let text_ok = ["alt", "title", "caption"].iter().all(|key| {
             attrs
                 .and_then(|a| a.get(*key))
                 .is_none_or(|v| v.is_null() || v.is_string())
@@ -1246,18 +1248,57 @@ fn validate_node_in_context(node: &Value, depth: usize, inside_table: bool) -> R
         }
     }
     if ["tableCell", "tableHeader"].contains(&kind) {
-        let span = |key: &str| node.pointer(&format!("/attrs/{key}")).and_then(Value::as_i64).unwrap_or(1);
-        if span("colspan") != 1 || span("rowspan") != 1 {
-            return Err("Merged table cells are not supported".into());
+        let span = |key: &str| match node.pointer(&format!("/attrs/{key}")) {
+            None | Some(Value::Null) => Some(1),
+            Some(v) => v.as_i64().filter(|n| (1..=50).contains(n)),
+        };
+        if span("colspan").is_none() || span("rowspan").is_none() {
+            return Err("Table cell span must be a whole number from 1 to 50".into());
+        }
+        let width_ok = match node.pointer("/attrs/colwidth") {
+            None | Some(Value::Null) => true,
+            Some(Value::Array(w)) => w.len() <= 50 && w.iter().all(|n| n.as_f64().is_some_and(|n| (0.0..=100_000.0).contains(&n))),
+            Some(_) => false,
+        };
+        if !width_ok {
+            return Err("Invalid table column width".into());
         }
     }
     if kind == "table" {
-        let widths: HashSet<usize> = children
-            .iter()
-            .map(|row| row.get("content").and_then(Value::as_array).map_or(0, Vec::len))
-            .collect();
-        if widths.len() != 1 {
-            return Err("Table rows must all have the same number of cells".into());
+        // Lay the cells on a grid the way the editor does: a merged cell fills every square it covers,
+        // and the finished grid must be a full rectangle.
+        let ragged = || Err("Table rows must all have the same number of cells".to_string());
+        let mut taken: Vec<Vec<bool>> = vec![Vec::new(); children.len()];
+        let mut columns = 0;
+        for (r, row) in children.iter().enumerate() {
+            let mut col = 0;
+            for cell in row.get("content").and_then(Value::as_array).into_iter().flatten() {
+                let span = |key: &str| cell.pointer(&format!("/attrs/{key}")).and_then(Value::as_u64).unwrap_or(1) as usize;
+                let (colspan, rowspan) = (span("colspan"), span("rowspan"));
+                if !(1..=50).contains(&colspan) || !(1..=50).contains(&rowspan) {
+                    return Err("Table cell span must be a whole number from 1 to 50".into());
+                }
+                while taken[r].get(col).copied().unwrap_or(false) {
+                    col += 1;
+                }
+                if r + rowspan > children.len() {
+                    return ragged();
+                }
+                for covered in &mut taken[r..r + rowspan] {
+                    if covered.len() < col + colspan {
+                        covered.resize(col + colspan, false);
+                    }
+                    if covered[col..col + colspan].iter().any(|t| *t) {
+                        return ragged();
+                    }
+                    covered[col..col + colspan].fill(true);
+                }
+                col += colspan;
+                columns = columns.max(col);
+            }
+        }
+        if taken.iter().any(|row| row.len() != columns || row.iter().any(|t| !t)) {
+            return ragged();
         }
     }
     if kind == "listItem" && children[0].get("type").and_then(Value::as_str) != Some("paragraph") {
@@ -1809,6 +1850,30 @@ mod tests {
         assert_eq!(fs::read(mirrored).unwrap(), bytes);
     }
     #[test]
+    fn source_page_copies_reach_the_attachments_mirror() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::new(t.path().into()).unwrap();
+        let p = project();
+        s.save(&p).unwrap();
+        let bytes = b"<!doctype html><main>Saved page</main>".to_vec();
+        let file = upload(&bytes);
+        s.stage_assets(&p.id, std::slice::from_ref(&file)).unwrap();
+        let mut edited = p.clone();
+        edited.revision += 1;
+        edited.extra.insert(
+            "research".into(),
+            serde_json::json!({"sources":[
+                {"id":"s1","title":"Harbor","authors":[],"kind":"website","snapshot":{"assetId":file.id,"fetchedAt":"2026-01-02T03:04:05.000Z"}}],
+                "notes":[],"footnotes":[]}),
+        );
+        s.save(&edited).unwrap();
+        assert_eq!(s.read_asset(&p.id, &file.id).unwrap(), bytes);
+        let (_, mirrored) = mirror(s, &p.id);
+        mirrored.unwrap();
+        let mirrored = t.path().join(&p.id).join("attachments").join(format!("{}.html", file.id));
+        assert_eq!(fs::read(mirrored).unwrap(), bytes);
+    }
+    #[test]
     fn standalone_pdfs_reach_the_attachments_mirror() {
         let t = tempfile::tempdir().unwrap();
         let mut s = Store::new(t.path().into()).unwrap();
@@ -1867,14 +1932,31 @@ mod tests {
         assert_eq!(count(&s, &p.id, "assets"), 0);
     }
     #[test]
-    fn tables_must_be_rectangular_unmerged_and_unnested() {
+    fn tables_must_be_rectangular_and_unnested_with_spans_counted() {
         let cell = |kind: &str| serde_json::json!({"type":kind,"content":[{"type":"paragraph"}]});
+        let span = |kind: &str, col: i64, rowspan: i64| serde_json::json!({"type":kind,"attrs":{"colspan":col,"rowspan":rowspan,"colwidth":null},"content":[{"type":"paragraph"}]});
         let table = |rows: Vec<Value>| serde_json::json!({"type":"doc","content":[{"type":"table","content":rows}]});
         let row = |cells: Vec<Value>| serde_json::json!({"type":"tableRow","content":cells});
         assert!(validate_node(&table(vec![row(vec![cell("tableHeader"), cell("tableHeader")]), row(vec![cell("tableCell"), cell("tableCell")])]), 0).is_ok());
         assert!(validate_node(&table(vec![row(vec![cell("tableCell"), cell("tableCell")]), row(vec![cell("tableCell")])]), 0).unwrap_err().contains("same number"));
-        let merged = serde_json::json!({"type":"tableCell","attrs":{"colspan":2},"content":[{"type":"paragraph"}]});
-        assert!(validate_node(&table(vec![row(vec![merged])]), 0).unwrap_err().contains("Merged"));
+        // A merged table saves: a colspan, and a rowspan that the next row leaves room for.
+        assert!(validate_node(&table(vec![row(vec![span("tableHeader", 2, 1)]), row(vec![cell("tableCell"), cell("tableCell")])]), 0).is_ok());
+        assert!(validate_node(&table(vec![row(vec![span("tableCell", 1, 2), cell("tableCell")]), row(vec![cell("tableCell")])]), 0).is_ok());
+        let widths = serde_json::json!({"type":"tableCell","attrs":{"colspan":2,"rowspan":1,"colwidth":[120,80]},"content":[{"type":"paragraph"}]});
+        assert!(validate_node(&table(vec![row(vec![widths])]), 0).is_ok());
+        // Ragged once spans are counted, or a span running past the table, is refused.
+        assert!(validate_node(&table(vec![row(vec![span("tableCell", 2, 1)]), row(vec![cell("tableCell")])]), 0).unwrap_err().contains("same number"));
+        assert!(validate_node(&table(vec![row(vec![span("tableCell", 1, 2), cell("tableCell")]), row(vec![cell("tableCell"), cell("tableCell")])]), 0).unwrap_err().contains("same number"));
+        assert!(validate_node(&table(vec![row(vec![span("tableCell", 1, 2)])]), 0).unwrap_err().contains("same number"));
+        // Span size: 1 to 50 whole numbers only.
+        assert!(validate_node(&table(vec![row(vec![span("tableCell", 0, 1)])]), 0).unwrap_err().contains("span"));
+        assert!(validate_node(&table(vec![row(vec![span("tableCell", 1, 51)])]), 0).unwrap_err().contains("span"));
+        let text_span = serde_json::json!({"type":"tableCell","attrs":{"colspan":"2"},"content":[{"type":"paragraph"}]});
+        assert!(validate_node(&table(vec![row(vec![text_span])]), 0).unwrap_err().contains("span"));
+        let wide = serde_json::json!({"type":"tableCell","attrs":{"colspan":50,"rowspan":1},"content":[{"type":"paragraph"}]});
+        assert!(validate_node(&table(vec![row(vec![wide])]), 0).is_ok());
+        let bad_width = serde_json::json!({"type":"tableCell","attrs":{"colwidth":["wide"]},"content":[{"type":"paragraph"}]});
+        assert!(validate_node(&table(vec![row(vec![bad_width])]), 0).unwrap_err().contains("width"));
         let nested = serde_json::json!({"type":"tableCell","content":[{"type":"table","content":[row(vec![cell("tableCell")])]}]});
         assert!(validate_node(&table(vec![row(vec![nested])]), 0).is_err());
         let inner = serde_json::json!({"type":"table","content":[row(vec![cell("tableCell")])]});
@@ -1884,6 +1966,40 @@ mod tests {
         assert!(validate_node(&table(vec![row(vec![indirect])]), 0).is_err(), "Nested table hidden in a blockquote must be rejected");
         let bad_image = serde_json::json!({"type":"doc","content":[{"type":"image","attrs":{"assetId":"https://example.com/x.png"}}]});
         assert!(validate_node(&bad_image, 0).unwrap_err().contains("Invalid image"));
+    }
+    #[test]
+    fn table_span_and_width_edge_cases_are_refused() {
+        let cell = |kind: &str| serde_json::json!({"type":kind,"content":[{"type":"paragraph"}]});
+        let with = |attrs: Value| serde_json::json!({"type":"tableCell","attrs":attrs,"content":[{"type":"paragraph"}]});
+        let table = |rows: Vec<Value>| serde_json::json!({"type":"doc","content":[{"type":"table","content":rows}]});
+        let row = |cells: Vec<Value>| serde_json::json!({"type":"tableRow","content":cells});
+        // A fractional span is not a whole number.
+        let fractional = with(serde_json::json!({"colspan":2.5,"rowspan":1}));
+        assert!(validate_node(&table(vec![row(vec![fractional])]), 0).unwrap_err().contains("span"));
+        // Widths: negative and over 100000 are refused, 0 and 100000 pass.
+        let negative = with(serde_json::json!({"colwidth":[-1]}));
+        assert!(validate_node(&table(vec![row(vec![negative])]), 0).unwrap_err().contains("width"));
+        let huge = with(serde_json::json!({"colwidth":[100001]}));
+        assert!(validate_node(&table(vec![row(vec![huge])]), 0).unwrap_err().contains("width"));
+        let edge = with(serde_json::json!({"colwidth":[0, 100000]}));
+        assert!(validate_node(&table(vec![row(vec![edge])]), 0).is_ok());
+        // A colspan that runs into a rowspan reaching down from the row above is refused.
+        let tall = with(serde_json::json!({"colspan":1,"rowspan":2}));
+        let wide = with(serde_json::json!({"colspan":2,"rowspan":1}));
+        let overlap = table(vec![row(vec![cell("tableCell"), tall]), row(vec![wide])]);
+        assert!(validate_node(&overlap, 0).unwrap_err().contains("same number"));
+    }
+    #[test]
+    fn text_format_with_colour_and_highlight_and_image_caption_save() {
+        // Guard for MY24: textFormat marks carry `color` and `highlight` names (plan attribute names).
+        let marked = serde_json::json!({"type":"doc","content":[
+            {"type":"paragraph","attrs":{"textAlign":"justify"},"content":[{"type":"text","text":"Marked","marks":[{"type":"textFormat","attrs":{"color":"red","highlight":"yellow"}}]}]}]});
+        assert!(validate_node(&marked, 0).is_ok());
+        // MY29: caption is optional plain text.
+        let image = |caption: Value| serde_json::json!({"type":"doc","content":[{"type":"image","attrs":{"assetId":"b".repeat(64),"caption":caption}}]});
+        assert!(validate_node(&image(Value::Null), 0).is_ok());
+        assert!(validate_node(&image(serde_json::json!("Fig. 1")), 0).is_ok());
+        assert!(validate_node(&image(serde_json::json!(5)), 0).unwrap_err().contains("Invalid image"));
     }
     #[test]
     fn failed_sql_write_rolls_back() {

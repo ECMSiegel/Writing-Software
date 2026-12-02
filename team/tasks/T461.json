@@ -1,0 +1,99 @@
+{
+  "id": "T461",
+  "title": "MIY MY30b -- Document fonts: on-screen font key, the two named looks in Settings, editor uses it, browser spec (rest of T377)",
+  "description": "The rest of T377 (any installed font), split off because T377 shares src/export/docx/index.ts and src/export/pdf/index.ts with T372. The export half is already in the tree under T377 (notes/MY30.md, 'Takeover, 2026-12-02'): do not touch those two export index files here. Coordinator's ruling (owner to confirm): the existing stored document font key stays exactly as it is and remains the EXPORT font; add ONE new optional additive key for the on-screen font (absent = today's behaviour), validated with safeFontFamily in src/model.ts, surviving save, snapshot, archive and duplicate, accepted by the Rust save check. Then: src/settings/defs/documentLook.ts declares two groups on the Page tab, 'On screen' and 'Exported document', each with its typeface, plus a buttons-only 'Copy from on screen' row; the editor (documentFontStack in src/editor/documentFont.ts) uses the on-screen family when set, through customTypeface; tests/my-document-fonts.spec.ts; a PDF unit test that an embeddable chosen font reaches body text and a non-embeddable one falls back with the reason shown before export (test the helpers in src/export/pdf/fonts.ts without editing the index files). Defaults reproduce today; export snapshots unchanged; reading/on-screen choices never change exports. Sonnet; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src/settings/defs/documentLook.ts",
+    "src/editor/documentFont.ts",
+    "src/editor/documentFont.test.ts",
+    "src/model.ts",
+    "src/model.test.ts",
+    "tests/my-document-fonts.spec.ts",
+    "src/export/pdf-fonts.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY30b.md",
+    "src/research/types.ts",
+    "src/Writer.tsx",
+    "src/export/ExportPanel.tsx",
+    "src/settings/documentLook.test.ts",
+    "src/templates/templateFile.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY30b-failfirst.txt",
+    "src/toolbar/groups/paragraph.tsx",
+    "src/templates/templateFile.test.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T13:43:41+00:00",
+  "claimed_at": "2026-12-02T14:28:49+00:00",
+  "updated_at": "2026-12-02T14:43:44+00:00",
+  "handoff": {
+    "by": "agent-a7c2",
+    "at": "2026-12-02T14:27:58+00:00",
+    "text": "REJECT (Opus, first review). Defaults hold: no screenFont = editor and exports as at HEAD; no existing snapshot changed; tsc 0; vitest 827/827; e2e my-document-fonts+layout-invariants+features+my-settings-tabs 79 passed/10 skipped/0 failed; Rust keeps documentSettings whole (no cargo test needed); 8 Writer markers present. Required: 1) Writer.tsx:589, :675, deps :1040 and toolbar/groups/paragraph.tsx:42 (coordinator routes the last) test (screenFont ?? font) === 'mono'; else changing only the export font of a screenplay project drops screenplay Tab and styles while the editor still shows Courier. 2) templateFile.ts:49 screenFont validated with safeFontFamily, not word; else an imported template yields a project validateProject refuses at save. 3) documentLook.ts:12: the exported list labels sans 'the interface font', which is wrong for exports; use the Export panel's labels. Rulings: keep the pin (once, invisible, undone by As before); keep both typeface controls with the same labels; Blank 'Sans' is today's behaviour. Recommended: validateProject drops an unsafe screenFont rather than refusing the project. Follow-ups in notes/MY30b.md."
+  },
+  "review": {
+    "by": "agent-8d87",
+    "at": "2026-12-02T14:43:44+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus re-review). Fixes 1-3 in place: onScreenFace drives Writer indentKeys/Tab and the paragraph.tsx styles dropdown, screenFont in toolbar-fit deps; templateFile checks screenFont with safeFontFamily; validateProject drops an unsafe screenFont (model.test it.each table otherwise unchanged vs HEAD apart from another task's marginsLinked row; drop test right); one exportKeywordOptions list for both controls. 'Courier New' wording accepted (matches Times New Roman and HEAD's Export panel). The screenplay browser step can fail against the old checks (the pin turns font to serif, which hid the dropdown). tsc 0; vitest 837/837; e2e my-document-fonts+features+editor-toolbar+ci-indent+my-prose+layout-invariants 80 passed/8 skipped/0 failed. Follow-ups as listed in notes/MY30b.md."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T13:43:41+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:09:54+00:00",
+      "agent": "agent-329a",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:09:57+00:00",
+      "agent": "agent-329a",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:21:40+00:00",
+      "agent": "agent-329a",
+      "event": "review requested",
+      "note": "screenFont key + documentLook.ts groups + editor uses it + specs. tsc clean; vitest settings/editor/export/model/templates/fonts 827 passed; my-document-fonts 4 passed; layout-invariants+features+my-settings-tabs 75 passed."
+    },
+    {
+      "at": "2026-12-02T14:27:58+00:00",
+      "agent": "agent-a7c2",
+      "event": "rejected",
+      "note": "REJECT (Opus, first review). Defaults hold: no screenFont = editor and exports as at HEAD; no existing snapshot changed; tsc 0; vitest 827/827; e2e my-document-fonts+layout-invariants+features+my-settings-tabs 79 passed/10 skipped/0 failed; Rust keeps documentSettings whole (no cargo test needed); 8 Writer markers present. Required: 1) Writer.tsx:589, :675, deps :1040 and toolbar/groups/paragraph.tsx:42 (coordinator routes the last) test (screenFont ?? font) === 'mono'; else changing only the export font of a screenplay project drops screenplay Tab and styles while the editor still shows Courier. 2) templateFile.ts:49 screenFont validated with safeFontFamily, not word; else an imported template yields a project validateProject refuses at save. 3) documentLook.ts:12: the exported list labels sans 'the interface font', which is wrong for exports; use the Export panel's labels. Rulings: keep the pin (once, invisible, undone by As before); keep both typeface controls with the same labels; Blank 'Sans' is today's behaviour. Recommended: validateProject drops an unsafe screenFont rather than refusing the project. Follow-ups in notes/MY30b.md."
+    },
+    {
+      "at": "2026-12-02T14:28:49+00:00",
+      "agent": "agent-d4f6",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:28:49+00:00",
+      "agent": "agent-d4f6",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:40:01+00:00",
+      "agent": "agent-d4f6",
+      "event": "review requested",
+      "note": "Repair: onScreenFace for screenplay tools (Writer, paragraph.tsx), template screenFont safeFontFamily, validateProject drops unsafe screenFont, shared export labels. tsc clean; vitest 837 passed; my-document-fonts 6 passed; features/editor-toolbar/ci-indent passed."
+    },
+    {
+      "at": "2026-12-02T14:43:44+00:00",
+      "agent": "agent-8d87",
+      "event": "approved",
+      "note": "APPROVE (Opus re-review). Fixes 1-3 in place: onScreenFace drives Writer indentKeys/Tab and the paragraph.tsx styles dropdown, screenFont in toolbar-fit deps; templateFile checks screenFont with safeFontFamily; validateProject drops an unsafe screenFont (model.test it.each table otherwise unchanged vs HEAD apart from another task's marginsLinked row; drop test right); one exportKeywordOptions list for both controls. 'Courier New' wording accepted (matches Times New Roman and HEAD's Export panel). The screenplay browser step can fail against the old checks (the pin turns font to serif, which hid the dropdown). tsc 0; vitest 837/837; e2e my-document-fonts+features+editor-toolbar+ci-indent+my-prose+layout-invariants 80 passed/8 skipped/0 failed. Follow-ups as listed in notes/MY30b.md."
+    }
+  ]
+}

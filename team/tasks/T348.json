@@ -1,0 +1,67 @@
+{
+  "id": "T348",
+  "title": "MIY MY02 -- Add the new optional fields",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY02 (wave 0). Worker model: Haiku. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY02.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [
+    "T347"
+  ],
+  "files": [
+    "src/editor/formatting.ts",
+    "src/model.test.ts",
+    "src/model.ts",
+    "src/projectArchive.test.ts",
+    "src/research/documentSettingsDefaults.ts",
+    "src/research/types.ts",
+    "src/save-queue.test.ts",
+    "src/storage.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY02.md",
+    "src/editor/documentFont.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:38+00:00",
+  "claimed_at": "2026-12-01T10:30:20+00:00",
+  "updated_at": "2026-12-01T10:38:27+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-0360",
+    "at": "2026-12-01T10:38:27+00:00",
+    "verdict": "approved",
+    "note": "Approved (Opus). All MY02 Interfaces fields present, optional, spelled/typed as planned; no defaults, nothing stamped. Back-compat: projects without the new fields, and partial documentSettings or ones without font, validate as before. Newly rejected shapes: documentSettings null/non-object, font non-string or blank. No writer ever emitted these (font has been the serif|sans|mono union since 9bc3e6e; ExportPanel, templates and new-project write only those; Rust keeps documentSettings as a raw map), so accepted. documentFont.ts is a type-only widening (unknown strings fall through to the sans path as undefined did); Writer.tsx has no diff. Decision 18 rulings: leaving documentSettingsDefaults.ts unchanged is right (Decision 1 forbids new defaults); leaving paperGeometry unchanged is right (it takes PageLayout, so the widening reaches it; new papers fall back to letter until MY05/MY26). Tests: one valid/one invalid per field, real toEqual round trips (archive, journal, preview store). normalized() returns the same object when order is unchanged, so that round trip proves only that it does not strip fields. Checks: tsc clean; 5 targeted files 147 passed; npm test 101 files / 1468 passed; defaults snapshot untouched (mtime 05:01, before the change). Rust: flattened extra maps keep every new field. Routing: printing.rs parse_paper refuses anything but letter/a4 (no task owns it; MY26). store.rs pdf_ids/write_attachments and the TS archive do not carry Source.snapshot assets (MY33)."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:38+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:30:20+00:00",
+      "agent": "agent-4ca8",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:30:20+00:00",
+      "agent": "agent-4ca8",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:34:11+00:00",
+      "agent": "agent-4ca8",
+      "event": "review requested",
+      "note": "Added optional fields: Project.settings, Project.bottomOrder, DocumentSettings font widened plus margins/pageFooterText/pageNumberStyle/frontMatterEnd/notes/noteNumbering/toc/hyphenate/paragraphLook, PageLayout paper widened to PaperId (6 values) plus margins/lineLength, Source.snapshot. Validators added in src/model.ts (documentSettings block validates new fields and font; helpers isSourceSnapshot, isFourSides). 20 new tests (16 validator table cases, 4 round trips). Checks: vitest on the four files: fail-first 20 failed/125 passed, after 145 passed; tsc -b clean; defaults.test.ts 2 passed, snapshot unchanged; full npx vitest run 101 files, 1468 tests passed. Fail-first output and details in docs/agent-work/2026-12-01-make-it-yours/notes/MY02.md. Registered extra file src/editor/documentFont.ts (needed for font widening)."
+    },
+    {
+      "at": "2026-12-01T10:38:27+00:00",
+      "agent": "agent-0360",
+      "event": "approved",
+      "note": "Approved (Opus). All MY02 Interfaces fields present, optional, spelled/typed as planned; no defaults, nothing stamped. Back-compat: projects without the new fields, and partial documentSettings or ones without font, validate as before. Newly rejected shapes: documentSettings null/non-object, font non-string or blank. No writer ever emitted these (font has been the serif|sans|mono union since 9bc3e6e; ExportPanel, templates and new-project write only those; Rust keeps documentSettings as a raw map), so accepted. documentFont.ts is a type-only widening (unknown strings fall through to the sans path as undefined did); Writer.tsx has no diff. Decision 18 rulings: leaving documentSettingsDefaults.ts unchanged is right (Decision 1 forbids new defaults); leaving paperGeometry unchanged is right (it takes PageLayout, so the widening reaches it; new papers fall back to letter until MY05/MY26). Tests: one valid/one invalid per field, real toEqual round trips (archive, journal, preview store). normalized() returns the same object when order is unchanged, so that round trip proves only that it does not strip fields. Checks: tsc clean; 5 targeted files 147 passed; npm test 101 files / 1468 passed; defaults snapshot untouched (mtime 05:01, before the change). Rust: flattened extra maps keep every new field. Routing: printing.rs parse_paper refuses anything but letter/a4 (no task owns it; MY26). store.rs pdf_ids/write_attachments and the TS archive do not carry Source.snapshot assets (MY33)."
+    }
+  ]
+}

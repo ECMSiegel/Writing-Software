@@ -1,0 +1,121 @@
+
+> personal-word@0.3.0 test:e2e
+> playwright test tests/my-settings-tabs.spec.ts -g tab strip scrolls|clicked end tab|1440 px the tab strip --trace off --output node_modules/.cache/personal-word-beta/MY09b-out
+
+
+Running 5 tests using 1 worker
+
+  ✘  1 tests/my-settings-tabs.spec.ts:400:3 › at 800 px the tab strip scrolls and fades only the side that is cut (6.3s)
+  ✘  2 tests/my-settings-tabs.spec.ts:409:3 › at 800 px a clicked end tab comes fully into view (1.4s)
+  ✘  3 tests/my-settings-tabs.spec.ts:400:3 › at 850 px the tab strip scrolls and fades only the side that is cut (6.8s)
+  ✘  4 tests/my-settings-tabs.spec.ts:409:3 › at 850 px a clicked end tab comes fully into view (1.4s)
+  ✓  5 tests/my-settings-tabs.spec.ts:422:1 › at 1440 px the tab strip does not scroll and carries no fade (1.3s)
+
+
+  1) tests/my-settings-tabs.spec.ts:400:3 › at 800 px the tab strip scrolls and fades only the side that is cut 
+
+    Error: expect(received).toMatchObject(expected)
+
+    - Expected  - 2
+    + Received  + 2
+
+      Object {
+        "left": false,
+    -   "masked": true,
+    +   "masked": false,
+        "overflows": true,
+    -   "right": true,
+    +   "right": false,
+      }
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      402 |     await openSettings(page, `Strip fade ${width}`);
+      403 |     const strip = page.locator(STRIP);
+    > 404 |     await expect.poll(() => stripState(page)).toMatchObject({ overflows: true, left: false, right: true, masked: true });
+          |                                               ^
+      405 |     await strip.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+      406 |     await expect.poll(() => stripState(page)).toMatchObject({ left: true, right: false, masked: true, atEnd: true });
+      407 |   });
+        at /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/tests/my-settings-tabs.spec.ts:404:47
+
+    Error Context: node_modules/.cache/personal-word-beta/MY09b-out/my-settings-tabs-at-800-px-79cfd-s-only-the-side-that-is-cut/error-context.md
+
+  2) tests/my-settings-tabs.spec.ts:409:3 › at 800 px a clicked end tab comes fully into view ──────
+
+    Error: {"box":{"x":782.4375,"y":204.5,"width":59.21875,"height":31},"strip":{"x":314,"y":204.5,"width":438,"height":32}}
+
+    expect(received).toBeLessThanOrEqual(expected)
+
+    Expected: <= 753
+    Received:    841.65625
+
+      416 |     expect(box && strip, "tab and strip are laid out").toBeTruthy();
+      417 |     expect(box!.x, JSON.stringify({ box, strip })).toBeGreaterThanOrEqual(strip!.x - 1);
+    > 418 |     expect(box!.x + box!.width, JSON.stringify({ box, strip })).toBeLessThanOrEqual(strip!.x + strip!.width + 1);
+          |                                                                 ^
+      419 |   });
+      420 | }
+      421 |
+        at /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/tests/my-settings-tabs.spec.ts:418:65
+
+    Error Context: node_modules/.cache/personal-word-beta/MY09b-out/my-settings-tabs-at-800-px-0fb02-d-tab-comes-fully-into-view/error-context.md
+
+  3) tests/my-settings-tabs.spec.ts:400:3 › at 850 px the tab strip scrolls and fades only the side that is cut 
+
+    Error: expect(received).toMatchObject(expected)
+
+    - Expected  - 2
+    + Received  + 2
+
+      Object {
+        "left": false,
+    -   "masked": true,
+    +   "masked": false,
+        "overflows": true,
+    -   "right": true,
+    +   "right": false,
+      }
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      402 |     await openSettings(page, `Strip fade ${width}`);
+      403 |     const strip = page.locator(STRIP);
+    > 404 |     await expect.poll(() => stripState(page)).toMatchObject({ overflows: true, left: false, right: true, masked: true });
+          |                                               ^
+      405 |     await strip.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+      406 |     await expect.poll(() => stripState(page)).toMatchObject({ left: true, right: false, masked: true, atEnd: true });
+      407 |   });
+        at /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/tests/my-settings-tabs.spec.ts:404:47
+
+    Error Context: node_modules/.cache/personal-word-beta/MY09b-out/my-settings-tabs-at-850-px-80565-s-only-the-side-that-is-cut/error-context.md
+
+  4) tests/my-settings-tabs.spec.ts:409:3 › at 850 px a clicked end tab comes fully into view ──────
+
+    Error: {"box":{"x":782.4375,"y":204.5,"width":59.21875,"height":31},"strip":{"x":314,"y":204.5,"width":488,"height":32}}
+
+    expect(received).toBeLessThanOrEqual(expected)
+
+    Expected: <= 803
+    Received:    841.65625
+
+      416 |     expect(box && strip, "tab and strip are laid out").toBeTruthy();
+      417 |     expect(box!.x, JSON.stringify({ box, strip })).toBeGreaterThanOrEqual(strip!.x - 1);
+    > 418 |     expect(box!.x + box!.width, JSON.stringify({ box, strip })).toBeLessThanOrEqual(strip!.x + strip!.width + 1);
+          |                                                                 ^
+      419 |   });
+      420 | }
+      421 |
+        at /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/tests/my-settings-tabs.spec.ts:418:65
+
+    Error Context: node_modules/.cache/personal-word-beta/MY09b-out/my-settings-tabs-at-850-px-0d757-d-tab-comes-fully-into-view/error-context.md
+
+  4 failed
+    tests/my-settings-tabs.spec.ts:400:3 › at 800 px the tab strip scrolls and fades only the side that is cut 
+    tests/my-settings-tabs.spec.ts:409:3 › at 800 px a clicked end tab comes fully into view ───────
+    tests/my-settings-tabs.spec.ts:400:3 › at 850 px the tab strip scrolls and fades only the side that is cut 
+    tests/my-settings-tabs.spec.ts:409:3 › at 850 px a clicked end tab comes fully into view ───────
+  1 passed (24.2s)
+PW EXIT 1

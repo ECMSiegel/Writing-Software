@@ -20,5 +20,6 @@ destinations.forEach(([id, label], i) =>
     enabled: hiddenRow(id), run: (ctx) => ctx.go(id) }));
 defineAction({ id: "go:bibliography", label: "Go to Bibliography", group: "Go", where: "app", order: 110,
   enabled: (ctx) => hiddenRow("bibliography")(ctx) && ctx.canGo("bibliography"), run: (ctx) => ctx.go("bibliography") });
-defineAction({ id: "openSettings", label: "Go to Settings", group: "Go", where: "app", order: 120,
-  enabled: (ctx) => !!ctx.project, run: (ctx) => ctx.openSettings() });
+defineAction({ id: "openSettings", label: "Go to Settings", appMenuLabel: "Settings...", group: "Go", where: "app", order: 120,
+  defaultChord: { key: ",", meta: true }, fixedChord: true, listFixed: true,
+  run: (ctx) => ctx.openSettings() });

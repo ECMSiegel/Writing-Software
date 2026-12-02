@@ -1,0 +1,59 @@
+{
+  "id": "T415",
+  "title": "MIY MY04b -- Repair: w9-projects-page.spec:94 fails after the properties model",
+  "description": "Found at T355 verification. tests/w9-projects-page.spec.ts:94 ('sort and direction survive a reload') fails because the saved library preferences now also contain columnWidths, dateStyle and filters, added by T350 MY04 (src/libraryPreferences.ts). Worker model: Sonnet. Decide from the code which is right and make the smallest fix: (a) if the spec compares the whole stored object, and the three new fields are harmless additive defaults, update only that assertion to compare the fields it is about (sort, reverse and whatever it named before) or to include the new defaults; (b) but first check the MY04 plan text (docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY04) and Decision 1: if new defaults should NOT be written into saved preferences until a person changes them, fix src/libraryPreferences.ts to omit them when they equal the default (as the library file omits properties and values when empty) and keep the spec as is. Prefer (b) if the plan supports it, since preferences saved before this change then re-serialise identically. Fail-first: the spec fails now; show it. Acceptance: UNIT(src/library src/libraryPreferences.test.ts) passes; TSC clean; E2E(tests/w9-projects-page.spec.ts tests/projects-screen.spec.ts tests/ob-outline.spec.ts tests/ob-sort-menu.spec.ts tests/fb-sort-menu.spec.ts) passes inside the serial lock. Notes in docs/agent-work/2026-12-01-make-it-yours/notes/MY04b.md. Read COORDINATOR.md 'For agents who join the board' and team/DECISIONS.md 'Make it yours' entries first.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "src/libraryPreferences.ts",
+    "src/libraryPreferences.test.ts",
+    "tests/w9-projects-page.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY04b.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-4914",
+  "created_at": "2026-12-01T13:13:12+00:00",
+  "claimed_at": "2026-12-01T13:14:21+00:00",
+  "updated_at": "2026-12-01T13:18:25+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-2c08",
+    "at": "2026-12-01T13:18:25+00:00",
+    "verdict": "approved",
+    "note": "1. writeLibraryPreferences leaves out columnWidths and filters only when they are empty objects, and dateStyle only when it is \"exact\". Every non-default value is written (relative, any width, any filter entry, even an empty-string filter); a value set back to its default is left out, which is fine. 2. readLibraryPreferences is byte-for-byte what was approved in T350. 3. No src caller reads the stored text; the other specs set the key or use toMatchObject (fb-sort-menu:104), and only w9-projects-page:103 uses toEqual, which now passes as written. 4. tests/w9-projects-page.spec.ts is unchanged (git diff --quiet). 5. Test edits: the writes-JSON test now expects the three fields absent; new tests check a byte-identical re-serialise of an old file and a round-trip per field. 6. My runs: npx tsc -b exit 0, no output; npx vitest run src/library src/libraryPreferences.test.ts 116 passed. I did not re-run the browser specs and accept the worker run (81 passed, 5 skipped)."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T13:13:12+00:00",
+      "agent": "agent-4914",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T13:14:21+00:00",
+      "agent": "agent-2179",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T13:14:21+00:00",
+      "agent": "agent-2179",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T13:17:41+00:00",
+      "agent": "agent-2179",
+      "event": "review requested",
+      "note": "Choice (b): writeLibraryPreferences omits columnWidths/dateStyle/filters while default (plan rule 'Defaults equal today' + MY04 stop-condition); reading unchanged; spec untouched. Unit test for written JSON updated, new tests: old file re-serialises identically, each field round-trips non-default. tsc clean; vitest library 116 passed; npm test 1554 passed; e2e 5 specs 81 passed 5 skipped 0 failed. Fail-first in notes/MY04b.md."
+    },
+    {
+      "at": "2026-12-01T13:18:25+00:00",
+      "agent": "agent-2c08",
+      "event": "approved",
+      "note": "1. writeLibraryPreferences leaves out columnWidths and filters only when they are empty objects, and dateStyle only when it is \"exact\". Every non-default value is written (relative, any width, any filter entry, even an empty-string filter); a value set back to its default is left out, which is fine. 2. readLibraryPreferences is byte-for-byte what was approved in T350. 3. No src caller reads the stored text; the other specs set the key or use toMatchObject (fb-sort-menu:104), and only w9-projects-page:103 uses toEqual, which now passes as written. 4. tests/w9-projects-page.spec.ts is unchanged (git diff --quiet). 5. Test edits: the writes-JSON test now expects the three fields absent; new tests check a byte-identical re-serialise of an old file and a round-trip per field. 6. My runs: npx tsc -b exit 0, no output; npx vitest run src/library src/libraryPreferences.test.ts 116 passed. I did not re-run the browser specs and accept the worker run (81 passed, 5 skipped)."
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "id": "T440",
+  "title": "MIY MY22b -- Search: run off the main thread; proper speed test (Opus audit of T369)",
+  "description": "From the Opus audit of T369 (section 'Opus audit, 2026-12-01' in docs/agent-work/2026-12-01-make-it-yours/notes/MY22.md). (1) src-tauri/src/search.rs: search_projects is a sync command, so it runs on the main thread and freezes the window: make it #[tauri::command(async)]. (2) Owner answer (17) item 3: keep the 50-project test as an always-run correctness test; add an #[ignore] test asserting under 1 s on REPRESENTATIVE data (real ProseMirror content in each row, several entries per project, non-ASCII text such as curly quotes); run it once with cargo test --release ... search -- --ignored (scripts/test-slot.sh --slot1) and record the number in the notes; if over 1 s, block and ask. Correct the notes line that says the benchmark asserts under one second. Still strictly read-only. Any agent; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src-tauri/src/search.rs",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY22b.md",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY22.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T04:38:47+00:00",
+  "claimed_at": "2026-12-02T08:54:14+00:00",
+  "updated_at": "2026-12-02T09:13:47+00:00",
+  "handoff": {
+    "by": "agent-0b67",
+    "at": "2026-12-02T08:42:55+00:00",
+    "text": "Code and tests done and passing in debug; release speed test fails at 2.41 s vs 1 s limit; waiting on owner answer Q050. Notes: notes/MY22b.md"
+  },
+  "review": {
+    "by": "agent-2c2a",
+    "at": "2026-12-02T09:13:47+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus). No required changes before the gate. Ran: cargo check 0; debug cargo test 133 passed/0 failed/2 ignored; release speed test passed 1.47 s (limit 3 s). Log node_modules/.cache/personal-word-beta/T440-review.log. Confirmed from the Tauri 2.12.4 source that the search runs off the main thread. Superseded searches are not cancelled but are harmless (read-only; stale results are dropped by SearchResults.tsx). Notes for a later fix: (1) the speed fixture is about 200,000 words per project, not the 100,000 its label says (search.rs:368, filler repeat is 2 words); relabel it or use 4,167 repeats. (2) Real projects are WAL; a read-only search leaves empty -wal/-shm files in closed projects. That is harmless and matches store.rs:173 and trash.rs:158, but the never_creates test fixture is not WAL, so it does not cover this. (3) never_creates has no fail-first run. (4) Follow-ups: MY48 must debounce typing; docs/validation.md needs the release speed line. Details in notes/MY22b.md."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T04:38:47+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:05:35+00:00",
+      "agent": "agent-0b67",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:05:38+00:00",
+      "agent": "agent-0b67",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T08:42:49+00:00",
+      "agent": "agent-0b67",
+      "event": "blocked",
+      "note": "Q050: Owner question: on representative data (50 projects x 100,000 words, curly quotes, real documents) release search takes 2.41 s, over the 1 s promise. Raise the limit or speed up the search? All else done; see notes/MY22b.md"
+    },
+    {
+      "at": "2026-12-02T08:42:55+00:00",
+      "agent": "agent-0b67",
+      "event": "handoff",
+      "note": "Code and tests done and passing in debug; release speed test fails at 2.41 s vs 1 s limit; waiting on owner answer Q050. Notes: notes/MY22b.md"
+    },
+    {
+      "at": "2026-12-02T08:54:14+00:00",
+      "agent": "agent-a7c6",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T08:55:25+00:00",
+      "agent": "agent-a7c6",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:05:11+00:00",
+      "agent": "agent-a7c6",
+      "event": "review requested",
+      "note": "Search async off main thread (spawn_blocking); tests added fail-first; release limit 3s per Q050: release 1 passed 1.04s (earlier 2.41s); debug search tests 8 passed 0 failed. Notes: notes/MY22b.md"
+    },
+    {
+      "at": "2026-12-02T09:13:47+00:00",
+      "agent": "agent-2c2a",
+      "event": "approved",
+      "note": "APPROVE (Opus). No required changes before the gate. Ran: cargo check 0; debug cargo test 133 passed/0 failed/2 ignored; release speed test passed 1.47 s (limit 3 s). Log node_modules/.cache/personal-word-beta/T440-review.log. Confirmed from the Tauri 2.12.4 source that the search runs off the main thread. Superseded searches are not cancelled but are harmless (read-only; stale results are dropped by SearchResults.tsx). Notes for a later fix: (1) the speed fixture is about 200,000 words per project, not the 100,000 its label says (search.rs:368, filler repeat is 2 words); relabel it or use 4,167 repeats. (2) Real projects are WAL; a read-only search leaves empty -wal/-shm files in closed projects. That is harmless and matches store.rs:173 and trash.rs:158, but the never_creates test fixture is not WAL, so it does not cover this. (3) never_creates has no fail-first run. (4) Follow-ups: MY48 must debounce typing; docs/validation.md needs the release speed line. Details in notes/MY22b.md."
+    }
+  ]
+}

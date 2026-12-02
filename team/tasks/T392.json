@@ -1,0 +1,62 @@
+{
+  "id": "T392",
+  "title": "MIY MY44b -- Small written defects, editor",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY44b (wave 1). Worker model: Haiku. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY44b.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src/editor/commentAnchors.ts",
+    "src/research/citationActions.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY44b.md",
+    "src/editor/commentAnchors.test.ts",
+    "src/research/citationActions.test.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:49+00:00",
+  "claimed_at": "2026-12-01T17:03:45+00:00",
+  "updated_at": "2026-12-01T19:05:18+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-50ef",
+    "at": "2026-12-01T19:05:18+00:00",
+    "verdict": "approved",
+    "note": "Approved (Opus). No code change is right. 74: buildQuoteInsertion (commentAnchors.ts:434-465) puts the footnoteReference inside the blockquote's last paragraph (test :291); the live caret paths insertFootnote (App.tsx:1777) and insertResearchNote (App.tsx:1829) are routed to T418. 75: verified, not taken on trust: anchors are positions + 48-char context; resolveCommentAnchor never searches text; withCommentRevisions maps anchors only through an exact transaction and otherwise detaches (restores, imports); legacy migration attaches only on exactly one match, else 'ambiguous'. So docs/limitations.md:75 is stale in its first two sentences ('may attach to the wrong one'); the 'detached' sentence still holds. Follow-up for the limitations.md holder: reword line 75 to 'Comments attach to the passage's position; if it is edited away or the section is restored, the comment is marked detached.' vitest commentAnchors+citationActions pass."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:49+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T17:03:45+00:00",
+      "agent": "agent-21dc",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T17:04:29+00:00",
+      "agent": "agent-21dc",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T17:07:40+00:00",
+      "agent": "agent-21dc",
+      "event": "review requested",
+      "note": "MY44b: no code change. Defect 74 (citation after block quote) not reproduced in commentAnchors.ts/buildQuoteInsertion (ref lands in final paragraph; probe and existing test line 291); live caret path is in App.tsx, outside my paths, noted in notes/MY44b.md. Defect 75 (identical passages) already handled by position anchors (tests lines 100, 214, 269). Checks: vitest commentAnchors+citationActions 27 passed; tsc -b errors only in ProjectLibrary.tsx:787 and library/columnMenu.test.ts (not my files). Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY44b.md"
+    },
+    {
+      "at": "2026-12-01T19:05:18+00:00",
+      "agent": "agent-50ef",
+      "event": "approved",
+      "note": "Approved (Opus). No code change is right. 74: buildQuoteInsertion (commentAnchors.ts:434-465) puts the footnoteReference inside the blockquote's last paragraph (test :291); the live caret paths insertFootnote (App.tsx:1777) and insertResearchNote (App.tsx:1829) are routed to T418. 75: verified, not taken on trust: anchors are positions + 48-char context; resolveCommentAnchor never searches text; withCommentRevisions maps anchors only through an exact transaction and otherwise detaches (restores, imports); legacy migration attaches only on exactly one match, else 'ambiguous'. So docs/limitations.md:75 is stale in its first two sentences ('may attach to the wrong one'); the 'detached' sentence still holds. Follow-up for the limitations.md holder: reword line 75 to 'Comments attach to the passage's position; if it is edited away or the section is restored, the comment is marked detached.' vitest commentAnchors+citationActions pass."
+    }
+  ]
+}

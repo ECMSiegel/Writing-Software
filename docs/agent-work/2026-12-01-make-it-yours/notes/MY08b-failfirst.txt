@@ -1,0 +1,30 @@
++ Received
+
+@@ -1,10 +1,7 @@
+  {
+    "base": "auto",
+-   "darkTokens": {
+-     "--paper": "#000000",
+-   },
+    "id": "mine",
+    "name": "Mine",
+    "tokens": {
+      "--paper": "#fffaf0",
+      "--type-scale": "1.1",
+
+ ❯ src/looks/looks.test.ts:244:29
+    242|   it("parseLook keeps darkTokens and refuses a bad one", () => {
+    243|     const dual = { ...good, base: "auto", darkTokens: { "--paper": "#0…
+    244|     expect(parseLook(dual)).toEqual(dual);
+       |                             ^
+    245|     expect(parseLook({ ...dual, darkTokens: { "--paper": "url(x)" } })…
+    246|     expect(parseLook({ ...dual, darkTokens: { "--bogus": "#000" } })).…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  8 failed | 19 passed (27)
+   Start at  13:44:54
+   Duration  749ms (transform 124ms, setup 0ms, import 213ms, tests 45ms, environment 0ms)
+

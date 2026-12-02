@@ -129,6 +129,16 @@ export function activeOf(split: Split): string {
     : split.left;
 }
 
+/** Ids a pdf pane can point at: sources that still hold a pdf, and standalone Research PDFs. */
+export function pdfHolderIds(
+  research: { sources: { id: string; pdf?: unknown }[]; pdfs?: { id: string }[] } | undefined,
+): string[] {
+  return [
+    ...(research?.sources ?? []).filter((s) => s.pdf).map((s) => s.id),
+    ...(research?.pdfs ?? []).map((pdf) => pdf.id),
+  ];
+}
+
 export function prune(
   split: Split | null,
   entryIds: string[],

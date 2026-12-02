@@ -19,6 +19,9 @@ function readJson<T>(key: string, fallback: T): T {
 const LAST_PROJECT = "folio.lastProject";
 export const lastProject = (): string | null => localStorage.getItem(LAST_PROJECT);
 export const rememberLastProject = (id: string): void => localStorage.setItem(LAST_PROJECT, id);
+const LAST_SEEN_VERSION = "personal-word.lastSeenVersion";
+export const lastSeenVersion = (): string | null => localStorage.getItem(LAST_SEEN_VERSION);
+export const rememberSeenVersion = (version: string): void => localStorage.setItem(LAST_SEEN_VERSION, version);
 export function forgetLastProject(id: string): void {
   if (localStorage.getItem(LAST_PROJECT) === id) localStorage.removeItem(LAST_PROJECT);
 }

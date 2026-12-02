@@ -1,12 +1,23 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { setDesktopForTesting } from "../storage";
-import { listTrash, restoreProject, trashNow, sweepTrash, seedPreviewTrash } from "./trash";
+import {
+  listTrash,
+  restoreProject,
+  trashNow,
+  sweepTrash,
+  seedPreviewTrash,
+} from "./trash";
 import { backupNow, listBackups } from "./backup";
 import { searchProjects, seedPreviewSearch } from "./search";
 import { peekProject, seedPreviewPeek } from "./peek";
 import { projectHealth } from "./health";
 import { folderSources, seedPreviewSources } from "./sources";
-import { openExternal, revealPath, openInPreview, previewOpened } from "./shell";
+import {
+  openExternal,
+  revealPath,
+  openInPreview,
+  previewOpened,
+} from "./shell";
 import { setAppMenu, onMenuClick, previewMenu, clickPreviewMenu } from "./menu";
 import { setDockIcon, previewDockIcon } from "./appicon";
 import { onOpenLink, previewOpenLink } from "./links";
@@ -19,9 +30,24 @@ describe("native wrappers in the browser preview", () => {
   it("trash lists, restores, deletes now and sweeps by age", async () => {
     const day = 86_400_000;
     seedPreviewTrash([
-      { id: "a", title: "Old", deletedAt: new Date(Date.now() - 40 * day).toISOString(), wordCount: 10 },
-      { id: "b", title: "New", deletedAt: new Date(Date.now() - 2 * day).toISOString(), wordCount: 20 },
-      { id: "c", title: "Mid", deletedAt: new Date(Date.now() - 5 * day).toISOString(), wordCount: 30 },
+      {
+        id: "a",
+        title: "Old",
+        deletedAt: new Date(Date.now() - 40 * day).toISOString(),
+        wordCount: 10,
+      },
+      {
+        id: "b",
+        title: "New",
+        deletedAt: new Date(Date.now() - 2 * day).toISOString(),
+        wordCount: 20,
+      },
+      {
+        id: "c",
+        title: "Mid",
+        deletedAt: new Date(Date.now() - 5 * day).toISOString(),
+        wordCount: 30,
+      },
     ]);
     expect((await listTrash()).map((t) => t.id)).toEqual(["a", "b", "c"]);
     expect(await sweepTrash(30)).toBe(1);
@@ -42,27 +68,59 @@ describe("native wrappers in the browser preview", () => {
 
   it("search returns hits with the documented shape and honours the limit", async () => {
     seedPreviewSearch([
-      { projectId: ID, projectTitle: "Essay", entryId: "e1", entryTitle: "Opening", text: "A quiet harbour at dawn. Harbour lights." },
+      {
+        projectId: ID,
+        projectTitle: "Essay",
+        entryId: "e1",
+        entryTitle: "Opening",
+        text: "A quiet harbour at dawn. Harbour lights.",
+      },
     ]);
     const hits = await searchProjects("harbour", 1);
     expect(hits).toHaveLength(1);
-    expect(hits[0]).toMatchObject({ projectId: ID, projectTitle: "Essay", entryId: "e1", entryTitle: "Opening", offset: 8 });
+    expect(hits[0]).toMatchObject({
+      projectId: ID,
+      projectTitle: "Essay",
+      entryId: "e1",
+      entryTitle: "Opening",
+      offset: 8,
+    });
     expect(hits[0].snippet).toContain("harbour");
     expect(await searchProjects("zzz", 5)).toEqual([]);
     expect(await searchProjects("", 5)).toEqual([]);
   });
 
   it("peek, health and sources return their documented shapes", async () => {
-    seedPreviewPeek(ID, { title: "Essay", sections: [{ title: "Opening", words: 3 }], opening: "Keep this." });
-    expect(await peekProject(ID)).toEqual({ title: "Essay", sections: [{ title: "Opening", words: 3 }], opening: "Keep this." });
+    seedPreviewPeek(ID, {
+      title: "Essay",
+      sections: [{ title: "Opening", words: 3 }],
+      opening: "Keep this.",
+    });
+    expect(await peekProject(ID)).toEqual({
+      title: "Essay",
+      sections: [{ title: "Opening", words: 3 }],
+      opening: "Keep this.",
+    });
     const health = await projectHealth(ID);
     expect(typeof health.savedAt).toBe("string");
     expect(typeof health.revision).toBe("number");
     expect(typeof health.check).toBe("string");
-    expect(health.safetyCopyAt === null || typeof health.safetyCopyAt === "string").toBe(true);
+    expect(
+      health.safetyCopyAt === null || typeof health.safetyCopyAt === "string",
+    ).toBe(true);
     expect(typeof health.readableCopyCurrent).toBe("boolean");
-    seedPreviewSources([{ projectId: ID, projectTitle: "Essay", sources: [{ id: "s1" }] }]);
-    expect(await folderSources([ID, "other"])).toEqual([{ projectId: ID, projectTitle: "Essay", sources: [{ id: "s1" }] }]);
+    const source = {
+      id: "s1",
+      kind: "book" as const,
+      title: "Book",
+      authors: [],
+    };
+    seedPreviewSources([
+      { projectId: ID, projectTitle: "Essay", sources: [source] },
+    ]);
+    expect(await folderSources([ID, "other"])).toEqual([
+      { projectId: ID, projectTitle: "Essay", sources: [source] },
+    ]);
   });
 
   it("open_external accepts only https; reveal and preview are recorded", async () => {
@@ -71,13 +129,30 @@ describe("native wrappers in the browser preview", () => {
     await expect(openExternal("file:///etc/passwd")).rejects.toThrow();
     await revealPath("/some/place");
     await openInPreview(new Uint8Array([1, 2, 3]), "Essay.pdf");
-    expect(previewOpened.at(-1)).toEqual({ kind: "preview", name: "Essay.pdf", size: 3 });
-    expect(previewOpened.some((o) => o.kind === "external" && o.target === "https://example.com/a")).toBe(true);
-    expect(previewOpened.some((o) => o.kind === "reveal" && o.target === "/some/place")).toBe(true);
+    expect(previewOpened.at(-1)).toEqual({
+      kind: "preview",
+      name: "Essay.pdf",
+      size: 3,
+    });
+    expect(
+      previewOpened.some(
+        (o) => o.kind === "external" && o.target === "https://example.com/a",
+      ),
+    ).toBe(true);
+    expect(
+      previewOpened.some(
+        (o) => o.kind === "reveal" && o.target === "/some/place",
+      ),
+    ).toBe(true);
   });
 
   it("menu model is kept and a click reaches the listener", async () => {
-    const model = [{ title: "File", items: [{ id: "file.new", label: "New", enabled: true }] }];
+    const model = [
+      {
+        title: "File",
+        items: [{ id: "file.new", label: "New", enabled: true }],
+      },
+    ];
     await setAppMenu(model);
     expect(previewMenu.model).toEqual(model);
     const seen: string[] = [];

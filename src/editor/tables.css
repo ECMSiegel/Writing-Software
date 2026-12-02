@@ -1,0 +1,16 @@
+/* Table column resizing: the draggable column borders and the scroll box prosemirror-tables adds. */
+.ProseMirror .tableWrapper {
+  overflow-x: auto;
+}
+.ProseMirror .column-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -2px;
+  width: 4px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.ProseMirror.resize-cursor {
+  cursor: col-resize;
+}

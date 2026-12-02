@@ -1,0 +1,104 @@
+{
+  "id": "T385",
+  "title": "MIY MY38 -- Dock icon colour variants",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY38 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY38.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src-tauri/src/appicon.rs",
+    "src/app/overlays/AppIcon.tsx",
+    "src/looks/iconTint.test.ts",
+    "src/looks/iconTint.ts",
+    "src/native/appicon.ts",
+    "src/settings/defs/appIcon.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY38.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:47+00:00",
+  "claimed_at": "2026-12-01T18:49:48+00:00",
+  "updated_at": "2026-12-01T19:05:03+00:00",
+  "handoff": {
+    "by": "agent-47a4",
+    "at": "2026-12-01T18:48:28+00:00",
+    "text": "Rejected (Opus), one required change. (1) REQUIRED: choosing Default after a tint must restore the normal icon now: in src/app/overlays/AppIcon.tsx keep a 'tinted this session' ref and, when the variant becomes default with the ref set, send the untinted icon (or add an empty-input reset in appicon.rs calling setApplicationIconImage(None)). Launch with Default still sends nothing. Everything else passes: Cargo.toml only NSApplication, Cargo.lock unchanged, appicon.rs sound, vite build OK (PNG inlined as data URL), cargo 93 passed, vitest pass. Padding concern is moot (icns and 128x128@2x share the same 16px margin). Settings previews = owner question (recommend text choice, Dock is its own preview). Dock change unproven: no native run. Full ruling in notes/MY38.md."
+  },
+  "review": {
+    "by": "agent-50ef",
+    "at": "2026-12-01T19:05:03+00:00",
+    "verdict": "approved",
+    "note": "Approved (Opus, second review). Required change from review 1 is done: dockIconAction(tinted, variant) gives tint/plain/nothing; AppIcon.tsx keeps a tinted-this-session ref, Default after a tint sends the untinted bundled 128x128@2x PNG, launch with Default sends nothing (today's behaviour). Send counter: an older render that finishes after a newer one is dropped before invoke; once invoke is issued, order is IPC arrival order (theoretical only, not a defect). vitest iconTint 9 passed. src-tauri: appicon.rs and Cargo.toml last modified 17:08-17:10 UTC, before review 1 (18:48); Cargo.toml diff is the single NSApplication line; Cargo.lock untouched. Notes (not required): plain path re-encodes the 256 px PNG rather than calling setApplicationIconImage(None); acceptable. Still open: owner question on Settings previews (recommend text choice); Dock change unproven until the owner's native hand test."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:47+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:43:58+00:00",
+      "agent": "agent-ae2d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T17:00:20+00:00",
+      "agent": "agent-ae2d",
+      "event": "handoff",
+      "note": "released"
+    },
+    {
+      "at": "2026-12-01T17:02:27+00:00",
+      "agent": "agent-a43f",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T17:02:40+00:00",
+      "agent": "agent-a43f",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T17:12:24+00:00",
+      "agent": "agent-a43f",
+      "event": "review requested",
+      "note": "Dock icon variants: iconTint (6 tests pass), appIcon setting, AppIcon overlay, appicon.rs (3 Rust tests, fail-first shown), NSApplication flag added, Cargo.lock byte-identical. cargo test: 93 passed 0 failed. COMPILED AND UNIT-TESTED ONLY, no native run. Notes+hand test: docs/agent-work/2026-12-01-make-it-yours/notes/MY38.md"
+    },
+    {
+      "at": "2026-12-01T18:48:28+00:00",
+      "agent": "agent-47a4",
+      "event": "rejected",
+      "note": "Rejected (Opus), one required change. (1) REQUIRED: choosing Default after a tint must restore the normal icon now: in src/app/overlays/AppIcon.tsx keep a 'tinted this session' ref and, when the variant becomes default with the ref set, send the untinted icon (or add an empty-input reset in appicon.rs calling setApplicationIconImage(None)). Launch with Default still sends nothing. Everything else passes: Cargo.toml only NSApplication, Cargo.lock unchanged, appicon.rs sound, vite build OK (PNG inlined as data URL), cargo 93 passed, vitest pass. Padding concern is moot (icns and 128x128@2x share the same 16px margin). Settings previews = owner question (recommend text choice, Dock is its own preview). Dock change unproven: no native run. Full ruling in notes/MY38.md."
+    },
+    {
+      "at": "2026-12-01T18:49:48+00:00",
+      "agent": "agent-9d06",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:49:56+00:00",
+      "agent": "agent-9d06",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:51:36+00:00",
+      "agent": "agent-9d06",
+      "event": "review requested",
+      "note": "Repair per Opus ruling: Default after a tint now sends the untinted bundled icon at once; launch with Default still sends nothing. Changed: src/looks/iconTint.ts (new pure dockIconAction(tintedThisSession, variant) -> nothing|plain|tint), src/looks/iconTint.test.ts (3 new tests, shown failing first: 'dockIconAction is not a function', 3 failed | 6 passed), src/app/overlays/AppIcon.tsx (tinted-this-session ref, send counter so only the newest send applies; no Rust change), notes MY38.md (repair note + hand-test step 4 corrected). Checks: 'npx vitest run src/looks/iconTint.test.ts' -> Test Files 1 passed (1), Tests 9 passed (9). 'npx tsc -b' -> exit 0, no output. Not run: native app (not launched, per brief)."
+    },
+    {
+      "at": "2026-12-01T19:05:03+00:00",
+      "agent": "agent-50ef",
+      "event": "approved",
+      "note": "Approved (Opus, second review). Required change from review 1 is done: dockIconAction(tinted, variant) gives tint/plain/nothing; AppIcon.tsx keeps a tinted-this-session ref, Default after a tint sends the untinted bundled 128x128@2x PNG, launch with Default sends nothing (today's behaviour). Send counter: an older render that finishes after a newer one is dropped before invoke; once invoke is issued, order is IPC arrival order (theoretical only, not a defect). vitest iconTint 9 passed. src-tauri: appicon.rs and Cargo.toml last modified 17:08-17:10 UTC, before review 1 (18:48); Cargo.toml diff is the single NSApplication line; Cargo.lock untouched. Notes (not required): plain path re-encodes the 256 px PNG rather than calling setApplicationIconImage(None); acceptable. Still open: owner question on Settings previews (recommend text choice); Dock change unproven until the owner's native hand test."
+    }
+  ]
+}

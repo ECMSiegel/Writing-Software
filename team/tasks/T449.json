@@ -1,0 +1,86 @@
+{
+  "id": "T449",
+  "title": "MIY MY34d -- Chicago 18 punctuation fixes in citation printing (from the Opus review of T448)",
+  "description": "Four older defects in src/research/citations.ts found by the Opus review of T448 (exact forms are in the review note on T448 and in docs/agent-work/2026-12-01-make-it-yours/notes/MY34c.md). Each gets a unit test in src/research/citations.test.ts seen failing first. (1) Website bibliography entry dated 'n.d.' prints 'n.d..': never add a full stop after a part that already ends in one. Should be: Doe, Jane. “W.” Site, n.d. https://e.org. (2) Website with no author: the loop that moves punctuation inside the closing quote starts at index 1 and skips a title in first place. Should be, note: “Pg,” W, accessed January 2, 2024, https://e.org. Bibliography: “Pg.” W, accessed January 2, 2024. https://e.org. (3) Bibliography with exactly two names: comma before 'and' because the first name is inverted: Smith, Jane, and John Doe. Title. Press, 2020. Editors: Smith, Jane, and John Doe, eds. Title. Press, 2020. Notes keep 'Jane Smith and John Doe'. (4) Book with both an author and an editor never prints the editor. Note: Jane Author, Title, ed. John Editor (Press, 2020), 5. Bibliography: Author, Jane. Title. Edited by John Editor. Press, 2020. Short note unchanged. Every other source prints exactly as before: existing tests pass; if an export snapshot changes, it may only be for one of these four cases, and the notes list each changed line. Haiku; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 3,
+  "depends_on": [],
+  "files": [
+    "src/research/citations.ts",
+    "src/research/citations.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY34d.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T05:23:47+00:00",
+  "claimed_at": "2026-12-02T08:53:34+00:00",
+  "updated_at": "2026-12-02T08:57:35+00:00",
+  "handoff": {
+    "by": "agent-18aa",
+    "at": "2026-12-02T08:43:07+00:00",
+    "text": "REJECT (Opus review agent-18aa). Probes: node_modules/.cache/personal-word-beta/T448-review/ (probe-out-v3.txt vs probe-out-v2.txt; probe3-out.txt for new cases). v2->v3 diff is only the four cases (author+editor books, author-less websites, website n.d.); fail-first file shows the 4 tests failing for the stated reasons. REQUIRED: 1) citations.ts:314 prints \"eds.\" for two or more editors after the title: probe \"Jane Author, T, eds. J E and K F (P, 2020), 5.\" In a note \"ed.\" means \"edited by\" and never takes a plural: must be \"Jane Author, T, ed. J E and K F (P, 2020), 5.\" (bibliography \"Edited by J E and K F.\" is right). Add the two-editor case to the test. 2) Quote-punctuation loop (line 334): start at 0 for every non-book kind, not only websites. Probe journal with no author: \"“Art”, J 1 (2020): 5.\" / bib \"“Art”. J 1 (2020): 1-2.\" Should be \"“Art,” J 1 (2020): 5.\" / \"“Art.” J 1 (2020): 1-2.\" Safe: when an author exists, part 0 is the author and never starts with a quote. 3) Same loop, titles ending in ? or !: author-less website \"Why?\" now prints \"“Why?,” W, https://e.org.\" and bib \"“Why?.” W. https://e.org.\" Chicago drops the comma/period after ? or !: \"“Why?” W, https://e.org.\" and \"“Why?” W. https://e.org.\" (authored titles had the same defect before; fix it in the loop for all kinds, with a test). 4) n.d. double stop (line 330) is not only websites: a book with year \"n.d.\" and a URL prints bib \"B, A. B. P, n.d.. https://e.org.\"; should be \"B, A. B. P, n.d. https://e.org.\" Drop the website condition (any part ending in \".\"). Journals are safe (date is in parentheses); notes are safe. 5) Serial comma only reaches the book/journal/website printer: chapter bibliography (line 65) prints \"One, Ann and Bob Two. “Ch.” In Book, edited by E Ed. P, 2020.\" and the thesis/newspaper/interview/media bibliography (lines 164, 177, 200, 223) the same. Should be \"One, Ann, and Bob Two. ...\" so one bibliography is consistent: pass serial for bibliography there too. Accepted: sort key without serial (order unchanged, probed: Smith+Doe, Smith+Doe+Bo, Smithson); \"Edited by\" placement; short note unchanged. Tests: vitest src/research src/export excluding T445 files (in progress: endnoteImport, pdfDetails, risImport, xmlScan fail there, not this task): 488 pass, 1 known endnotes-order fail; no .snap changed. Follow-ups (not this task): website with no site name and no date prints \"“W,” , https://e.org.\" / \"“W.” . https://e.org.\"; book with editor but no publisher/year prints \"ed. J E (), 5.\" and bib \"Edited by J E. .\""
+  },
+  "review": {
+    "by": "agent-1c52",
+    "at": "2026-12-02T08:57:35+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus re-review agent-1c52). All five required changes are in and correct. Probes in node_modules/.cache/personal-word-beta/T448-review/: probe-out-v4.txt is identical to v3 (nothing else moved); probe3-out.txt vs probe3-out-v3.txt differs only in the five cases: author+2 editors note \"Jane Author, T, ed. J E and K F (P, 2020), 5.\"; author-less journal \"“Art,” J 1 (2020): 5.\" / bib \"“Art.” J 1 (2020): 1-2.\"; book n.d. with URL bib \"B, A. B. P, n.d. https://e.org.\"; chapter bib \"One, Ann, and Bob Two. “Ch.” In Book, ...\"; \"Why?\" website \"“Why?” W, https://e.org.\" / bib \"“Why?” W. https://e.org.\". Editor-led books keep \"eds.\". Worker claim on (5) checked: thesis/newspaper/interview/media bibliographies only print when oneStructuredAuthor finds exactly one author (citations.ts:106-111, used at :152), so two names never reach them; no test needed. Fail-first file MY34d-repair-before.txt shows the 5 new tests failing for the stated reasons. citations.test.ts diff is additions only. vitest src/research src/export (excluding T445 in-progress files endnoteImport/pdfDetails/risImport/xmlScan): 496 pass, 1 known endnotes-order fail; no .snap changed. Follow-up (small, recommended): never print empty date/name slots: book with no publisher and no year: note \"Jane Author, Title, ed. J E, 5.\" bib \"Author, Jane. Title. Edited by J E.\" (no \"()\" and no \". .\"); website with no site name and no date or access date: note \"“W,” https://e.org.\" bib \"“W.” https://e.org.\""
+  },
+  "log": [
+    {
+      "at": "2026-12-02T05:23:47+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:24:20+00:00",
+      "agent": "agent-abec",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:24:25+00:00",
+      "agent": "agent-abec",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:27:22+00:00",
+      "agent": "agent-abec",
+      "event": "review requested",
+      "note": "MY34d: four Chicago 18 fixes in citations.ts, 4 fail-first tests in citations.test.ts (MY34d-before.txt). citations.test.ts 25/25; src/research src/export 514 pass, 1 known endnotes-order fail; no snapshot changed; tsc -b exit 0. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY34d.md"
+    },
+    {
+      "at": "2026-12-02T08:43:07+00:00",
+      "agent": "agent-18aa",
+      "event": "rejected",
+      "note": "REJECT (Opus review agent-18aa). Probes: node_modules/.cache/personal-word-beta/T448-review/ (probe-out-v3.txt vs probe-out-v2.txt; probe3-out.txt for new cases). v2->v3 diff is only the four cases (author+editor books, author-less websites, website n.d.); fail-first file shows the 4 tests failing for the stated reasons. REQUIRED: 1) citations.ts:314 prints \"eds.\" for two or more editors after the title: probe \"Jane Author, T, eds. J E and K F (P, 2020), 5.\" In a note \"ed.\" means \"edited by\" and never takes a plural: must be \"Jane Author, T, ed. J E and K F (P, 2020), 5.\" (bibliography \"Edited by J E and K F.\" is right). Add the two-editor case to the test. 2) Quote-punctuation loop (line 334): start at 0 for every non-book kind, not only websites. Probe journal with no author: \"“Art”, J 1 (2020): 5.\" / bib \"“Art”. J 1 (2020): 1-2.\" Should be \"“Art,” J 1 (2020): 5.\" / \"“Art.” J 1 (2020): 1-2.\" Safe: when an author exists, part 0 is the author and never starts with a quote. 3) Same loop, titles ending in ? or !: author-less website \"Why?\" now prints \"“Why?,” W, https://e.org.\" and bib \"“Why?.” W. https://e.org.\" Chicago drops the comma/period after ? or !: \"“Why?” W, https://e.org.\" and \"“Why?” W. https://e.org.\" (authored titles had the same defect before; fix it in the loop for all kinds, with a test). 4) n.d. double stop (line 330) is not only websites: a book with year \"n.d.\" and a URL prints bib \"B, A. B. P, n.d.. https://e.org.\"; should be \"B, A. B. P, n.d. https://e.org.\" Drop the website condition (any part ending in \".\"). Journals are safe (date is in parentheses); notes are safe. 5) Serial comma only reaches the book/journal/website printer: chapter bibliography (line 65) prints \"One, Ann and Bob Two. “Ch.” In Book, edited by E Ed. P, 2020.\" and the thesis/newspaper/interview/media bibliography (lines 164, 177, 200, 223) the same. Should be \"One, Ann, and Bob Two. ...\" so one bibliography is consistent: pass serial for bibliography there too. Accepted: sort key without serial (order unchanged, probed: Smith+Doe, Smith+Doe+Bo, Smithson); \"Edited by\" placement; short note unchanged. Tests: vitest src/research src/export excluding T445 files (in progress: endnoteImport, pdfDetails, risImport, xmlScan fail there, not this task): 488 pass, 1 known endnotes-order fail; no .snap changed. Follow-ups (not this task): website with no site name and no date prints \"“W,” , https://e.org.\" / \"“W.” . https://e.org.\"; book with editor but no publisher/year prints \"ed. J E (), 5.\" and bib \"Edited by J E. .\""
+    },
+    {
+      "at": "2026-12-02T08:53:34+00:00",
+      "agent": "agent-5370",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T08:53:37+00:00",
+      "agent": "agent-5370",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T08:55:53+00:00",
+      "agent": "agent-5370",
+      "event": "review requested",
+      "note": "MY34d repair: five fixes in citations.ts (ed. not eds. with author; loop from index 0 for non-books; ?/! titles keep no extra mark; URL after any part ending in '.'; serial comma in chapter and qualified bibliography). Five fail-first tests (MY34d-repair-before.txt). citations, bibliography, export: 259 pass, 1 known endnotes-order fail; no snapshot changed; tsc -b exit 0. Notes: MY34d.md Repair section."
+    },
+    {
+      "at": "2026-12-02T08:57:35+00:00",
+      "agent": "agent-1c52",
+      "event": "approved",
+      "note": "APPROVE (Opus re-review agent-1c52). All five required changes are in and correct. Probes in node_modules/.cache/personal-word-beta/T448-review/: probe-out-v4.txt is identical to v3 (nothing else moved); probe3-out.txt vs probe3-out-v3.txt differs only in the five cases: author+2 editors note \"Jane Author, T, ed. J E and K F (P, 2020), 5.\"; author-less journal \"“Art,” J 1 (2020): 5.\" / bib \"“Art.” J 1 (2020): 1-2.\"; book n.d. with URL bib \"B, A. B. P, n.d. https://e.org.\"; chapter bib \"One, Ann, and Bob Two. “Ch.” In Book, ...\"; \"Why?\" website \"“Why?” W, https://e.org.\" / bib \"“Why?” W. https://e.org.\". Editor-led books keep \"eds.\". Worker claim on (5) checked: thesis/newspaper/interview/media bibliographies only print when oneStructuredAuthor finds exactly one author (citations.ts:106-111, used at :152), so two names never reach them; no test needed. Fail-first file MY34d-repair-before.txt shows the 5 new tests failing for the stated reasons. citations.test.ts diff is additions only. vitest src/research src/export (excluding T445 in-progress files endnoteImport/pdfDetails/risImport/xmlScan): 496 pass, 1 known endnotes-order fail; no .snap changed. Follow-up (small, recommended): never print empty date/name slots: book with no publisher and no year: note \"Jane Author, Title, ed. J E, 5.\" bib \"Author, Jane. Title. Edited by J E.\" (no \"()\" and no \". .\"); website with no site name and no date or access date: note \"“W,” https://e.org.\" bib \"“W.” https://e.org.\""
+    }
+  ]
+}

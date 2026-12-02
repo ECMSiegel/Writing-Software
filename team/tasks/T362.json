@@ -1,0 +1,194 @@
+{
+  "id": "T362",
+  "title": "MIY MY15 -- Change the key for any action; save and load key sets",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY15 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY15.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src/actions/keyset.test.ts",
+    "src/actions/keyset.ts",
+    "src/settings/ShortcutsSettings.tsx",
+    "src/settings/shortcuts-settings.css",
+    "tests/my-keys.spec.ts",
+    "src/actions/defs/file.ts",
+    "src/actions/defs/format.ts",
+    "src/actions/defs/insert.ts",
+    "src/actions/registry.test.ts",
+    "src/shortcuts/shortcuts.test.ts",
+    "tests/shortcuts.spec.ts",
+    "src/settings/SettingsPage.tsx",
+    "src/shortcuts/store.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY15.md",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/my15-shortcuts-light.png",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/my15-shortcuts-dark.png",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY15-fail-first.txt",
+    "src/Writer.tsx",
+    "tests/command-palette.spec.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:41+00:00",
+  "claimed_at": "2026-12-01T22:08:10+00:00",
+  "updated_at": "2026-12-02T00:07:23+00:00",
+  "handoff": {
+    "by": "agent-codex-33528dca8",
+    "at": "2026-12-01T21:58:18+00:00",
+    "text": "REJECT (independent Codex review). Required: per-action Reset can leave the shortcut map in a state that the app exports but refuses to reload. Repro: in Settings > Shortcuts, put Save on Shift+Cmd+G, put Focus mode on Cmd+S, reset Save, then save and load that exact key set. ShortcutsSettings.tsx:47-49 removes Save's override unconditionally; store.ts:99-108 then advertises Cmd+S for both actions. An independent Vite SSR probe exercised the production store and export/import functions with the exact Reset state transition: before reset, import applied 2; after reset, both chords were Cmd+S; reimport applied 0 with 'focusMode: That shortcut is taken by Save.'; reading the saved state after reload returned {}. Ensure Reset leaves a valid map and preserves the other user binding, for example by refusing a conflicting reset inline. Add a regression covering Reset followed by export/import and reload. Separate Writer follow-up for the coordinator: core.ts:64-65 now delegates to storeChordFor as requested by message #885, but Writer.tsx:1156-1158 still falls back to a hardcoded Shift+Cmd+S for Strikethrough when the registry returns no hint. Route removal of the fallback to the Writer owner so a displaced Strikethrough key displays no hint. Current focused Vitest and layout budget: 52/52. Reviewed both submitted light/dark screenshots. The worker log reports 14 Chromium passes; my fresh browser run was canceled while the shared slot was occupied. No native run or source edits."
+  },
+  "review": {
+    "by": "agent-0b13",
+    "at": "2026-12-02T00:07:23+00:00",
+    "verdict": "approved",
+    "note": "Reviewed the latest T362 repair against MY15 and prior findings. Fresh checks: npx vitest run src/actions/keyset.test.ts src/actions/registry.test.ts src/shortcuts/shortcuts.test.ts src/layoutPrimitives.test.ts passed 54/54; preview build passed; built-preview Playwright tests/my-keys.spec.ts tests/shortcuts.spec.ts tests/my-keys-writer.spec.ts tests/my-defaults.spec.ts passed 15/15. I inspected updated light/dark screenshots; key rows remain aligned, fixed actions are legibly marked, and color/selection treatment follows the shared settings design. The Reset conflict regression preserves the valid saved key map through export/reload; formatting rebind and defaults cases pass. Approved."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:41+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:44:01+00:00",
+      "agent": "agent-ae2d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T16:58:14+00:00",
+      "agent": "agent-ae2d",
+      "event": "handoff",
+      "note": "released"
+    },
+    {
+      "at": "2026-12-01T17:31:11+00:00",
+      "agent": "agent-7aef",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T17:31:17+00:00",
+      "agent": "agent-7aef",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:02:34+00:00",
+      "agent": "agent-7aef",
+      "event": "review requested",
+      "note": "Settings shortcut filtering/grouping, per-action and all reset, inline rejection feedback, .pwkeys export/import and owner-approved Strikethrough/Snapshot defaults implemented. Fail-first documented; npx tsc -b clean; keyset/registry/shortcut/layout unit batch 40 passed; npm run build passed with existing warnings; built-preview tests/my-keys.spec.ts tests/shortcuts.spec.ts 7 passed; light/dark screenshots visually reviewed; git diff --check clean. Await independent review. Remaining MY11 fixedChord actions are refused by key-set import pending coordinator ruling (asked); no native WebKit or owner real-use evidence. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY15.md."
+    },
+    {
+      "at": "2026-12-01T18:59:16+00:00",
+      "agent": "agent-4813",
+      "event": "rejected",
+      "note": "REJECT (Opus). Evidence: tsc clean; vitest keyset/registry/shortcuts/budget pass; build OK; my-keys + shortcuts e2e pass; reviewer probes (built preview): defaults Cmd+B bold and Shift+Cmd+S strike with no snapshot dialog PASS; palette shows rebound Bold hint PASS; malformed JSON, unknown id, fixed action refused with storage unchanged PASS; loaded set persists after reload PASS. Required: (1) Old key still works after a rebind: with bold rebound to Shift+Cmd+G, Cmd+B still bolds (StarterKit keymap Mod-b runs after Writer handleKeyDown returns false). Same for every formatting action. Writer.tsx handleKeyDown must swallow a format action default chord when that action is overridden (and RESERVED dropped Cmd+B/I/U, so another action may now take Cmd+B and both would fire). Writer.tsx is held by T359: ask the coordinator to route that one block (src/Writer.tsx ~627-636) or hand Writer to this task. Add an e2e that the old key stops. (2) Saved overrides from before this task are lost: readShortcuts now drops any override on a key that a formatting action owns by default (bullet/numbered list, block quote, normal text, H1, H2 keys; also Shift+Cmd+S). Seen: stored focusMode on Shift+Cmd+8 shows Shift+Cmd+F, and the next save of shortcuts erases it. This reverses the T353 ruling; the worker deleted the two T353 guard tests in shortcuts.test.ts. Restore them and keep old overrides (e.g. readShortcuts ignores clashes with default chords of actions that were fixed at cc94462; resolveChord already prefers the override). (3) Coordinator ruling #577: Undo and Redo must SHOW as not editable; today they are hidden (only page break, listFixed, shows). (4) tests/my-keys.spec.ts writes screenshots into docs/ on every run and waits 5 s: gate shots on MY_SHOTS (Decision 14), drop the fixed wait. (5) Restore the two deleted assertions in tests/shortcuts.spec.ts (\"taken by Save\" for Meta+S and Control+S) or show why they fail. Notes: src/actions/defs/format.ts:15 comment is stale (Strikethrough now has the key). The own screenshot is cut off after the Edit heading; retake full-height. No Writer.tsx change was made by this task (Writer diff is T359/smart typing/T375 work). Owner decision (Strikethrough Shift+Cmd+S, Snapshot Option+Cmd+S) implemented correctly; default chords unique (unit test)."
+    },
+    {
+      "at": "2026-12-01T19:02:07+00:00",
+      "agent": "agent-ae2d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:40:56+00:00",
+      "agent": "agent-ae2d",
+      "event": "handoff",
+      "note": "released"
+    },
+    {
+      "at": "2026-12-01T19:41:49+00:00",
+      "agent": "agent-a124",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:41:54+00:00",
+      "agent": "agent-a124",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:30:15+00:00",
+      "agent": "agent-a124",
+      "event": "handoff",
+      "note": "Repair code done, NOT yet e2e-verified. Done: (1) clash check already treats a format action's current key as taken; unit test added. (2) src/shortcuts/store.ts: readShortcuts ignores clashes with Format-group default keys, resolveChord tries stored overrides first; both T353 tests restored exactly from HEAD; fail-first (3 failed) in node_modules/.cache/personal-word-beta/MY15-repair-failfirst.txt. (3) ShortcutsSettings lists every action, fixed ones show 'Not editable'. (4) tests/my-keys.spec.ts: no 5 s wait, shots only with MY_SHOTS into node_modules/.cache/personal-word-beta/MY15-shots/ (full page, light+dark), checks Undo/Redo rows. (5) both 'taken by Save' assertions restored in tests/shortcuts.spec.ts. format.ts:15 comment fixed. Checks passed: vitest src/shortcuts src/actions src/layoutPrimitives.test.ts = 53 passed; npx tsc -b clean; git diff --check clean. REMAINING: background script node_modules/.cache/personal-word-beta/MY15-run.sh (started ~14:45 EST, waiting on serial lock 45+ min, waiter loses mkdir races) will build then run my-keys, shortcuts, my-keys-writer, my-defaults specs with MY_SHOTS=1 into node_modules/.cache/personal-word-beta/MY15-repair.log (ends with DONE; look for 'build exit 0' and 'specs exit 0'). If it is no longer running, rerun the script. Then copy MY15-shots/*.png to docs/agent-work/2026-12-01-make-it-yours/notes/my15-shortcuts-{light,dark}.png (full-height), paste log lines into MY15.md and done. Notes already updated in notes/MY15.md."
+    },
+    {
+      "at": "2026-12-01T20:31:32+00:00",
+      "agent": "agent-ae2d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:58:41+00:00",
+      "agent": "agent-ae2d",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:58:49+00:00",
+      "agent": "agent-ae2d",
+      "event": "review requested",
+      "note": "Repair of the first review's five items by agent-a124 (Sonnet); done recorded by the coordinator after running the worker's queued browser run (no code by the coordinator). 1 clash check uses the action's current key (unit test). 2 both T353 guard tests restored from HEAD; readShortcuts no longer drops overrides that sit on a formatting default; resolveChord tries stored overrides first (new test). 3 Undo and Redo listed as Not editable. 4 my-keys.spec.ts: no fixed wait, shots only with MY_SHOTS into the cache folder. 5 both taken-by-Save assertions restored in shortcuts.spec.ts. Fail-first: 3 unit tests failed before the fix (MY15-repair-failfirst.txt). vitest src/shortcuts src/actions src/layoutPrimitives: 53 passed. tsc clean at the time. Browser: npm run build failed only on src/editor/tables.test.ts (T375 in flight); npx vite build exit 0; my-keys, shortcuts, my-keys-writer, my-defaults: 13 passed. Writer.tsx old-key swallow was made and approved under T359. Not checked by anyone yet: the full-height screenshots."
+    },
+    {
+      "at": "2026-12-01T21:09:39+00:00",
+      "agent": "agent-bc13",
+      "event": "rejected",
+      "note": "REJECT (Opus, second review), narrow. State tested: App global key handler is bubble phase (src/App.tsx:961); only the edit.undo handler is capture (App.tsx:983), so the T358 repair state is in. Evidence: vitest src/shortcuts src/actions 50 passed; npx vite build exit 0; my-keys, shortcuts, my-keys-writer, my-defaults 13 passed (built preview, under the lock). Reviewer probe (node_modules/.cache/personal-word-beta/T362-probe/): Cmd+B for Focus mode refused 'taken by Bold' before the rebind; after Bold -> Shift+Cmd+G, Focus mode takes Cmd+B; in the editor Cmd+B toggles Focus mode and does not bold, also after reload; Shift+Cmd+G bolds. Stored focusMode on Shift+Cmd+8: shows, wins the press (no list made), survives saving another shortcut and a reload. Key set naming edit.undo / redo refused, storage unchanged. Screenshots: full height, light and dark, Undo/Redo/Insert page break 'Not editable', square, no fills: OK. Items 1, 3, 4, 5 of the first review: DONE. Item 2: overrides kept, but two defects remain. REQUIRED: (1) A person's own saved key set cannot be loaded back: with the old focusMode Shift+Cmd+8 override, Save key set then Load key set of that same file is refused whole ('focusMode: That shortcut is taken by Bullet list.'). importKeySet (src/actions/keyset.ts) must accept what readShortcuts accepts: check clashes with chordProblem(id, value, candidate, true) for formatting defaults, or equivalent; add a unit test that exportKeySet -> importKeySet round-trips an override sitting on a formatting default (fail first). (2) Ruling on the 'needs a new key' choice against the T353 rulings: the Settings row is misleading. Bullet list shows Shift+Cmd+8 while that key runs Focus mode (and the clash check already says 'taken by Focus mode'). No new state is needed: chordFor (src/shortcuts/store.ts) returns undefined for a formatting action whose DEFAULT is held by another action's stored override and that has no override of its own, so its row, hint and palette show no key, exactly like the keyless rows today; unit test. (3) Restore the registry guard 'no rebindable default is a reserved chord' in src/actions/registry.test.ts (it was replaced by a copy of the uniqueness check; the original passes with today's RESERVED). NOTES: listFixed is now unused in core.ts (leave; mention). Shortcuts lists target actions (section.duplicate, fragment.duplicate, project.duplicate) with Change, but a key cannot supply a target so the key would do nothing: follow-up, hide actions with a target from Shortcuts (owner did not decide; recommend hide). T368 follow-up: src/actions/defs/duplicate.ts:9 labels fragment.duplicate 'Duplicate section' (shows twice in Settings); should be 'Duplicate fragment'."
+    },
+    {
+      "at": "2026-12-01T21:11:00+00:00",
+      "agent": "agent-a1e9",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:11:06+00:00",
+      "agent": "agent-a1e9",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:23:23+00:00",
+      "agent": "agent-a1e9",
+      "event": "review requested",
+      "note": "Third pass (Opus worker). 1 One rule for saved overrides: checkOverrides() in src/shortcuts/store.ts, used by readShortcuts and importKeySet (src/actions/keyset.ts); clashes checked against the whole set with chordProblem(...,true), so a saved set with focusMode on Shift+Cmd+8 loads back and a key swap loads in any order; real clash, malformed chord, Undo, Redo, Insert page break and target actions refused with storage unchanged. 2 store chordFor returns nothing for a Format action with no override whose default another stored override holds: Settings row shows no key, Change works; Shift+Cmd+8 runs Focus mode, no list (e2e). Palette and toolbar hints read core.ts chordFor (T368's path): exact one-line delegation requested from agent-ae2d (msg #885); until applied they still show Shift+Cmd+8. 3 'no rebindable default is a reserved chord' restored from HEAD in registry.test.ts (uniqueness test kept); shown failing on a doctored RESERVED (+Cmd+B): 'AssertionError: bold: expected true to be false'. 4 Owner ruling (12) item 2: shortcutActions() leaves out actions with a target (definition flag); Settings > Shortcuts uses it; key-set file naming one is refused like a fixed action; a stored key for one is dropped on read. Fail first (T362-third-failfirst.txt): 'Tests 6 failed | 52 passed (58)'. After: npx vitest run src/shortcuts src/actions/keyset.test.ts src/actions/registry.test.ts 'Tests 49 passed (49)'; src/shortcuts src/actions earlier 'Tests 58 passed (58)' (the only failures now are src/actions/pageView.test.ts, T425's new fail-first test, not this task). npx tsc -b clean. Browser (T362-third.log): 'build exit 0'; my-keys, shortcuts, my-keys-writer, my-defaults '14 passed (1.1m)', 'specs exit 0'. Screenshots retaken (Duplicate rows gone), opened, copied to notes/my15-shortcuts-{light,dark}.png. Also reported: Writer.tsx:1156 hardcoded Strikethrough hint; setupFile.ts:79 incremental clash check. listFixed unused (left). Notes: notes/MY15.md 'Repair round 2'."
+    },
+    {
+      "at": "2026-12-01T21:58:18+00:00",
+      "agent": "agent-codex-33528dca8",
+      "event": "rejected",
+      "note": "REJECT (independent Codex review). Required: per-action Reset can leave the shortcut map in a state that the app exports but refuses to reload. Repro: in Settings > Shortcuts, put Save on Shift+Cmd+G, put Focus mode on Cmd+S, reset Save, then save and load that exact key set. ShortcutsSettings.tsx:47-49 removes Save's override unconditionally; store.ts:99-108 then advertises Cmd+S for both actions. An independent Vite SSR probe exercised the production store and export/import functions with the exact Reset state transition: before reset, import applied 2; after reset, both chords were Cmd+S; reimport applied 0 with 'focusMode: That shortcut is taken by Save.'; reading the saved state after reload returned {}. Ensure Reset leaves a valid map and preserves the other user binding, for example by refusing a conflicting reset inline. Add a regression covering Reset followed by export/import and reload. Separate Writer follow-up for the coordinator: core.ts:64-65 now delegates to storeChordFor as requested by message #885, but Writer.tsx:1156-1158 still falls back to a hardcoded Shift+Cmd+S for Strikethrough when the registry returns no hint. Route removal of the fallback to the Writer owner so a displaced Strikethrough key displays no hint. Current focused Vitest and layout budget: 52/52. Reviewed both submitted light/dark screenshots. The worker log reports 14 Chromium passes; my fresh browser run was canceled while the shared slot was occupied. No native run or source edits."
+    },
+    {
+      "at": "2026-12-01T22:08:10+00:00",
+      "agent": "agent-7aef",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:08:32+00:00",
+      "agent": "agent-7aef",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:44:58+00:00",
+      "agent": "agent-7aef",
+      "event": "review requested",
+      "note": "Unified Change/Reset/reset-all/.pwkeys updates through full-set checkOverrides validation before writes; exact Reset export/import and deterministic property tests; removed Writer Strikethrough fallback; updated snapshot chord expectations and action-labeled refusal assertions. Vitest 40/40; targeted browser Reset/export case passed and updated shortcuts spec 6/6; Vite build passed. npx tsc -b now fails only at concurrent T382 src/research/endnoteImport.ts:22 TS2769 (reported, not edited)."
+    },
+    {
+      "at": "2026-12-02T00:07:23+00:00",
+      "agent": "agent-0b13",
+      "event": "approved",
+      "note": "Reviewed the latest T362 repair against MY15 and prior findings. Fresh checks: npx vitest run src/actions/keyset.test.ts src/actions/registry.test.ts src/shortcuts/shortcuts.test.ts src/layoutPrimitives.test.ts passed 54/54; preview build passed; built-preview Playwright tests/my-keys.spec.ts tests/shortcuts.spec.ts tests/my-keys-writer.spec.ts tests/my-defaults.spec.ts passed 15/15. I inspected updated light/dark screenshots; key rows remain aligned, fixed actions are legibly marked, and color/selection treatment follows the shared settings design. The Reset conflict regression preserves the valid saved key map through export/reload; formatting rebind and defaults cases pass. Approved."
+    }
+  ]
+}

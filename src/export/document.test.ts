@@ -1,11 +1,13 @@
 import { it, expect, vi } from "vitest";
 import { newProject } from "../model";
 import { documentBlocks } from "./document";
+import { createEndnoteBlocks, createFootnotes } from "./document/notes";
 import { exportDocx } from "./docx";
 import { exportPdf } from "./pdf";
 import { PDFArray, PDFDocument, PDFName, PDFPage } from "pdf-lib";
 import JSZip from "jszip";
 import { createHash } from "node:crypto";
+import { createPendingPageCopy } from "../assets/assets";
 import { createExportFixture } from "./export-fixtures";
 import { projectMarkdown, projectPlainText } from "./textExport";
 import {
@@ -142,6 +144,83 @@ it("restarts full DOCX/PDF citations per section only under section scope", () =
   expect(notes.map((n) => n.number)).toEqual([1, 2]);
   expect(notes[1].text).toBe("Jane Smith, A Book (Press, 2026), 8.");
   expect(notes[1].parts.some((part) => part.italic && part.text === "A Book")).toBe(true);
+});
+it("uses project note settings for section-local endnote markers in the public document model", () => {
+  const p = fixture();
+  p.research!.footnotes.push({ id: "n2", text: "A second note." });
+  const second = {
+    ...p.entries[0],
+    id: "second",
+    title: "Second section",
+    content: {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "footnoteReference", attrs: { id: "n2" } }] }],
+    },
+  };
+  p.entries.push(second);
+  p.order.push("second");
+  p.entries[0].title = "First section";
+  p.documentSettings = {
+    ...p.documentSettings,
+    notes: "end",
+    noteNumbering: "per-section",
+  };
+
+  const d = documentBlocks(p);
+  expect(d.notes.map((n) => n.number)).toEqual([1, 1]);
+  expect(d.blocks.flatMap((block) => block.runs).filter((run) => run.endnote).map((run) => run.endnote)).toEqual([1, 2]);
+});
+it("builds per-section endnote blocks under Notes", () => {
+  const p = fixture();
+  p.research!.footnotes.push({
+    id: "n2",
+    text: "A second note.",
+  });
+  const context = {
+    n: { number: 1, form: "full" as const, locator: "4", sectionId: "first" },
+    n2: { number: 2, form: "full" as const, locator: "", sectionId: "second" },
+  };
+  const { notes, reference } = createFootnotes(p.research!, context, {
+    notes: "end",
+    noteNumbering: "per-section",
+  });
+  reference({ type: "footnoteReference", attrs: { id: "n" } });
+  reference({ type: "footnoteReference", attrs: { id: "n2" } });
+  const blocks = createEndnoteBlocks(notes, {
+    first: "First section",
+    second: "Second section",
+  }, "per-section");
+  expect(blocks[0]).toMatchObject({ kind: "pageBreak" });
+  expect(blocks[1].runs.map((run) => run.text).join("")).toBe("Notes");
+  expect(blocks.filter((block) => block.kind === "heading").map((block) => block.runs.map((run) => run.text).join(""))).toEqual([
+    "Notes",
+    "First section",
+    "Second section",
+  ]);
+  expect(blocks.filter((block) => block.kind === "paragraph").map((block) => block.runs.map((run) => run.text).join(""))).toEqual([
+    "1. A supporting note. Jane Smith, A Book (Press, 2026), 4.",
+    "1. A second note.",
+  ]);
+});
+it("numbers note references separately in each section", () => {
+  const p = fixture();
+  p.research!.footnotes.push({ id: "n2", text: "A second note." });
+  const context = {
+    n: { number: 1, form: "full" as const, locator: "", sectionId: "first" },
+    n2: { number: 2, form: "full" as const, locator: "", sectionId: "second" },
+  };
+  const { notes, reference } = createFootnotes(p.research!, context, {
+    noteNumbering: "per-section",
+    notes: "end",
+  });
+  reference({ type: "footnoteReference", attrs: { id: "n" } });
+  const secondReference = reference({
+    type: "footnoteReference",
+    attrs: { id: "n2" },
+  });
+  expect(notes.map((note) => note.number)).toEqual([1, 1]);
+  expect(notes.map((note) => note.referenceId)).toEqual([1, 2]);
+  expect(secondReference).toEqual([{ text: "1", superscript: true, endnote: 2 }]);
 });
 it("refuses dangling footnote references", () => {
   const p = fixture();
@@ -342,6 +421,80 @@ it("writes footnotes, strike, nested numbering, and hard breaks as native DOCX X
   expect(numbering).toContain('<w:start w:val="4"/>');
 });
 
+it("writes native endnotes with decimal numbers in a two-section DOCX when numbering continues", async () => {
+  const p = fixture();
+  p.research!.footnotes.push({ id: "n2", text: "A second section note." });
+  const second = {
+    ...p.entries[0],
+    id: "second",
+    title: "Second section",
+    content: {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "footnoteReference", attrs: { id: "n2" } }] }],
+    },
+  };
+  p.entries[0].title = "First section";
+  p.entries.push(second);
+  p.order.push("second");
+  p.documentSettings = { ...p.documentSettings, notes: "end", noteNumbering: "continuous" };
+
+  const zip = await JSZip.loadAsync(await (await exportDocx(p)).arrayBuffer());
+  const document = await zip.file("word/document.xml")!.async("text");
+  const endnotes = await zip.file("word/endnotes.xml")!.async("text");
+  expect(document.match(/<w:endnoteReference\b/g)).toHaveLength(2);
+  expect(document).not.toContain("<w:footnoteReference");
+  expect(document).toContain('<w:numFmt w:val="decimal"/>');
+  expect(document).toContain(">Notes</w:t>");
+  expect(endnotes).toContain("A supporting note.");
+  expect(endnotes).toContain("A second section note.");
+});
+
+it("places PDF endnotes after a two-section body and groups them under section titles", async () => {
+  const p = fixture();
+  p.research!.footnotes.push({ id: "n2", text: "A second section note." });
+  p.entries[0].title = "First section";
+  p.entries[0].content = {
+    type: "doc",
+    content: [
+      { type: "paragraph", content: [{ type: "text", text: "First section body." }, { type: "footnoteReference", attrs: { id: "n" } }] },
+    ],
+  };
+  p.entries.push({
+    ...p.entries[0],
+    id: "second",
+    title: "Second section",
+    content: {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "Second section body." }, { type: "footnoteReference", attrs: { id: "n2" } }] },
+      ],
+    },
+  });
+  p.order.push("second");
+  p.documentSettings = {
+    ...p.documentSettings,
+    notes: "end",
+    noteNumbering: "per-section",
+  };
+  const drawn: { text: string; page: number }[] = [];
+  const real = PDFPage.prototype.drawText;
+  vi.spyOn(PDFPage.prototype, "drawText").mockImplementation(function (this: PDFPage, value, options) {
+    drawn.push({ text: value, page: this.doc.getPages().indexOf(this) });
+    return real.call(this, value, options);
+  });
+  try {
+    await exportPdf(p);
+  } finally {
+    vi.restoreAllMocks();
+  }
+  const all = drawn.map((item) => item.text).join("");
+  expect(all.indexOf("Second section body.")).toBeLessThan(all.indexOf("Notes"));
+  expect(all).toContain("First section");
+  expect(all).toContain("Second section");
+  expect(all).toContain("A supporting note.");
+  expect(all).toContain("A second section note.");
+}, 30_000);
+
 it("preserves ordered-list restart values in DOCX numbering", async () => {
   const p = fixture();
   p.entries[0].content = {
@@ -478,6 +631,15 @@ it("keeps documents without images or tables byte-identical to the pre-image exp
   expect(sha(projectMarkdown(p))).toBe(baseline.md);
   expect(sha(projectPlainText(p))).toBe(baseline.txt);
 });
+it("sizes images for four different export margins (left 2 in, others 1 in)", () => {
+  const p = mediaProject();
+  p.documentSettings = { ...p.documentSettings, marginInches: 1, margins: { top: 1, right: 1, bottom: 1, left: 2 } } as typeof p.documentSettings;
+  const big = documentBlocks(p, imageAssets()).blocks.filter((b) => b.kind !== "heading")[1];
+  // Letter is 612 pt wide: 3 in of side margins leave 396 pt, not the 468 pt of one-inch margins.
+  expect(big.image!.width).toBeLessThanOrEqual(396 + 0.001);
+  expect(big.image!.height).toBeLessThanOrEqual(792 - 144 + 0.001);
+});
+
 it("fits images to the text width keeping aspect ratio and numbers table notes in document order", () => {
   const d = documentBlocks(mediaProject(), imageAssets());
   const [, big, tbl, small] = d.blocks.filter((b) => b.kind !== "heading");
@@ -504,6 +666,17 @@ it("refuses to export when an image's bytes are missing", async () => {
   await expect(exportDocx(p)).rejects.toThrow("An image is missing");
   await expect(exportPdf(p)).rejects.toThrow("An image is missing");
 }, 30_000);
+it("refuses to export saved HTML as an image", async () => {
+  const pageCopy = await createPendingPageCopy("<main>Saved page</main>");
+  const p = mediaProject();
+  p.entries[0].content = {
+    type: "doc",
+    content: [{ type: "image", attrs: { assetId: pageCopy.id } }],
+  };
+  expect(() => documentBlocks(p, new Map([[pageCopy.id, pageCopy]]))).toThrow(
+    "A saved source page cannot be exported as an image.",
+  );
+});
 it("writes real Word images, a header-repeating table, and footnotes inside cells", async () => {
   const zip = await JSZip.loadAsync(
     await (await exportDocx(mediaProject(), imageAssets())).arrayBuffer(),
@@ -737,3 +910,120 @@ it("leaves at least 12 pt between two stacked PDF images and keeps a single imag
     spy.mockRestore();
   }
 }, 30_000);
+
+// MY27 matrix: two sections, three notes (section one has two, section two has one), all four combinations.
+function twoSectionNotes(notes: "foot" | "end", noteNumbering: "continuous" | "per-section") {
+  const p = newProject("Matrix project");
+  p.research = {
+    sources: [],
+    notes: [],
+    footnotes: [
+      { id: "x1", text: "Alpha note." },
+      { id: "x2", text: "Beta note." },
+      { id: "x3", text: "Gamma note." },
+    ],
+  };
+  const body = (label: string, ids: string[]) => ({
+    type: "doc",
+    content: ids.map((id) => ({
+      type: "paragraph",
+      content: [{ type: "text", text: `${label} ${id}.` }, { type: "footnoteReference", attrs: { id } }],
+    })),
+  });
+  p.entries[0].title = "First section";
+  p.entries[0].content = body("Body", ["x1", "x2"]);
+  p.entries.push({ ...p.entries[0], id: "second", title: "Second section", content: body("Body", ["x3"]) });
+  p.order = [p.entries[0].id, "second"];
+  p.documentSettings = { ...p.documentSettings, notes, noteNumbering };
+  return p;
+}
+
+const combos = [
+  ["foot", "continuous", [1, 2, 3]],
+  ["foot", "per-section", [1, 2, 1]],
+  ["end", "continuous", [1, 2, 3]],
+  ["end", "per-section", [1, 2, 1]],
+] as const;
+
+for (const [notes, numbering, numbers] of combos) {
+  it(`two sections, three notes: ${notes} + ${numbering} number the body and the notes in order`, async () => {
+    const p = twoSectionNotes(notes, numbering);
+    const d = documentBlocks(p);
+    expect(d.notes.map((n) => n.number)).toEqual(numbers);
+    expect(d.notes.map((n) => n.parts.map((part) => part.text).join(""))).toEqual(["Alpha note.", "Beta note.", "Gamma note."]);
+    const markerRuns = d.blocks
+      .flatMap((block) => block.runs)
+      .filter((run) => run.superscript && /^\d+$/.test(run.text));
+    expect(markerRuns.map((run) => Number(run.text))).toEqual(numbers);
+
+    const zip = await JSZip.loadAsync(await (await exportDocx(p)).arrayBuffer());
+    const document = await zip.file("word/document.xml")!.async("text");
+    // One Word page-number restart at most: restarting notes must not restart page numbers.
+    expect(document.match(/<w:pgNumType\b[^>]*w:start=/g) ?? []).toHaveLength(1);
+    const names = ["Alpha note.", "Beta note.", "Gamma note."];
+    const plainNotes = notes === "end" && numbering === "per-section";
+    if (plainNotes) {
+      // Word uses the PDF's form: plain superscript markers and a Notes section at the end.
+      expect((await zip.file("word/endnotes.xml")?.async("text")) ?? "").not.toContain("Alpha note.");
+      expect(document).not.toContain("<w:endnoteReference");
+      expect(document).not.toContain("<w:footnoteReference");
+      const paragraphs = [...document.matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)].map((m) => m[0]);
+      const text = (xml: string) => [...xml.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map((m) => m[1]).join("");
+      const after = paragraphs.slice(paragraphs.findIndex((x) => text(x) === "Notes"));
+      expect(after.map(text).filter((t) => t)).toEqual([
+        "Notes", "First section", "1. Alpha note.", "2. Beta note.", "Second section", "1. Gamma note.",
+      ]);
+      const heading = after.filter((x) => text(x) === "First section" || text(x) === "Second section");
+      expect(heading.every((x) => !/superscript|vertAlign/.test(x))).toBe(true);
+      expect(after.filter((x) => /<w:vertAlign w:val="superscript"\/>/.test(x))).toHaveLength(3);
+    } else {
+      const part = notes === "end" ? "endnotes" : "footnotes";
+      const other = notes === "end" ? "footnote" : "endnote";
+      const refs = document.match(new RegExp(`<w:${notes === "end" ? "endnote" : "footnote"}Reference\\b`, "g")) ?? [];
+      expect(refs).toHaveLength(3);
+      expect(document).not.toContain(`<w:${other}Reference`);
+      const xml = await zip.file(`word/${part}.xml`)!.async("text");
+      const at = names.map((t) => xml.indexOf(t));
+      expect(at.every((i) => i >= 0)).toBe(true);
+      expect([...at].sort((a, b) => a - b)).toEqual(at);
+      expect(document.includes('<w:numRestart w:val="eachSect"/>')).toBe(numbering === "per-section");
+      expect(document.includes(">Notes</w:t>")).toBe(notes === "end");
+      // Word's default for endnotes is roman numerals; the export asks for 1, 2, 3.
+      expect(document.includes('<w:numFmt w:val="decimal"/>')).toBe(notes === "end");
+    }
+
+    const drawn: string[] = [];
+    const real = PDFPage.prototype.drawText;
+    vi.spyOn(PDFPage.prototype, "drawText").mockImplementation(function (this: PDFPage, value, options) {
+      drawn.push(value);
+      return real.call(this, value, options);
+    });
+    try {
+      await exportPdf(p);
+    } finally {
+      vi.restoreAllMocks();
+    }
+    const all = drawn.join("");
+    const pos = ["Alpha note.", "Beta note.", "Gamma note."].map((t) => all.indexOf(t));
+    expect(pos.every((i) => i >= 0)).toBe(true);
+    expect([...pos].sort((a, b) => a - b)).toEqual(pos);
+    // Numbers beside each note, in order: "1.Alpha note." style, as drawn.
+    expect(all).toContain(`${numbers[0]}. Alpha note.`);
+    expect(all).toContain(`${numbers[1]}. Beta note.`);
+    expect(all).toContain(`${numbers[2]}. Gamma note.`);
+    if (notes === "end") {
+      expect(all.indexOf("Notes")).toBeGreaterThan(all.indexOf("Body x3."));
+      expect(all.indexOf("Alpha note.")).toBeGreaterThan(all.indexOf("Notes"));
+      const heading = (title: string) => all.indexOf(title, all.indexOf("Notes"));
+      if (numbering === "per-section") {
+        expect(heading("First section")).toBeGreaterThan(-1);
+        expect(heading("Second section")).toBeGreaterThan(heading("First section"));
+        expect(heading("Gamma note.")).toBeGreaterThan(heading("Second section"));
+      } else {
+        expect(heading("First section")).toBe(-1);
+      }
+    } else {
+      expect(all).not.toContain("Notes");
+    }
+  }, 30_000);
+}

@@ -26,8 +26,8 @@ async function pageView(page: Page, on: boolean) {
   await expect(viewport).toHaveClass(on ? /is-paged/ : /is-continuous/);
 }
 
-const margin = (page: Page) =>
-  page.locator(".editor-paper").evaluate((el) => parseFloat(getComputedStyle(el).getPropertyValue("--page-margin")));
+const margin = (page: Page, side: "top" | "right" | "bottom" | "left" = "top") =>
+  page.locator(".editor-paper").evaluate((el, s) => parseFloat(getComputedStyle(el).getPropertyValue(`--page-margin-${s}`)), side);
 
 /** Screen-px geometry of every side ruler against its page sheet. */
 function measure(page: Page) {
@@ -78,56 +78,70 @@ test("side ruler: one per page, shaded margins, drag and keys change the margin"
     expect(Math.abs(r.bottom_band - m0 * m.scale), `ruler ${i} bottom band`).toBeLessThanOrEqual(1);
   });
 
-  const topMarker = page.getByRole("slider", { name: "Adjust top and bottom margins from the top" }).first();
-  const bottomMarker = page.getByRole("slider", { name: "Adjust top and bottom margins from the bottom" }).first();
-  const leftMarker = page.getByRole("slider", { name: "Adjust left and right margins from the left" });
+  const topMarker = page.getByRole("slider", { name: "Adjust top page margin" }).first();
+  const bottomMarker = page.getByRole("slider", { name: "Adjust bottom page margin" }).first();
+  const leftMarker = page.getByRole("slider", { name: "Adjust left page margin" });
   await expect(topMarker).toHaveAttribute("aria-valuenow", "96");
 
-  // Changing the margin with the top ruler's key updates the side ruler's bands.
+  // Link margins is on by default: one key press on the left marker moves all four sides.
   await leftMarker.focus();
   await page.keyboard.press("ArrowRight");
-  await expect.poll(() => margin(page)).toBe(102);
+  await expect.poll(() => margin(page, "left")).toBe(102);
   const mKey = await measure(page);
   expect(Math.abs(mKey.rulers[0].top_band - 102 * mKey.scale)).toBeLessThanOrEqual(1);
   expect(Math.abs(mKey.rulers[0].bottom_band - 102 * mKey.scale)).toBeLessThanOrEqual(1);
   await page.keyboard.press("ArrowLeft");
-  await expect.poll(() => margin(page)).toBe(96);
+  await expect.poll(() => margin(page, "left")).toBe(96);
 
-  // The top ruler's markers follow a change made on the side ruler.
-  const leftBefore = (await leftMarker.boundingBox())!.x;
+  // Unlinked, a marker moves only its own side.
+  const more = page.getByRole("button", { name: "More formatting", exact: true });
+  if (await more.isVisible()) await more.click();
+  await page.getByRole("button", { name: "Page setup", exact: true }).click();
+  await page.getByRole("dialog", { name: "Page setup" }).getByLabel("Link margins").uncheck();
+  await page.keyboard.press("Escape");
+  await leftMarker.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => margin(page, "left")).toBe(102);
+  const mOwn = await measure(page);
+  expect(Math.abs(mOwn.rulers[0].top_band - 96 * mOwn.scale)).toBeLessThanOrEqual(1);
+  expect(Math.abs(mOwn.rulers[0].bottom_band - 96 * mOwn.scale)).toBeLessThanOrEqual(1);
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(() => margin(page, "left")).toBe(96);
+
+  // The top margin marker changes only the top margin.
   const box = (await topMarker.boundingBox())!;
   const scale = (await measure(page)).scale;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 48 * scale, { steps: 4 });
   await page.mouse.up();
-  await expect.poll(() => margin(page)).toBe(144);
-  await expect(leftMarker).toHaveAttribute("aria-valuenow", "144");
-  expect((await leftMarker.boundingBox())!.x).toBeGreaterThan(leftBefore + 40 * scale);
+  await expect.poll(() => margin(page, "top")).toBe(144);
+  await expect(topMarker).toHaveAttribute("aria-valuenow", "144");
+  await expect(leftMarker).toHaveAttribute("aria-valuenow", "96");
   const m2 = await measure(page);
   expect(Math.abs(m2.rulers[0].top_band - 144 * m2.scale)).toBeLessThanOrEqual(1);
-  expect(Math.abs(m2.rulers[0].bottom_band - 144 * m2.scale)).toBeLessThanOrEqual(1);
+  expect(Math.abs(m2.rulers[0].bottom_band - 96 * m2.scale)).toBeLessThanOrEqual(1);
 
-  // The bottom marker drags up to raise the margin too (clamped at 192).
+  // The bottom marker changes only the bottom margin (clamped at 192).
   await bottomMarker.scrollIntoViewIfNeeded();
   const bbox = (await bottomMarker.boundingBox())!;
   await page.mouse.move(bbox.x + bbox.width / 2, bbox.y + bbox.height / 2);
   await page.mouse.down();
   await page.mouse.move(bbox.x + bbox.width / 2, bbox.y + bbox.height / 2 - 400 * scale, { steps: 4 });
   await page.mouse.up();
-  await expect.poll(() => margin(page)).toBe(192);
+  await expect.poll(() => margin(page, "bottom")).toBe(192);
 
   // Keys on the markers.
   await topMarker.focus();
   await page.keyboard.press("ArrowUp");
-  await expect.poll(() => margin(page)).toBe(186);
+  await expect.poll(() => margin(page, "top")).toBe(138);
   await page.keyboard.press("ArrowDown");
-  await expect.poll(() => margin(page)).toBe(192);
+  await expect.poll(() => margin(page, "top")).toBe(144);
   await bottomMarker.focus();
   await page.keyboard.press("ArrowDown");
-  await expect.poll(() => margin(page)).toBe(186);
+  await expect.poll(() => margin(page, "bottom")).toBe(186);
   await page.keyboard.press("Home");
-  await expect.poll(() => margin(page)).toBe(24);
+  await expect.poll(() => margin(page, "bottom")).toBe(48);
 });
 
 test("side ruler: absent with Ruler off, in continuous view and in focus mode", async ({ page }) => {

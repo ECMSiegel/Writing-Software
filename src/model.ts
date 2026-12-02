@@ -3,7 +3,10 @@ import { documentExtensions } from "./editor/extensions";
 import { MAX_PAGE_GAP, type PageLayout } from "./editor/formatting";
 import type { ResearchData, DocumentSettings } from "./research/types";
 import { sourceKinds, emptyResearch } from "./research/types";
-import { SWATCHES, type Swatch } from "./appearance";
+import { isSwatch, type Swatch } from "./appearance";
+import { tableIsValid } from "./editor/tables";
+import { safeFontFamily, safeFontSize } from "./fontValues";
+export { safeFontFamily, safeFontSize };
 const documentSchema = getSchema(documentExtensions());
 export type Entry = {
   id: string;
@@ -186,6 +189,9 @@ export function validateProject(value: unknown): asserts value is Project {
     throw new Error("Invalid sidebar order.");
   if (p.documentSettings !== undefined) {
     const d = p.documentSettings as Record<string, unknown> | null;
+    // An unsafe on-screen font is dropped, not a reason to refuse the project (like other font values).
+    if (d && typeof d === "object" && !Array.isArray(d) && d.screenFont !== undefined && safeFontFamily(d.screenFont) === null)
+      delete d.screenFont;
     if (
       !d || typeof d !== "object" || Array.isArray(d) ||
       (d.font !== undefined && (typeof d.font !== "string" || !d.font.trim())) ||
@@ -284,6 +290,7 @@ export function validateProject(value: unknown): asserts value is Project {
           p.pageLayout.topGap < 0 ||
           p.pageLayout.topGap > MAX_PAGE_GAP)) ||
       (p.pageLayout.margins !== undefined && !isFourSides(p.pageLayout.margins)) ||
+      (p.pageLayout.marginsLinked !== undefined && typeof p.pageLayout.marginsLinked !== "boolean") ||
       (p.pageLayout.lineLength !== undefined &&
         (typeof p.pageLayout.lineLength !== "number" || !Number.isFinite(p.pageLayout.lineLength) || p.pageLayout.lineLength <= 0)))
   )
@@ -300,7 +307,7 @@ export function validateProject(value: unknown): asserts value is Project {
         if (!bad) {
           seen.add(g.id);
           // An unknown colour is dropped, never rejected: it is only a tint.
-          if (g.colour !== undefined && !SWATCHES.includes(g.colour)) delete g.colour;
+          if (g.colour !== undefined && !isSwatch(g.colour)) delete g.colour;
         }
         return bad;
       })
@@ -321,7 +328,7 @@ export function validateProject(value: unknown): asserts value is Project {
     if (raw && typeof raw === "object" && !Array.isArray(raw))
       for (const key of ["manuscript", "fragments", "research"] as const) {
         const colour = (raw as Record<string, unknown>)[key];
-        if (SWATCHES.includes(colour as Swatch)) kept[key] = colour as Swatch;
+        if (isSwatch(colour)) kept[key] = colour as Swatch;
       }
     if (Object.keys(kept).length) p.headerColours = kept;
     else delete p.headerColours;
@@ -343,8 +350,13 @@ export function validateProject(value: unknown): asserts value is Project {
       !Array.isArray(e.content.content)
     )
       throw new Error("Project contains an invalid entry.");
-    documentSchema.nodeFromJSON(e.content).check();
+    // MY62a: refuse over-deep JSON before anything recurses into it, and drop hostile font values first.
+    if (!jsonDepthOk(e.content)) throw new RangeError("Section content is nested too deeply to save.");
+    sanitiseTextFormats(e.content);
+    const doc = documentSchema.nodeFromJSON(e.content);
+    doc.check();
     validateTableNesting(e.content);
+    checkRustRules(doc);
     ids.add(e.id);
   }
   const sections = p.entries.filter((e) => e.kind === "section");
@@ -387,6 +399,47 @@ function isFourSides(value: unknown): boolean {
   return ["top", "right", "bottom", "left"].every(
     (side) => typeof sides[side] === "number" && Number.isFinite(sides[side]) && (sides[side] as number) >= 0,
   );
+}
+
+/**
+ * MY62a. store.rs refuses rich text deeper than 100 nodes, but serde_json stops first: it allows 127 nested JSON
+ * levels, and the save payload wraps a section's content in 4 (the args object, the change, the entries array, the
+ * entry), so content may be 123 levels deep, counted here with the doc object as level 1. A node costs two levels (the
+ * node and its content list), so a bullet list nested 29 deep still saves and 30 does not. The count covers every array
+ * and object, attrs and marks included, and stops at the cap, so it never recurses far.
+ */
+export const MAX_JSON_DEPTH = 123;
+export function jsonDepthOk(value: unknown, depth = 1): boolean {
+  if (!value || typeof value !== "object") return true;
+  if (depth > MAX_JSON_DEPTH) return false;
+  for (const child of Array.isArray(value) ? value : Object.values(value))
+    if (!jsonDepthOk(child, depth + 1)) return false;
+  return true;
+}
+
+/** Sets an unsafe fontFamily or fontSize on a textFormat mark to null, anywhere in the content. */
+function sanitiseTextFormats(node: JSONContent): void {
+  for (const mark of node.marks ?? [])
+    if (mark?.type === "textFormat" && mark.attrs && typeof mark.attrs === "object") {
+      const a = mark.attrs as Record<string, unknown>;
+      if ("fontFamily" in a) a.fontFamily = safeFontFamily(a.fontFamily);
+      if ("fontSize" in a) a.fontSize = safeFontSize(a.fontSize);
+    }
+  for (const child of node.content ?? []) sanitiseTextFormats(child);
+}
+
+/** The Rust rules the editor schema does not state: table geometry (tableIsValid) and image text attributes. */
+function checkRustRules(node: ReturnType<typeof documentSchema.nodeFromJSON>): void {
+  node.descendants((n) => {
+    if (n.type.name === "table") {
+      if (!tableIsValid(n)) throw new RangeError("Table is not valid: spans, widths or rows are out of range.");
+      return true;
+    }
+    if (n.type.name === "image")
+      for (const key of ["alt", "title", "caption"])
+        if (n.attrs[key] != null && typeof n.attrs[key] !== "string") throw new RangeError("Invalid image.");
+    return true;
+  });
 }
 
 function validateTableNesting(node: JSONContent, insideTable = false): void {

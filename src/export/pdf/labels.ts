@@ -11,27 +11,33 @@ export function drawPageLabel(
   headerText: string,
   paperWidth: number,
   paperHeight: number,
-  margin: number,
+  margins: { top: number; right: number; bottom: number; left: number },
   segment: (r: Inline, useCustomFont?: boolean) => Inline[],
   font: (r: Inline) => PDFFont,
   embeddedFonts: Map<string, PDFFont>,
 ) {
   const position = pageLabelPosition(s);
-  const room = paperWidth - 2 * margin;
-  const y = position.startsWith("top") ? paperHeight - margin / 2 - 10 : margin / 2;
+  const room = paperWidth - margins.left - margins.right;
+  const y = position.startsWith("top")
+    ? paperHeight - margins.top / 2 - 10
+    : margins.bottom / 2;
   const placeX = (labelWidth: number) =>
     position.endsWith("left")
-      ? margin
+      ? margins.left
       : position.endsWith("center")
         ? paperWidth / 2 - labelWidth / 2
-        : paperWidth - margin - (headerText ? labelWidth : 10);
+        : paperWidth - margins.right - (headerText ? labelWidth : 10);
   const tail = s.pageNumbers ? " " + pageText.split(" ").pop() : "";
   let head = pageText.slice(0, pageText.length - tail.length);
   let label = pageText;
-  const chunksOf = (text: string) => (headerText ? segment({ text }, false) : []);
+  const chunksOf = (text: string) =>
+    headerText ? segment({ text }, false) : [];
   const widthOf = (text: string) =>
     headerText
-      ? chunksOf(text).reduce((w, c) => w + font(c).widthOfTextAtSize(c.text, 10), 0)
+      ? chunksOf(text).reduce(
+          (w, c) => w + font(c).widthOfTextAtSize(c.text, 10),
+          0,
+        )
       : embeddedFonts.values().next().value!.widthOfTextAtSize(text, 10);
   while (head.length > 1 && widthOf(label) > room) {
     head = head.slice(0, -1);

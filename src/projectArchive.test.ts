@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createPendingAsset, toBase64 } from "./assets/assets";
+import { createPendingAsset, createPendingPageCopy, toBase64 } from "./assets/assets";
 import type { PendingAsset } from "./assets/types";
 import { emptyDoc, type Project } from "./model";
 
@@ -78,6 +78,39 @@ describe("readProjectArchive", () => {
     expect(r.ignoredAssetIds).toEqual([]);
   });
 
+  it("round trips HTML only when a source snapshot references it", async () => {
+    const asset = await createPendingPageCopy("<!doctype html><main>Saved page</main>");
+    const p = project([], {
+      research: {
+        sources: [{
+          id: "source-1",
+          kind: "website",
+          title: "Saved page",
+          authors: [],
+          url: "https://example.org/page",
+          snapshot: { assetId: asset.id, fetchedAt: "2026-01-02T03:04:05.000Z" },
+        }],
+        notes: [],
+        footnotes: [],
+      },
+    });
+    const text = await createProjectArchive(p, resolverFor(asset));
+    const restored = await readProjectArchive(text);
+    expect(restored.project).toEqual(p);
+    expect(restored.assets).toEqual([asset]);
+  });
+
+  it("rejects HTML archive assets not referenced as a source snapshot", async () => {
+    const asset = await createPendingPageCopy("<main>Not attached</main>");
+    const text = JSON.stringify({
+      format: "personal-word",
+      version: 2,
+      project: project(),
+      assets: [{ id: asset.id, meta: asset.meta, data: toBase64(asset.bytes) }],
+    });
+    await expect(readProjectArchive(text)).rejects.toThrow(/source snapshot/);
+  });
+
   it("refuses to create a partial archive", async () => {
     const a = await createPendingAsset(png(8, 6));
     await expect(createProjectArchive(project([a.id]), resolverFor())).rejects.toThrow(/could not be loaded/);
@@ -136,6 +169,7 @@ describe("readProjectArchive", () => {
   // MY02: a project carrying every new optional field comes back identical through the archive.
   it("round trips every MY02 field identically", async () => {
     const base = project();
+    const pageCopy = await createPendingPageCopy("<main>Page copy for the source</main>");
     const full: Project = {
       ...base,
       settings: { theme: "quiet", count: 3, nested: { on: true } },
@@ -154,12 +188,12 @@ describe("readProjectArchive", () => {
         paragraphLook: "space",
       },
       research: {
-        sources: [{ id: "s1", kind: "book", title: "A Book", authors: ["Ada Lovelace"], snapshot: { assetId: "a".repeat(64), fetchedAt: "2026-01-02T03:04:05.000Z" } }],
+        sources: [{ id: "s1", kind: "book", title: "A Book", authors: ["Ada Lovelace"], snapshot: { assetId: pageCopy.id, fetchedAt: "2026-01-02T03:04:05.000Z" } }],
         notes: [],
         footnotes: [],
       },
     };
-    const { project: back } = await readProjectArchive(await createProjectArchive(full, async () => { throw new Error("no assets"); }));
+    const { project: back } = await readProjectArchive(await createProjectArchive(full, resolverFor(pageCopy)));
     expect(back).toEqual(full);
   });
 });

@@ -1,5 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { Project } from "../model";
+import type { PaperId } from "../editor/formatting";
+import { paperPt } from "../page/paper";
 import type { AssetId, PendingAsset } from "../assets/types";
 import {
   documentBlocks,
@@ -12,8 +14,8 @@ import {
 /** Layout L1 native print path. Not wired to any public export route. */
 
 export interface PrintGeometry {
-  /** Letter is 612 x 792 pt; A4 is 595.28 x 841.89 pt. */
-  paper: "letter" | "a4";
+  /** One of the six supported paper sizes. */
+  paper: PaperId;
   /** Uniform margin in inches, 0.25 to 2. Native print info owns paper and margins. */
   marginInches: number;
 }
@@ -31,7 +33,12 @@ export interface PrintRequest {
 export interface PrintDiagnostics {
   fontsStatus: string;
   faces: { family: string; status: string }[];
-  images: { assetId: string | null; complete: boolean; naturalWidth: number; decoded: boolean }[];
+  images: {
+    assetId: string | null;
+    complete: boolean;
+    naturalWidth: number;
+    decoded: boolean;
+  }[];
   violations: { blockedURI: string; directive: string }[] | null;
   resources: string[];
   pageScriptRan: boolean;
@@ -62,8 +69,6 @@ export interface PrintHtmlOptions {
 
 export const PRINT_CSP =
   "default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:";
-
-const PAPER_PT = { letter: [612, 792], a4: [595.28, 841.89] } as const;
 
 export function escapeHtml(str: string): string {
   return str
@@ -131,16 +136,24 @@ function renderTableBlock(tbl: TableBlockData): string {
 }
 
 function renderBlock(block: Block): string {
-  if (block.kind === "image" && block.image) return renderImageBlock(block.image);
-  if (block.kind === "table" && block.table) return renderTableBlock(block.table);
+  if (block.kind === "image" && block.image)
+    return renderImageBlock(block.image);
+  if (block.kind === "table" && block.table)
+    return renderTableBlock(block.table);
   const inlineHtml = renderInlines(block.runs);
   if (block.kind === "heading") {
-    const lvl = block.level && block.level >= 1 && block.level <= 6 ? block.level : 2;
+    const lvl =
+      block.level && block.level >= 1 && block.level <= 6 ? block.level : 2;
     return `<h${lvl} dir="auto">${inlineHtml}</h${lvl}>`;
   }
-  if (block.kind === "codeBlock") return `<pre dir="ltr"><code>${inlineHtml}</code></pre>`;
-  if (block.kind === "blockquote") return `<blockquote dir="auto">${inlineHtml}</blockquote>`;
-  const indent = block.firstLineIndent && block.firstLineIndent > 0 ? " first-line-indent" : "";
+  if (block.kind === "codeBlock")
+    return `<pre dir="ltr"><code>${inlineHtml}</code></pre>`;
+  if (block.kind === "blockquote")
+    return `<blockquote dir="auto">${inlineHtml}</blockquote>`;
+  const indent =
+    block.firstLineIndent && block.firstLineIndent > 0
+      ? " first-line-indent"
+      : "";
   return `<p class="doc-p${indent}" dir="auto">${inlineHtml}</p>`;
 }
 
@@ -150,9 +163,15 @@ function renderBlock(block: Block): string {
  * content is taller than one page flows onto further pages (L3 replaces this with measured
  * pagination); its header then appears only on its first page and its footer on its last.
  */
-export function buildPrintHtml(project: Project, options: PrintHtmlOptions): string {
-  const { blocks, notes, bibliography } = documentBlocks(project, options.assets ?? new Map());
-  const [, paperHeight] = PAPER_PT[options.geometry.paper];
+export function buildPrintHtml(
+  project: Project,
+  options: PrintHtmlOptions,
+): string {
+  const { blocks, notes, bibliography } = documentBlocks(
+    project,
+    options.assets ?? new Map(),
+  );
+  const { height: paperHeight } = paperPt(options.geometry.paper);
   const sheetHeight = paperHeight - options.geometry.marginInches * 72 * 2 - 2;
   const showHeaders = options.showRunningHeaders !== false;
   const title = escapeHtml(options.headerTitle ?? project.title);
@@ -170,7 +189,9 @@ export function buildPrintHtml(project: Project, options: PrintHtmlOptions): str
         .map(
           (note) =>
             `<li class="note" dir="auto"><span class="note-number">${note.number}.</span> ${
-              note.parts && note.parts.length > 0 ? renderInlines(note.parts) : escapeHtml(note.text)
+              note.parts && note.parts.length > 0
+                ? renderInlines(note.parts)
+                : escapeHtml(note.text)
             }</li>`,
         )
         .join("")}</ol></section>`,
@@ -179,7 +200,10 @@ export function buildPrintHtml(project: Project, options: PrintHtmlOptions): str
   if (bibliography.length > 0) {
     last.push(
       `<section class="bibliography"><h2>Bibliography</h2>${bibliography
-        .map((entry) => `<p class="bib-entry" dir="auto">${escapeHtml(entry.text)}</p>`)
+        .map(
+          (entry) =>
+            `<p class="bib-entry" dir="auto">${escapeHtml(entry.text)}</p>`,
+        )
         .join("")}</section>`,
     );
   }
@@ -258,7 +282,9 @@ figcaption { font-size: 8.5pt; color: #555; }
 }
 
 /** Sends a snapshot's print markup to the native WebKit printer. */
-export async function renderNativePdf(request: PrintRequest): Promise<RenderedPdf> {
+export async function renderNativePdf(
+  request: PrintRequest,
+): Promise<RenderedPdf> {
   if (!isTauri()) {
     throw new Error("Native PDF printing requires the macOS desktop app");
   }
@@ -284,10 +310,15 @@ export async function renderNativePdf(request: PrintRequest): Promise<RenderedPd
   if (r.sourceRevision !== request.snapshot.revision) {
     throw new Error("Native print result does not match the snapshot revision");
   }
-  if (bytes.length < 5 || String.fromCharCode(...bytes.subarray(0, 4)) !== "%PDF") {
+  if (
+    bytes.length < 5 ||
+    String.fromCharCode(...bytes.subarray(0, 4)) !== "%PDF"
+  ) {
     throw new Error("Native print did not return a PDF");
   }
-  const warnings = Array.isArray(r.warnings) ? r.warnings.filter((w): w is string => typeof w === "string") : [];
+  const warnings = Array.isArray(r.warnings)
+    ? r.warnings.filter((w): w is string => typeof w === "string")
+    : [];
   return {
     bytes,
     pageCount: r.pageCount as number,

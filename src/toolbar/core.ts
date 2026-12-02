@@ -5,13 +5,12 @@ import type { LucideIcon } from "lucide-react";
 import type { AppContext } from "../actions/context";
 import type { DropdownOption } from "../components/Dropdown";
 import type { ProseIssue } from "../editor/proseCheck";
-import type { ProseRules } from "../editor/writingAids";
 import type { PageLayout } from "../editor/formatting";
 import type { DocumentSettings } from "../research/types";
 import type { Entry } from "../model";
 
 /** The panels a toolbar button can open ("more" is the bar's own overflow menu). */
-export type ToolbarPanel = "spacing" | "setup" | "more" | "aids" | "table";
+export type ToolbarPanel = "spacing" | "setup" | "more" | "aids" | "outline" | "table" | "colour";
 
 /** One icon button on the bar (a labelled row inside More). */
 export type IconButtonSpec = {
@@ -71,8 +70,6 @@ export type ToolbarContext = {
   proseIssues: ProseIssue[];
   dismissedIssues: Set<string>;
   setDismissedIssues: Dispatch<SetStateAction<Set<string>>>;
-  proseRules: ProseRules;
-  setProseRules: Dispatch<SetStateAction<ProseRules>>;
   prosePending: boolean;
   proseUnavailable: boolean;
   prosePage: number;

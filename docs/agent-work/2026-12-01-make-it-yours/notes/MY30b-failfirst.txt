@@ -1,0 +1,19 @@
+     × uses a chosen family, with fallbacks 12ms
+     × a keyword on screen wins over the stored font 1ms
+   × accepts a well-formed documentSettings.screenFont and rejects a malformed one 10ms
+     × Word and the PDF blocks are identical with and without screenFont 631ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected [Function] to throw an error
+AssertionError: expected { blocks: [ { …(3) }, …(6) ], …(3) } to deeply equal { blocks: [ { …(3) }, …(6) ], …(3) }
+AssertionError: expected 'Times New Roman' to be 'Source Sans 3' // Object.is equality
+AssertionError: expected '"Verdana", system-ui, sans-serif' to be 'Times New Roman, serif' // Object.is equality
+      Tests  4 failed | 112 passed (116)
+== Repair fail-first (agent-d4f6): 4 failed | 142 passed
+ FAIL  src/model.test.ts > validateProject drops an unsafe screenFont instead of refusing the project
+AssertionError: expected [Function] to not throw an error but 'Error: Invalid document settings.' was thrown
+ FAIL  src/editor/documentFont.test.ts > onScreenFace (MY30b repair) > is the on-screen font when set, else the stored font
+TypeError: onScreenFace is not a function
+ FAIL  src/editor/documentFont.test.ts > export typeface labels > say what sans really is in Word and the PDF
+TypeError: Cannot read properties of undefined (reading 'find')
+ FAIL  src/templates/templateFile.test.ts > template file > screenFont must be a safe family name, as validateProject needs
+AssertionError: expected { screenFont: 'a;b' } to be null

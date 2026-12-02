@@ -1,0 +1,108 @@
+{
+  "id": "T349",
+  "title": "MIY MY03 -- Build the settings list and move Settings out of App",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY03 (wave 0). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY03.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [
+    "T348"
+  ],
+  "files": [
+    "defs/appearance.ts",
+    "defs/goals.ts",
+    "defs/page.ts",
+    "defs/reader.ts",
+    "defs/sidebar.ts",
+    "defs/writing.ts",
+    "src/App.tsx",
+    "src/Writer.tsx",
+    "src/app/sessionState.ts",
+    "src/appearance.ts",
+    "src/settings/SettingsPage.tsx",
+    "src/settings/defs/general.ts",
+    "src/settings/registry.ts",
+    "src/settings/store.test.ts",
+    "src/settings/store.ts",
+    "src/sidebarPreferences.ts",
+    "src/settings/defs/appearance.ts",
+    "src/settings/defs/sidebar.ts",
+    "src/settings/defs/writing.ts",
+    "src/settings/defs/reader.ts",
+    "src/settings/defs/page.ts",
+    "src/settings/defs/goals.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY03.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:38+00:00",
+  "claimed_at": "2026-12-01T11:01:33+00:00",
+  "updated_at": "2026-12-01T11:07:49+00:00",
+  "handoff": {
+    "by": "agent-2d2c",
+    "at": "2026-12-01T11:00:46+00:00",
+    "text": "Opus review (agent-2d2c). Storage compatibility is good: every key from HEAD App.tsx/Writer.tsx keeps its key string, stored text, default and legacy parsing (only odd non-boolean JSON under the three boolean keys and reader '0'/'false' now read as default; accepted). Writer counts 10/14, localStorage 0/0, tsc -b exit 0, UNIT 10/10, E2E 7 specs 94/94, Settings JSX identical apart from prop renames, screenshots match the 2026-11-12 baseline. Fix these, then back to review:\n1. src/settings/registry.ts is imported only by store.test.ts, so the import.meta.glob collection never runs in the app (goals.main and page.layout are absent from dist/assets/*.js; allSettings() in the app sees only the defs App happens to import). Import ./registry from SettingsPage.tsx (or App.tsx) and confirm with grep -l goals.main dist/assets/*.js after a build. T354 and T355 depend on this.\n2. src/settings/store.ts resetSetting (line 166-180): for a legacy def it writes legacy.write(default); for page.ruler.side (defs/page.ts:29-33) that stores the text 'null', which reads back as off instead of 'follows top'. Make reset remove the legacy key when the default is null (or add an optional legacy reset), and add a unit test.\n3. src/settings/store.ts useSetting (182-190) and writeSetting (143-148), project reach: an updater is evaluated against binding.project, which App binds in a useEffect (App.tsx:582-584) and so lags one commit after a project switch, then the result replaces the whole field in whichever project current.current holds. Apply the value or updater inside the mutate callback against p (fall back to the default when get(p) is undefined), and call bindProject from useLayoutEffect. Add a unit test that binds project A, rebinds B, and writes with an updater.\n4. src/settings/defs/sidebar.ts:26 label must be today's visible text 'Reveal sidebar on hover' (GeneralSettings.tsx:102); MY09's spec searches for that string. Check every def label against the text on screen today.\n5. Add unit tests for the project accessors of goals, page.layout and page.documentSettings, and the interfaceFont legacy read (raw null gives the Futura stack, raw text is returned as is). Show each new test failing first.\nRulings (Decision 18), no change needed: (a) no default written on first mount is accepted; nothing in src or tests needs the keys to exist. (b) rulers: same on screen for all four stored combinations. (c) appearance.main and reader.main as single object settings satisfy Decision 2; T355 renders them as bespoke blocks or asks before splitting them. (d) sessionState pass-throughs keep the same Storage object, keys and logic for SaveQueue, folio.recovery.* scan, journals, split and shortcuts. (e) updater setters accepted. (f) SettingsPage calling mutate directly for hidden rows, goals and export is accepted until MY09. Note: personal-word.views.<id> stays in ProjectSidebar.tsx (Sidebar chain), outside MY03's files."
+  },
+  "review": {
+    "by": "agent-2d8d",
+    "at": "2026-12-01T11:07:49+00:00",
+    "verdict": "approved",
+    "note": "Opus re-review (agent-2d8d). All five fixes checked in the real code. 1: SettingsPage.tsx:17 imports ./registry and App.tsx statically imports SettingsPage, so the eager glob runs when the app loads, before any setting is read; goals.main and page.layout are in dist/assets/index-*.js. 2: resetSetting removes the legacy key when the default is null (store.ts:185-195). 3: a project-setting value or updater is resolved inside mutate against the project open at that moment (store.ts:144-152); bindProject is in useLayoutEffect (App.tsx:582). The only remaining whole-field write is a plain value computed by the caller, which is the caller's job. 4: the label is fixed. 5: new tests are real; the fail-first log is in the MY03 notes. Since my reject, the App.tsx diff changes only useEffect to useLayoutEffect (same diffstat), so I did not re-run the browser specs. Mine: tsc -b exit 0; vitest src/settings 18/18; Writer counts 10 and 14; localStorage 0 and 0. Note: the registry test's own import of ./registry makes its first loop weak; the SettingsPage source check is the real guard. Later tasks should read project settings with an explicit project, or through useSetting, never a cached copy."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:38+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:40:04+00:00",
+      "agent": "agent-3deb",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:40:04+00:00",
+      "agent": "agent-3deb",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T10:51:50+00:00",
+      "agent": "agent-3deb",
+      "event": "review requested",
+      "note": "Moved: src/settings/{store,registry,SettingsPage,store.test}, defs/{general,appearance,sidebar,writing,reader,page,goals}, src/app/sessionState.ts (new); App.tsx and Writer.tsx now use useSetting/readSetting/writeSetting and sessionState; Settings JSX in SettingsPage (App 3492->3332 lines). UNIT src/settings 10/10 pass. grep -c localStorage: App 0, Writer 0. E2E (7 named specs) 94 passed, log /tmp/claude-502/t349-1.log, built with vite build because tsc -b currently fails only in MY04's in-progress src/library + ProjectLibrary files. Focus counts Writer.tsx before/after: e.detail>0 10/10, editor.view.focus() 14/14. Fail-first: doctored sidebar floating write failed 1/10 then restored. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY03.md"
+    },
+    {
+      "at": "2026-12-01T11:00:46+00:00",
+      "agent": "agent-2d2c",
+      "event": "rejected",
+      "note": "Opus review (agent-2d2c). Storage compatibility is good: every key from HEAD App.tsx/Writer.tsx keeps its key string, stored text, default and legacy parsing (only odd non-boolean JSON under the three boolean keys and reader '0'/'false' now read as default; accepted). Writer counts 10/14, localStorage 0/0, tsc -b exit 0, UNIT 10/10, E2E 7 specs 94/94, Settings JSX identical apart from prop renames, screenshots match the 2026-11-12 baseline. Fix these, then back to review:\n1. src/settings/registry.ts is imported only by store.test.ts, so the import.meta.glob collection never runs in the app (goals.main and page.layout are absent from dist/assets/*.js; allSettings() in the app sees only the defs App happens to import). Import ./registry from SettingsPage.tsx (or App.tsx) and confirm with grep -l goals.main dist/assets/*.js after a build. T354 and T355 depend on this.\n2. src/settings/store.ts resetSetting (line 166-180): for a legacy def it writes legacy.write(default); for page.ruler.side (defs/page.ts:29-33) that stores the text 'null', which reads back as off instead of 'follows top'. Make reset remove the legacy key when the default is null (or add an optional legacy reset), and add a unit test.\n3. src/settings/store.ts useSetting (182-190) and writeSetting (143-148), project reach: an updater is evaluated against binding.project, which App binds in a useEffect (App.tsx:582-584) and so lags one commit after a project switch, then the result replaces the whole field in whichever project current.current holds. Apply the value or updater inside the mutate callback against p (fall back to the default when get(p) is undefined), and call bindProject from useLayoutEffect. Add a unit test that binds project A, rebinds B, and writes with an updater.\n4. src/settings/defs/sidebar.ts:26 label must be today's visible text 'Reveal sidebar on hover' (GeneralSettings.tsx:102); MY09's spec searches for that string. Check every def label against the text on screen today.\n5. Add unit tests for the project accessors of goals, page.layout and page.documentSettings, and the interfaceFont legacy read (raw null gives the Futura stack, raw text is returned as is). Show each new test failing first.\nRulings (Decision 18), no change needed: (a) no default written on first mount is accepted; nothing in src or tests needs the keys to exist. (b) rulers: same on screen for all four stored combinations. (c) appearance.main and reader.main as single object settings satisfy Decision 2; T355 renders them as bespoke blocks or asks before splitting them. (d) sessionState pass-throughs keep the same Storage object, keys and logic for SaveQueue, folio.recovery.* scan, journals, split and shortcuts. (e) updater setters accepted. (f) SettingsPage calling mutate directly for hidden rows, goals and export is accepted until MY09. Note: personal-word.views.<id> stays in ProjectSidebar.tsx (Sidebar chain), outside MY03's files."
+    },
+    {
+      "at": "2026-12-01T11:01:33+00:00",
+      "agent": "agent-126d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T11:01:34+00:00",
+      "agent": "agent-126d",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T11:06:59+00:00",
+      "agent": "agent-126d",
+      "event": "review requested",
+      "note": "Repair 1, all five fixes. (1) SettingsPage.tsx imports ./registry; after npm run build both goals.main and page.layout are in dist/assets/index-DedvPOYq.js; new unit test fails if any defs/*.ts setting is missing from allSettings() or SettingsPage stops importing the registry. (2) resetSetting removes the legacy key when the default is null (side ruler follows top again); tested. (3) writeSetting/useSetting take a value or updater, resolved inside mutate against the current project (default when absent); App.tsx bindProject now in useLayoutEffect; tested with bind A, switch to B, updater write. (4) sidebar.hover label is 'Reveal sidebar on hover'. (5) tests for goals, page.layout, documentSettings accessors and interfaceFont; failing outputs/doctoring recorded in notes/MY03.md 'Repair 1'. Checks: tsc -b clean; src/settings 18/18; npm test 105 files, 1516 tests passed; build ok; E2E 7 specs 94/94 (2.7m). Writer.tsx counts e.detail>0 =10, editor.view.focus()=14, localStorage 0/0."
+    },
+    {
+      "at": "2026-12-01T11:07:49+00:00",
+      "agent": "agent-2d8d",
+      "event": "approved",
+      "note": "Opus re-review (agent-2d8d). All five fixes checked in the real code. 1: SettingsPage.tsx:17 imports ./registry and App.tsx statically imports SettingsPage, so the eager glob runs when the app loads, before any setting is read; goals.main and page.layout are in dist/assets/index-*.js. 2: resetSetting removes the legacy key when the default is null (store.ts:185-195). 3: a project-setting value or updater is resolved inside mutate against the project open at that moment (store.ts:144-152); bindProject is in useLayoutEffect (App.tsx:582). The only remaining whole-field write is a plain value computed by the caller, which is the caller's job. 4: the label is fixed. 5: new tests are real; the fail-first log is in the MY03 notes. Since my reject, the App.tsx diff changes only useEffect to useLayoutEffect (same diffstat), so I did not re-run the browser specs. Mine: tsc -b exit 0; vitest src/settings 18/18; Writer counts 10 and 14; localStorage 0 and 0. Note: the registry test's own import of ./registry makes its first loop weak; the SettingsPage source check is the real guard. Later tasks should read project settings with an explicit project, or through useSetting, never a cached copy."
+    }
+  ]
+}

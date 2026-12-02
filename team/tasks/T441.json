@@ -1,0 +1,59 @@
+{
+  "id": "T441",
+  "title": "MIY MY34b -- Citation check: false alarms, per-type checks, rows nobody can act on (Opus audit of T381)",
+  "description": "From the Opus audit of T381 (section 'Opus audit, 2026-12-01' in docs/agent-work/2026-12-01-make-it-yours/notes/MY34.md; a probe is at node_modules/.cache/personal-word-beta/T381-audit/probe.test.ts). In src/research/citationCheck.ts: an editor counts as the name for an edited volume; a source whose full and short notes were typed by hand is not flagged; a website with an access date but no publication date is not flagged; require a journal name for journal articles and a URL for websites; flag only footnotes the manuscript references (fix the test that enshrines flagging orphan records); report a marker with no footnote record and a note whose source was deleted; add a test that runs the check on a deep-frozen project (it must never change anything). The check only reports. Unit tests first, each seen failing. Any agent; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src/research/citationCheck.ts",
+    "src/research/citationCheck.test.ts",
+    "src/research/CitationCheckPanel.tsx",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY34b.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T04:38:53+00:00",
+  "claimed_at": "2026-12-02T04:55:00+00:00",
+  "updated_at": "2026-12-02T05:06:19+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-2812",
+    "at": "2026-12-02T05:06:19+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus). All audit items verified in code: (1a/owner) name check removed, citationCheck.ts:23-36; (1b) both manual notes skip, :25; (1c) website accessed counts as dated, :31; (2) journal needs journal, website needs url, :33-34; (3) empty note reported only when referenced, :143-154; (4) missing record :70-77 and deleted source :82-89 report note-without-source with entryId+footnoteId; (5) frozen test fails on a doctored copy that sorts research.sources. vitest 15/15; tsc -b 0 errors now; T381 audit probe now flags only the nameless-journal case. Nothing lost with the name check: blank source, no title, no date still flagged; chapter/newspaper/thesis with no author still flagged because the export would print the manual placeholder (correct). Both changed tests are right. Non-blocking notes: 1) comment at citationCheck.ts:18-22 says it mirrors the SourceForm checklist, which still asks for an author (SourceForm.tsx:20); 2) 'counts only...' test does not assert entryId on the empty note; 3) no test for a no-title source. Follow-ups for other owners in the handback."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T04:38:53+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:55:00+00:00",
+      "agent": "agent-f1cd",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:55:12+00:00",
+      "agent": "agent-f1cd",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:00:56+00:00",
+      "agent": "agent-f1cd",
+      "event": "review requested",
+      "note": "MY34b: citationCheck.ts repairs per Opus audit items 1-4 and owner decision (anonymous works not flagged). 15 tests pass (citationCheck.test.ts); tsc: 8 errors, none in citation files (pdfDetails.test.ts, xmlScan.test.ts). Fail-first output in docs/agent-work/2026-12-01-make-it-yours/notes/MY34b.md."
+    },
+    {
+      "at": "2026-12-02T05:06:19+00:00",
+      "agent": "agent-2812",
+      "event": "approved",
+      "note": "APPROVE (Opus). All audit items verified in code: (1a/owner) name check removed, citationCheck.ts:23-36; (1b) both manual notes skip, :25; (1c) website accessed counts as dated, :31; (2) journal needs journal, website needs url, :33-34; (3) empty note reported only when referenced, :143-154; (4) missing record :70-77 and deleted source :82-89 report note-without-source with entryId+footnoteId; (5) frozen test fails on a doctored copy that sorts research.sources. vitest 15/15; tsc -b 0 errors now; T381 audit probe now flags only the nameless-journal case. Nothing lost with the name check: blank source, no title, no date still flagged; chapter/newspaper/thesis with no author still flagged because the export would print the manual placeholder (correct). Both changed tests are right. Non-blocking notes: 1) comment at citationCheck.ts:18-22 says it mirrors the SourceForm checklist, which still asks for an author (SourceForm.tsx:20); 2) 'counts only...' test does not assert entryId on the empty note; 3) no test for a no-title source. Follow-ups for other owners in the handback."
+    }
+  ]
+}

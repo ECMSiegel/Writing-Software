@@ -1,5 +1,8 @@
 import { paperPx } from "../page/paper";
+import { screenMargins } from "../page/margins";
 import { Extension, Mark, Node, mergeAttributes } from "@tiptap/core";
+import { highlightCss, isColourName, textColourCss } from "./colours";
+import { safeFontFamily, safeFontSize } from "../fontValues";
 
 export const TextFormat = Mark.create({
   name: "textFormat",
@@ -7,15 +10,45 @@ export const TextFormat = Mark.create({
     return {
       fontFamily: {
         default: null,
-        parseHTML: (el) => el.style.fontFamily || null,
-        renderHTML: (attrs) =>
-          attrs.fontFamily ? { style: `font-family: ${attrs.fontFamily}` } : {},
+        parseHTML: (el) => safeFontFamily(el.style.fontFamily),
+        renderHTML: (attrs) => {
+          const v = safeFontFamily(attrs.fontFamily);
+          return v ? { style: `font-family: ${v}` } : {};
+        },
       },
       fontSize: {
         default: null,
-        parseHTML: (el) => el.style.fontSize || null,
+        parseHTML: (el) => safeFontSize(el.style.fontSize),
+        renderHTML: (attrs) => {
+          const v = safeFontSize(attrs.fontSize);
+          return v ? { style: `font-size: ${v}` } : {};
+        },
+      },
+      // Text colour and highlight hold a swatch name from ./colours, never a raw colour.
+      color: {
+        default: null,
+        parseHTML: (el) => {
+          const name = el.getAttribute("data-colour");
+          return isColourName(name) ? name : null;
+        },
         renderHTML: (attrs) =>
-          attrs.fontSize ? { style: `font-size: ${attrs.fontSize}` } : {},
+          isColourName(attrs.color)
+            ? { "data-colour": attrs.color, style: textColourCss(attrs.color) }
+            : {},
+      },
+      highlight: {
+        default: null,
+        parseHTML: (el) => {
+          const name = el.getAttribute("data-highlight");
+          return isColourName(name) ? name : null;
+        },
+        renderHTML: (attrs) =>
+          isColourName(attrs.highlight)
+            ? {
+                "data-highlight": attrs.highlight,
+                style: highlightCss(attrs.highlight),
+              }
+            : {},
       },
     };
   },
@@ -115,6 +148,8 @@ export type PageLayout = {
   paper: PaperId;
   /** Page margins in px (all four sides). Absent means the single `margin` value. */
   margins?: { top: number; right: number; bottom: number; left: number };
+  /** The Link margins box, kept per project: a ruler marker and the Page setup fields move all four sides while linked. Absent means linked. */
+  marginsLinked?: boolean;
   /** Line length in px, for the continuous view. */
   lineLength?: number;
   margin: number;
@@ -134,7 +169,14 @@ export function paperGeometry(layout: PageLayout) {
   const { width, height } = paperPx(layout.paper);
   // 24..192px is 0.25in..2in, the same range native print and export accept,
   // so the on-screen margin never disagrees with the exported one.
-  const margin = Math.min(192, Math.max(24, layout.margin));
+  const sourceMargins = screenMargins(layout);
+  const margins = {
+    top: Math.min(192, Math.max(24, sourceMargins.top)),
+    right: Math.min(192, Math.max(24, sourceMargins.right)),
+    bottom: Math.min(192, Math.max(24, sourceMargins.bottom)),
+    left: Math.min(192, Math.max(24, sourceMargins.left)),
+  };
+  const margin = margins.top;
   const gap =
     typeof layout.topGap === "number" && Number.isFinite(layout.topGap)
       ? Math.min(MAX_PAGE_GAP, Math.max(0, layout.topGap))
@@ -143,8 +185,9 @@ export function paperGeometry(layout: PageLayout) {
     width,
     height,
     margin,
-    contentWidth: width - 2 * margin,
-    contentHeight: height - 2 * margin,
+    margins,
+    contentWidth: width - margins.left - margins.right,
+    contentHeight: height - margins.top - margins.bottom,
     gap: 32,
     topGap: gap,
   };

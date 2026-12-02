@@ -31,42 +31,16 @@ async function openProseCheck(page: any) {
   return page.getByRole("region", { name: "Prose issues" });
 }
 
-test("prose check rule checkboxes share one right edge with the On row", async ({ page }) => {
+test("prose rules are configured in Writing settings, not in the issue panel", async ({ page }) => {
   const issues = await openProseCheck(page);
-  const boxes = [
-    page.getByRole("checkbox", { name: "On", exact: true }),
-    ...RULE_NAMES.map((name) => issues.getByRole("checkbox", { name, exact: true })),
-  ];
-  const rights: number[] = [];
-  for (const box of boxes) {
-    const rect = await box.boundingBox();
-    expect(rect).not.toBeNull();
-    rights.push(rect!.x + rect!.width);
-  }
-  for (const right of rights) expect(Math.abs(right - rights[0])).toBeLessThanOrEqual(0.5);
-});
-
-test("each prose rule row shows its own count", async ({ page }) => {
-  const issues = await openProseCheck(page);
-  // "The the cat." has one repeated word and no passive, filler or long-sentence issues.
-  const expected = ["1", "0", "0", "0"];
-  for (let i = 0; i < RULE_NAMES.length; i++) {
-    const row = issues.locator("label.prose-rule").filter({ hasText: RULE_NAMES[i] });
-    await expect(row.locator(".prose-rule-count")).toHaveText(expected[i]);
-  }
-});
-
-test("hovering a prose rule row does not move its checkbox", async ({ page }) => {
-  const issues = await openProseCheck(page);
-  const row = issues.locator("label.prose-rule").filter({ hasText: "Filler words" });
-  const box = issues.getByRole("checkbox", { name: "Filler words", exact: true });
-  const before = await box.boundingBox();
-  await row.hover();
-  const during = await box.boundingBox();
-  expect(before).not.toBeNull();
-  expect(during).not.toBeNull();
-  expect(Math.abs(during!.x - before!.x)).toBeLessThanOrEqual(0.5);
-  expect(Math.abs(during!.y - before!.y)).toBeLessThanOrEqual(0.5);
+  await expect(issues.getByRole("checkbox")).toHaveCount(0);
+  await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  const settings = page.locator(".settings-page");
+  await settings.getByRole("tab", { name: "Writing", exact: true }).click();
+  const rules = settings.locator('[data-setting="prose.rules"]');
+  for (const name of [...RULE_NAMES, "Adverbs ending in -ly", "Common clichés", "Repeated sentence openers"])
+    await expect(rules.getByRole("checkbox", { name, exact: true })).toBeVisible();
+  await expect(rules.getByRole("checkbox", { name: "Adverbs ending in -ly" })).not.toBeChecked();
 });
 
 test("the status line is one short line and pagination is hidden on one page", async ({ page }) => {

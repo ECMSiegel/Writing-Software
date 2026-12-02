@@ -2,7 +2,7 @@
 export const LIBRARY_KEY = "folio.workspace.library";
 export const LIBRARY_SORTS = ["name", "added", "edited", "words", "sections", "custom"] as const;
 export type PropertyKey = `prop:${string}`;
-export type LibrarySort = (typeof LIBRARY_SORTS)[number];
+export type LibrarySort = (typeof LIBRARY_SORTS)[number] | PropertyKey;
 const isPropertyKey = (value: unknown): value is PropertyKey =>
   typeof value === "string" && value.startsWith("prop:") && value.length > 5;
 /** The sorts Custom falls back to until the owner sets a hand-made order. */
@@ -45,7 +45,7 @@ export function readLibraryPreferences(
     const saved = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
     const { sort, fallbackSort, reverse, foldersFirst, columns } = defaultLibraryPreferences;
     return {
-      sort: LIBRARY_SORTS.find((s) => s === saved.sort) ?? sort,
+      sort: LIBRARY_SORTS.find((s) => s === saved.sort) ?? (isPropertyKey(saved.sort) ? saved.sort : sort),
       fallbackSort:
         LIBRARY_FALLBACK_SORTS.find((s) => s === saved.fallbackSort) ??
         fallbackSort,
@@ -85,4 +85,24 @@ export function writeLibraryPreferences(
   } catch {
     // Storage can be unavailable; the page still works for this session.
   }
+}
+
+/**
+ * What the page draws from saved preferences: property columns, property filters and a property
+ * sort whose column is not in `propertyIds` are left out (a removed column, or a library that has
+ * not been read or cannot be). `propertyIds` is only trusted once `ready`; before that every
+ * property column and filter is ignored. The saved preferences are never changed, so an Undo or a
+ * later good read brings them back. Returns `prefs` itself when nothing is stale.
+ */
+export function liveView(prefs: LibraryPreferences, propertyIds: string[], ready: boolean): LibraryPreferences {
+  const known = (key: string) => !key.startsWith("prop:") || (ready && propertyIds.includes(key.slice(5)));
+  const columns = prefs.columns.filter(known);
+  const filters = Object.fromEntries(Object.entries(prefs.filters).filter(([key]) => known(key)));
+  const sort = known(prefs.sort) ? prefs.sort : prefs.fallbackSort;
+  if (
+    columns.length === prefs.columns.length &&
+    Object.keys(filters).length === Object.keys(prefs.filters).length &&
+    sort === prefs.sort
+  ) return prefs;
+  return { ...prefs, columns, filters, sort };
 }

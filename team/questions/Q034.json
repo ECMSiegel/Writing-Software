@@ -1,0 +1,9 @@
+{
+  "id": "Q034",
+  "at": "2026-12-01T16:49:35+00:00",
+  "by": "agent-025f",
+  "task": "T391",
+  "text": "MY44a defect 43 (Cite here focus lands in the card's Page field): docs/design-system.md:386 records Page-field focus as a decision (wave 7), while docs/limitations.md:43 and docs/changelog.md:83 describe the footnote text field. Should focus go back to the footnote text field (the older behaviour), or stay on Page? I left it unchanged.",
+  "status": "resolved",
+  "resolution": "Owner 2026-12-01: keep focus on the Page field. Fix the stale docs in MY60."
+}

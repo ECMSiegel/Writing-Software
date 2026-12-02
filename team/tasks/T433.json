@@ -1,0 +1,59 @@
+{
+  "id": "T433",
+  "title": "MIY MY32b -- Backups: pruning test that can fail, per-project back-off, never-overwrite test",
+  "description": "From the Opus audit of T379 (Backups): deletion safety is sound, but three required changes remain. The section \"Opus audit, 2026-12-01\" in docs/agent-work/2026-12-01-make-it-yours/notes/MY32.md has the exact lines. (1) The pruning test (src-tauri/src/backup.rs about 595-646) cannot fail where it matters: give each decoy a marker madeAt OLDER than every real backup, put a valid marker for this project id and a file inside the symlink's target, assert every decoy and that file survive; show fail-first by removing in turn the id-match check, the date-name check and the symlink skip. (2) BackupTimer back-off (src/app/overlays/BackupTimer.tsx) is keyed by folder only, so one project's failure stops backups for every open project for a day: key by folder plus project id and name the project in the notice; unit test that project A's failure does not skip project B. (3) Add a cargo test that backup_at called twice with the same `now` makes two distinct backups, leaves the first one's files unchanged and lists both. Also apply the audit's notes: (b) refuse a backup folder that is an ancestor of the home folder (home.starts_with(folder)) and correct the misleading refusal text; (c) a pruning error after a successful backup must not report the backup as failed; (d) attach the tab watcher only when a backup folder is set. Do NOT loosen any deletion check. Tests use temporary directories only. Sonnet; Opus review. Notes: append to notes/MY32.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src-tauri/src/backup.rs",
+    "src/app/overlays/BackupTimer.tsx",
+    "src/native/backup.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY32.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T04:12:23+00:00",
+  "claimed_at": "2026-12-02T04:13:31+00:00",
+  "updated_at": "2026-12-02T04:49:54+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-b3d8",
+    "at": "2026-12-02T04:49:54+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus, agent-b3d8). Deletion checks all present in owned_backup_paths (backup.rs:208-238): exact date-name pattern is_date_folder (:218, :315-329: length 15, digits/dashes/space positions, NaiveDateTime parse), symlink skip both guards (DirEntry is_dir :218; symlink_metadata is_dir :222-225), marker read with O_NOFOLLOW (:227, :367-389), projectId equality (:232). Baseline is the T379 audit's description (HEAD holds the stub, no saved copy found), not a diff. RC1 met: decoys carry madeAt 2026-11-01, older than all real backups; id-mismatch, non-date (with this id's marker) and symlink (target holds this id's marker + precious.txt) decoys each become the first deletion if their check is removed; hand trace agrees with the recorded fail-first. Each symlink guard alone is covered by the other; accepted. RC2 met: BackupFailureBackoff keyed folder+newline+id, title in notice, vitest A-fails-B-not-skipped. RC3 met: backup_twice_with_the_same_time... passes. (b) checked_folder refuses / and home.starts_with(folder) with 'Choose a folder of its own for backups.'; (c) prune list/remove errors eprintln and return Ok(target): ruled ACCEPTED (failure only leaves extra old copies; retried next backup); (d) MutationObserver effect returns early when folder empty. Checks: cargo test full 126 passed 0 failed 1 ignored, cargo check ok; vitest backup 6/6; tsc -b clean; my-backups.spec 2/2. Notes, not blocking: (1) /Volumes and other non-ancestors of home are still accepted (fine). (2) Audit notes (e) mirror lock and (f) legacy ordering test remain open. (3) Owner question: should a failed clean-up show a notice? Recommended no. Backup on quit stays a separate task."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T04:12:23+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:13:31+00:00",
+      "agent": "agent-2bc7",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:13:35+00:00",
+      "agent": "agent-2bc7",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:39:09+00:00",
+      "agent": "agent-2bc7",
+      "event": "review requested",
+      "note": "MY32b: pruning test rewritten (decoys older than real backups, valid-marker symlink target + file); fail-first with id match / date check / symlink skip removed each failed (backup.rs:635, :642, :632), code restored; BackupTimer back-off keyed folder+project id with title in notice, vitest 6/6; cargo never-overwrite test; checked_folder refuses ancestors of home with new text; prune errors after good backup logged not failed; observer only when folder set. cargo backup: 15 passed 0 failed; my-backups.spec 2 passed; tsc -b has one unrelated error src/actions/defs/view.ts togglePageView. Notes in notes/MY32.md."
+    },
+    {
+      "at": "2026-12-02T04:49:54+00:00",
+      "agent": "agent-b3d8",
+      "event": "approved",
+      "note": "APPROVE (Opus, agent-b3d8). Deletion checks all present in owned_backup_paths (backup.rs:208-238): exact date-name pattern is_date_folder (:218, :315-329: length 15, digits/dashes/space positions, NaiveDateTime parse), symlink skip both guards (DirEntry is_dir :218; symlink_metadata is_dir :222-225), marker read with O_NOFOLLOW (:227, :367-389), projectId equality (:232). Baseline is the T379 audit's description (HEAD holds the stub, no saved copy found), not a diff. RC1 met: decoys carry madeAt 2026-11-01, older than all real backups; id-mismatch, non-date (with this id's marker) and symlink (target holds this id's marker + precious.txt) decoys each become the first deletion if their check is removed; hand trace agrees with the recorded fail-first. Each symlink guard alone is covered by the other; accepted. RC2 met: BackupFailureBackoff keyed folder+newline+id, title in notice, vitest A-fails-B-not-skipped. RC3 met: backup_twice_with_the_same_time... passes. (b) checked_folder refuses / and home.starts_with(folder) with 'Choose a folder of its own for backups.'; (c) prune list/remove errors eprintln and return Ok(target): ruled ACCEPTED (failure only leaves extra old copies; retried next backup); (d) MutationObserver effect returns early when folder empty. Checks: cargo test full 126 passed 0 failed 1 ignored, cargo check ok; vitest backup 6/6; tsc -b clean; my-backups.spec 2/2. Notes, not blocking: (1) /Volumes and other non-ancestors of home are still accepted (fine). (2) Audit notes (e) mirror lock and (f) legacy ordering test remain open. (3) Owner question: should a failed clean-up show a notice? Recommended no. Backup on quit stays a separate task."
+    }
+  ]
+}

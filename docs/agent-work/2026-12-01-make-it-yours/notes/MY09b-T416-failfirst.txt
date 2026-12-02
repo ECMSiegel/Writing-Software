@@ -1,0 +1,136 @@
+
+> personal-word@0.3.0 test:e2e
+> playwright test tests/my-settings-tabs.spec.ts --trace off --output node_modules/.cache/personal-word-beta/T416-out
+
+
+Running 31 tests using 1 worker
+
+  ✓   1 tests/my-settings-tabs.spec.ts:15:1 › Settings has eight tabs, General first, and one tab panel (1.4s)
+  ✓   2 tests/my-settings-tabs.spec.ts:24:1 › arrow keys, Home and End move between tabs and choose them (1.2s)
+  ✓   3 tests/my-settings-tabs.spec.ts:44:1 › search finds Reveal sidebar on hover from another tab, under its tab name (1.3s)
+  ✓   4 tests/my-settings-tabs.spec.ts:53:1 › a row's Reset puts the default back (1.7s)
+  ✓   5 tests/my-settings-tabs.spec.ts:67:1 › Reset all settings puts defaults back and Undo brings the choices back (1.6s)
+  ✓   6 tests/my-settings-tabs.spec.ts:82:1 › Export settings... in the Export menu opens the Page tab (1.2s)
+  ✘   7 tests/my-settings-tabs.spec.ts:99:1 › the Projects-page dialog shows the same tabs minus the ones that need a project (5.7s)
+DIALOG-STRIP-Y {"General":253,"Appearance":253,"Sidebar":253,"Shortcuts":253,"Storage":253}
+  ✓   8 tests/my-settings-tabs.spec.ts:104:1 › the tab strip does not jump between tabs in the dialog (1.2s)
+PAGE-GAP {"General":24,"Appearance":24,"Writing":24,"Page":24,"Sidebar":24,"Shortcuts":24,"Goals":24,"Storage":24}
+DIALOG-GAP {"General":24,"Appearance":24,"Sidebar":24,"Shortcuts":24,"Storage":24}
+  ✓   9 tests/my-settings-tabs.spec.ts:124:1 › every tab has 24 px between the strip and its first heading, on the page and in the dialog (2.2s)
+RING-PAGE {"General":{"drawn":true,"cut":[],"left":2,"right":2,"top":5.5,"bottom":6.5},"Page":{"drawn":true,"cut":[],"left":2,"right":2,"top":5.5,"bottom":6.5},"Storage":{"drawn":true,"cut":[],"left":2,"right":2,"top":5.5,"bottom":6.5}}
+RING-DIALOG {"General":{"drawn":true,"cut":[],"left":2,"right":2,"top":5.5,"bottom":6.5},"Sidebar":{"drawn":true,"cut":[],"left":2,"right":2,"top":5.5,"bottom":6.5},"Storage":{"drawn":true,"cut":[],"left":2,"right":2,"top":5.5,"bottom":6.5}}
+  ✓  10 tests/my-settings-tabs.spec.ts:203:1 › a keyboard-focused tab shows its whole ring, clear of its label, on the first, a middle and the last tab (1.7s)
+RING-PAGE-850 {"Storage":{"drawn":true,"cut":[],"left":2,"right":2,"top":5.5,"bottom":6.5},"General":{"drawn":true,"cut":[],"left":2,"right":2,"top":5.5,"bottom":6.5}}
+  ✓  11 tests/my-settings-tabs.spec.ts:210:1 › at 850 px the strip scrolls and a keyboard-chosen end tab comes into view with its whole ring (1.3s)
+RESET-REST {"tokens":{"muted":"rgb(108, 108, 116)","small":"12px"},"rest":{"resets":["hidden","hidden","hidden","hidden","hidden"],"reach":[{"color":"rgb(108, 108, 116)","size":"12px"},{"color":"rgb(108, 108, 116)","size":"12px"},{"color":"rgb(108, 108, 116)","size":"12px"},{"color":"rgb(108, 108, 116)","size":"12px"},{"color":"rgb(108, 108, 116)","size":"12px"}]}}
+RESET-STATES {"before":{"x":463,"y":299,"width":624,"height":32},"resetBefore":{"x":1058.421875,"y":306,"width":28.578125,"height":18},"hovered":{"visibility":"visible","row":{"x":463,"y":299,"width":624,"height":32},"reset":{"x":1058.421875,"y":306,"width":28.578125,"height":18}},"focused":{"visibility":"visible","row":{"x":463,"y":299,"width":624,"height":32},"reset":{"x":1058.421875,"y":306,"width":28.578125,"height":18},"ringCut":[]}}
+  ✓  12 tests/my-settings-tabs.spec.ts:218:1 › Reset shows only on row hover or keyboard focus, and the reach mark is small and muted (1.4s)
+END-SPACE {"atEnd":true,"space":23.2,"last":"Reset all"}
+  ✓  13 tests/my-settings-tabs.spec.ts:272:1 › scrolled to the end, the last control ends 24 px above the footer (1.4s)
+SIDEBAR-RHYTHM [{"pitch":[44],"reach":[true,true],"reset":[true,true]},{"pitch":[44,44],"reach":[true,true,true],"reset":[true,true,true]}]
+  ✓  14 tests/my-settings-tabs.spec.ts:290:1 › the Sidebar tab has one row rhythm and each row says where it reaches (1.2s)
+FOOTER {"below":0,"scrolls":true,"fade":true}
+  ✓  15 tests/my-settings-tabs.spec.ts:315:1 › the tab panel runs to the footer and fades where it is cut (1.3s)
+SEARCH-HEIGHT 32 32
+  ✓  16 tests/my-settings-tabs.spec.ts:331:1 › the search box is one control height on the page and in the dialog (1.1s)
+  ✓  17 tests/my-settings-tabs.spec.ts:341:1 › Focus mode and Prose check are not rows on the Writing tab (1.1s)
+  ✓  18 tests/my-settings-tabs.spec.ts:348:1 › the dialog's search offers only what the dialog can show (681ms)
+STATUS-COLOUR {"status":"rgb(108, 108, 116)","muted":"rgb(108, 108, 116)"}
+  ✓  19 tests/my-settings-tabs.spec.ts:357:1 › Reset all says what was kept without naming a project when none is open (737ms)
+  ✓  20 tests/my-settings-tabs.spec.ts:376:1 › a stored sidebar choice is read by the Sidebar tab (1.1s)
+  ✓  21 tests/my-settings-tabs.spec.ts:400:3 › at 800 px the tab strip scrolls and fades only the side that is cut (1.3s)
+  ✓  22 tests/my-settings-tabs.spec.ts:409:3 › at 800 px a clicked end tab comes fully into view (1.2s)
+  ✓  23 tests/my-settings-tabs.spec.ts:400:3 › at 850 px the tab strip scrolls and fades only the side that is cut (1.3s)
+  ✓  24 tests/my-settings-tabs.spec.ts:409:3 › at 850 px a clicked end tab comes fully into view (877ms)
+  ✘  25 tests/my-settings-tabs.spec.ts:432:1 › at 800 px a tab reached by ArrowRight lands clear of the right fade (1.2s)
+  ✘  26 tests/my-settings-tabs.spec.ts:441:1 › at 800 px a clicked tab in the middle lands clear of the right fade (1.2s)
+  ✓  27 tests/my-settings-tabs.spec.ts:450:1 › at 1440 px the tab strip does not scroll and carries no fade (1.2s)
+  -  28 tests/my-settings-tabs.spec.ts:460:5 › MY09b shots 800 light
+  -  29 tests/my-settings-tabs.spec.ts:460:5 › MY09b shots 800 dark
+  -  30 tests/my-settings-tabs.spec.ts:460:5 › MY09b shots 1440 light
+  -  31 tests/my-settings-tabs.spec.ts:460:5 › MY09b shots 1440 dark
+
+
+  1) tests/my-settings-tabs.spec.ts:99:1 › the Projects-page dialog shows the same tabs minus the ones that need a project 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator: getByRole('dialog', { name: 'Settings' }).getByRole('tab')
+    Timeout: 5000ms
+    - Expected  - 0
+    + Received  + 1
+
+      Array [
+        "General",
+        "Appearance",
+    +   "Writing",
+        "Sidebar",
+        "Shortcuts",
+        "Storage",
+      ]
+
+    Call log:
+      - Expect "toHaveText" getByRole('dialog', { name: 'Settings' }).getByRole('tab') with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Settings' }).getByRole('tab')
+        14 × locator resolved to 6 elements
+
+
+       99 | test("the Projects-page dialog shows the same tabs minus the ones that need a project", async ({ page }) => {
+      100 |   const dialog = await openDialog(page);
+    > 101 |   await expect(dialog.getByRole("tab")).toHaveText(DIALOG_NAMES);
+          |                                         ^
+      102 | });
+      103 |
+      104 | test("the tab strip does not jump between tabs in the dialog", async ({ page }) => {
+        at /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/tests/my-settings-tabs.spec.ts:101:41
+
+    Error Context: node_modules/.cache/personal-word-beta/T416-out/my-settings-tabs-the-Proje-98fae-he-ones-that-need-a-project/error-context.md
+
+  2) tests/my-settings-tabs.spec.ts:432:1 › at 800 px a tab reached by ArrowRight lands clear of the right fade 
+
+    Error: {"goals":{"x":707.296875,"y":204.5,"width":45.140625,"height":31},"strip":{"x":314,"y":204.5,"width":438,"height":32}}
+
+    expect(received).toBeLessThanOrEqual(expected)
+
+    Expected: <= 736
+    Received:    752.4375
+
+      427 |   const state = await stripState(page);
+      428 |   expect(state.right, JSON.stringify({ goals, strip })).toBe(true);
+    > 429 |   expect(goals!.x + goals!.width, JSON.stringify({ goals, strip })).toBeLessThanOrEqual(strip!.x + strip!.width - 16);
+          |                                                                     ^
+      430 | }
+      431 |
+      432 | test("at 800 px a tab reached by ArrowRight lands clear of the right fade", async ({ page }) => {
+        at expectGoalsClearOfFade (/Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/tests/my-settings-tabs.spec.ts:429:69)
+        at /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/tests/my-settings-tabs.spec.ts:438:3
+
+    Error Context: node_modules/.cache/personal-word-beta/T416-out/my-settings-tabs-at-800-px-80aef-nds-clear-of-the-right-fade/error-context.md
+
+  3) tests/my-settings-tabs.spec.ts:441:1 › at 800 px a clicked tab in the middle lands clear of the right fade 
+
+    Error: {"goals":{"x":707.296875,"y":204.5,"width":45.140625,"height":31},"strip":{"x":314,"y":204.5,"width":438,"height":32}}
+
+    expect(received).toBeLessThanOrEqual(expected)
+
+    Expected: <= 736
+    Received:    752.4375
+
+      427 |   const state = await stripState(page);
+      428 |   expect(state.right, JSON.stringify({ goals, strip })).toBe(true);
+    > 429 |   expect(goals!.x + goals!.width, JSON.stringify({ goals, strip })).toBeLessThanOrEqual(strip!.x + strip!.width - 16);
+          |                                                                     ^
+      430 | }
+      431 |
+      432 | test("at 800 px a tab reached by ArrowRight lands clear of the right fade", async ({ page }) => {
+        at expectGoalsClearOfFade (/Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/tests/my-settings-tabs.spec.ts:429:69)
+        at /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/tests/my-settings-tabs.spec.ts:447:3
+
+    Error Context: node_modules/.cache/personal-word-beta/T416-out/my-settings-tabs-at-800-px-c5775-nds-clear-of-the-right-fade/error-context.md
+
+  3 failed
+    tests/my-settings-tabs.spec.ts:99:1 › the Projects-page dialog shows the same tabs minus the ones that need a project 
+    tests/my-settings-tabs.spec.ts:432:1 › at 800 px a tab reached by ArrowRight lands clear of the right fade 
+    tests/my-settings-tabs.spec.ts:441:1 › at 800 px a clicked tab in the middle lands clear of the right fade 
+  4 skipped
+  24 passed (44.6s)

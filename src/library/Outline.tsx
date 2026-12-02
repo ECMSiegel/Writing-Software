@@ -1,7 +1,10 @@
-import type { CSSProperties, HTMLAttributes, KeyboardEvent, ReactNode, Ref } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { ChevronDown, ChevronRight, Folder as FolderIcon, Pin, Trash2 } from "lucide-react";
-import type { OutlineRow } from "./outline";
+import { formatCount as count, formatDate as date, type OutlineRow } from "./outline";
+import { keyboardMove } from "../components/dragReorder";
 import type { LibraryColumn, LibrarySort } from "../libraryPreferences";
+import { PropertyCell } from "./PropertyCell";
+import type { PropertyDef, PropertyValue } from "./properties";
 import { FolderNameInput } from "./LibraryFolders";
 import "./outline.css";
 
@@ -19,7 +22,7 @@ export type OutlineRowWiring = {
   rename?: (name: string | null, viaKey: boolean) => void;
 };
 
-const LABELS: Record<"name" | LibraryColumn, string> = {
+const LABELS: Record<"name" | Exclude<LibraryColumn, `prop:${string}`>, string> = {
   name: "Name",
   edited: "Edited",
   words: "Words",
@@ -27,11 +30,6 @@ const LABELS: Record<"name" | LibraryColumn, string> = {
   added: "Added",
 };
 
-const date = (value?: string) =>
-  value
-    ? new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
-    : "";
-const count = (n: number) => n.toLocaleString("en-US");
 const plural = (n: number, one: string) => `${count(n)} ${n === 1 ? one : one + "s"}`;
 
 /** One cell: the value only (the header labels it), with the full phrase as its label. */
@@ -43,11 +41,25 @@ function Cell({ column, value, label }: { column: LibraryColumn; value: string; 
   );
 }
 
-function cells(row: OutlineRow, columns: LibraryColumn[]): ReactNode[] {
-  return columns.map((column) => {
+function cells(
+  row: OutlineRow,
+  columns: LibraryColumn[],
+  properties: PropertyDef[],
+  dateStyle: "exact" | "relative",
+  onPropertyChange?: (projectId: string, propertyId: string, value: PropertyValue | undefined) => void,
+): ReactNode[] {
+  return columns.map((column, index) => {
+    if (column.startsWith("prop:")) {
+      const id = column.slice(5);
+      const property = properties.find((p) => p.id === id);
+      if (!property || row.kind === "folder")
+        return <span key={column} className="outline-cell col-prop" data-prop={id} style={{ gridColumn: `prop-${index}` }} />;
+      return <PropertyCell key={column} property={property} value={row.values?.[id]} projectTitle={row.project!.title}
+        style={{ gridColumn: `prop-${index}` }} onChange={(value) => onPropertyChange?.(row.project!.id, id, value)} />;
+    }
     if (row.kind === "folder") {
       const t = row.totals ?? { words: 0, projects: 0 };
-      if (column === "edited") return <Cell key={column} column={column} value={date(t.edited)} label={`Edited ${date(t.edited)}`} />;
+      if (column === "edited") return <Cell key={column} column={column} value={date(t.edited, dateStyle)} label={`Edited ${date(t.edited, dateStyle)}`} />;
       if (column === "words") return <Cell key={column} column={column} value={count(t.words)} label={plural(t.words, "word")} />;
       if (column === "sections") {
         const text = plural(t.projects, "project");
@@ -56,8 +68,8 @@ function cells(row: OutlineRow, columns: LibraryColumn[]): ReactNode[] {
       return <Cell key={column} column={column} value="" />;
     }
     const p = row.project!;
-    if (column === "edited") return <Cell key={column} column={column} value={date(p.updatedAt)} label={`Edited ${date(p.updatedAt)}`} />;
-    if (column === "added") return <Cell key={column} column={column} value={date(p.createdAt)} label={`Added ${date(p.createdAt)}`} />;
+    if (column === "edited") return <Cell key={column} column={column} value={date(p.updatedAt, dateStyle)} label={`Edited ${date(p.updatedAt, dateStyle)}`} />;
+    if (column === "added") return <Cell key={column} column={column} value={date(p.createdAt, dateStyle)} label={`Added ${date(p.createdAt, dateStyle)}`} />;
     const n = column === "words" ? p.wordCount : p.sectionCount;
     return (
       <Cell
@@ -71,7 +83,7 @@ function cells(row: OutlineRow, columns: LibraryColumn[]): ReactNode[] {
 }
 
 /** The sort each header column stands for; Name and Edited read A to Z / newest first at rest. */
-const ascendingAtRest = (sort: LibrarySort) => sort === "name";
+const ascendingAtRest = (sort: LibrarySort) => sort === "name" || sort.startsWith("prop:");
 
 /**
  * The Projects page outline (OB2): a header row, then `pinned` and `rows` drawn alike, every row on
@@ -83,11 +95,21 @@ export function Outline({
   pinned,
   rows,
   columns,
+  properties = [],
+  columnWidths = {},
   sort,
   reverse,
+  filters = {},
+  filterLabels = [],
+  onClearFilters,
+  clearFiltersLabel = "Clear all filters",
+  dateStyle = "exact",
   hasFolders,
   showPaths = false,
   onSort,
+  onResizeColumn,
+  onReorderColumn,
+  onPropertyChange,
   onHeaderMenu,
   renderRowProps,
   rootRef,
@@ -97,13 +119,24 @@ export function Outline({
   pinned: OutlineRow[];
   rows: OutlineRow[];
   columns: LibraryColumn[];
+  properties?: PropertyDef[];
+  columnWidths?: Record<string, number>;
+  dateStyle?: "exact" | "relative";
   sort: LibrarySort;
   reverse: boolean;
+  filters?: Record<string, string>;
+  /** Names of the columns that have a filter on, hidden ones too: shown above the list. */
+  filterLabels?: string[];
+  onClearFilters?: () => void;
+  clearFiltersLabel?: string;
   hasFolders: boolean;
   /** Search results: show each project's folder path ("-- Essays / Drafts") after its name. */
   showPaths?: boolean;
   onSort: (column: "name" | LibraryColumn) => void;
-  onHeaderMenu: (at: { x: number; y: number; viaKeyboard: boolean }) => void;
+  onResizeColumn?: (column: LibraryColumn, width: number) => void;
+  onReorderColumn?: (from: LibraryColumn, to: LibraryColumn) => void;
+  onPropertyChange?: (projectId: string, propertyId: string, value: PropertyValue | undefined) => void;
+  onHeaderMenu: (at: { x: number; y: number; viaKeyboard: boolean }, column: "name" | LibraryColumn) => void;
   renderRowProps: (row: OutlineRow) => OutlineRowWiring;
   /** The list root (`.outline.library-tree`): measured by drag and used to restore focus. */
   rootRef?: Ref<HTMLDivElement>;
@@ -111,12 +144,42 @@ export function Outline({
   /** Drawn under the list: the empty state, "No matching projects.", the context menu. */
   children?: ReactNode;
 }) {
+  // The real width of each header cell, for the resize handle (a column with no saved width is
+  // sized by the grid, not by a number we know).
+  const headerRef = useRef<HTMLDivElement>(null);
+  const resized = useRef(false);
+  const [measured, setMeasured] = useState<Record<string, number>>({});
+  const measure = useCallback(() => {
+    const next: Record<string, number> = {};
+    headerRef.current?.querySelectorAll<HTMLElement>("[data-col]").forEach((el) => {
+      next[el.dataset.col!] = Math.round(el.getBoundingClientRect().width);
+    });
+    setMeasured((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
+  }, []);
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(header);
+    return () => watch.disconnect();
+  }, [measure, rows.length, pinned.length]);
   const lead = hasFolders ? "[arrow] var(--slot) [icon] var(--icon-size)" : "[icon] var(--icon-size)";
+  // The deepest row's indent (.depth, one --slot per level) comes out of the name track, so its floor
+  // drops by that much; otherwise a deep row overflows the template and its columns sit a few px right.
+  const deepest = Math.max(0, ...[...pinned, ...rows].map((row) => row.depth));
   const tracks = (shown: LibraryColumn[]) =>
-    `${lead} [name] minmax(0, 1fr) ${shown.map((c) => `[${c}] var(--col-${c})`).join(" ")} [trash] var(--slot) [end]`;
+    `${lead} [name] minmax(max(0px, calc(var(--col-name) - ${deepest} * var(--slot))), 1fr) ${shown.map((c, i) => c.startsWith("prop:")
+      ? `[prop-${i}] var(--col-prop-${i}, var(--col-prop))`
+      : `[${c}] var(--col-${c})`).join(" ")} [trash] var(--slot) [end]`;
+  const widthVars = Object.fromEntries(columns.flatMap((column, i) => {
+    const width = columnWidths[column];
+    return width ? [[`--col-${column.startsWith("prop:") ? `prop-${i}` : column}`, `${width}px`]] : [];
+  }));
   const style = {
     "--outline-template": tracks(columns),
     "--outline-template-narrow": tracks(columns.filter((c) => c === "edited")),
+    ...widthVars,
   } as CSSProperties;
   const all = [...pinned, ...rows];
   // The band's own rows (OB6). Every pinned row in the band wears the pin mark in its icon slot (a
@@ -139,36 +202,115 @@ export function Outline({
     );
   };
 
-  const headerCell = (column: "name" | LibraryColumn) => {
+  const headerCell = (column: "name" | LibraryColumn, index = -1) => {
     const active = sort === column;
     const ascending = active && ascendingAtRest(sort) !== reverse;
     const arrow = active ? <span className="outline-sort-arrow" aria-hidden="true">{ascending ? "↑" : "↓"}</span> : null;
+    const property = column.startsWith("prop:") ? properties.find((p) => p.id === column.slice(5)) : undefined;
+    const label = column === "name" ? LABELS.name : property?.name ?? LABELS[column as Exclude<LibraryColumn, `prop:${string}`>];
+    const width = measured[column] || columnWidths[column] || 120;
     return (
       <div
         key={column}
         role="columnheader"
-        className={`outline-heading col-${column}`}
+        className={`outline-heading ${column.startsWith("prop:") ? "col-prop" : `col-${column}`}`}
+        data-prop={property?.id}
+        data-col={column}
+        data-filtered={filters[column]?.trim() ? "" : undefined}
+        style={column === "name" || !column.startsWith("prop:") ? undefined : { gridColumn: `prop-${index}` } as CSSProperties}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          onHeaderMenu({ x: event.clientX, y: event.clientY, viaKeyboard: false }, column);
+        }}
+        onDragOver={(event) => { if (column !== "name") event.preventDefault(); }}
+        onDrop={(event) => {
+          event.preventDefault();
+          const from = event.dataTransfer.getData("text/plain");
+          if (column !== "name" && from.length > 0)
+            onReorderColumn?.(from as LibraryColumn, column as LibraryColumn);
+        }}
         aria-sort={active ? (ascending ? "ascending" : "descending") : undefined}
       >
         <button
           type="button"
           className="outline-sort"
           data-active={active || undefined}
+          // Only the label drags a column, so the resize handle beside it is never taken as a drag.
+          draggable={column !== "name"}
+          onDragStart={(event) => {
+            if (column === "name") return;
+            event.dataTransfer.setData("text/plain", column);
+            event.dataTransfer.effectAllowed = "move";
+          }}
           onClick={() => onSort(column)}
           onKeyDown={(e) => {
+            const dir = column !== "name" && index >= 0 ? keyboardMove(e, "x") : 0;
+            if (dir) {
+              // Keyboard way to reorder: Option+Left/Right swaps this column with its neighbour.
+              const neighbour = columns[index + dir];
+              e.preventDefault();
+              if (neighbour) {
+                onReorderColumn?.(column as LibraryColumn, neighbour);
+                requestAnimationFrame(() =>
+                  headerRef.current?.querySelector<HTMLElement>(`[data-col="${CSS.escape(column)}"] .outline-sort`)?.focus());
+              }
+              return;
+            }
             if ((e.shiftKey && e.key === "F10") || e.key === "ContextMenu") {
               e.preventDefault();
               const r = e.currentTarget.getBoundingClientRect();
-              onHeaderMenu({ x: r.left, y: r.bottom, viaKeyboard: true });
+              onHeaderMenu({ x: r.left, y: r.bottom, viaKeyboard: true }, column);
             }
           }}
         >
           <span className="outline-sort-label cluster gap-2">
             {column !== "name" && arrow}
-            {LABELS[column]}
+            {label}
+            {!!filters[column]?.trim() && <span className="outline-filter-mark" aria-label="Filter on">●</span>}
             {column === "name" && arrow}
           </span>
         </button>
+        {column !== "name" && onResizeColumn && <button
+          type="button"
+          className="outline-resize"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={`Resize ${label} column`}
+          aria-valuenow={width}
+          onClick={(event) => {
+            // A click that did not drag is a click on the header it landed in: the edge is 4 px
+            // inside this header and 4 px into the next one.
+            if (resized.current) return;
+            const edge = event.currentTarget.parentElement!.getBoundingClientRect().right;
+            const target = event.clientX <= edge ? column : columns[index + 1];
+            if (target) onSort(target);
+          }}
+          onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            resized.current = false;
+            event.currentTarget.dataset.startX = String(event.clientX);
+            event.currentTarget.dataset.startWidth = String(event.currentTarget.parentElement?.getBoundingClientRect().width ?? width);
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerUp={(event) => {
+            const startX = Number(event.currentTarget.dataset.startX);
+            const startWidth = Number(event.currentTarget.dataset.startWidth);
+            if (Number.isFinite(startX) && Number.isFinite(startWidth) && Math.abs(event.clientX - startX) > 2) {
+              resized.current = true;
+              onResizeColumn(column as LibraryColumn, Math.max(64, Math.min(600, startWidth + event.clientX - startX)));
+            }
+            delete event.currentTarget.dataset.startX;
+            delete event.currentTarget.dataset.startWidth;
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+              event.preventDefault();
+              const direction = event.key === "ArrowRight" ? 1 : -1;
+              onResizeColumn(column as LibraryColumn, Math.max(64, Math.min(600, width + direction * 8)));
+            }
+          }}
+        />}
       </div>
     );
   };
@@ -218,7 +360,7 @@ export function Outline({
         ) : (
           nameCell(row, f.name, "folder-name")
         )}
-        {cells(row, columns)}
+        {cells(row, columns, properties, dateStyle, onPropertyChange)}
       </div>
     );
   };
@@ -242,8 +384,8 @@ export function Outline({
         <button type="button" className="outline-open emph-row row-label" onClick={wiring.onActivate}>
           {bandPinned.has(row.key) && pinMark()}
           {nameCell(row, p.title, "project-name emph-label")}
-          {cells(row, columns)}
         </button>
+        {cells(row, columns, properties, dateStyle, onPropertyChange)}
         <button
           type="button"
           className="delete-entry icon-grow slot flush-end"
@@ -264,17 +406,24 @@ export function Outline({
 
   return (
     <div {...rootAttrs} ref={rootRef} className="outline library-tree" style={style}>
+      {all.length > 0 && filterLabels.length > 0 && (
+        <div className="outline-filter-note cluster gap-2" role="status">
+          <span>Filtered by {filterLabels.join(", ")}</span>
+          <button type="button" className="text-action" onClick={onClearFilters}>{clearFiltersLabel}</button>
+        </div>
+      )}
       {all.length > 0 && (
         <div
+          ref={headerRef}
           className="outline-header row"
           role="row"
           onContextMenu={(e) => {
             e.preventDefault();
-            onHeaderMenu({ x: e.clientX, y: e.clientY, viaKeyboard: false });
+            onHeaderMenu({ x: e.clientX, y: e.clientY, viaKeyboard: false }, "name");
           }}
         >
           {headerCell("name")}
-          {columns.map(headerCell)}
+          {columns.map((column, index) => headerCell(column, index))}
         </div>
       )}
       {/* With pins: the band, then the list straight under it, one row rule between them. */}

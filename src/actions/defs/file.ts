@@ -3,7 +3,7 @@ import { defineAction } from "../core";
 defineAction({ id: "save", label: "Save", group: "File", where: "app", order: 10,
   defaultChord: { key: "s", meta: true }, run: (ctx) => ctx.app.save() });
 defineAction({ id: "snapshot", label: "Take snapshot", group: "File", where: "app", order: 20,
-  defaultChord: { key: "s", meta: true, shift: true },
+  defaultChord: { key: "s", meta: true, alt: true },
   enabled: (ctx) => !!ctx.project, run: (ctx) => ctx.app.askSnapshot() });
 defineAction({ id: "exportDocument", label: "Export", menuLabel: "Export...", group: "File", where: "app", order: 30,
   defaultChord: { key: "e", meta: true, shift: true },

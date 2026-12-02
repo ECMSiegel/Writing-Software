@@ -20,11 +20,11 @@
   "created_by": "agent-b307",
   "created_at": "2026-11-11T00:12:07+00:00",
   "claimed_at": null,
-  "updated_at": "2026-11-11T19:24:11+00:00",
+  "updated_at": "2026-12-02T04:02:17+00:00",
   "handoff": {
-    "by": "agent-e8b8",
-    "at": "2026-11-11T19:24:11+00:00",
-    "text": "DONE (agent-e8b8, r2, CLAIMED): review S1-S3 fixed in src/editor/blankClick.ts (import Selection line 3; ignore list line ~14; nearest-text move before TextSelection ~lines 37-44) + 5 new tests in src/editor/blankClick.test.ts, each shown failing first (S3 via scale!==1 -> true mutation, reverted). Unit 1250 passed; tsc clean; Chromium w9-blank-click+footnotes+pages-gap 18 passed (port 1438). New measure-only native phase w9-zoom-probes in tests/native-smoke.js (~lines 1110-1330, dispatch near the w9-blank-click branch): S4 REAL (table menu does not open at 1.25/1.5), S5 not reproduced, S6 REAL at 1.5 with the gap low in the window (caret to page 2). Native blank-click 24/24 and fonts pass on smoke binary 72c13ba4. Release app rebuilt: src-tauri/target/release/bundle/macos/Personal Word.app, folio sha256 2586aeee2b80906d90ef6d62ecf0bbab9632b329b2ede2f2e6c468e287c5a752 (14:23), not launched. Record: VALIDATION.md \"Native run r2 (2026-11-11)\", NATIVE.md r2, HANDOFF.md top.\nNEXT (first action): the coordinator/owner decides on S4 (src/Writer.tsx:687-691 posAtDOM(cell,0) fallback) and S6 (src/editor/pagination.ts:532-534 rects x totalZoom) fixes as proposed in VALIDATION.md r2; prove each with `python3 node_modules/.cache/personal-word-beta/w9-n/w9-native.py zoom` after a smoke build (touch src-tauri/src/lib.rs first). Then the human checks at the Mac (VALIDATION.md tables).\nDO NOT REDO: Part 1 fixes and tests; the r2 native probes and rechecks; the release build.\ndocs/agent-work/2026-11-10-ui-wave-9/NATIVE.md: uncommitted edits\ntests/native-smoke.js: uncommitted edits\nsrc/editor/blankClick.ts: uncommitted edits\nsrc/editor/blankClick.test.ts: uncommitted edits\ndocs/agent-work/2026-11-10-ui-wave-9/VALIDATION.md: uncommitted edits\nHANDOFF.md: uncommitted edits"
+    "by": "agent-9914",
+    "at": "2026-12-02T04:02:17+00:00",
+    "text": "released"
   },
   "review": null,
   "log": [
@@ -69,6 +69,36 @@
       "agent": "agent-e8b8",
       "event": "handoff",
       "note": "DONE (agent-e8b8, r2, CLAIMED): review S1-S3 fixed in src/editor/blankClick.ts (import Selection line 3; ignore list line ~14; nearest-text move before TextSelection ~lines 37-44) + 5 new tests in src/editor/blankClick.test.ts, each shown failing first (S3 via scale!==1 -> true mutation, reverted). Unit 1250 passed; tsc clean; Chromium w9-blank-click+footnotes+pages-gap 18 passed (port 1438). New measure-only native phase w9-zoom-probes in tests/native-smoke.js (~lines 1110-1330, dispatch near the w9-blank-click branch): S4 REAL (table menu does not open at 1.25/1.5), S5 not reproduced, S6 REAL at 1.5 with the gap low in the window (caret to page 2). Native blank-click 24/24 and fonts pass on smoke binary 72c13ba4. Release app rebuilt: src-tauri/target/release/bundle/macos/Personal Word.app, folio sha256 2586aeee2b80906d90ef6d62ecf0bbab9632b329b2ede2f2e6c468e287c5a752 (14:23), not launched. Record: VALIDATION.md \"Native run r2 (2026-11-11)\", NATIVE.md r2, HANDOFF.md top.\nNEXT (first action): the coordinator/owner decides on S4 (src/Writer.tsx:687-691 posAtDOM(cell,0) fallback) and S6 (src/editor/pagination.ts:532-534 rects x totalZoom) fixes as proposed in VALIDATION.md r2; prove each with `python3 node_modules/.cache/personal-word-beta/w9-n/w9-native.py zoom` after a smoke build (touch src-tauri/src/lib.rs first). Then the human checks at the Mac (VALIDATION.md tables).\nDO NOT REDO: Part 1 fixes and tests; the r2 native probes and rechecks; the release build.\ndocs/agent-work/2026-11-10-ui-wave-9/NATIVE.md: uncommitted edits\ntests/native-smoke.js: uncommitted edits\nsrc/editor/blankClick.ts: uncommitted edits\nsrc/editor/blankClick.test.ts: uncommitted edits\ndocs/agent-work/2026-11-10-ui-wave-9/VALIDATION.md: uncommitted edits\nHANDOFF.md: uncommitted edits"
+    },
+    {
+      "at": "2026-12-02T03:55:37+00:00",
+      "agent": "agent-6ce1",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T03:55:43+00:00",
+      "agent": "agent-6ce1",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T03:56:16+00:00",
+      "agent": "agent-6ce1",
+      "event": "handoff",
+      "note": "Owner requested release to take another open task."
+    },
+    {
+      "at": "2026-12-02T03:57:42+00:00",
+      "agent": "agent-9914",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:02:17+00:00",
+      "agent": "agent-9914",
+      "event": "handoff",
+      "note": "released"
     }
   ]
 }

@@ -10,11 +10,11 @@ const inverted = (name: string) => {
   const parts = name.trim().split(/\s+/);
   return parts.length < 2 ? name : `${parts.pop()}, ${parts.join(" ")}`;
 };
-function authors(s: Source, bib = false, short = false): string {
-  const structured = s.creators?.filter((creator) => creator.role === "author");
+function authors(s: Source, bib = false, short = false, role: "author" | "editor" = "author", serial = false): string {
+  const structured = s.creators?.filter((creator) => creator.role === role);
   const a = structured?.length
     ? structured.map(naturalName)
-    : s.authors.filter(Boolean);
+    : role === "author" ? s.authors.filter(Boolean) : [];
   const shortName = (index: number) => structured?.[index]
     ? structured[index].literal || structured[index].family || structured[index].given || ""
     : surname(a[index]);
@@ -31,11 +31,14 @@ function authors(s: Source, bib = false, short = false): string {
   const names = bib ? [firstInverted, ...a.slice(1, a.length > 6 ? 3 : 6)] : a;
   return (
     names
-      .join(names.length === 2 ? " and " : ", ")
+      .join(names.length === 2 ? (serial ? ", and " : " and ") : ", ")
       .replace(/, ([^,]+)$/, names.length > 2 ? ", and $1" : ", $1") +
     (bib && a.length > 6 ? ", et al." : "")
   );
 }
+/** The name a source leads with: its authors, or for a book with no author its editors (Chicago 18 puts the editor first). Used by the note printer and the bibliography sort, so they agree. */
+const leadingName = (s: Source, bib = false, short = false, serial = false) =>
+  authors(s, bib, short, "author", serial) || (s.kind === "book" ? authors(s, bib, short, "editor", serial) : "");
 const endPeriod = (text: string) => (text.endsWith(".") ? text : text + ".");
 const namesForRole = (s: Source, role: string) => (s.creators ?? [])
   .filter((creator) => creator.role === role)
@@ -59,7 +62,7 @@ const chapterCitationParts = (
   const container = s.container?.trim();
   const publisher = s.publisher?.trim();
   const year = s.year?.trim();
-  const author = authors(s, mode === "bibliography", mode === "short");
+  const author = authors(s, mode === "bibliography", mode === "short", "author", mode === "bibliography");
   // This automatic formatter intentionally covers the reviewed, print edited-book example only.
   if (!author || !editors.length || !container || !publisher || !year || s.doi || s.url || s.edition?.trim()) return null;
   const title = mode === "short" ? shortTitle(s).trim() || s.title : s.title;
@@ -158,7 +161,7 @@ const qualifiedSourceCitation = (
     const year = s.year?.trim() ?? "";
     const institution = s.institution?.trim() ?? "";
     if (csl.type !== "thesis" || rawText(s, "genre") !== "PhD diss." || archive !== "ProQuest" || !number || !/^\d{4}$/.test(year) || !institution || s.doi || s.url) return null;
-    const displayName = bib ? authors(s, true, false) : mode === "short" ? authors(s, false, true) : author;
+    const displayName = bib ? authors(s, true, false, "author", true) : mode === "short" ? authors(s, false, true) : author;
     if (!displayName) return null;
     return [{ text: bib
       ? `${endPeriod(displayName)} ${quote(title, ".")} PhD diss., ${institution}, ${year}. ProQuest (${number}).`
@@ -171,7 +174,7 @@ const qualifiedSourceCitation = (
     const container = s.container?.trim() ?? "";
     const date = s.publishedDate?.trim() ?? "";
     if (csl.type !== "article-newspaper" || !container || !validIsoDate(date) || !validHttpUrl(s.url) || s.doi) return null;
-    const displayName = bib ? authors(s, true, false) : mode === "short" ? authors(s, false, true) : author;
+    const displayName = bib ? authors(s, true, false, "author", true) : mode === "short" ? authors(s, false, true) : author;
     if (!displayName) return null;
     const formattedDate = chicagoDate(date);
     if (bib) return [
@@ -194,7 +197,7 @@ const qualifiedSourceCitation = (
     const interviewers = namesForRole(s, "interviewer");
     const duration = rawText(s, "dimensions");
     if (csl.type !== "interview" || rawText(s, "medium") !== "audio" || !/^\d{1,2}:[0-5]\d$/.test(duration) || interviewers.length !== 1 || !container || !publisher || !validIsoDate(date) || !validHttpUrl(s.url) || s.doi || (mode === "full" && locator.trim())) return null;
-    const displayName = bib ? authors(s, true, false) : mode === "short" ? authors(s, false, true) : author;
+    const displayName = bib ? authors(s, true, false, "author", true) : mode === "short" ? authors(s, false, true) : author;
     if (!displayName) return null;
     const formattedDate = chicagoDate(date);
     if (bib) return [
@@ -217,7 +220,7 @@ const qualifiedSourceCitation = (
     const event = s.event?.trim() || genre;
     const duration = rawText(s, "dimensions");
     if (csl.type !== "speech" || genre !== "TED Talk" || rawText(s, "medium") !== "video" || !/^[1-9]\d* min\., (?:[0-5]?\d) sec\.$/.test(duration) || !eventPlace || !eventDate || !validHttpUrl(s.url) || s.doi || (mode === "full" && locator.trim())) return null;
-    const displayName = bib ? authors(s, true, false) : mode === "short" ? authors(s, false, true) : author;
+    const displayName = bib ? authors(s, true, false, "author", true) : mode === "short" ? authors(s, false, true) : author;
     if (!displayName) return null;
     return [{ text: bib
       ? `${endPeriod(displayName)} ${quote(title, ".")} ${event}, ${eventPlace}, ${eventDate}. Video, ${duration} ${s.url!.trim()}.`
@@ -267,7 +270,18 @@ export function citationParts(
     return chapterCitationParts(s, mode, locator) ?? manualRequired(s, mode);
   const bib = mode === "bibliography",
     short = mode === "short";
-  const a = authors(s, bib, short);
+  // A journal's name is its journal field, or the container title when only that is filled in.
+  const journalName = s.journal?.trim() ? s.journal : s.container ?? "";
+  if (s.kind === "journal" && !short && !journalName.trim()) return manualRequired(s, mode);
+  // The plain year wins; publishedDate supplies the year only when it is empty.
+  const year = s.year || /^\d{4}/.exec(s.publishedDate?.trim() ?? "")?.[0] || "";
+  // Bibliography entries with two names use a comma before "and" (inverted first name); notes do not.
+  let a = leadingName(s, bib, short, bib);
+  // A book with an author and an editor prints the editor: "ed. John Editor" in notes, "Edited by" in bibliography.
+  const editors = s.kind === "book" ? namesForRole(s, "editor") : [];
+  const withEditor = editors.length > 0 && !!authors(s, bib, short);
+  // A book with an editor and no author starts with the editor (Chicago 18: "Jane Smith, ed.").
+  if (a && !authors(s, bib, short) && !short) a = `${a}, ${namesForRole(s, "editor").length > 1 ? "eds." : "ed."}`;
   const parts: CitationPart[] = [];
   if (a) parts.push({ text: bib ? endPeriod(a) + " " : a + ", " });
   const title = s.title || "[Untitled source]";
@@ -293,30 +307,48 @@ export function citationParts(
     });
     return parts;
   }
-  if (s.kind === "book")
+  if (s.kind === "book") {
+    // With neither publisher nor year there are no parentheses and no stray full stop.
+    const pubYear = [s.publisher, year].filter(Boolean).join(", ");
+    const edited = withEditor ? `Edited by ${joinNames(editors)}` : "";
+    // A title ending in ? or ! takes no full stop before what follows.
+    const sep = /[?!]$/.test(title) ? " " : ". ";
     parts.push({
       text: bib
-        ? `. ${[s.publisher, s.year].filter(Boolean).join(", ")}`
-        : ` (${[s.publisher, s.year].filter(Boolean).join(", ")})`,
-    });
-  if (s.kind === "journal") {
-    parts.push({ text: bib ? ". " : ", " });
-    parts.push({ text: s.journal ?? "", italic: true });
-    parts.push({
-      text: `${s.volume ? " " + s.volume : ""}${s.issue ? ", no. " + s.issue : ""}${s.year ? " (" + s.year + ")" : ""}${(bib ? s.pages : locator) ? ": " + (bib ? s.pages : locator) : ""}`,
+        ? pubYear ? `${sep}${edited ? edited + ". " : ""}${pubYear}` : edited ? `${sep}${edited}` : ""
+        : `${withEditor ? `, ed. ${joinNames(editors)}` : ""}${pubYear ? ` (${pubYear})` : ""}`,
     });
   }
-  if (s.kind === "website")
+  if (s.kind === "journal") {
+    parts.push({ text: bib ? ". " : ", " });
+    parts.push({ text: journalName, italic: true });
     parts.push({
-      text: `${bib ? ". " : ", "}${[s.website, s.year ? chicagoDate(s.year) : s.accessed && "accessed " + chicagoDate(s.accessed)].filter(Boolean).join(", ")}`,
+      text: `${s.volume ? " " + s.volume : ""}${s.issue ? ", no. " + s.issue : ""}${year ? " (" + year + ")" : ""}${(bib ? s.pages : locator) ? ": " + (bib ? s.pages : locator) : ""}`,
     });
+  }
+  if (s.kind === "website") {
+    // A website with no site name, date or access date gets no empty slot.
+    const dated = s.year || s.publishedDate?.trim() ? chicagoDate(s.year || s.publishedDate!.trim()) : "";
+    const accessed = s.accessed ? chicagoDate(s.accessed) : "";
+    // Chicago 18 bibliography: an access date with no other date is its own capitalised sentence.
+    const websiteText = bib && !dated && accessed
+      ? `${s.website?.trim() ? s.website.trim() + (/[.?!]$/.test(s.website.trim()) ? " " : ". ") : ""}Accessed ${accessed}`
+      : [s.website, dated || (s.accessed && "accessed " + accessed)].filter(Boolean).join(", ");
+    if (websiteText) parts.push({ text: `${bib ? ". " : ", "}${websiteText}` });
+  }
   if (s.kind === "book" && !bib && locator)
     parts.push({ text: ", " + locator });
-  if (link(s)) parts.push({ text: (bib ? ". " : ", ") + link(s) });
+  // A part that already ends in a full stop ("n.d.") is followed by the URL after a space, not a second full stop.
+  const linkSeparator = bib ? (/[.?!]$/.test(parts[parts.length - 1].text) ? " " : ". ") : ", ";
+  if (link(s)) parts.push({ text: linkSeparator + link(s) });
+  // The closing full stop goes in before the quote loop, so a quoted last part can take it inside the quotes.
+  parts.push({ text: "." });
   if (s.kind !== "book") {
-    for (let i = 1; i < parts.length; i++) {
+    // Starts at the first part so a quoted title with no author still takes its punctuation inside the quote.
+    for (let i = 0; i < parts.length; i++) {
       if (parts[i].text.startsWith("“") && parts[i + 1]?.text.match(/^[.,]/)) {
-        const punctuation = parts[i + 1].text[0];
+        // A title ending in ? or ! keeps its own mark; Chicago drops the comma or full stop after it.
+        const punctuation = /[?!]”$/.test(parts[i].text) ? "" : parts[i + 1].text[0];
         parts[i] = {
           ...parts[i],
           text: parts[i].text.replace(/”$/, punctuation + "”"),
@@ -324,8 +356,10 @@ export function citationParts(
         parts[i + 1] = { ...parts[i + 1], text: parts[i + 1].text.slice(1) };
       }
     }
+  } else if (/[?!]$/.test(parts.slice(0, -1).map((p) => p.text).join(""))) {
+    // A book title ending in ? or ! takes no closing full stop.
+    parts[parts.length - 1] = { ...parts[parts.length - 1], text: "" };
   }
-  parts.push({ text: "." });
   return parts.map((p, i) =>
     i === parts.length - 2 ? { ...p, text: p.text.replace(/[.]$/, "") } : p,
   );
@@ -372,13 +406,18 @@ export function footnoteText(note: Footnote, data: ResearchData, form?: Resolved
 export function bibliography(data: ResearchData) {
   return [...data.sources]
     .sort((a, b) =>
-      (authors(a, true) || a.title).localeCompare(authors(b, true) || b.title),
+      (leadingName(a, true) || a.title).localeCompare(leadingName(b, true) || b.title),
     )
-    .map((s) => ({
-      id: s.id,
-      parts: citationParts(s, "bibliography"),
-      text: s.manualBibliography?.trim() ? s.manualBibliography : end(formatCitation(s, "bibliography")),
-    }));
+    .map((s) => {
+      const parts = citationParts(s, "bibliography");
+      const printed = parts.map((p) => p.text).join("");
+      return {
+        id: s.id,
+        parts,
+        // A manual-required placeholder is exported exactly as the Bibliography page shows it (no added full stop).
+        text: s.manualBibliography?.trim() ? s.manualBibliography : manualPlaceholders.has(parts) ? printed : end(printed),
+      };
+    });
 }
 export const citationGuidance = {
   citation:

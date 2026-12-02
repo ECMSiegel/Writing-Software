@@ -5,6 +5,7 @@ import {
   LIBRARY_KEY,
   LIBRARY_SORTS,
   type LibraryPreferences,
+  liveView,
   readLibraryPreferences,
   writeLibraryPreferences,
 } from "./libraryPreferences";
@@ -48,6 +49,10 @@ describe("library preferences", () => {
   it("reads a saved Custom sort and the sort it falls back to", () => {
     const raw = JSON.stringify({ sort: "custom", fallbackSort: "added", reverse: false });
     expect(readLibraryPreferences(store(raw))).toEqual({ ...defaults, sort: "custom", fallbackSort: "added" });
+  });
+  it("reads property sorts without treating them as built-in fallback sorts", () => {
+    const raw = JSON.stringify({ sort: "prop:status", fallbackSort: "name" });
+    expect(readLibraryPreferences(store(raw))).toEqual({ ...defaults, sort: "prop:status", fallbackSort: "name" });
   });
   it("falls back per field for bad values", () => {
     const raw = JSON.stringify({ sort: "size", reverse: "yes", foldersFirst: 1, columns: "words" });
@@ -126,5 +131,39 @@ describe("library preferences", () => {
     writeLibraryPreferences({ setItem: (_k: string, v: string) => { text = v; } }, prefs);
     expect(JSON.parse(text)[field]).toEqual(value);
     expect(readLibraryPreferences(store(text))).toEqual(prefs);
+  });
+});
+
+describe("liveView", () => {
+  const saved = (over: Partial<LibraryPreferences>): LibraryPreferences => ({ ...readLibraryPreferences(store(null)), ...over });
+  const prefs = saved({
+    sort: "prop:gone",
+    fallbackSort: "words",
+    columns: ["edited", "prop:gone", "prop:here", "added"],
+    filters: { "prop:gone": "x", "prop:here": "y", words: "3" },
+  });
+
+  it("drops property columns, filters and a sort whose column no longer exists", () => {
+    const view = liveView(prefs, ["here"], true);
+    expect(view.columns).toEqual(["edited", "prop:here", "added"]);
+    expect(view.filters).toEqual({ "prop:here": "y", words: "3" });
+    expect(view.sort).toBe("words");
+  });
+
+  it("ignores every property filter until the library has been read", () => {
+    const view = liveView(prefs, [], false);
+    expect(view.filters).toEqual({ words: "3" });
+    expect(view.columns).toEqual(["edited", "added"]);
+  });
+
+  it("does not change the saved preferences", () => {
+    const copy = JSON.stringify(prefs);
+    liveView(prefs, [], true);
+    expect(JSON.stringify(prefs)).toBe(copy);
+  });
+
+  it("returns the same object when nothing is stale", () => {
+    const fine = saved({ columns: ["edited"], filters: { words: "1" }, sort: "name" });
+    expect(liveView(fine, [], true)).toBe(fine);
   });
 });

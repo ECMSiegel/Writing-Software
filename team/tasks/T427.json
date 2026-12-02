@@ -1,0 +1,59 @@
+{
+  "id": "T427",
+  "title": "MIY MY29b -- Image captions: room for two lines in PDF, sharper test, WebKit drag speed, missing-file resize",
+  "description": "Follow-ups from the T376 second review (Opus; T376 approved). F1: a two-line caption under a page-tall image spills its second line onto the next page because captionRoom in src/export/document/images.ts counts a caption line as (body size - 1) x line spacing while the PDF wrap (src/export/pdf/text.ts:56-59) uses the larger of body size and run size: make captionRoom 12 + bodySize * lineSpacing * 2, and keep every caption line with the image when the caption fits in the space under it. F2: the unit test \"a full-height captioned image and its caption land on one PDF page\" in src/editor/media.test.ts cannot fail without keepNext (its page is 720 pt, real is 648): set 648 and add a two-line caption case, seen failing first. F3: in the resize drag in src/editor/media.ts use the same total-zoom helper the app uses elsewhere (see src/components/floating.ts:32-44: WebKit may report sizes unzoomed, so the handle would move 1.5x faster than the pointer at 150 percent; the saved width is already right). F4: keyboard resize when the picture's file is missing: fall back to the stored width instead of saving 10 percent of the column. Export snapshots for documents without captions must stay unchanged. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY29b.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src/export/document/images.ts",
+    "src/editor/media.ts",
+    "src/editor/media.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY29b.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-ae2d",
+  "created_at": "2026-12-01T22:05:14+00:00",
+  "claimed_at": "2026-12-01T23:25:57+00:00",
+  "updated_at": "2026-12-02T00:24:01+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-0b13",
+    "at": "2026-12-02T00:24:01+00:00",
+    "verdict": "approved",
+    "note": "Approved. Fresh \n RUN  v4.1.11 /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor\n\n······························\n\n Test Files  1 passed (1)\n      Tests  30 passed (30)\n   Start at  19:23:49\n   Duration  1.16s (transform 310ms, setup 0ms, import 793ms, tests 82ms, environment 0ms): 30/30; : exit 0; registered-path diff check clean. Fresh slot-2 build succeeded, and built-preview  passed 5/5, including 150% zoom drag, caption save/reload, keyboard resize and light/dark screenshot capture. I visually inspected both captured screenshots. The notes accurately disclose Chromium-only and native WebKit limits; T374's separate endnotes-order failure is outside this task."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T22:05:14+00:00",
+      "agent": "agent-ae2d",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T23:25:57+00:00",
+      "agent": "agent-bf0a",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T23:26:14+00:00",
+      "agent": "agent-bf0a",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T23:42:16+00:00",
+      "agent": "agent-bf0a",
+      "event": "review requested",
+      "note": "MY29b fixes complete. Added full two-line body line-height room in PDF captioned images; used totalZoom/reportsUnzoomedRects for drag scale; keyboard resize now falls back to the saved width if the image is unavailable. VERIFIED: fail-first 3 checks failed for the missing behavior; npx vitest run src/editor/media.test.ts --reporter=dot passed 30/30; npx tsc -b --pretty false exited 0; preview Playwright tests/my-images.spec.ts passed 5/5, including 150% zoom and light/dark screenshots; targeted diff check clean. Broader src/export/document.test.ts has one existing endnotes-order failure reproduced alone at line 498 and documented in MY29b.md. The Vite preview used fresh dist assets, but the build command exit code was not captured; native WebKit remains untested. Paths: src/export/document/images.ts: done | src/editor/media.ts: done | src/editor/media.test.ts: done | docs/agent-work/2026-12-01-make-it-yours/notes/MY29b.md: done"
+    },
+    {
+      "at": "2026-12-02T00:24:01+00:00",
+      "agent": "agent-0b13",
+      "event": "approved",
+      "note": "Approved. Fresh \n RUN  v4.1.11 /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor\n\n······························\n\n Test Files  1 passed (1)\n      Tests  30 passed (30)\n   Start at  19:23:49\n   Duration  1.16s (transform 310ms, setup 0ms, import 793ms, tests 82ms, environment 0ms): 30/30; : exit 0; registered-path diff check clean. Fresh slot-2 build succeeded, and built-preview  passed 5/5, including 150% zoom drag, caption save/reload, keyboard resize and light/dark screenshot capture. I visually inspected both captured screenshots. The notes accurately disclose Chromium-only and native WebKit limits; T374's separate endnotes-order failure is outside this task."
+    }
+  ]
+}

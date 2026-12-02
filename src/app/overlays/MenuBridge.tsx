@@ -1,0 +1,90 @@
+import { useEffect, useRef } from "react";
+import type { Editor } from "@tiptap/core";
+import { allActions, runAction } from "../../actions/registry";
+import type { AppContext } from "../../actions/context";
+import { buildMenuModel, createMenuSender, observeMenuEditor } from "../../actions/menuModel";
+import { defineOverlay } from "../overlays";
+import { onMenuClick, setAppMenu } from "../../native/menu";
+import { useShortcutOverrides } from "../../shortcuts/store";
+
+function MenuBridge({ ctx }: { ctx: AppContext }) {
+  const shortcuts = useShortcutOverrides();
+  const currentContext = useRef(ctx);
+  currentContext.current = ctx;
+  // One sender for the life of the bridge: it skips a model equal to the last one it sent.
+  const sender = useRef<ReturnType<typeof createMenuSender> | undefined>(undefined);
+  sender.current ??= createMenuSender(setAppMenu);
+  const requestRefresh = useRef<() => void>(() => {});
+  useEffect(() => {
+    let observed: Editor | null = null;
+    let detachEditor: (() => void) | undefined;
+    let poll: number | undefined;
+    let frame: number | null = null;
+    const refresh = () => {
+      sender.current!(buildMenuModel(allActions(), currentContext.current));
+    };
+    const scheduleRefresh = () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        refresh();
+      });
+    };
+    requestRefresh.current = scheduleRefresh;
+    const attachCurrentEditor = () => {
+      const editor = currentContext.current.editor ?? null;
+      if (editor === observed) return;
+      detachEditor?.();
+      observed = editor;
+      detachEditor = editor
+        ? observeMenuEditor(editor, scheduleRefresh)
+        : undefined;
+      scheduleRefresh();
+    };
+    const editorStateChanged = () => {
+      attachCurrentEditor();
+      scheduleRefresh();
+    };
+
+    // The writer registers its editor ref without rendering App. Catch that mount, then follow
+    // transactions so native menu state tracks selection and formatting changes.
+    let attempts = 0;
+    const findEditor = () => {
+      attachCurrentEditor();
+      if (!observed && currentContext.current.project && attempts++ < 100)
+        poll = window.setTimeout(findEditor, 50);
+    };
+    document.addEventListener("focusin", editorStateChanged);
+    document.addEventListener("selectionchange", editorStateChanged);
+    findEditor();
+
+    return () => {
+      document.removeEventListener("focusin", editorStateChanged);
+      document.removeEventListener("selectionchange", editorStateChanged);
+      if (poll !== undefined) window.clearTimeout(poll);
+      if (frame !== null) cancelAnimationFrame(frame);
+      detachEditor?.();
+      requestRefresh.current = () => {};
+    };
+  }, [shortcuts]);
+  // Every App render may change what is enabled: rebuild the (cheap) model, but the native menu
+  // is only touched when the model really differs.
+  useEffect(() => requestRefresh.current());
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void onMenuClick((id) => runAction(id, currentContext.current)).then(
+      (unlisten) => {
+        if (cancelled) unlisten();
+        else stop = unlisten;
+      },
+    );
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, []);
+  return null;
+}
+
+defineOverlay({ id: "menuBridge", render: (ctx) => <MenuBridge ctx={ctx} /> });

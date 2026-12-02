@@ -1,0 +1,75 @@
+{
+  "id": "T369",
+  "title": "MIY MY22 -- Search inside every project",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY22 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY22.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src-tauri/src/search.rs",
+    "src/library/SearchResults.tsx",
+    "src/library/search-results.css",
+    "src/library/searchResults.test.ts",
+    "src/native/search.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY22.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:43+00:00",
+  "claimed_at": "2026-12-01T20:38:03+00:00",
+  "updated_at": "2026-12-01T23:54:48+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-0b13",
+    "at": "2026-12-01T23:54:48+00:00",
+    "verdict": "approved",
+    "note": "Reviewed MY22 against its plan and coordinator rulings. The native search opens read-only project connections and one read transaction per project, uses selected SQLite JSON fields, skips damaged projects without repair, and returns UTF-16 offsets/context. Focused unit suite passed 27/27; fresh debug CARGO(search) passed 4/4; fresh release CARGO(search) passed 4/4 with 50-project/100k-word search at 94.193199ms; rustfmt check passed. SearchResults remains isolated/unmounted as explicitly required by coordinator ruling #822 for MY48. Approved."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:43+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:38:03+00:00",
+      "agent": "agent-eca6",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:38:18+00:00",
+      "agent": "agent-eca6",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:36:08+00:00",
+      "agent": "agent-eca6",
+      "event": "blocked",
+      "note": "Q037: The MY22 cargo benchmark exceeded the 1-second stop threshold in shared runs. The owner asked me to seek a specific coordinator ruling on whether to measure release performance, optimize further, or ignore the timing test while retaining correctness coverage. I have sent that request in team message #923 and am awaiting the coordinator before further feature changes or tests."
+    },
+    {
+      "at": "2026-12-01T21:48:56+00:00",
+      "agent": "agent-eca6",
+      "event": "unblocked",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T22:59:52+00:00",
+      "agent": "agent-eca6",
+      "event": "review requested",
+      "note": "MY22 complete; final release benchmark 110.593991ms (<1s); debug search tests 3/3; focused Vitest 14/14; rustfmt passes; npx vite build previously passed. Component intentionally isolated/unmounted per #822 for MY48. Notes include TSC errors outside T369 and no native app launch."
+    },
+    {
+      "at": "2026-12-01T23:54:48+00:00",
+      "agent": "agent-0b13",
+      "event": "approved",
+      "note": "Reviewed MY22 against its plan and coordinator rulings. The native search opens read-only project connections and one read transaction per project, uses selected SQLite JSON fields, skips damaged projects without repair, and returns UTF-16 offsets/context. Focused unit suite passed 27/27; fresh debug CARGO(search) passed 4/4; fresh release CARGO(search) passed 4/4 with 50-project/100k-word search at 94.193199ms; rustfmt check passed. SearchResults remains isolated/unmounted as explicitly required by coordinator ruling #822 for MY48. Approved."
+    }
+  ]
+}

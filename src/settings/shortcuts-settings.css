@@ -20,9 +20,34 @@
   text-align: right;
   min-width: 72px;
 }
+.shortcut-fixed {
+  font-size: var(--type-small);
+  color: var(--muted);
+  white-space: nowrap;
+  text-align: right;
+}
+.shortcuts-settings h3 {
+  font-size: var(--type-small);
+  color: var(--muted);
+}
+.shortcut-filter input {
+  display: block;
+  width: 100%;
+}
+.shortcut-file {
+  display: none;
+}
+.shortcut-clash {
+  grid-column: 1 / -1;
+  color: var(--danger);
+  font-size: var(--type-small);
+}
 .shortcuts-settings [role="status"] {
   min-height: 1.4em;
   margin: var(--space-2) 0;
-  color: var(--danger);
+  color: var(--muted);
   font-size: var(--type-small);
+}
+.shortcuts-settings .shortcut-error {
+  color: var(--danger);
 }

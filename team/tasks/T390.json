@@ -1,0 +1,62 @@
+{
+  "id": "T390",
+  "title": "MIY MY43 -- Storage health facts",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY43 (wave 1). Worker model: Haiku. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY43.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src-tauri/src/health.rs",
+    "src/app/HealthPopover.tsx",
+    "src/app/health.test.ts",
+    "src/native/health.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY43.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:48+00:00",
+  "claimed_at": "2026-12-01T17:02:31+00:00",
+  "updated_at": "2026-12-01T18:48:32+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-47a4",
+    "at": "2026-12-01T18:48:32+00:00",
+    "verdict": "approved",
+    "note": "Approved (Opus). Sidecars -wal/-shm accepted (no writing in them; immutable open would give stale results after a crash). Read-only, no panics, cargo 93 passed, vitest pass, no CSS. Inferred choices accepted (Before... snapshots; backup.folder matches PLAN MY32). Follow-ups, not blocking: (1) health.rs: drop the store lock before queries/quick_check; (2) run quick_check before the project-row read; (3) order snapshots by created_at DESC; (4) HealthPopover: show 'Could not read' instead of 'Checking' when failed; (5) MY55: clamp popover inside the window, take light/dark screenshots. Ruling in notes/MY43.md."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:48+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T17:02:31+00:00",
+      "agent": "agent-9932",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T17:02:51+00:00",
+      "agent": "agent-9932",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T17:15:44+00:00",
+      "agent": "agent-9932",
+      "event": "review requested",
+      "note": "MY43 storage health facts. Changed: src-tauri/src/health.rs (health_of reads via Store::read_only, never writes; project_health takes the store state; 5 tests), src/app/HealthPopover.tsx (new: healthRows + HealthPopover on popover/panel/row, Show in Finder), src/app/health.test.ts (new, 7 tests). src/native/health.ts unchanged. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY43.md. Fail-first: cargo against stub 4 failed / 2 passed (guards); vitest against stub 7 failed. Pass: cargo test --locked --offline --manifest-path src-tauri/Cargo.toml --jobs 1 health -- --test-threads=1 => 'test result: ok. 6 passed; 0 failed'. vitest src/app/health.test.ts src/native/native.test.ts => 'Tests 14 passed (14)'. npx tsc -b: no errors in my files (remaining errors in ProjectLibrary.tsx and columnMenu.test.ts belong to other tasks). Not done: no screenshots and no Playwright spec, because the popover is mounted by MY55 later. Sidecar note: read-only open creates -wal/-shm files (SQLite behaviour); test ignores them."
+    },
+    {
+      "at": "2026-12-01T18:48:32+00:00",
+      "agent": "agent-47a4",
+      "event": "approved",
+      "note": "Approved (Opus). Sidecars -wal/-shm accepted (no writing in them; immutable open would give stale results after a crash). Read-only, no panics, cargo 93 passed, vitest pass, no CSS. Inferred choices accepted (Before... snapshots; backup.folder matches PLAN MY32). Follow-ups, not blocking: (1) health.rs: drop the store lock before queries/quick_check; (2) run quick_check before the project-row read; (3) order snapshots by created_at DESC; (4) HealthPopover: show 'Could not read' instead of 'Checking' when failed; (5) MY55: clamp popover inside the window, take light/dark screenshots. Ruling in notes/MY43.md."
+    }
+  ]
+}

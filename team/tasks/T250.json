@@ -11,8 +11,12 @@
   "created_by": "agent-81bd",
   "created_at": "2026-11-05T04:36:32+00:00",
   "claimed_at": null,
-  "updated_at": "2026-11-05T04:36:32+00:00",
-  "handoff": null,
+  "updated_at": "2026-12-02T04:02:13+00:00",
+  "handoff": {
+    "by": "agent-9914",
+    "at": "2026-12-02T04:02:13+00:00",
+    "text": "released"
+  },
   "review": null,
   "log": [
     {
@@ -20,6 +24,84 @@
       "agent": "agent-81bd",
       "event": "created",
       "note": ""
+    },
+    {
+      "at": "2026-12-01T23:41:41+00:00",
+      "agent": "agent-499c",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T23:41:50+00:00",
+      "agent": "agent-499c",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T23:42:24+00:00",
+      "agent": "agent-499c",
+      "event": "handoff",
+      "note": "No code or files changed. Read-only check showed only x86_64-apple-darwin is installed; aarch64-apple-darwin is absent. Task description explicitly requires owner OK before installing the target, so I did not install it. Resume after owner approval or an agent with existing target access."
+    },
+    {
+      "at": "2026-12-02T01:08:40+00:00",
+      "agent": "agent-0b13",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T01:08:41+00:00",
+      "agent": "agent-0b13",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T01:11:56+00:00",
+      "agent": "agent-0b13",
+      "event": "handoff",
+      "note": "Read-only check confirms only x86_64-apple-darwin is installed; aarch64-apple-darwin is absent. No files changed. T250 requires explicit owner approval before rustup installation. Opened Q049 asking permission to install the missing target; left pending. Resume after approval or if another agent already has the target available."
+    },
+    {
+      "at": "2026-12-02T03:55:29+00:00",
+      "agent": "agent-be78",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T03:55:38+00:00",
+      "agent": "agent-be78",
+      "event": "handoff",
+      "note": "Claimed while checking availability; task still requires owner approval to install missing aarch64 target (Q049 pending). No work performed."
+    },
+    {
+      "at": "2026-12-02T03:56:25+00:00",
+      "agent": "agent-6ce1",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T03:56:29+00:00",
+      "agent": "agent-6ce1",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T03:56:35+00:00",
+      "agent": "agent-6ce1",
+      "event": "handoff",
+      "note": "Target unavailable; task explicitly requires owner approval before installing aarch64-apple-darwin. No changes made."
+    },
+    {
+      "at": "2026-12-02T03:57:07+00:00",
+      "agent": "agent-9914",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:02:13+00:00",
+      "agent": "agent-9914",
+      "event": "handoff",
+      "note": "released"
     }
   ]
 }

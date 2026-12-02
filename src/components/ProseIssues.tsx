@@ -1,36 +1,27 @@
 import type { ProseIssue } from "../editor/proseCheck";
-import type { ProseRules } from "../editor/writingAids";
-
-const RULE_LABELS: Array<[keyof ProseRules, string]> = [
-  ["repeat", "Repeated words"],
-  ["passive", "Possible passive voice"],
-  ["filler", "Filler words"],
-  ["long", "Long sentences"],
-];
+import { proseRules } from "../settings/defs/prose";
+import { useSetting } from "../settings/store";
 
 export function ProseIssues({
   issues,
-  rules,
   pending,
   unavailable,
   page,
   excerpt,
-  onRuleChange,
   onPageChange,
   onSelect,
   onDismiss,
 }: {
   issues: ProseIssue[];
-  rules: ProseRules;
   pending: boolean;
   unavailable: boolean;
   page: number;
   excerpt: (issue: ProseIssue) => string;
-  onRuleChange: (rule: keyof ProseRules, enabled: boolean) => void;
   onPageChange: (page: number) => void;
   onSelect: (issue: ProseIssue) => void;
   onDismiss: (issue: ProseIssue) => void;
 }) {
+  const [rules] = useSetting(proseRules);
   const visible = issues.filter(issue => rules[issue.kind]);
   const pageSize = 100;
   const pageCount = Math.max(1, Math.ceil(visible.length / pageSize));
@@ -38,13 +29,6 @@ export function ProseIssues({
   const rows = visible.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
 
   return <section className="prose-issues-panel stack" aria-label="Prose issues">
-    {RULE_LABELS.map(([kind, label]) => <label className="row prose-rule" key={kind}>
-      <span className="row-label">{label}</span>
-      <span className="row-trail">
-        <span className="prose-rule-count row-value">{issues.filter(issue => issue.kind === kind).length.toLocaleString()}</span>
-      </span>
-      <input type="checkbox" aria-label={label} checked={rules[kind]} onChange={event => onRuleChange(kind, event.currentTarget.checked)} />
-    </label>)}
     <div className="toolbar-field-title row" aria-live="polite">
       {unavailable ? "Prose check is unavailable in this browser." : pending ? "Analyzing prose…" : visible.length === 1 ? "1 issue" : `${visible.length.toLocaleString()} issues`}
     </div>

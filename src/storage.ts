@@ -11,7 +11,9 @@ import { type AssetMeta, type PendingAsset } from "./assets/types";
 import {
   browserAssetStore,
   collectAssetIds,
+  collectPageCopyAssetIds,
   inspectImage,
+  inspectPageCopy,
   isAssetId,
   toBase64,
   verifyPendingAsset,
@@ -31,11 +33,40 @@ function write(key: string, value: unknown) {
   localStorage.setItem(prefix + key, JSON.stringify(value));
 }
 async function requireBrowserAssets(project: Project): Promise<void> {
-  for (const id of collectAssetIds(project)) {
-    if (!(await browserAssetStore.get(project.id, id)))
+  const imageIds = collectAssetIds(project);
+  const pageCopyIds = collectPageCopyAssetIds(project);
+  for (const id of imageIds) {
+    const asset = await browserAssetStore.get(project.id, id);
+    if (!asset)
       throw new Error(
         "An image in this edit is missing from the project's storage; nothing was saved. Your recovery journal has been kept.",
       );
+    if (asset.meta.mime === "text/html")
+      throw new Error("A saved web page cannot be used as an image.");
+  }
+  for (const id of pageCopyIds) {
+    const asset = await browserAssetStore.get(project.id, id);
+    if (!asset)
+      throw new Error(
+        "A saved source page is missing from the project's storage; nothing was saved.",
+      );
+    if (asset.meta.mime !== "text/html")
+      throw new Error("A source page copy must be stored as HTML.");
+  }
+}
+function requireSourcePageCopies(project: Project, assets: { id: string; meta: { mime: string } }[]): void {
+  const images = collectAssetIds(project);
+  const pageCopies = collectPageCopyAssetIds(project);
+  if ([...images].some((id) => pageCopies.has(id)))
+    throw new Error("An asset cannot be both an image and a source snapshot.");
+  for (const asset of assets) {
+    if (asset.meta.mime === "text/html" && !pageCopies.has(asset.id))
+      throw new Error("HTML assets can only be attached as a source page copy.");
+  }
+  for (const id of pageCopies) {
+    const asset = assets.find((candidate) => candidate.id === id);
+    if (asset && asset.meta.mime !== "text/html")
+      throw new Error("A source page copy must be stored as HTML.");
   }
 }
 export type Listing = { projects: Summary[]; damaged: string[] };
@@ -165,6 +196,17 @@ export const storage = {
     }
     return assets.map((a) => a.meta);
   },
+  /** Stores inert HTML bytes for a source that is already in this project. */
+  async stagePageCopy(projectId: string, sourceId: string, asset: PendingAsset): Promise<void> {
+    if (!sourceId.trim() || asset.meta.mime !== "text/html")
+      throw new Error("A source and a valid HTML page copy are required.");
+    const project = await this.load(projectId);
+    const source = project.research?.sources.find((item) => item.id === sourceId);
+    if (!source?.url)
+      throw new Error("That web source is no longer in this project.");
+    await verifyPendingAsset(asset);
+    await this.stageAssets(projectId, [asset]);
+  },
   async readAsset(projectId: string, id: string): Promise<PendingAsset> {
     if (desktop) {
       const buf = await invoke<ArrayBuffer | Uint8Array>("read_asset", {
@@ -184,6 +226,31 @@ export const storage = {
     if (!asset) {
       throw new Error("This image is not stored in the project.");
     }
+    if (asset.meta.mime === "text/html")
+      throw new Error("This saved source page is not an image.");
+    return asset;
+  },
+  /** Reads a source's saved HTML bytes; callers must display only extracted text. */
+  async readPageCopy(projectId: string, sourceId: string, id: string): Promise<PendingAsset> {
+    const project = await this.load(projectId);
+    const source = project.research?.sources.find((item) => item.id === sourceId);
+    if (source?.snapshot?.assetId !== id)
+      throw new Error("This page copy is not attached to that source.");
+    if (desktop) {
+      const buf = await invoke<ArrayBuffer | Uint8Array>("read_asset", {
+        projectId,
+        assetId: id,
+      });
+      const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+      const meta = inspectPageCopy(bytes);
+      const asset: PendingAsset = { id, meta, bytes };
+      await verifyPendingAsset(asset);
+      return asset;
+    }
+    if (!isAssetId(id)) throw new Error("Invalid source page identifier");
+    const asset = await browserAssetStore.get(projectId, id);
+    if (!asset || asset.meta.mime !== "text/html")
+      throw new Error("This source page copy is not stored in the project.");
     return asset;
   },
   /** Stores a source PDF through the image asset path (desktop: stage_assets). */
@@ -220,9 +287,10 @@ export const storage = {
   },
   async createProjectWithAssets(
     project: Project,
-    assets: PendingAsset[],
+    assets: (PendingAsset | PendingPdf)[],
   ): Promise<void> {
     validateProject(project);
+    requireSourcePageCopies(project, assets);
     if (desktop) {
       const change: Change = {
         header: headerOf(project),
@@ -246,7 +314,9 @@ export const storage = {
       );
     }
     for (const asset of assets) {
-      await browserAssetStore.put(project.id, asset);
+      if (asset.meta.mime === "application/pdf")
+        await browserAssetStore.putPdf(project.id, asset as PendingPdf);
+      else await browserAssetStore.put(project.id, asset as PendingAsset);
     }
     await requireBrowserAssets(project);
     write("project." + project.id, project);

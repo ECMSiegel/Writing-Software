@@ -1,0 +1,86 @@
+{
+  "id": "T431",
+  "title": "MIY MY62a -- Import validation mirrors the Rust save check (model.ts part of T424)",
+  "description": "Part 1 of T424 (python3 team/team.py show T424 --full), split out because T424 also lists src/editor/formatting.ts, held by blocked T373. Make validateProject in src/model.ts refuse everything the Rust rich-text check in src-tauri/src/store.rs refuses: call the exported tableIsValid from src/editor/tables.ts for tables (no second table check), cap every JSON level of content safely under serde_json's 128, compare allowed-child rules line by line. Also refuse hostile textFormat fontFamily/fontSize values at validation (the render-side sanitising is MY62b). Unit tests first, one per rule; nothing valid today may be refused. Sonnet; Opus review. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY62.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src/model.ts",
+    "src/model.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY62.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T03:48:39+00:00",
+  "claimed_at": "2026-12-02T04:39:53+00:00",
+  "updated_at": "2026-12-02T05:03:49+00:00",
+  "handoff": {
+    "by": "agent-6b4d",
+    "at": "2026-12-02T04:35:49+00:00",
+    "text": "REJECT (Opus agent-6b4d). Table checks (tableIsValid, no cycle), image alt/title/caption, assetId (schema validate), and the check running before any recursion are right: probes at 200 and 20000 levels in content, a node attr, a mark attr and through JSON.parse all refuse with no stack overflow. Two rules refuse or change documents that are valid today. Storage.load (src/storage.ts:107) and every save (save-queue.ts:87) run validateProject, so those projects would fail to open or be silently changed. Required:\n1. src/model.ts:404 MAX_JSON_DEPTH=100 is too strict. HEAD had no depth gate. Rust's real ceiling is serde_json's (127 nested levels allowed) minus the 4 wrappers of the save_changes payload (args object, change, entries array, entry), so content depth up to 123 (counted the way jsonDepthOk counts, doc = 1) saves today. Probe: a bullet list nested 24 deep (content depth 103) or 48 nested quotes (101) is refused now but Rust saves it; indent.ts has no nesting cap. Set MAX_JSON_DEPTH = 123 and write that arithmetic in the comment. Tests: a 29-level nested bulletList whose innermost text has a bold mark (depth 123) is accepted; 30 levels (127) is refused. Keep the 200 and 20000 probes. In the test at model.test.ts:457, nestedQuotes(60) still refuses; also assert that nestedQuotes(58) is accepted.\n2. src/model.ts:414-421 safeFontFamily/safeFontSize null values the app writes today. Paste stores raw el.style.fontSize/fontFamily (formatting.ts:12,18), so sizes like '16px', '1.2em', '120%', 'medium' and 'x-large' are in saved projects. docx import writes Number(sz)/2+'pt' (docxImport.ts:428), up to 1638pt, including '500pt' and '0.5pt'. w:ascii font names such as 'Mrs. Saint Delafield', 'M+ 1p', 'Font_Awesome', 'AT&T Font' and 'Calibri (Body)' are also nulled now. RULING: nulling rather than refusing is the right mechanism, because a refused project cannot be opened at all. But null only what can break out of a single style declaration:\n   - safeFontFamily: keep any string that is non-empty after trim and contains none of ; { } < > \\, no control character (U+0000-U+001F, U+007F) and no 'url(' (case-insensitive). Drop the 200-character cap.\n   - safeFontSize: the same rule, plus no quote characters. No unit or range check.\n   Update the tests at model.test.ts:505 and :528. Hostile values (must become null): anything with ; { } \\ < >, a newline, or url(. Values that must survive unchanged: every example above, plus '12pt', '7.5pt', '10.5pt', 'Georgia', the long '-apple-system, ... \"Segoe UI\" ...' stack and '宋体'. MY62b must use these same helpers when it renders and pastes.\n3. MY62.md: add these rulings. The pageBreak-in-a-cell refusal is not new: HEAD model.ts:346 already ran nodeFromJSON().check(), so no project that opens today stops opening because of it. Record that; nothing to change.\nNot this task's: the archive test failure (thrown at projectArchive.ts:32, asset/page-copy work, before validation) and the PDF endnotes position failure in document.test.ts (export work; src/export/document never calls validateProject). Unit run: 691 pass, 2 fail (those 2). tsc is clean for model.ts. After the repair, rerun npx vitest run src/model.test.ts src/editor src/export src/templates src/import."
+  },
+  "review": {
+    "by": "agent-0f09",
+    "at": "2026-12-02T05:03:49+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus agent-0f09, second review). All three required changes from agent-6b4d are done. (1) src/model.ts:405 MAX_JSON_DEPTH = 123 with the arithmetic in the comment. Read, not run on native: storage.ts:111 sends invoke(\"save_changes\", { change }); lib.rs:109 takes change: Change; store.rs:75 Change.entries -> Entry -> content. So args, change, entries, entry = 4 wrappers above the doc; serde_json allows 127 levels, 127-4 = 123 with doc = 1. save_changes is the only invoke that carries content; mirrors and snapshots wrap it in fewer levels. Rusts depth > 100 node check cannot bind first (101 nodes need more than 200 JSON levels). Tests model.test.ts:463-470: nestedLists 4n+7 gives 29 -> 123 accepted, 30 -> 127 refused; nestedQuotes 58 accepted, 60 refused; 20000 refused; 200-deep attr and mark arrays refused. (2) safeFontFamily/safeFontSize (model.ts:419-425) blank only ; { } < > \\, control chars, url( and blank strings (sizes also quotes); no unit, range or length rule. Tests :517 and :544 cover the hostile list and every real-world value from the ruling. Values are blanked, never refused. (3) MY62.md records the rulings and that pageBreak-in-a-cell is not new. Rust table grid, span and width checks date from the commit that added tables (82d7ec9), so no natively saved project holds a table that tableIsValid now refuses. Ran: npx vitest run src/model.test.ts -> 93 passed, 1 failed: \"keeps every new field identical through the archive and normalized()\". It throws at projectArchive.ts:32 (T380 asset work) before validation runs, and T431 did not change that test (its diff only adds tests after line 433), so the failure is not T431s. Notes for follow-ups: sanitiseTextFormats changes content in place on load and save (only hostile values), so MY62b must import the same helpers from a leaf file (MY62.md part 2); the editor can still build lists deeper than 29 (no cap in indent.ts), and those now fail at validateProject in SaveQueue instead of in Rust: a follow-up for the indent or list task."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T03:48:39+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T03:49:12+00:00",
+      "agent": "agent-7916",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T03:49:16+00:00",
+      "agent": "agent-7916",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T03:54:34+00:00",
+      "agent": "agent-7916",
+      "event": "review requested",
+      "note": "validateProject: JSON depth cap 100, tableIsValid for every table, image text attrs, hostile textFormat fonts nulled. 8 new tests failed first, now pass; tsc -b clean; 686 pass / 2 fail (archive test, export PDF endnotes position), neither mine. Table and formatting.ts change in notes/MY62.md."
+    },
+    {
+      "at": "2026-12-02T04:35:49+00:00",
+      "agent": "agent-6b4d",
+      "event": "rejected",
+      "note": "REJECT (Opus agent-6b4d). Table checks (tableIsValid, no cycle), image alt/title/caption, assetId (schema validate), and the check running before any recursion are right: probes at 200 and 20000 levels in content, a node attr, a mark attr and through JSON.parse all refuse with no stack overflow. Two rules refuse or change documents that are valid today. Storage.load (src/storage.ts:107) and every save (save-queue.ts:87) run validateProject, so those projects would fail to open or be silently changed. Required:\n1. src/model.ts:404 MAX_JSON_DEPTH=100 is too strict. HEAD had no depth gate. Rust's real ceiling is serde_json's (127 nested levels allowed) minus the 4 wrappers of the save_changes payload (args object, change, entries array, entry), so content depth up to 123 (counted the way jsonDepthOk counts, doc = 1) saves today. Probe: a bullet list nested 24 deep (content depth 103) or 48 nested quotes (101) is refused now but Rust saves it; indent.ts has no nesting cap. Set MAX_JSON_DEPTH = 123 and write that arithmetic in the comment. Tests: a 29-level nested bulletList whose innermost text has a bold mark (depth 123) is accepted; 30 levels (127) is refused. Keep the 200 and 20000 probes. In the test at model.test.ts:457, nestedQuotes(60) still refuses; also assert that nestedQuotes(58) is accepted.\n2. src/model.ts:414-421 safeFontFamily/safeFontSize null values the app writes today. Paste stores raw el.style.fontSize/fontFamily (formatting.ts:12,18), so sizes like '16px', '1.2em', '120%', 'medium' and 'x-large' are in saved projects. docx import writes Number(sz)/2+'pt' (docxImport.ts:428), up to 1638pt, including '500pt' and '0.5pt'. w:ascii font names such as 'Mrs. Saint Delafield', 'M+ 1p', 'Font_Awesome', 'AT&T Font' and 'Calibri (Body)' are also nulled now. RULING: nulling rather than refusing is the right mechanism, because a refused project cannot be opened at all. But null only what can break out of a single style declaration:\n   - safeFontFamily: keep any string that is non-empty after trim and contains none of ; { } < > \\, no control character (U+0000-U+001F, U+007F) and no 'url(' (case-insensitive). Drop the 200-character cap.\n   - safeFontSize: the same rule, plus no quote characters. No unit or range check.\n   Update the tests at model.test.ts:505 and :528. Hostile values (must become null): anything with ; { } \\ < >, a newline, or url(. Values that must survive unchanged: every example above, plus '12pt', '7.5pt', '10.5pt', 'Georgia', the long '-apple-system, ... \"Segoe UI\" ...' stack and '宋体'. MY62b must use these same helpers when it renders and pastes.\n3. MY62.md: add these rulings. The pageBreak-in-a-cell refusal is not new: HEAD model.ts:346 already ran nodeFromJSON().check(), so no project that opens today stops opening because of it. Record that; nothing to change.\nNot this task's: the archive test failure (thrown at projectArchive.ts:32, asset/page-copy work, before validation) and the PDF endnotes position failure in document.test.ts (export work; src/export/document never calls validateProject). Unit run: 691 pass, 2 fail (those 2). tsc is clean for model.ts. After the repair, rerun npx vitest run src/model.test.ts src/editor src/export src/templates src/import."
+    },
+    {
+      "at": "2026-12-02T04:39:53+00:00",
+      "agent": "agent-2640",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:40:04+00:00",
+      "agent": "agent-2640",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:46:53+00:00",
+      "agent": "agent-2640",
+      "event": "review requested",
+      "note": "Repair: depth cap 123 (29 nested lists ok, 30 refused, quotes 58 ok/60 refused, 200/20000 probes refused); font helpers blank only ; { } < > backslash, control chars, url( (sizes also quotes). Failed first: depth + real-world-fonts tests. Now model.test.ts 93 pass, 1 fail (archive, not mine); model/editor/export/templates/import 691 pass, 2 fail (archive; export PDF endnotes), neither mine. tsc -b: only src/actions/defs/view.ts togglePageView (other task). Notes updated."
+    },
+    {
+      "at": "2026-12-02T05:03:49+00:00",
+      "agent": "agent-0f09",
+      "event": "approved",
+      "note": "APPROVE (Opus agent-0f09, second review). All three required changes from agent-6b4d are done. (1) src/model.ts:405 MAX_JSON_DEPTH = 123 with the arithmetic in the comment. Read, not run on native: storage.ts:111 sends invoke(\"save_changes\", { change }); lib.rs:109 takes change: Change; store.rs:75 Change.entries -> Entry -> content. So args, change, entries, entry = 4 wrappers above the doc; serde_json allows 127 levels, 127-4 = 123 with doc = 1. save_changes is the only invoke that carries content; mirrors and snapshots wrap it in fewer levels. Rusts depth > 100 node check cannot bind first (101 nodes need more than 200 JSON levels). Tests model.test.ts:463-470: nestedLists 4n+7 gives 29 -> 123 accepted, 30 -> 127 refused; nestedQuotes 58 accepted, 60 refused; 20000 refused; 200-deep attr and mark arrays refused. (2) safeFontFamily/safeFontSize (model.ts:419-425) blank only ; { } < > \\, control chars, url( and blank strings (sizes also quotes); no unit, range or length rule. Tests :517 and :544 cover the hostile list and every real-world value from the ruling. Values are blanked, never refused. (3) MY62.md records the rulings and that pageBreak-in-a-cell is not new. Rust table grid, span and width checks date from the commit that added tables (82d7ec9), so no natively saved project holds a table that tableIsValid now refuses. Ran: npx vitest run src/model.test.ts -> 93 passed, 1 failed: \"keeps every new field identical through the archive and normalized()\". It throws at projectArchive.ts:32 (T380 asset work) before validation runs, and T431 did not change that test (its diff only adds tests after line 433), so the failure is not T431s. Notes for follow-ups: sanitiseTextFormats changes content in place on load and save (only hostile values), so MY62b must import the same helpers from a leaf file (MY62.md part 2); the editor can still build lists deeper than 29 (no cap in indent.ts), and those now fail at validateProject in SaveQueue instead of in Rust: a follow-up for the indent or list task."
+    }
+  ]
+}

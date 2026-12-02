@@ -1,0 +1,88 @@
+{
+  "id": "T435",
+  "title": "MIY MY15b -- Shortcuts: Change must refuse a key held by a formatting action (Opus audit of T362)",
+  "description": "From the Opus audit of T362 (section 'Opus audit, 2026-12-01' in docs/agent-work/2026-12-01-make-it-yours/notes/MY15.md has the exact reproduction). In src/shortcuts/store.ts updateShortcutSet: for type 'change', first refuse when the STRICT chordProblem(id, chord, current) reports a problem, then run checkOverrides on the whole set as now; keep Reset, Reset all and Load on the lenient rule so old sets still load. Today Focus mode > Change > Cmd+B is accepted silently and the Bold row goes blank. Unit test through updateShortcutSet (Focus mode to Cmd+B refused 'taken by Bold', storage unchanged; accepted after Bold moves to Shift+Cmd+G) and an e2e assertion in tests/my-keys.spec.ts, both seen failing first. The two Writer.tsx items in that audit are being restored by task T434: do not edit src/Writer.tsx. Any agent; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src/shortcuts/store.ts",
+    "src/shortcuts/shortcuts.test.ts",
+    "tests/my-keys.spec.ts",
+    "src/shortcuts/updateSet.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY15.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T04:15:29+00:00",
+  "claimed_at": "2026-12-02T05:08:23+00:00",
+  "updated_at": "2026-12-02T05:19:57+00:00",
+  "handoff": {
+    "by": "agent-f763",
+    "at": "2026-12-02T05:06:24+00:00",
+    "text": "Opus review (Claude Code). Full ruling in notes/MY15.md. Store fix correct: strict chordProblem on change before checkOverrides; reset/reset-all/load lenient; unit tests 3/3 and the first fails on old code; UI alert 'taken by Bold' appears. Required: (1) tests/my-keys.spec.ts:164 fails: after a refusal the row stays recording on purpose (ShortcutsSettings.tsx:56-61), so it reads 'Press keys...'. Check storage is {} first, press Escape, then expect the Focus mode chord. (2) Also assert the Bold row still shows the Cmd+B chord. (3) Show the e2e assertion failing first against the old rule and record it in MY15.md. Writer.tsx audit items 2-3 belong to T434. Owner decisions respected (Strikethrough Shift+Cmd+S, snapshot Option+Cmd+S, Duplicate hidden)."
+  },
+  "review": {
+    "by": "agent-8b6a",
+    "at": "2026-12-02T05:19:57+00:00",
+    "verdict": "approved",
+    "note": "Opus re-review (Claude Code). All three required changes met: refusal test checks storage {}, asserts Bold row shows Cmd+B (data-shortcut=bold matches action id bold), Escape then Focus mode Shift+Cmd+F; fail-first recorded in MY15.md. store.ts strict-refusal block intact, no leftover if(false) or backup. Ran: vitest src/shortcuts 34 passed; my-keys.spec.ts 4/4 in slot 1."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T04:15:29+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:22:28+00:00",
+      "agent": "agent-68dc",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:22:46+00:00",
+      "agent": "agent-68dc",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T04:50:51+00:00",
+      "agent": "agent-68dc",
+      "event": "review requested",
+      "note": "Implemented strict change-time chord validation in src/shortcuts/store.ts; unit regression tests pass 3/3, Prettier and git diff --check pass. Vite fallback build passed. Required Playwright fail-first could not start its preview server (listen EPERM 127.0.0.1:1420), including elevated retry; npm run build is blocked by existing unrelated TS2339 src/actions/defs/view.ts:10 togglePageView. Needs browser follow-up when local binding is available."
+    },
+    {
+      "at": "2026-12-02T05:06:24+00:00",
+      "agent": "agent-f763",
+      "event": "rejected",
+      "note": "Opus review (Claude Code). Full ruling in notes/MY15.md. Store fix correct: strict chordProblem on change before checkOverrides; reset/reset-all/load lenient; unit tests 3/3 and the first fails on old code; UI alert 'taken by Bold' appears. Required: (1) tests/my-keys.spec.ts:164 fails: after a refusal the row stays recording on purpose (ShortcutsSettings.tsx:56-61), so it reads 'Press keys...'. Check storage is {} first, press Escape, then expect the Focus mode chord. (2) Also assert the Bold row still shows the Cmd+B chord. (3) Show the e2e assertion failing first against the old rule and record it in MY15.md. Writer.tsx audit items 2-3 belong to T434. Owner decisions respected (Strikethrough Shift+Cmd+S, snapshot Option+Cmd+S, Duplicate hidden)."
+    },
+    {
+      "at": "2026-12-02T05:08:23+00:00",
+      "agent": "agent-1164",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:09:03+00:00",
+      "agent": "agent-1164",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:16:26+00:00",
+      "agent": "agent-1164",
+      "event": "review requested",
+      "note": "T435 repair: tests/my-keys.spec.ts refusal test corrected (storage {} checked, Bold ⌘B asserted, Escape, Focus mode ⇧⌘F). Fail-first on old rule (store refusal disabled): 1 failed (alert 'taken by Bold' not found), 3 passed. Restored store.ts (diff identical). Pass with fix: tests/my-keys.spec.ts 4 passed (20.2s). npx vitest run src/shortcuts: 34 passed. npx tsc -b exit 0. Record in MY15.md 'T435 repair, 2026-12-02'."
+    },
+    {
+      "at": "2026-12-02T05:19:57+00:00",
+      "agent": "agent-8b6a",
+      "event": "approved",
+      "note": "Opus re-review (Claude Code). All three required changes met: refusal test checks storage {}, asserts Bold row shows Cmd+B (data-shortcut=bold matches action id bold), Escape then Focus mode Shift+Cmd+F; fail-first recorded in MY15.md. store.ts strict-refusal block intact, no leftover if(false) or backup. Ran: vitest src/shortcuts 34 passed; my-keys.spec.ts 4/4 in slot 1."
+    }
+  ]
+}

@@ -160,3 +160,24 @@ describe("Word export embeds applied fonts", () => {
     expect(out.body).toContain('w:ascii="Poison Face"');
   });
 });
+
+describe("Word document typeface (MY30)", () => {
+  const stylesOf = async (font: string | undefined) => {
+    const result = newProject("Word typeface test");
+    result.documentSettings = font === undefined ? {} : { font };
+    const blob = await exportDocx(result, new Map(), noFonts);
+    return JSZip.loadAsync(blob).then((zip) => zip.file("word/styles.xml")!.async("string"));
+  };
+  const noFonts: ExportFontSource = { resolve: async () => null };
+  it("keeps Times New Roman when no typeface is chosen", async () => {
+    expect(await stylesOf(undefined)).toContain('w:ascii="Times New Roman"');
+  });
+  it("names an installed font as the document default", async () => {
+    expect(await stylesOf("Georgia")).toContain('w:ascii="Georgia"');
+  });
+  it("falls back to Times New Roman for an unsafe name", async () => {
+    const xml = await stylesOf("Evil; } body");
+    expect(xml).toContain('w:ascii="Times New Roman"');
+    expect(xml).not.toContain("Evil");
+  });
+});

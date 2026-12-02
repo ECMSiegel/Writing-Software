@@ -1,0 +1,42 @@
+/* The customise list sits in the normal control column beside its label. */
+.toolbar-customise {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.toolbar-group-setting {
+  min-width: 0;
+  color: var(--text);
+  cursor: grab;
+}
+
+.toolbar-group-setting:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.toolbar-group-setting-label {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toolbar-group-setting-toggle {
+  cursor: pointer;
+}
+
+.toolbar-selection-anchor {
+  position: fixed;
+  z-index: var(--layer-popover);
+}
+
+.writer .popover.toolbar-selection-popover {
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-width: 0;
+}

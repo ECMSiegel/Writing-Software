@@ -1,0 +1,163 @@
+{
+  "id": "T458",
+  "title": "MIY MY69 -- Settings rows: tall rows follow the multi-line rule; top-aligned labels; Shift+Tab reaches Reset; 800 px squeeze",
+  "description": "Interface task; read 'Before you touch the interface' in docs/design-system.md first. The layout test tests/layout-invariants.spec.ts T6 (being rewritten by T457 to the general rule: a Settings row may be taller than 32 px only when its control is a stack or list; then its label and the first control line share a top edge within 1 px and the row sits 12 px below the one before; single-line rows are exactly 32 px) fails for six rows: New projects (41 px), Template file (41 px), 'Move Trash to the Mac's Trash after' (36 px: its label wraps; shorten it to one line and keep the old words in keywords), Rules (184 px stack: needs top-aligned label and mark), Customise toolbar (732 px list), Automatic backups (98 px). Make every row comply using the existing layout primitives (src/components/layout.css); no new margin, padding, gap or height in component CSS unless it lowers a count in src/layoutBudget.json (never raise it; do not edit that file). Also: in multi-line rows the label and the reach mark ('This project' / 'Every project') are top-aligned with the first control line (src/settings/SettingRow.tsx or src/settings/settings-page.css); Shift+Tab reaches a row's Reset button (settings-page.css about lines 63-69 hides it with visibility, which removes it from the reverse tab order: hide it another way that keeps keyboard access, per the rule that every hover interaction has keyboard access); at 800 px the 'Use this project's page and export settings for new projects' button is squeezed into a narrow tall column: let the row wrap properly. Spec cases seen failing first; light and dark screenshots at 1440 and 800 px of the General, Writing and Page tabs. Depends on T457 for the test rule. Sonnet; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T457"
+  ],
+  "files": [
+    "src/settings/settings-page.css",
+    "src/settings/SettingRow.tsx",
+    "tests/my-settings-rows.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY69.md",
+    "src/settings/SetupBlock.tsx",
+    "src/settings/BackupBlock.tsx",
+    "src/settings/defs/trash.ts",
+    "src/toolbar/toolbar-extra.css",
+    "tests/layout-invariants.spec.ts",
+    "tests/sidebar-context-menu.spec.ts",
+    "src/updates/UpdateBlock.tsx",
+    "tests/my-settings-tabs.spec.ts",
+    "docs/design-system.md",
+    "src/research/research.css",
+    "src/export/ExportPanel.tsx",
+    "src/settings/ShortcutsSettings.tsx",
+    "src/settings/defs/prose.ts",
+    "src/settings/defs/documentLook.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T09:59:21+00:00",
+  "claimed_at": "2026-12-02T14:48:29+00:00",
+  "updated_at": "2026-12-02T15:01:51+00:00",
+  "handoff": {
+    "by": "agent-0134",
+    "at": "2026-12-02T14:47:37+00:00",
+    "text": "Opus review of Repair 3 (Claude Code). Full ruling in notes/MY69.md. Both earlier changes met (narrow wrap only on :has(> .stack) rows; every-tab narrow test, failed first on 23 rows); the copied stack check is accepted. tsc clean, vitest 81, slot 102 passed, 1 load flake (my-appearance, 21/21 alone). Defect from this task: '.project-settings .settings-field { align-items: flex-start }' applies to every row, but only SettingRow labels are one-control-height boxes, so the 17 bare settings-label spans (Goals, Export document rows, Updates, others in SettingsPage/Appearance/General/UpdateBlock/ExportPanel) now sit about 7 px high at every width (Goals at 1440: label 18 px tall, top-aligned on a 32 px control). Required: (1) settings-page.css: top-align only rows with a stack: '.project-settings .settings-field:has(> .stack) { align-items: flex-start }'; other rows centre again. (2) my-settings-rows: for single-line rows at 1440 and 800 px on every tab, assert the label's and the control's vertical centres agree within 1 px; fail first on Goals and Export rows. Other items, all for a follow-up task, see notes: Link margins blue bar (T373, gate-blocking), Page header text bottom line only (predates), Shortcuts header with no gaps (T362, fix before the gate), clipped placeholders (predates)."
+  },
+  "review": {
+    "by": "agent-801c",
+    "at": "2026-12-02T15:01:51+00:00",
+    "verdict": "approved",
+    "note": "Opus review of Repair 4 (Claude Code). Full ruling in notes/MY69.md. tsc clean; vitest 115 passed; slot run of 12 specs: 133 passed, 16 skipped, 0 failed. Own probe at 1440: every single-line row on Goals, Page, Appearance and Shortcuts is 32 px, label text centred within 1 px. Both required changes met (stack-only top alignment; text-Range centre test, failed first on 21 rows). Accepted: Link margins check row kept in place; Page header text fixed through the :not(.settings-field > input) exception (no research component uses settings-field; research.spec passes); Shortcuts header primitives; clipped placeholder at 800 px (coordinator's call agreed); 'Typeface source'. Later tidy-up: Save/Load key set should be bordered settings-button with an ellipsis character, like other Settings buttons."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T09:59:21+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T10:35:49+00:00",
+      "agent": "agent-160c",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T10:35:50+00:00",
+      "agent": "agent-160c",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T11:20:19+00:00",
+      "agent": "agent-160c",
+      "event": "review requested",
+      "note": "Tall rows follow the rule: T6 green (soft asserts, strict stack detection); labels/marks top-aligned; Reset faded not hidden so Shift+Tab reaches it; 800px New projects wraps; Trash label shortened; Customise toolbar in normal columns; Updates control column; split-in-menu spec; T12 swatch count 9. Final slot run 119 passed, 1 load flake (my-backups) passed on rerun; vitest src/settings+layoutPrimitives 76 passed."
+    },
+    {
+      "at": "2026-12-02T13:49:05+00:00",
+      "agent": "agent-f6bc",
+      "event": "rejected",
+      "note": "Opus review (Claude Code). Full ruling in notes/MY69.md. tsc clean; vitest 76 passed; slot run 110 passed, 0 failed (T6 green). Both flakes pass 3/3 alone (load flakes). 1440/1000 px fine; Reset at opacity 0 accepted as is (row hover shows it first; announced is right). Required: (1) 800 px: Backups 'Back up now'/'Show in Finder' squeezed to 3-line slivers, Rules checkbox labels wrap 2-3 lines: in settings-page.css a stack/list control takes the rest of the control column (flex 1 1 0, min-width 0), button groups wrap as groups. (2) 800 px General: the :has(> .settings-block) flex-wrap drops the trail to its own line (empty band under Load a setup..., 'Every project' alone under New projects); drop the wrap and let the block take the column. (3) Trash label 'Move to the Mac's Trash' reads like a command next to '30 days': use 'Keep in Trash for', old words in keywords. (4) my-settings-rows at 800 px: assert Backups buttons and Rules labels are one line and the New projects mark's top equals its label's top; fail first."
+    },
+    {
+      "at": "2026-12-02T13:49:54+00:00",
+      "agent": "agent-6941",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T13:49:57+00:00",
+      "agent": "agent-6941",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:05:45+00:00",
+      "agent": "agent-6941",
+      "event": "blocked",
+      "note": "Q051: Needs your choice on the 800 px layout: the one-line Rules labels and the 150 px New projects button cannot both hold with the mark on the first line (control column is about 118 px at 800 px). Options A/B/C are in notes MY69.md, Repair 2026-12-02. Items 1-3 done; 2 of 3 new 800 px asserts fail as explained."
+    },
+    {
+      "at": "2026-12-02T14:06:42+00:00",
+      "agent": "agent-6941",
+      "event": "unblocked",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:18:14+00:00",
+      "agent": "agent-6941",
+      "event": "review requested",
+      "note": "Repair 2 (C12 option B): narrow form under 560 px (container query in settings-page.css), new tests, stacked-control placement. Fail-first: Rules 39 px, stacked control left edge, New projects width (see notes). vitest src/settings + layoutPrimitives: 81 passed. Slot: 91 passed, 1 failed (my-prose:35 Prose check button, toolbar files owned by another task, re-run same). T6 green (1440 only). Screenshots 800 light/dark General, Writing, Storage read. Notes MY69.md Repair 2."
+    },
+    {
+      "at": "2026-12-02T14:22:20+00:00",
+      "agent": "agent-6c21",
+      "event": "rejected",
+      "note": "Opus re-review (Claude Code). Full ruling in notes/MY69.md. tsc clean; vitest 81; slot 91 passed, 1 failed (my-prose:35, T372's outline group folds Prose check into More at 1440). Stack rows in the narrow form are tidy; Trash label good; 1000 px unchanged on every tab (measured). Defect: the container-query flex-wrap applies to EVERY .settings-field, so at 800 px every dropdown or 260 px field row breaks into two lines (label alone, then control and mark; 76 px): Look, Dock icon, Interface text size, Keep bright, both ignore lists, Typeface, Note placement, Paragraph look, Goal scope, Goal day, Deadline, Keep in Trash for, Keep backups. Required: (1) settings-page.css: scope the narrow wrap to rows holding a stack control (.settings-field:has(> .stack), plus the New projects block if it is not a .stack); single-line rows stay nowrap. (2) my-settings-rows: at 800 px on every tab, each non-stack row is one line (32 px, label, control and mark share a top); fail first. Rulings: the tab order from order:1 is accepted; container queries are fine on macOS 13+ (owner on 15; no minimumSystemVersion, so older macOS falls back to the wide layout); T6 stays at 1440 and the narrow guard lives in my-settings-rows."
+    },
+    {
+      "at": "2026-12-02T14:23:22+00:00",
+      "agent": "agent-c17d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:23:23+00:00",
+      "agent": "agent-c17d",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:40:37+00:00",
+      "agent": "agent-c17d",
+      "event": "review requested",
+      "note": "Repair 3: narrow wrap scoped to rows with a stack control (.settings-field:has(> .stack)) in settings-page.css; single-line rows fit on one line at 800 px with no more CSS (controls already shrink, dropdowns ellipsize). New my-settings-rows test at 800 px over every tab (32 px, shared top, no overflow, control not into mark): fail-first 23 rows (76/62/61.4 px), now passes. Probe: 1440/1000 px 96 rows identical; 800 px stack rows identical. tsc 0; vitest 81 passed; slot 106 passed 0 failed. Design-system sentence added. Notes MY69.md Repair 3."
+    },
+    {
+      "at": "2026-12-02T14:47:37+00:00",
+      "agent": "agent-0134",
+      "event": "rejected",
+      "note": "Opus review of Repair 3 (Claude Code). Full ruling in notes/MY69.md. Both earlier changes met (narrow wrap only on :has(> .stack) rows; every-tab narrow test, failed first on 23 rows); the copied stack check is accepted. tsc clean, vitest 81, slot 102 passed, 1 load flake (my-appearance, 21/21 alone). Defect from this task: '.project-settings .settings-field { align-items: flex-start }' applies to every row, but only SettingRow labels are one-control-height boxes, so the 17 bare settings-label spans (Goals, Export document rows, Updates, others in SettingsPage/Appearance/General/UpdateBlock/ExportPanel) now sit about 7 px high at every width (Goals at 1440: label 18 px tall, top-aligned on a 32 px control). Required: (1) settings-page.css: top-align only rows with a stack: '.project-settings .settings-field:has(> .stack) { align-items: flex-start }'; other rows centre again. (2) my-settings-rows: for single-line rows at 1440 and 800 px on every tab, assert the label's and the control's vertical centres agree within 1 px; fail first on Goals and Export rows. Other items, all for a follow-up task, see notes: Link margins blue bar (T373, gate-blocking), Page header text bottom line only (predates), Shortcuts header with no gaps (T362, fix before the gate), clipped placeholders (predates)."
+    },
+    {
+      "at": "2026-12-02T14:48:29+00:00",
+      "agent": "agent-4d0e",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:48:29+00:00",
+      "agent": "agent-4d0e",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:58:15+00:00",
+      "agent": "agent-4d0e",
+      "event": "review requested",
+      "note": "Repair 4: settings-field top-align limited to :has(> .stack) (bare labels centred again); Link margins a check row + research.css checkbox exclusions; Page header text gets the shared field look (research-panel text rule skips .settings-field > input); Shortcuts header on stack/cluster gaps; prose placeholder 'Words, comma separated' (still clips at 800 px: 152 in 100 px, coordinator call); 'Typeface source' label. Fail-first 6 failed (21 off-centre rows at 1440 and 800, field look, Shortcuts gaps, placeholder). Probe 1440/1000: only named rows' label centres changed. tsc 0; vitest 115; slot 119 passed 0 failed. Notes MY69.md Repair 4."
+    },
+    {
+      "at": "2026-12-02T15:01:51+00:00",
+      "agent": "agent-801c",
+      "event": "approved",
+      "note": "Opus review of Repair 4 (Claude Code). Full ruling in notes/MY69.md. tsc clean; vitest 115 passed; slot run of 12 specs: 133 passed, 16 skipped, 0 failed. Own probe at 1440: every single-line row on Goals, Page, Appearance and Shortcuts is 32 px, label text centred within 1 px. Both required changes met (stack-only top alignment; text-Range centre test, failed first on 21 rows). Accepted: Link margins check row kept in place; Page header text fixed through the :not(.settings-field > input) exception (no research component uses settings-field; research.spec passes); Shortcuts header primitives; clipped placeholder at 800 px (coordinator's call agreed); 'Typeface source'. Later tidy-up: Save/Load key set should be bordered settings-button with an ellipsis character, like other Settings buttons."
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "id": "T462",
+  "title": "MIY MY71 -- Timing tests that a busy machine cannot fail: a shared expectLinear helper (tests only)",
+  "description": "From the Opus review of T380 (item 6 in its report; notes/MY33.md). The hostile-input speed tests use fixed time limits (1-4 s), which measure how busy the machine is as well as the code: the EndNote '<' flood test went from about 0.7 s alone to over 11 s with other builds running, and would fail a wave gate for load alone. Tests only; no source change. Add one shared helper, for example src/test/expectLinear.ts: expectLinear(fn, makeInput): build inputs of size n and 4n with n at least 256 KB; run each once to warm up, then take the FASTEST of 3 runs (outside load only adds time); assert time(4n) / time(n) is below 8 (linear is about 4, quadratic about 16); keep a generous absolute backstop (30 s at full size) so a hang still fails. Use it in place of the fixed limits in src/research/xmlScan.test.ts, src/research/endnoteImport.test.ts, src/research/pdfDetails.test.ts and src/research/pageCopy.test.ts, keeping every hostile shape those tests cover today. Prove the helper catches a quadratic function and passes a linear one (a unit test of the helper itself with two toy functions). Run `npx vitest run src/research` five times, three of them while a `npx vite build --outDir <scratch folder>` runs alongside to load the machine: all must pass. Haiku; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src/test/expectLinear.ts",
+    "src/test/expectLinear.test.ts",
+    "src/research/xmlScan.test.ts",
+    "src/research/endnoteImport.test.ts",
+    "src/research/pdfDetails.test.ts",
+    "src/research/pageCopy.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY71.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-9ea2",
+  "created_at": "2026-12-02T13:57:55+00:00",
+  "claimed_at": "2026-12-02T14:10:24+00:00",
+  "updated_at": "2026-12-02T14:15:28+00:00",
+  "handoff": {
+    "by": "agent-663b",
+    "at": "2026-12-02T14:09:55+00:00",
+    "text": "MY71 handoff: helper src/test/expectLinear.ts and its tests, plus the four converted research test files, are done. tsc -b exit 0. vitest src/research src/test: 24 files, 333 tests, PASS in five runs (load 29 to 208). Not done: the three runs under MY OWN vite build. The build was queued behind serial-check lock (T364, then agent-6941 T458) and had not started after 3+ minutes; I killed the queued wrapper. To finish: take the lock, run npx vite build --outDir <scratchpad>/pw-load-build while running npx vitest run src/research src/test three times, release lock. Deviations from brief (all in notes/MY71.md): ratio uses process.cpuUsage CPU time (wall ratios bounced 1.6x to 15x under load); wall time only for the 30 s backstop; endnote n is 1 MB (4n plus wrapper stays under 5 MB cap; old 1.25 MB draft would have made parse swallow the cap error, now rethrown); vi.setConfig testTimeout 120 s in the five files; pdfDetails 'gives up after the timeout' 2000 ms check left as is (not a linearity check). Finding: readablePage on '< ' CPU ratio about 6.1x (under 8x, thin margin)."
+  },
+  "review": {
+    "by": "agent-2ea0",
+    "at": "2026-12-02T14:15:28+00:00",
+    "verdict": "approved",
+    "note": "Opus review, APPROVE. Only tests and the helper changed (src/research/*.ts sources untouched since 03:43-08:46 local; the other file changed in the window, src/research/types.ts, belongs to T461). RAN: vitest src/research src/test 3x: 24 files, 333 passed each, the third with my own vite build plus 8 CPU-burning node loops running (load ~50-65 on 8 cores). tsc -b fails only in src/templates/templateFile.ts:48 (screenFont, T461 in progress), not this task. RULINGS: (1) CPU time via process.cpuUsage: accept. vitest.config.ts sets no pool, so vitest 4 uses forks: one process per test file, tests in a file run one after another, so the count holds only this test plus V8 GC and compiler threads working for it; other processes cannot inflate it. Note in the helper that it assumes pool forks (with pool threads, other files would share the process count; Node 25 also has process.threadCpuUsage if that is ever needed). (2) No converted test passes vacuously: EndNote 4n = 4 MB + wrapper < 5 MB cap and the cap error is rethrown; other errors (no complete records) come after the full scan; pdfDetails errors are not swallowed and its packets (1 MB at 4n) stay under the 2 MB packet cap; readablePage and scanXml have no cap. The no-\">\" shapes (<record , <dc:title ) are instant by design and go through the 200 ms fast-path: that is the right check for them. (3) testTimeout 120 s in the five files: accept. (4) pdfDetails 2000 ms around a 50 ms stubbed timeout: fine (40x room; terminate count is the real proof). FINDING \"< \" 6.1x: a step, not growth. readablePage CPU ms at 64K..4M: 4 6 9 19 64 243 338; doubling ratios 1.5 1.6 2.0 3.3 3.8 then 1.4. Other shapes double at a steady 2.0. A real quadratic would keep doubling at 4x. Recommendation (not blocking): give that one shape n = 1 MB (both sizes past the step), and keep the default limit at 8."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T13:57:55+00:00",
+      "agent": "agent-9ea2",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T13:58:33+00:00",
+      "agent": "agent-663b",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T13:58:38+00:00",
+      "agent": "agent-663b",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:09:55+00:00",
+      "agent": "agent-663b",
+      "event": "handoff",
+      "note": "MY71 handoff: helper src/test/expectLinear.ts and its tests, plus the four converted research test files, are done. tsc -b exit 0. vitest src/research src/test: 24 files, 333 tests, PASS in five runs (load 29 to 208). Not done: the three runs under MY OWN vite build. The build was queued behind serial-check lock (T364, then agent-6941 T458) and had not started after 3+ minutes; I killed the queued wrapper. To finish: take the lock, run npx vite build --outDir <scratchpad>/pw-load-build while running npx vitest run src/research src/test three times, release lock. Deviations from brief (all in notes/MY71.md): ratio uses process.cpuUsage CPU time (wall ratios bounced 1.6x to 15x under load); wall time only for the 30 s backstop; endnote n is 1 MB (4n plus wrapper stays under 5 MB cap; old 1.25 MB draft would have made parse swallow the cap error, now rethrown); vi.setConfig testTimeout 120 s in the five files; pdfDetails 'gives up after the timeout' 2000 ms check left as is (not a linearity check). Finding: readablePage on '< ' CPU ratio about 6.1x (under 8x, thin margin)."
+    },
+    {
+      "at": "2026-12-02T14:10:24+00:00",
+      "agent": "agent-392b",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:10:25+00:00",
+      "agent": "agent-392b",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T14:10:59+00:00",
+      "agent": "agent-392b",
+      "event": "review requested",
+      "note": "MY71 closed out per coordinator ruling: src/test/expectLinear.ts + test, four research files converted (all shapes kept). Final: vitest src/research src/test 24 files, 333 tests PASS (load 61 to 99); tsc -b exit 0. Fail-first and five-run evidence in notes/MY71.md. No build run per ruling."
+    },
+    {
+      "at": "2026-12-02T14:15:28+00:00",
+      "agent": "agent-2ea0",
+      "event": "approved",
+      "note": "Opus review, APPROVE. Only tests and the helper changed (src/research/*.ts sources untouched since 03:43-08:46 local; the other file changed in the window, src/research/types.ts, belongs to T461). RAN: vitest src/research src/test 3x: 24 files, 333 passed each, the third with my own vite build plus 8 CPU-burning node loops running (load ~50-65 on 8 cores). tsc -b fails only in src/templates/templateFile.ts:48 (screenFont, T461 in progress), not this task. RULINGS: (1) CPU time via process.cpuUsage: accept. vitest.config.ts sets no pool, so vitest 4 uses forks: one process per test file, tests in a file run one after another, so the count holds only this test plus V8 GC and compiler threads working for it; other processes cannot inflate it. Note in the helper that it assumes pool forks (with pool threads, other files would share the process count; Node 25 also has process.threadCpuUsage if that is ever needed). (2) No converted test passes vacuously: EndNote 4n = 4 MB + wrapper < 5 MB cap and the cap error is rethrown; other errors (no complete records) come after the full scan; pdfDetails errors are not swallowed and its packets (1 MB at 4n) stay under the 2 MB packet cap; readablePage and scanXml have no cap. The no-\">\" shapes (<record , <dc:title ) are instant by design and go through the 200 ms fast-path: that is the right check for them. (3) testTimeout 120 s in the five files: accept. (4) pdfDetails 2000 ms around a 50 ms stubbed timeout: fine (40x room; terminate count is the real proof). FINDING \"< \" 6.1x: a step, not growth. readablePage CPU ms at 64K..4M: 4 6 9 19 64 243 338; doubling ratios 1.5 1.6 2.0 3.3 3.8 then 1.4. Other shapes double at a steady 2.0. A real quadratic would keep doubling at 4x. Recommendation (not blocking): give that one shape n = 1 MB (both sizes past the step), and keep the default limit at 8."
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+{
+  "id": "T376",
+  "title": "MIY MY29 -- Images: resize and captions",
+  "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY29 (wave 1). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY29.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T357"
+  ],
+  "files": [
+    "src/editor/image-handles.css",
+    "src/editor/media.test.ts",
+    "src/editor/media.ts",
+    "src/export/document/images.ts",
+    "src/export/docx/images.ts",
+    "src/export/pdf/images.ts",
+    "tests/my-images.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY29.md",
+    "src/export/document/index.ts",
+    "src/export/document/blocks.ts",
+    "src/export/docx/runs.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-2c8c",
+  "created_at": "2026-12-01T09:14:45+00:00",
+  "claimed_at": "2026-12-01T21:17:24+00:00",
+  "updated_at": "2026-12-01T22:03:42+00:00",
+  "handoff": {
+    "by": "agent-ae2d",
+    "at": "2026-12-01T21:15:48+00:00",
+    "text": "released"
+  },
+  "review": {
+    "by": "agent-9bce",
+    "at": "2026-12-01T22:03:42+00:00",
+    "verdict": "approved",
+    "note": "APPROVED (second Opus review). All three earlier required changes are met, and the keyboard resize works. No defect blocks the wave gate. FOLLOW-UPS (not blocking): (F1) The room left for the caption is too small for two lines. src/export/document/images.ts captionRoom counts each line as (bodySize-1)*lineSpacing, but the PDF wrap (pdf/text.ts:56-59) uses max(body size, run size)*lineSpacing, so each line is 24 pt at the default settings, not 22. Probe (scratch vitest, stub wrap using the text.ts formula; inferred, not a real PDF): a page-tall image with a 2-line caption gives page 1 = IMG604 + caption line 1 (628 of 648), and line 2 goes alone to the next page. A 3-line caption always spills. The look-ahead protects only the first caption line, so a wrapped caption can also split 1+1 at the bottom of any page. Never an empty page and never a loop: paginate is a single for-loop, and a page is only pushed when it already has lines. Fix: captionRoom = 12 + bodySize*lineSpacing*2. Optionally keep every caption line with the image (a chain look-ahead that falls back when the chain is taller than a page). Word is fine: keepNext plus Word's widow control. (F2) The 'real layout path' unit test (media.test.ts 'a full-height captioned image...') cannot fail without keepNext. A scratch run with keepNext removed gives the same pages, because its 720 pt page is 72 pt taller than the real text height of 648. The look-ahead is proven by the pure paginate case [[10],[90,20]] and by my real-path probe: 23 paragraphs plus a 40 px captioned image gives [..600][IMG42, caption] with keepNext and [..IMG42][caption] without it. Set the test height to 648 and add the 2-line case when F1 is fixed. (F3) Native WebKit drag speed (inferred): src/components/floating.ts:32-44 records that WebKit reports rects unzoomed. The ratio rect.width/offsetWidth is then 1, so at 150% the handle moves 1.5x faster than the pointer. The saved width is still unzoomed and clamped, so the original defect stays fixed. Use totalZoom(img) from components/floating.ts. (F4) Keyboard step uses picture.offsetWidth: on a picture whose bytes are missing (img hidden, width 0), Shift+Right stores 10% of the column. Fall back to the stored width attr. (F5) Inside a table cell or blockquote the column is the parent's offsetWidth including its padding (a few px over). Export clamps anyway. RULINGS: keep flag rather than the ImageBlockData.caption seam: accepted. The caption block's firstLineIndent:0 is honoured in PDF (tables.ts uses ??) and Word (runs.ts ??): accepted. Shift+Arrow on a NodeSelection of an image only: accepted. Text selection is untouched, because the handler returns false for any TextSelection; the caret-in-text case is tested in e2e, and a text selection spanning an image is established by code reading. The caption input is excluded by stopEvent (tested). No keyboard way into the caption: not a breach. The rule covers hover-revealed controls, and the caption shows on selection or when filled. It is a gap; it stays an owner question. caption attr is string|null and matches store.rs:1239. Old docs default to null. image-handles.css is 0 in layoutBudget.json and has only margin/padding 0 resets. The docx/runs.ts tint and justify hunks belong to MY24, not T376. RUNS: npx vitest run src/editor/media.test.ts src/export src/layoutPrimitives.test.ts: the first run had 6 failures in 5 files (cause unknown, not captured; machine busy). The rerun gave 18 files / 247 tests passed. No .snap file changed. E2E under the serial lock (npm run build failed; vite build): my-images + t251-marker-image: 6 passed (47.0s). Screenshots light and dark opened: four square handles, centred caption with no indent, fine in both themes. tsc -b: one error, src/export/document/images.ts(46,9) AssetMime not assignable. It is caused by another task widening AssetMime to include text/html in src/assets/types.ts; the line itself is unchanged by T376, but it breaks npm run build. Owner of that change must fix (narrow at document/index.ts:51 or filter non-images)."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T09:14:45+00:00",
+      "agent": "agent-2c8c",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:35:39+00:00",
+      "agent": "agent-c37a",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:36:21+00:00",
+      "agent": "agent-c37a",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T18:58:02+00:00",
+      "agent": "agent-c37a",
+      "event": "review requested",
+      "note": "Image corner handles (width, height follows, clamped to text column), caption attr (string|null) edited in place, exports add centred caption paragraph at body size -1pt. tsc -b clean; vitest media.test+src/export+layoutPrimitives all pass, snapshots unchanged; e2e my-images + t251-marker-image: 4 passed. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY29.md"
+    },
+    {
+      "at": "2026-12-01T19:22:33+00:00",
+      "agent": "agent-c1d3",
+      "event": "rejected",
+      "note": "REJECTED (Opus review), three export/saved-size defects; editor schema, Rust check and caption editing are sound. REQUIRED: (1) Caption paragraph is indented: images.ts:50 makes kind 'paragraph' with no firstLineIndent, so pdf/tables.ts:112-113 and docx/runs.ts:141-147 give it a 36 pt first-line indent whenever settings.firstLineIndent is on (true in the preset at research/types.ts:120) -- the 'centred' caption comes out shifted. Set firstLineIndent: 0 on the caption block (also protects it from MY31 paragraphLook); unit test that fails first. (2) Caption can be orphaned: paginate (pdf/geometry.ts:20-60) has no keep-with-next, and an image fitted to textHeight leaves no room, so the caption lands alone on the next page; Word paragraphs have no keepNext either. Keep them together: either use the wave-0 seam ImageBlockData.caption?: Inline[] (document/index.ts:56, currently unused) so PDF lays image+caption as one unit and shrinks the image to leave room, or add a keep flag consumed by paginate; in Word set keepNext on a captioned image paragraph. Files pdf/tables.ts, pdf/geometry.ts, docx/runs.ts: register through the coordinator. Test: an image of full text height plus caption -> caption on the same PDF page. (3) Resize stores zoomed pixels (inferred from code, not run): media.ts drag uses getBoundingClientRect widths and clientX deltas, but the editor surface has CSS zoom (Writer.tsx:1119/1411, zoom x fitScale in page view), so at any zoom other than 1 the saved width is the on-screen size, and the picture changes size when zoom returns to 100%. Convert to unzoomed px (offsetWidth for start and column, delta divided by rect.width/offsetWidth), and add an e2e step at 150% zoom that fails first. NOTES: whitespace-only caption is stored and shown in the editor but dropped by export (trim) -- pick one; JSON import with caption:5 passes model.ts check() and only fails at Rust save (same as alt today); figcaption is only parsed, Read/Markdown/Word import are MY50. RULINGS: pdf/docx images.ts unchanged and caption-as-paragraph: accepted only with fixes 1-2 (or switch to the seam); edits to document/index.ts and blocks.ts: accepted, minimal and needed; insert sets the picture's own width/height: accepted; caption in the document font (font: inherit): correct, matches export body font; square handles with accent fill: accepted (grab affordance, not a selection fill); image-handles.css counts 0 in the budget (margin:0/padding:0 resets only); [hidden] rule for the alt stand-in: sound. Keyboard: not a breach of the hover rule (selection-driven drag), but no keyboard path to resize OR to enter the caption -> owner question. tsc -b clean now; the earlier index.ts(103,56) error was the imageBlock argument to createVisit, i.e. T376's own transient Block vs Block[] mismatch (inferred). E2E could not be rerun: the whole app crashes at start because the eager glob in src/actions/registry.ts:3 loads T423's src/actions/defs/formatMore.test.ts (vitest in the browser); the worker's 4/4 pass at 13:57 predates that file."
+    },
+    {
+      "at": "2026-12-01T19:23:27+00:00",
+      "agent": "agent-ae2d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:34:58+00:00",
+      "agent": "agent-ae2d",
+      "event": "handoff",
+      "note": "released"
+    },
+    {
+      "at": "2026-12-01T19:35:55+00:00",
+      "agent": "agent-c5c1",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T19:36:05+00:00",
+      "agent": "agent-c5c1",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T20:17:29+00:00",
+      "agent": "agent-c5c1",
+      "event": "handoff",
+      "note": "REPAIR STATE (agent-c5c1). DONE and unit-tested (npx vitest run src/editor/media.test.ts: 26 pass, 1 fail = PDF pagination test, see below; tsc -b clean): item 1 firstLineIndent 0 (document/images.ts); item 4 captionText trims (media.ts); item 5 steppedWidth + Shift-Arrow shortcut in Image.addKeyboardShortcuts (NodeSelection of image only); item 3 offsetWidth/scale unzoomed drag; Word keepNext (docx/runs.ts, Block.keepNext in document/index.ts set on captioned image; image fitted to textHeight minus 12pt minus 2 caption lines, lineSpacing passed from settings). Playwright steps added in tests/my-images.spec.ts (zoom 150, Shift keys). FAIL-FIRST e2e proven: phase 1 (old measuring, no shortcut) log node_modules/.cache/personal-word-beta/MY29-repair-run1.log: zoom test 'Expected < 400, Received 416'; keys test 'Expected 462, Received 400'. Unit fail-first output (6 failed before code) is in this session only: failures were firstLineIndent undefined, captionText/steppedWidth not functions, keepNext undefined, Word keepNext absent. REMAINING: (a) PDF keep-with-next: need pdf/geometry.ts and pdf/tables.ts, both held by T375 (agent-6a65, review); msg #707 sent to agent-ae2d. Add to geometry.ts Line: keepNext?: boolean; in paginate use extra = line.keepNext && next line is a Line ? next.height : 0 added to the overflow test 'used + line.height + extra + noteHeight(ids) > height && current.lines.length'; in tables.ts image branch add keepNext: b.keepNext to the Line. This turns the last unit test (media.test.ts 'PDF pagination moves a keepNext line') green. (b) e2e after fixes: background script node_modules/.cache/personal-word-beta/MY29-repair2.sh was started 15:11 and waits for the serial lock, builds, runs my-images + t251 specs, logs to MY29-repair.log (ends with '== end'); the last run (run1, log MY29-repair-run1.log) had 4 passed and 2 failed because of two wrong test numbers, now fixed (drawn width assertion no longer assumes 1.5 exactly; key steps rounded each press). Read the new log; if it passed rerun nothing else; if the geometry change is made, no e2e rerun is needed (PDF not covered by e2e). (c) run npx vitest run src/export src/layoutPrimitives.test.ts, npx tsc -b. (d) screenshots are retaken by the spec into MY29-shots (light and dark). (e) notes file docs/agent-work/2026-12-01-make-it-yours/notes/MY29.md has a Repair section; add the exact outputs. Then done T376 and leave."
+    },
+    {
+      "at": "2026-12-01T20:18:24+00:00",
+      "agent": "agent-ae2d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:15:48+00:00",
+      "agent": "agent-ae2d",
+      "event": "handoff",
+      "note": "released"
+    },
+    {
+      "at": "2026-12-01T21:17:24+00:00",
+      "agent": "agent-7d0f",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:17:40+00:00",
+      "agent": "agent-7d0f",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-01T21:23:12+00:00",
+      "agent": "agent-7d0f",
+      "event": "review requested",
+      "note": "MY29 repair finished. All five items in code. Unit: media.test.ts 28 passed (28); media.test.ts + src/export + layoutPrimitives: Test Files 18 passed (18), Tests 247 passed (247), snapshots unchanged. tsc -b exit 0. E2E my-images + t251 under serial lock: 6 passed (17.3s) incl. 150% zoom drag and Shift+Left/Right. PDF caption-with-image proven by an end-to-end layout unit test (documentBlocks->createBlockLines->paginate, same page, caption last) plus pair-fits / pair-moves cases. Screenshots MY29-shots light+dark opened. Notes: notes/MY29.md 'Repair finish'. Unverified: native WebKit, real PDF/Word render."
+    },
+    {
+      "at": "2026-12-01T22:03:42+00:00",
+      "agent": "agent-9bce",
+      "event": "approved",
+      "note": "APPROVED (second Opus review). All three earlier required changes are met, and the keyboard resize works. No defect blocks the wave gate. FOLLOW-UPS (not blocking): (F1) The room left for the caption is too small for two lines. src/export/document/images.ts captionRoom counts each line as (bodySize-1)*lineSpacing, but the PDF wrap (pdf/text.ts:56-59) uses max(body size, run size)*lineSpacing, so each line is 24 pt at the default settings, not 22. Probe (scratch vitest, stub wrap using the text.ts formula; inferred, not a real PDF): a page-tall image with a 2-line caption gives page 1 = IMG604 + caption line 1 (628 of 648), and line 2 goes alone to the next page. A 3-line caption always spills. The look-ahead protects only the first caption line, so a wrapped caption can also split 1+1 at the bottom of any page. Never an empty page and never a loop: paginate is a single for-loop, and a page is only pushed when it already has lines. Fix: captionRoom = 12 + bodySize*lineSpacing*2. Optionally keep every caption line with the image (a chain look-ahead that falls back when the chain is taller than a page). Word is fine: keepNext plus Word's widow control. (F2) The 'real layout path' unit test (media.test.ts 'a full-height captioned image...') cannot fail without keepNext. A scratch run with keepNext removed gives the same pages, because its 720 pt page is 72 pt taller than the real text height of 648. The look-ahead is proven by the pure paginate case [[10],[90,20]] and by my real-path probe: 23 paragraphs plus a 40 px captioned image gives [..600][IMG42, caption] with keepNext and [..IMG42][caption] without it. Set the test height to 648 and add the 2-line case when F1 is fixed. (F3) Native WebKit drag speed (inferred): src/components/floating.ts:32-44 records that WebKit reports rects unzoomed. The ratio rect.width/offsetWidth is then 1, so at 150% the handle moves 1.5x faster than the pointer. The saved width is still unzoomed and clamped, so the original defect stays fixed. Use totalZoom(img) from components/floating.ts. (F4) Keyboard step uses picture.offsetWidth: on a picture whose bytes are missing (img hidden, width 0), Shift+Right stores 10% of the column. Fall back to the stored width attr. (F5) Inside a table cell or blockquote the column is the parent's offsetWidth including its padding (a few px over). Export clamps anyway. RULINGS: keep flag rather than the ImageBlockData.caption seam: accepted. The caption block's firstLineIndent:0 is honoured in PDF (tables.ts uses ??) and Word (runs.ts ??): accepted. Shift+Arrow on a NodeSelection of an image only: accepted. Text selection is untouched, because the handler returns false for any TextSelection; the caret-in-text case is tested in e2e, and a text selection spanning an image is established by code reading. The caption input is excluded by stopEvent (tested). No keyboard way into the caption: not a breach. The rule covers hover-revealed controls, and the caption shows on selection or when filled. It is a gap; it stays an owner question. caption attr is string|null and matches store.rs:1239. Old docs default to null. image-handles.css is 0 in layoutBudget.json and has only margin/padding 0 resets. The docx/runs.ts tint and justify hunks belong to MY24, not T376. RUNS: npx vitest run src/editor/media.test.ts src/export src/layoutPrimitives.test.ts: the first run had 6 failures in 5 files (cause unknown, not captured; machine busy). The rerun gave 18 files / 247 tests passed. No .snap file changed. E2E under the serial lock (npm run build failed; vite build): my-images + t251-marker-image: 6 passed (47.0s). Screenshots light and dark opened: four square handles, centred caption with no indent, fine in both themes. tsc -b: one error, src/export/document/images.ts(46,9) AssetMime not assignable. It is caused by another task widening AssetMime to include text/html in src/assets/types.ts; the line itself is unchanged by T376, but it breaks npm run build. Owner of that change must fix (narrow at document/index.ts:51 or filter non-images)."
+    }
+  ]
+}

@@ -193,13 +193,16 @@ test("a project pinned and inside a pinned folder shows once, inside the folder,
   await expect(pinIcon(page)).toHaveCount(1);
 });
 
-test("B1: deleting a pinned project frees its pin slot and removes its pin", async ({ page }) => {
+test("B1: moving a pinned project to Trash frees its pin slot and removes its pin", async ({ page }) => {
   await seed(page, tree([`p:${A}`, `p:${B}`, `p:${C}`]));
   await menuFor(page, project(page, "Delta"));
   await expect(menuItem(page, "Pin to top (3 of 3 used)")).toHaveAttribute("aria-disabled", "true");
   await page.keyboard.press("Escape");
   await project(page, "Charlie").locator(".delete-entry").click();
-  await page.getByRole("button", { name: "Delete project", exact: true }).click();
+  // No confirm dialog (MY77): the project goes to Trash at once, with an Undo notice.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".notice")).toContainText("Moved to Trash");
+  await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await expect(project(page, "Charlie")).toHaveCount(0);
   await expect.poll(async () => (await stored(page)).pins).toEqual([`p:${A}`, `p:${B}`]);
   await expect(pinIcon(page)).toHaveCount(2);

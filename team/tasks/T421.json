@@ -1,0 +1,130 @@
+{
+  "id": "T421",
+  "title": "MIY MY09c -- Settings: Reset everything button on General, This-project mark on every per-project row, tab line lined up",
+  "description": "Owner answers 2026-12-01 (4) in team/DECISIONS.md; read them and the 'rulings from the T355 review' and 'T349 review' entries first. (1) General tab: one button 'Reset everything to defaults' that resets every registered setting, the hidden values with no row (rulers, split ratio, panel width, reading display, old header colours; find their storage keys, never rename a folio.* key) and shortcut overrides; confirm first; never touches writing, projects, custom looks or templates. Per-tab 'Reset all' stays limited to visible rows. Label declared as an action or setting def, not typed in the component. (2) Every row with project reach shows the 'This project' mark and Reset. (3) The tab strip's bottom line starts where the section lines start (was 4 px left); no new spacing declarations. Tests first; light and dark screenshots at 1440 and 800. Sonnet. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY09c.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T416"
+  ],
+  "files": [
+    "src/settings/SettingsPage.tsx",
+    "src/settings/SettingRow.tsx",
+    "src/components/tabs.css",
+    "tests/my-settings-reset.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY09c.md",
+    "src/settings/store.ts",
+    "src/settings/defs/defaults.ts",
+    "tests/my-settings-tabs.spec.ts",
+    "src/research/TemplatePicker.tsx"
+  ],
+  "review_required": true,
+  "created_by": "agent-ae2d",
+  "created_at": "2026-12-01T18:39:31+00:00",
+  "claimed_at": "2026-12-02T09:48:01+00:00",
+  "updated_at": "2026-12-02T09:58:47+00:00",
+  "handoff": {
+    "by": "agent-7abc",
+    "at": "2026-12-02T09:44:28+00:00",
+    "text": "Done: items 2-6 + prose.ignore kept (spec cases, vitest 75 passed, slot run). Item 1 PARTLY: Reset everything writes sidebar width/pin and dispatches personal-word:sidebar-prefs-changed, Undo restores; not shown on screen until ProjectSidebar.tsx (held by T364) gets the 6-line listener in notes/MY09c.md 'Repair, 2026-12-02'. The spec for it fails until then. Then rerun my-settings-reset."
+  },
+  "review": {
+    "by": "agent-b7fc",
+    "at": "2026-12-02T09:58:47+00:00",
+    "verdict": "approved",
+    "note": "APPROVED (Opus re-review). All six changes plus owner decision 28 are in. (1) Reset everything writes width 270 and pinned through writeSidebarPreferences (a merge, so hover/floating survive), tells ProjectSidebar via the event (listener at ProjectSidebar.tsx:221), and Undo restores both; spec passes. (2) Reset all limited to drawn rows (app reach, drawsRow, not NOT_ROWS, not buttonsOnly) and keeps newProject.defaults; the spec seeds split ratio 0.7 and defaults, which my probe showed the old code cleared, so it can fail. (3) Goals: five rows with This project and Reset. (4) Labels in RESET_LABELS (defs/defaults.ts:71). (5) One Templates heading; the picker section now follows the group heading without its own h2: fine. (6) 1440 and 800 shots, light and dark, looked at. prose.ignore kept by Reset everything per the coordinator: fine. T373 lines kept. Follow-ups (not this task): at 800 px the New projects button squeezes into a narrow tall column (settings-page.css control column); T6 layout-invariants \"every Settings row is 32 tall\" still fails for six rows from other tasks (New projects, Rules, Customise toolbar, Template file, Move Trash, Automatic backups), which must be owned before the wave gate; Shift+Tab to a hidden Reset; multi-line row top alignment. Ran: tsc -b clean (no src/research, paragraphLook or duplicate.ts errors now); vitest src/settings + layoutPrimitives (with organization, commentAnchors, undo) 162 passed; slot: my-settings-reset, my-settings-tabs, my-split-merge 40 passed, 5 skipped."
+  },
+  "log": [
+    {
+      "at": "2026-12-01T18:39:31+00:00",
+      "agent": "agent-ae2d",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:04:54+00:00",
+      "agent": "agent-6205",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:05:11+00:00",
+      "agent": "agent-6205",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:18:05+00:00",
+      "agent": "agent-6205",
+      "event": "handoff",
+      "note": "Code and spec written; tsc -b clean; build exit 0. Spec tests/my-settings-reset.spec.ts NOT yet passed: its run is queued in the background behind serial-check.lock (held by T439 cargo); result will land in node_modules/.cache/personal-word-beta/MY09c-pass.log. Not run: vitest src/settings and layoutPrimitives, MY_SHOTS screenshots. Open items in docs/agent-work/2026-12-01-make-it-yours/notes/MY09c.md: buttonsOnly flag needs store.ts + defs/defaults.ts (not my files); per-tab Reset all is the one existing General button; Goals block lacks mark; Shift+Tab to Reset skipped; tab labels move 4 px right with the line fix."
+    },
+    {
+      "at": "2026-12-02T05:19:01+00:00",
+      "agent": "agent-918b",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T05:19:06+00:00",
+      "agent": "agent-918b",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T08:44:31+00:00",
+      "agent": "agent-918b",
+      "event": "review requested",
+      "note": "MY09c: restored Every project mark on app rows (PLAN MY09 + owner ruling 2026-12-01T20:00:45 item 4); buttonsOnly flag added to store.ts and defaults.ts helper; setup/look/template file rows show no mark or Reset. tsc -b exit 0. vitest src/settings: 74 passed, 1 failed (store.test pageGeometry.ts, other task). build exit 0. my-settings-reset.spec.ts 7/7 passed (MY_SHOTS). my-settings-tabs.spec.ts 27 passed, 0 failed, 4 skipped (slot 2). Screenshots notes/my09c-general-{light,dark}.png 1440 only. Open: sidebar width and pinned not reset by Reset everything (folio.workspace.sidebar, no defs); Every project restoration needs reviewer confirmation; Goals no mark; Shift+Tab to Reset."
+    },
+    {
+      "at": "2026-12-02T09:06:46+00:00",
+      "agent": "agent-d7e1",
+      "event": "rejected",
+      "note": "REJECTED (Opus, agent-d7e1). Ran: vitest src/settings + layoutPrimitives 74 passed, 1 failed (pageGeometry.ts, T373); my-settings-reset + my-settings-tabs in slot 2: 33 passed, 5 skipped; reviewer probes: Undo after Reset everything restores a changed row and newProject.defaults (passes); \"Reset all settings\" with newProject.defaults saved and personal-word.splitRatio=0.7 leaves defaults=null, split=0.5. REQUIRED: (1) Owner decision 28: Reset everything must also reset sidebar width and pinned (folio.workspace.sidebar, defaults in src/sidebarPreferences.ts:11-12). It must show on screen at once, not only in storage, and Undo must bring both back. Leave folio.workspace.library alone. Add a spec case. (2) \"Reset all settings\" (SettingsPage.tsx:150-152) resets every app def. That includes hidden NOT_ROWS values (rulers, split ratio, aside width, focus/prose toggles) and newProject.defaults, which is missing from RESET_ALL_KEEPS (line 50). Both break owner answers (4)(1) \"resets only what Settings shows\" and (10)(3) \"per-tab Reset all still keeps it\". Limit it to defs Settings draws (drawsRow and not NOT_ROWS, not buttonsOnly), add newProject.defaults to the keep list, and add spec cases that fail on the current code. (3) Goals block (SettingsPage.tsx:224-266) has no This project mark or Reset, but owner answer (4)(2) names Goals. Add them per row, as Bottom rows does. (4) The labels \"Reset all settings\" (line 297) and the RESET_EVERYTHING texts (lines 52-59) are typed in the component. The task says to declare the label as an action or setting def: move them into a defs file. (5) Single Templates heading on the Writing tab (follow-up given to T421 in the 20:00:45 entry). With a project open, the template.file def draws a \"Templates\" group section (defaults.ts:93) and TemplatePicker draws its own <h2>Templates</h2> (src/research/TemplatePicker.tsx:19). Merge them; ask the coordinator to register TemplatePicker.tsx if needed. (6) Take light/dark screenshots at 800 px too, as the task asks. RULINGS: the \"Every project\" mark on app rows is correct (PLAN line 217; 20:00:45 item 4 exempts only button-only rows). Writing showing in the Projects-page dialog is correct (app-wide tabs always; its rows work with no project). Status locators filtered by text: accepted, a test is not weakened. Tab line: the strip meets both section edges (screenshots and spec); labels 4 px right accepted. Reset everything touches only settings-map keys and settings legacy keys, no project-reach def, no library file: correct. look.custom kept: correct. prose.projectIgnore in RESET_ALL_KEEPS has no effect (project reach): harmless. Shift+Tab not reaching a hidden Reset: forward Tab reaches it, so not blocking; follow-up in settings-page.css (not this task file). OWNER QUESTION: should Reset everything clear the \"Ignored words and phrases\" list (prose.ignore, something the person typed)? Recommend keep it, as with custom looks. FOLLOW-UPS (not this task): label/mark top alignment on multi-line rows needs settings-page.css, so make it a new small task; Export form on the Page tab (ExportPanel) has no This project marks; general.ts:22 interface font still accepts blank or very long text."
+    },
+    {
+      "at": "2026-12-02T09:33:54+00:00",
+      "agent": "agent-7abc",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:33:57+00:00",
+      "agent": "agent-7abc",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:44:28+00:00",
+      "agent": "agent-7abc",
+      "event": "handoff",
+      "note": "Done: items 2-6 + prose.ignore kept (spec cases, vitest 75 passed, slot run). Item 1 PARTLY: Reset everything writes sidebar width/pin and dispatches personal-word:sidebar-prefs-changed, Undo restores; not shown on screen until ProjectSidebar.tsx (held by T364) gets the 6-line listener in notes/MY09c.md 'Repair, 2026-12-02'. The spec for it fails until then. Then rerun my-settings-reset."
+    },
+    {
+      "at": "2026-12-02T09:48:01+00:00",
+      "agent": "agent-4db0",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:55:15+00:00",
+      "agent": "agent-4db0",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T09:55:19+00:00",
+      "agent": "agent-4db0",
+      "event": "review requested",
+      "note": "Repair complete: sidebar width/pin reset on screen + Undo (passes with T364 listener), Reset all scoped to drawn rows and keeps newProject.defaults, Goals marks+Reset, labels in RESET_LABELS, one Templates heading, 800px shots, prose.ignore kept. Slot run 75 passed 1 failed (T6 same six pre-existing rows); vitest src/settings+layoutPrimitives 75 passed."
+    },
+    {
+      "at": "2026-12-02T09:58:47+00:00",
+      "agent": "agent-b7fc",
+      "event": "approved",
+      "note": "APPROVED (Opus re-review). All six changes plus owner decision 28 are in. (1) Reset everything writes width 270 and pinned through writeSidebarPreferences (a merge, so hover/floating survive), tells ProjectSidebar via the event (listener at ProjectSidebar.tsx:221), and Undo restores both; spec passes. (2) Reset all limited to drawn rows (app reach, drawsRow, not NOT_ROWS, not buttonsOnly) and keeps newProject.defaults; the spec seeds split ratio 0.7 and defaults, which my probe showed the old code cleared, so it can fail. (3) Goals: five rows with This project and Reset. (4) Labels in RESET_LABELS (defs/defaults.ts:71). (5) One Templates heading; the picker section now follows the group heading without its own h2: fine. (6) 1440 and 800 shots, light and dark, looked at. prose.ignore kept by Reset everything per the coordinator: fine. T373 lines kept. Follow-ups (not this task): at 800 px the New projects button squeezes into a narrow tall column (settings-page.css control column); T6 layout-invariants \"every Settings row is 32 tall\" still fails for six rows from other tasks (New projects, Rules, Customise toolbar, Template file, Move Trash, Automatic backups), which must be owned before the wave gate; Shift+Tab to a hidden Reset; multi-line row top alignment. Ran: tsc -b clean (no src/research, paragraphLook or duplicate.ts errors now); vitest src/settings + layoutPrimitives (with organization, commentAnchors, undo) 162 passed; slot: my-settings-reset, my-settings-tabs, my-split-merge 40 passed, 5 skipped."
+    }
+  ]
+}

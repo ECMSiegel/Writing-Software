@@ -1,6 +1,8 @@
-import { useId } from "react";
+import { useId, useRef } from "react";
 import type { KeyboardEvent, ReactNode, Ref } from "react";
 import "./tabs.css";
+import "./scroll-fade.css";
+import { useScrollFade } from "./scrollFade";
 
 export type TabItem = { id: string; label: string };
 
@@ -31,6 +33,9 @@ export function Tabs({
   children?: ReactNode;
 }) {
   const prefix = useId();
+  // The strip scrolls sideways below about 900 px; the cut side fades (scroll-fade, horizontal).
+  const strip = useRef<HTMLDivElement>(null);
+  useScrollFade(strip, "x");
   const panelled = children !== undefined;
   const hasChoice = tabs.some((tab) => tab.id === value);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -57,6 +62,7 @@ export function Tabs({
   return (
     <div className="tabs-set stack gap-5">
       <div
+        ref={strip}
         role="tablist"
         aria-label={label}
         className={`tabs bar bar-compact gap-2 flush-start${className ? ` ${className}` : ""}`}
@@ -73,7 +79,11 @@ export function Tabs({
             aria-controls={panelled ? `${prefix}-panel` : undefined}
             tabIndex={tab.id === value || (!hasChoice && index === 0) ? 0 : -1}
             data-label={tab.label}
-            onClick={() => onChange(tab.id)}
+            onClick={(event) => {
+              // A clicked tab that is cut at the strip's edge scrolls fully into view, as a keyed one does.
+              event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+              onChange(tab.id);
+            }}
           >
             {tab.label}
           </button>

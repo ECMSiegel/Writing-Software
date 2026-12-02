@@ -3,6 +3,7 @@ import {
   FetchFailure,
   isValidIsbn,
   lookupIdentifier,
+  lookupUrl,
   mapCrossref,
   mapOpenLibrary,
   normalizeDoi,
@@ -242,6 +243,7 @@ describe("lookupIdentifier with injected fetch", () => {
     ]);
     expect(result.provider).toBe("Crossref");
     expect(result.source.lookupNote).toBe("Found on Crossref");
+    expect(result.html).toBe(page);
   });
 
   it("maps an ISBN through Open Library and reports a Crossref miss", async () => {
@@ -271,6 +273,7 @@ describe("lookupIdentifier with injected fetch", () => {
       title: "Plain",
       accessed: "2026-10-16",
     });
+    expect(result.html).toBe("<title>Plain</title>");
     await expect(
       lookupIdentifier("https://example.org/blocked", {
         fetchText: async () => {
@@ -279,12 +282,20 @@ describe("lookupIdentifier with injected fetch", () => {
       }),
     ).rejects.toThrow("This site can't be read from the browser preview");
   });
+
+  it("exposes lookupUrl with the fetched HTML beside the source draft", async () => {
+    const result = await lookupUrl("https://example.org/page", {
+      today: "2026-10-16",
+      fetchText: async () => page,
+    });
+    expect(result.source.title).toBe("Waiting for the Harbor & Other Stories");
+    expect(result.html).toBe(page);
+  });
 });
 
 describe("PubMed and PMC lookup", () => {
   const pmid = "33301246";
-  const summaryUrl =
-    `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&id=${pmid}&retmode=json`;
+  const summaryUrl = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&id=${pmid}&retmode=json`;
   const pmcUrl =
     "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pmc&id=7745181&retmode=json";
   const summary = (
@@ -334,10 +345,9 @@ describe("PubMed and PMC lookup", () => {
       fetchText: async (url) => {
         seen.push(url);
         if (url.startsWith("https://eutils.ncbi.nlm.nih.gov/"))
-          return summary(
-            isPmc ? "7745181" : pmid,
-            [{ idtype: "doi", value: "10.1234/example" }],
-          );
+          return summary(isPmc ? "7745181" : pmid, [
+            { idtype: "doi", value: "10.1234/example" },
+          ]);
         if (url.startsWith("https://api.crossref.org/"))
           return JSON.stringify(crossrefFixture);
         throw new Error(`Unexpected request: ${url}`);
