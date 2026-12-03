@@ -2,7 +2,7 @@
   "id": "T408",
   "title": "MIY MY56 -- The writing surface: caret, selection, current line, line length, paragraph look",
   "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY56 (wave 3). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY56.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
-  "status": "available",
+  "status": "done",
   "owner": null,
   "priority": 3,
   "depends_on": [
@@ -16,21 +16,161 @@
     "src/editor/currentLine.ts",
     "src/editor/editor.css",
     "src/settings/defs/surface.ts",
-    "tests/my-surface.spec.ts"
+    "tests/my-surface.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY56.md",
+    "src/settings/defs/paragraphLook.ts",
+    "src/settings/SettingRow.tsx",
+    "src/settings/defs/surface.test.ts",
+    "src/settings/surface.test.ts"
   ],
   "review_required": true,
   "created_by": "agent-2c8c",
   "created_at": "2026-12-01T09:14:53+00:00",
-  "claimed_at": null,
-  "updated_at": "2026-12-01T09:14:53+00:00",
-  "handoff": null,
-  "review": null,
+  "claimed_at": "2026-12-03T07:21:51+00:00",
+  "updated_at": "2026-12-03T07:58:19+00:00",
+  "handoff": {
+    "by": "agent-113d",
+    "at": "2026-12-03T07:21:19+00:00",
+    "text": "Opus review 2 REJECTED (full: notes/MY56.md 'Opus review 2'). Items 1-4 of the first rejection done; 6 built (centred, paper follows). Required: (1) src/editor/editor.css:556-559 '.is-continuous .document-ruler { font-family: var(--line-font) }' draws the ruler inch numbers in the document font (measured Times New Roman with a serif on-screen face); ticks must use --ui-font while ch still resolves in the document font. (2) src/Writer.tsx:1475 ticks counted from geometry.width stop at 8.75 in on a 110-character ruler (1072 px); cover the ruler's real width. (3) tests/my-surface.spec.ts: add indent look 0.5in; a paragraph's own spaceAfter/firstLineIndent wins; :111 must check a list item keeps margin 0 (its title claims it); ruler tick font = interface font and ticks reach the right edge at 110; show the ruler test failing first. Verified: tsc 0; vitest 8 passed; my-surface slot run 9 passed 2 skipped; :65/:89 can fail (reasoned); swatches show colour in use light/dark; no test file in src/settings/defs. Notes: e2e :102 never removes pageLayout (unit test guards it); 1000 px window caps 70-110 (accepted)."
+  },
+  "review": {
+    "by": "agent-3303",
+    "at": "2026-12-03T07:58:19+00:00",
+    "verdict": "approved",
+    "note": "Opus review 3 APPROVED (notes/MY56.md 'Opus review 3'). (1) .ruler-tick uses --ui-font; continuous ruler keeps --line-font/--line-size so its ch width matches the paper. (2) rulerTicksWidth upper bound (N x 1em + margins, clipped) ACCEPTED: zoom-safe (ruler and paper share pageStyle.zoom), paged ruler clips, side ruler untouched. (3) New tests ACCEPTED; ruler test failed first (font, gap 256); indent/own-attrs/list tests pre-passed as coverage of earlier repairs but each can fail. Writer.tsx diff holds only T408 hunks. tsc 0; vitest 8 passed; slot run ruler.spec + my-surface.spec 51 passed 6 skipped 0 failed (incl. ruler.spec:670). Note: untracked repo-root '1/' folder likely from MY_SHOTS=1."
+  },
   "log": [
     {
       "at": "2026-12-01T09:14:53+00:00",
       "agent": "agent-2c8c",
       "event": "created",
       "note": ""
+    },
+    {
+      "at": "2026-12-03T04:51:50+00:00",
+      "agent": "agent-cc57",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T04:51:53+00:00",
+      "agent": "agent-cc57",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:14:56+00:00",
+      "agent": "agent-cc57",
+      "event": "handoff",
+      "note": "MY56 implemented; tsc clean; unit 3/3; my spec passes; browser run 49 pass, 2 fail: layout-invariants T6 Settings rows (12 rows, one 78px; my 5 new Settings rows are the suspects, unconfirmed) and T1 Saved/Snapshot/Export gaps (unrelated?). Base comparison not run. See notes/MY56.md. Paths: src/Writer.tsx: edited; src/editor/currentLine.test.ts: edited; src/editor/currentLine.ts: edited; src/editor/editor.css: edited; src/settings/defs/surface.ts: edited; tests/my-surface.spec.ts: edited; notes/MY56.md: edited."
+    },
+    {
+      "at": "2026-12-03T05:16:04+00:00",
+      "agent": "agent-5ed3",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:16:07+00:00",
+      "agent": "agent-5ed3",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:25:07+00:00",
+      "agent": "agent-5ed3",
+      "event": "review requested",
+      "note": "MY56 finished. T6 78px row is NOT MY56: it is 'Footer items' (src/settings/defs/footer.ts, T407 MY55); by the slot run it measured 184.5 as a stack and T6 passed; told agent-3d9b. T1 is T407's, passed in the run. Slot 2 run: tests/my-surface.spec.ts tests/my-defaults.spec.ts tests/writing.spec.ts tests/layout-invariants.spec.ts: 51 passed, 6 skipped, 0 failed (node_modules/.cache/personal-word-beta/T408-slotrun.log). vitest currentLine.test.ts + layoutPrimitives.test.ts: 6 passed. Also vitest model, projectArchive, save-queue, storage, setupFile tests: 216 passed. npx tsc -b: exit 0. Focus counts across src/Writer.tsx + src/toolbar: e.detail > 0 = 10, editor.view.focus() = 14. Shots: node_modules/.cache/personal-word-beta/T408-shots/T408-light.png, T408-dark.png (editor with current-line tint, not Settings rows). Plan differences: see notes MY56 (line length in characters, left-aligned; blink OFF ignored by WebKit; explicit paragraph attributes not respected by paragraph look). Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY56.md"
+    },
+    {
+      "at": "2026-12-03T05:44:02+00:00",
+      "agent": "agent-7be5",
+      "event": "rejected",
+      "note": "Opus REJECTED (full text: notes/MY56.md 'Opus review, 2026-12-03'). Required: (1) surface.ts:83-86 lineLength set must work with no pageLayout (start from {...defaultPageLayout, mode:'pages'}); measured: pick stores nothing. (2) Writer.tsx:1159 'space' look = '0 0 1em' (export blocks.ts:50, C9; measured 9.6px); recommended: keep it off li/td/th like the export. (3) Selection colour: selected text black or white by contrast (controls.ts contrastRatio), and the ::selection rule must not beat .ProseMirror-hideselection. (4) files add src/settings/defs/paragraphLook.ts: label 'Hyphenate words in Word' -> 'Hyphenate words', fix 'Export only' comment. (5) my-surface.spec.ts: tests for line length (incl. no pageLayout, out-of-range 640), paragraph look (1em, 0.5in, explicit attrs win), hyphenate, painted selection colour; fail-first saved. (6) line length per OWNER Q1. Rulings: caret width not built ACCEPTED (report to owner); lineLength in characters ACCEPTED (never written before; round-trip measured); explicit attrs already win (inline styles); budget reason for left-align wrong (.editor-paper selectors exempt, layoutPrimitives.test.ts:29). OWNER Qs: 1 line length behaviour (A: sets continuous column width, paper+ruler follow, centred; B narrow+centred; C as built); 2 blink likely no-op in WebKit (A hand-test then remove row); 3 black default swatch (A show colour in use)."
+    },
+    {
+      "at": "2026-12-03T05:48:41+00:00",
+      "agent": "agent-8325",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:48:43+00:00",
+      "agent": "agent-8325",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T06:19:04+00:00",
+      "agent": "agent-8325",
+      "event": "handoff",
+      "note": "MY56 repair, NOT finished. Edits made (see notes 'Repair, 2026-12-03'): surface.ts set starts from defaultPageLayout; line length as --line-paper-width (ch of document font) for paper and ruler, fallback page width; space look 0 0 1em with li/td/th reset; selection text black or white and :not(.ProseMirror-hideselection); paragraphLook label 'Hyphenate words'; SettingRow colourInUse swatch; surface.test.ts added. The slot run after the fix (tests/my-surface, my-defaults, writing, layout-invariants) was 34 failed: the app never reaches 'Start new project' in the built run. Cause not found: my edits or other tasks' in-progress edits (App.tsx, ProjectSidebar, tables.ts, format.ts, replaceInProject.tsx changed in the same window). First step for the next worker: capture pageerror on a single test; then fail-first per item; then shots; then tsc once. Caret blink row untouched (owner 42). Paths: src/Writer.tsx: uncommitted edits; src/editor/currentLine.test.ts: clean; src/editor/currentLine.ts: clean; src/editor/editor.css: uncommitted edits; src/settings/defs/surface.ts: uncommitted edits; src/settings/defs/surface.test.ts: uncommitted edits (new file); src/settings/defs/paragraphLook.ts: uncommitted edits; src/settings/SettingRow.tsx: uncommitted edits; tests/my-surface.spec.ts: uncommitted edits; docs/agent-work/2026-12-01-make-it-yours/notes/MY56.md: uncommitted edits"
+    },
+    {
+      "at": "2026-12-03T06:22:25+00:00",
+      "agent": "agent-269d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T06:22:29+00:00",
+      "agent": "agent-269d",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T06:48:39+00:00",
+      "agent": "agent-269d",
+      "event": "handoff",
+      "note": "MY56 repair 2 NOT done. Fail-first (doctored build, 7 lines): 6 of 9 browser tests fail on behaviour (tests 3,4,6,7,8,9); test 5 (no-layout pick) passes doctored, unit test catches it (2 unit tests fail doctored). Clean slot run (my-surface, my-defaults, writing, layout-invariants): 56 passed, 2 FAILED, 6 skipped. Red: my-surface.spec.ts:65 'line length sets the continuous column width' (--line-paper-width not set after picking 50 in Page view off; NOT diagnosed, open item for next worker, check pageVars in src/Writer.tsx around line 1160 and whether the continuous-view layout reads pageLayout.lineLength) and :89 'line length 110 widens' (spec flaw: starts in paged view; add setPageView(page,false) then re-run). Checks: npx tsc -b exit 0; vitest surface.test.ts + currentLine.test.ts + layoutPrimitives.test.ts 8/8 passed. Shots: node_modules/.cache/personal-word-beta/T408-shots/T408-light.png, T408-dark.png (editor only; Settings Writing tab shot not taken). Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY56.md 'Repair 2'. Caret blink row untouched. src/settings/surface.test.ts added per coordinator (src/settings/defs/surface.test.ts is gone; still in registered paths). Paths: src/Writer.tsx: uncommitted edits; src/editor/currentLine.test.ts: clean; src/editor/currentLine.ts: clean; src/editor/editor.css: uncommitted edits; src/settings/defs/surface.ts: uncommitted edits; tests/my-surface.spec.ts: uncommitted edits; docs/agent-work/2026-12-01-make-it-yours/notes/MY56.md: uncommitted edits; src/settings/defs/paragraphLook.ts: uncommitted edits; src/settings/SettingRow.tsx: uncommitted edits; src/settings/defs/surface.test.ts: missing on disk (moved); src/settings/surface.test.ts: uncommitted edits (new file)"
+    },
+    {
+      "at": "2026-12-03T06:51:36+00:00",
+      "agent": "agent-d605",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T06:51:39+00:00",
+      "agent": "agent-d605",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:11:32+00:00",
+      "agent": "agent-d605",
+      "event": "review requested",
+      "note": "MY56 repair 3. Two red tests were spec flaws, fixed in tests/my-surface.spec.ts: :65 now closes Settings before reading the viewport (it was reading while Settings was on screen); :89 now calls setPageView(page,false) first. Writer.tsx unchanged. Clean slot run tests/my-surface, my-defaults, writing, layout-invariants: 58 passed, 6 skipped, 0 failed (T408-logs/e2e-diag2.log). Shots run: 2 passed; screenshots in node_modules/.cache/personal-word-beta/T408-shots/ (editor light/dark, Settings Writing light/dark, Settings Page light/dark). vitest surface.test.ts + currentLine.test.ts + layoutPrimitives.test.ts: 8 passed. npx tsc -b exit 0. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY56.md 'Repair 3'. Registered path src/settings/defs/surface.test.ts no longer exists; the test is src/settings/surface.test.ts."
+    },
+    {
+      "at": "2026-12-03T07:21:19+00:00",
+      "agent": "agent-113d",
+      "event": "rejected",
+      "note": "Opus review 2 REJECTED (full: notes/MY56.md 'Opus review 2'). Items 1-4 of the first rejection done; 6 built (centred, paper follows). Required: (1) src/editor/editor.css:556-559 '.is-continuous .document-ruler { font-family: var(--line-font) }' draws the ruler inch numbers in the document font (measured Times New Roman with a serif on-screen face); ticks must use --ui-font while ch still resolves in the document font. (2) src/Writer.tsx:1475 ticks counted from geometry.width stop at 8.75 in on a 110-character ruler (1072 px); cover the ruler's real width. (3) tests/my-surface.spec.ts: add indent look 0.5in; a paragraph's own spaceAfter/firstLineIndent wins; :111 must check a list item keeps margin 0 (its title claims it); ruler tick font = interface font and ticks reach the right edge at 110; show the ruler test failing first. Verified: tsc 0; vitest 8 passed; my-surface slot run 9 passed 2 skipped; :65/:89 can fail (reasoned); swatches show colour in use light/dark; no test file in src/settings/defs. Notes: e2e :102 never removes pageLayout (unit test guards it); 1000 px window caps 70-110 (accepted)."
+    },
+    {
+      "at": "2026-12-03T07:21:51+00:00",
+      "agent": "agent-45d5",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:21:52+00:00",
+      "agent": "agent-45d5",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:51:04+00:00",
+      "agent": "agent-45d5",
+      "event": "review requested",
+      "note": "Repair 4 (Opus review 2). (1) editor.css .ruler-tick font-family: var(--ui-font); the continuous ruler keeps the document font only so ch resolves. (2) Writer.tsx rulerTicksWidth: with a line length ticks count to max(page width, N x font-size px + margins); clipped by .ruler-ticks. (3) my-surface.spec.ts: indent look 48px; own spaceAfter 24pt=32px and firstLineIndent 48px win under the space look; :157 now checks li p margin 0; ruler test (110, serif): tick font = --ui-font, ruler > 900px, right end minus last tick <= 12; :135 now really deletes pageLayout, reopens, then checks lineLength 50 stored; ruler shots loop. Fail-first: failfirst-r3b.log font Received Times New Roman (11 pass 1 fail 6 skip); failfirst-r3c.log (font fix only) gap Received 256 > 12. Final slot run (my-surface, writing, layout-invariants, ruler, of3-rulers, w9-side-ruler): 113 passed, 1 failed, 6 skipped; the red ruler.spec.ts:670 pages view (2/110 ArrowUps) passed alone 4/4 incl. pages 2/2 (rerun-ruler670.log). vitest surface, currentLine, layoutPrimitives, blankClick: 4 files 31 passed. npx tsc -b exit 0. Shots: node_modules/.cache/personal-word-beta/T408-shots/T408-ruler-{50,110}-{light,dark}.png. Logs: node_modules/.cache/personal-word-beta/T408-logs/. Plan difference: tick count from a 1em-per-character bound, not a measured rulerRef width (zoom-safe; review 2 allowed it). Notes: notes/MY56.md 'Repair 4'."
+    },
+    {
+      "at": "2026-12-03T07:58:19+00:00",
+      "agent": "agent-3303",
+      "event": "approved",
+      "note": "Opus review 3 APPROVED (notes/MY56.md 'Opus review 3'). (1) .ruler-tick uses --ui-font; continuous ruler keeps --line-font/--line-size so its ch width matches the paper. (2) rulerTicksWidth upper bound (N x 1em + margins, clipped) ACCEPTED: zoom-safe (ruler and paper share pageStyle.zoom), paged ruler clips, side ruler untouched. (3) New tests ACCEPTED; ruler test failed first (font, gap 256); indent/own-attrs/list tests pre-passed as coverage of earlier repairs but each can fail. Writer.tsx diff holds only T408 hunks. tsc 0; vitest 8 passed; slot run ruler.spec + my-surface.spec 51 passed 6 skipped 0 failed (incl. ruler.spec:670). Note: untracked repo-root '1/' folder likely from MY_SHOTS=1."
     }
   ]
 }

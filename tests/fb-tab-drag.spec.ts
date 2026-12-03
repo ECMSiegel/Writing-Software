@@ -33,6 +33,12 @@ test("dragging the third tab before the first reorders the tabs and the order su
   await page.mouse.move(first.x + 4, y, { steps: 10 });
   await expect(page.locator('.project-tabs [data-drag-state="lifted"]')).toHaveCount(1);
   await expect(page.locator(".project-tabs [data-drag-edge]")).toHaveCount(1);
+  // The drop line is a ::after on the edged tab; it must be as tall as the tab, not a 2 px dot.
+  const edgeHeight = await page
+    .locator(".project-tabs [data-drag-edge]")
+    .evaluate((el) => parseFloat(getComputedStyle(el, "::after").height));
+  const tabHeight = (await page.locator(".project-tab").nth(0).boundingBox())!.height;
+  expect(edgeHeight).toBeGreaterThanOrEqual(tabHeight - 2);
   await page.mouse.up();
   await expect.poll(() => tabNames(page)).toEqual(["Gamma", "Alpha", "Beta"]);
   // The drag ended on a tab title: it must not have selected it.

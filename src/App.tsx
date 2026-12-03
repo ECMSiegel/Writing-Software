@@ -60,6 +60,7 @@ import { footnoteLocations } from "./derived/footnoteLocations";
 import { removeFootnoteMarkers, removeTextOnlyFootnote } from "./research/removeFootnote";
 import { removeSource } from "./research/citationActions";
 import { applyRestorePatch, type RestorePatch } from "./organization/revisionDiff";
+import { recoveredProject } from "./organization/duplicate";
 import { addGroup, addSectionEntry, bottomRows, deleteGroup, groupTitle, moveEntryToGroup, normalized, renameGroup, reorderInGroup, setGroupColour, setHeaderColour } from "./organization/groups";
 import { ProjectLibrary } from "./components/ProjectLibrary";
 import { ProjectSidebar } from "./components/ProjectSidebar";
@@ -78,6 +79,7 @@ import {
 import { resolveChord, setShortcutOverrides, useShortcutOverrides, type ShortcutOverrides } from "./shortcuts/store";
 import { allActions, getAction, hintFor, runAction } from "./actions/registry";
 import { trashInOrder } from "./actions/trashOrder";
+import { projectSelectionLabels } from "./actions/defs/projectSelection";
 import { restoreProject, setAsideProject } from "./native/trash";
 import { AppContextProvider, type AppContext, type WriterCommands } from "./actions/context";
 import Notice, { type NoticeAction } from "./components/Notice";
@@ -131,7 +133,10 @@ import { createProjectArchive, readProjectArchive } from "./projectArchive";
 import SettingsPage, { openSettingsTab } from "./settings/SettingsPage";
 import { bindProject, readSetting, useSetting } from "./settings/store";
 import { appearance as appearanceSetting } from "./settings/defs/appearance";
-import { restoreTabs as restoreTabsSetting } from "./settings/defs/general";
+import { launch as launchSetting } from "./settings/defs/launch";
+import { footerItems } from "./settings/defs/footer";
+import { clampPosition, forgetResume, readResume, writeResume, type ResumeState } from "./app/resume";
+import { HealthPopover } from "./app/HealthPopover";
 import { applyNewProjectDefaults, newProjectTemplateId } from "./settings/defs/defaults";
 import { sidebarFloating as floatingSetting, sidebarHover as hoverSetting } from "./settings/defs/sidebar";
 import { focusMode as focusModeSetting, proseCheck as proseCheckSetting } from "./settings/defs/writing";
@@ -290,8 +295,46 @@ export default function App() {
     entryRevision: number;
     selection: { from: number; to: number } | null;
   } | null>(null);
+  // Where the person stopped (Settings > General > Launch "Resume where I stopped"), and the
+  // footer's session word count. The place is put back once, when the editor first appears.
+  const pendingResume = useRef<ResumeState | null>(null);
+  // Each project's word count when it was first opened, created or imported in this run (kept across tab switches).
+  const sessionBases = useRef(new Map<string, number>());
+  // Ids the Projects library listed at its last refresh (the launch effect checks a saved place against them).
+  const libraryIds = useRef(new Set<string>());
+  const [footerChoice] = useSetting(footerItems);
+  const [healthAt, setHealthAt] = useState<DOMRect | null>(null);
+  const rememberPlace = () => {
+    const id = current.current?.id;
+    if (!id) return;
+    writeResume({
+      projectId: id,
+      sectionId: activeRef.current,
+      caret: editorRef.current?.state.selection.from ?? 0,
+      scrollTop: document.querySelector<HTMLElement>(".writer-scroll")?.scrollTop ?? 0,
+    });
+  };
+  const startSession = (p: Project) => {
+    if (!sessionBases.current.has(p.id)) sessionBases.current.set(p.id, p.entries.reduce((n, e) => n + words(e.text), 0));
+  };
+  const sessionWordsOf = (p: Project | null | undefined): number | undefined => {
+    const base = p ? sessionBases.current.get(p.id) : undefined;
+    return p && base !== undefined ? Math.max(0, p.entries.reduce((n, e) => n + words(e.text), 0) - base) : undefined;
+  };
   const editorReady = useCallback((editor: Editor | null) => {
     editorRef.current = editor;
+    if (editor && pendingResume.current) {
+      const place = pendingResume.current;
+      pendingResume.current = null;
+      // Only for the project the place names; any other project opens as usual.
+      if (current.current?.id === place.projectId) {
+        editor.commands.setTextSelection(clampPosition(place.caret, editor.state.doc.content.size));
+        requestAnimationFrame(() => {
+          const scroller = document.querySelector<HTMLElement>(".writer-scroll");
+          if (scroller) scroller.scrollTop = place.scrollTop;
+        });
+      }
+    }
     if (editor && pendingFootnote.current) {
       const footnoteId = pendingFootnote.current;
       pendingFootnote.current = null;
@@ -349,7 +392,7 @@ export default function App() {
   const writerLeft = useCallback((c: WriterCommands | null) => { paneWriters.current.left = c; }, []);
   const writerRight = useCallback((c: WriterCommands | null) => { paneWriters.current.right = c; }, []);
   const [tabs, setTabs] = useState<{ id: string; title: string }[]>(() =>
-    readSetting(restoreTabsSetting) ? readTabs<{ id: string; title: string }>() : [],
+    readSetting(launchSetting) === "tabs" ? readTabs<{ id: string; title: string }>() : [],
   );
   const [hoverReveal] = useSetting(hoverSetting);
   // Floating sidebar and research (wave 5 C2): a preference plus, when it is on,
@@ -765,6 +808,7 @@ export default function App() {
     setLibraryListed(true);
     setDamagedJournals(scan.damaged);
     setDamagedFolders(damaged);
+    libraryIds.current = new Set(projects.map((p) => p.id));
   }, []);
   const enter = useCallback(
     (p: Project, pending: boolean, sectionId: string | null = null) => {
@@ -773,6 +817,7 @@ export default function App() {
       pendingContentChange.current = null;
       setReattachment(null);
       current.current = p;
+      startSession(p);
       setProject(p);
       const location = locations.current[p.id];
       const linkedSection = p.entries.find((e) => e.id === sectionId && e.kind === "section");
@@ -917,16 +962,27 @@ export default function App() {
       await refreshLibrary();
       setPath(await storage.path());
       const last = lastProject();
-      if (last && readSetting(restoreTabsSetting))
-        await open(last);
+      const choice = readSetting(launchSetting);
+      const place = choice === "resume" ? readResume() : null;
+      // A place naming a project the library no longer lists (trashed, removed) opens the Projects page quietly.
+      if (place && libraryIds.current.has(place.projectId)) {
+        pendingResume.current = place;
+        try {
+          await open(place.projectId, place.sectionId);
+        } finally {
+          if (current.current?.id !== place.projectId) pendingResume.current = null;
+        }
+      } else if (last && choice === "tabs") await open(last);
     }).finally(() => setReadyForLinks(true));
   }, [open, refreshLibrary, run]);
   useEffect(() => {
     const before = () => {
       void queue.flush().catch(() => {});
+      rememberPlace();
     };
     window.addEventListener("blur", before);
     const unload = (e: BeforeUnloadEvent) => {
+      rememberPlace();
       if (status.state !== "saved") {
         e.preventDefault();
       }
@@ -1311,29 +1367,34 @@ export default function App() {
     notifyUndo(`Deleted ${ids.size} sections`);
   });
   // One Trash path: save first, snapshot, set aside with its date, and only then tidy up.
+  // Returns whether the deletion date was saved. Shared by one project and a selection (MY58b).
+  const setAsideOne = (id: string) => trashInOrder(id, {
+    flush: () => (current.current?.id === id ? saveAll() : queue.flush()),
+    snapshot: (pid, name) => storage.snapshot(pid, name),
+    setAside: setAsideProject,
+    afterSetAside: () => {
+      discardJournal(appStorage(), id);
+      forgetLastProject(id);
+      forgetResume(id);
+      if (pendingResume.current?.projectId === id) pendingResume.current = null;
+      setTabs((tabs) => tabs.filter((t) => t.id !== id));
+      if (current.current?.id === id) {
+        clearUndo();
+        current.current = null;
+        setProject(null);
+        setDestination("manuscript");
+      }
+    },
+  });
   const trashProject = async (id: string) => {
     setError("");
     try {
-      const dated = await trashInOrder(id, {
-        flush: () => (current.current?.id === id ? saveAll() : queue.flush()),
-        snapshot: (pid, name) => storage.snapshot(pid, name),
-        setAside: setAsideProject,
-        afterSetAside: () => {
-          discardJournal(appStorage(), id);
-          forgetLastProject(id);
-          setTabs((tabs) => tabs.filter((t) => t.id !== id));
-          if (current.current?.id === id) {
-            clearUndo();
-            current.current = null;
-            setProject(null);
-            setDestination("manuscript");
-          }
-        },
-      });
+      const dated = await setAsideOne(id);
       await refreshLibrary();
       setNotice(dated ? "Moved to Trash" : "Moved to Trash, but the deletion date could not be saved.", {
         label: "Undo",
         run: async () => {
+          setNotice("");
           await restoreProject(id);
           await refreshLibrary();
         },
@@ -1341,6 +1402,51 @@ export default function App() {
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
+  };
+  // A selection: one notice and one Undo that restores every project set aside before any failure.
+  const trashProjects = async (ids: string[]) => {
+    setError("");
+    const done: string[] = [];
+    let undated = false;
+    let failure = "";
+    for (const id of ids) {
+      try {
+        if (!(await setAsideOne(id))) undated = true;
+        done.push(id);
+      } catch (e) {
+        failure = e instanceof Error ? e.message : String(e);
+        break;
+      }
+    }
+    try {
+      await refreshLibrary();
+    } catch (e) {
+      failure ||= e instanceof Error ? e.message : String(e);
+    }
+    if (done.length) {
+      setNotice(undated ? projectSelectionLabels.trashedUndated(done.length) : projectSelectionLabels.trashed(done.length), {
+        label: "Undo",
+        // Each project in its own try: one that cannot come back stays in the Trash and the rest still do.
+        run: async () => {
+          setNotice("");
+          let failed = 0;
+          for (const id of done) {
+            try {
+              await restoreProject(id);
+            } catch {
+              failed += 1;
+            }
+          }
+          try {
+            await refreshLibrary();
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e));
+          }
+          if (failed) setError(projectSelectionLabels.notRestored(failed));
+        },
+      });
+    }
+    if (failure) setError(failure);
   };
   // HS9: `to` is the index among the entries of the section's own top-level section
   // (the whole manuscript when there are no custom sections).
@@ -1692,6 +1798,7 @@ export default function App() {
         setVersions(null);
         setPreview(null);
         setQuery("");
+        startSession(p);
         apply(applyNewProjectDefaults(p));
         setActive(p.order[0]);
         setMode("write");
@@ -1712,13 +1819,7 @@ export default function App() {
     const text = await file.text();
     const { project: p, assets } = await readProjectArchive(text);
     await queue.flush();
-    const imported: Project = {
-      ...p,
-      id: crypto.randomUUID(),
-      revision: 1,
-      title: p.title + " (recovered)",
-      updatedAt: now(),
-    };
+    const imported: Project = recoveredProject(p);
     await storage.createProjectWithAssets(imported, assets);
     queue.open(imported.id, imported);
     enter(imported, false);
@@ -2062,6 +2163,8 @@ export default function App() {
       words={words(entry.text)}
       characters={entry.text.length}
       goals={side === "left" && hasGoals ? goalsNode : undefined}
+      items={footerChoice}
+      sessionWords={sessionWordsOf(project)}
     />
   );
   const patchGoalPreference = (key: "scope" | "dayMode", value: string) => {
@@ -2226,7 +2329,7 @@ export default function App() {
           setReattachment((pending) => pending?.projectId === project.id && pending.entryId === entry.id
             ? { ...pending, selection: hasText ? { from, to } : null } : pending);
         } : undefined}
-        onExtract={extract}
+        onExtract={(editor) => { if (current.current?.id !== project.id) return; extract(editor); }}
         onLink={(value, apply) =>
           setNameDialog({
             title: value ? "Edit link" : "Add link",
@@ -2678,6 +2781,7 @@ export default function App() {
             }
             onOpen={(id) => void run(() => open(id))}
             onDelete={(s) => void trashProject(s.id)}
+            onTrashMany={(list) => void trashProjects(list.map((s) => s.id))}
             onImport={(file) => void run(() => importProject(file))}
             onImportWriting={(file) => void run(() => importWriting(file))}
             dropEnabled={!busy && !importBusy && !importPreview && !nameDialog && !choice}
@@ -2908,7 +3012,12 @@ export default function App() {
                   </nav>
                 </div>
                 <div className="cluster gap-4">
-                  <span className={"save-status " + status.state}>
+                  <button
+                    type="button"
+                    className={"save-status " + status.state}
+                    aria-haspopup="dialog"
+                    onClick={(e) => setHealthAt(e.currentTarget.getBoundingClientRect())}
+                  >
                     {status.state === "saved" ? (
                       <Check size={16} />
                     ) : status.state === "error" ? (
@@ -2923,7 +3032,15 @@ export default function App() {
                         : status.state === "saving"
                           ? "Saving…"
                           : "Save failed"}
-                  </span>
+                  </button>
+                  {healthAt && project && (
+                    <HealthPopover
+                      projectId={project.id}
+                      status={status}
+                      anchor={healthAt}
+                      onClose={() => setHealthAt(null)}
+                    />
+                  )}
                   <button className="snapshot-button" onClick={snapshot}>
                     <History size={16} /> Snapshot
                   </button>
@@ -3414,6 +3531,8 @@ export default function App() {
                   words={mode === "read" ? sections.reduce((n, e) => n + words(e.text), 0) : words(item?.text ?? "")}
                   characters={item?.text.length ?? 0}
                   goals={hasGoals ? goalsNode : undefined}
+                  items={footerChoice}
+                  sessionWords={sessionWordsOf(project)}
                 />
               )}
               {showCard && (

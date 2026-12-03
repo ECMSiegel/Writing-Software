@@ -37,9 +37,13 @@ export function createNotes(
   // range, so the page-filling code in geometry.ts needs no change (see expandLines below).
   const pieceBase = 1_000_000;
   const pieces: { reference: number; from: number; to: number }[] = [];
+  // One export calls createNotes once, so this cache lives exactly as long as that export.
+  const laidOut = new Map<number, Line[]>();
   const fullLines = (referenceId: number) => {
+    const cached = laidOut.get(referenceId);
+    if (cached) return cached;
     const note = notes.find((item) => (item.referenceId ?? item.number) === referenceId);
-    return noteParagraphs(note?.parts ?? []).flatMap(
+    const lines = noteParagraphs(note?.parts ?? []).flatMap(
       (para, index) =>
         wrap(
           [
@@ -51,6 +55,8 @@ export function createNotes(
           index === 0 ? 0 : 12,
         ),
     );
+    laidOut.set(referenceId, lines);
+    return lines;
   };
   const noteLines = (id: number) => {
     if (id < pieceBase) return fullLines(id);

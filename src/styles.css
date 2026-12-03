@@ -807,6 +807,11 @@ p {
   align-items: center;
   gap: var(--space-2);
   white-space: nowrap;
+  /* The Saved mark is a button now: no border, fill or font of its own, so it lays out like the old text. */
+  border: 0;
+  background: none;
+  font-family: inherit;
+  padding: 0;
 }
 .save-status.error {
   color: var(--danger);

@@ -1,0 +1,86 @@
+{
+  "id": "T491",
+  "title": "MIY MY58c -- A long context menu stays open when you scroll inside it",
+  "description": "Found by the T410 third review. src/components/ContextMenu.tsx (about lines 156-160) closes the menu on ANY scroll, including a scroll inside the menu itself. A menu taller than the dropdown max-height (src/components/dropdown.css about line 49, 320px) scrolls, so a user who scrolls a long menu (for example the Projects-page folder menu while a selection exists, 10 items) has it close under them. Fix: ignore scroll events whose target is inside the menu; scrolls elsewhere still close it. Browser test first, shown failing: open a menu tall enough to scroll (or make the window short), scroll inside it, the menu stays open and its last item can be clicked; a scroll of the page behind still closes it. Likely also explains the flaky fb-folders 'in Color' swatch timeout: re-run tests/fb-folders.spec.ts 3 times after the fix and report. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY58c.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src/components/ContextMenu.tsx",
+    "tests/my-menu-scroll.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY58c.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-3d9b",
+  "created_at": "2026-12-03T07:38:05+00:00",
+  "claimed_at": "2026-12-03T08:03:08+00:00",
+  "updated_at": "2026-12-03T08:09:02+00:00",
+  "handoff": {
+    "by": "agent-622e",
+    "at": "2026-12-03T08:02:14+00:00",
+    "text": "REJECT (Opus review 2026-12-03). The scroll fix is right, but it does not cause the one defect below. Checks: (a) the diff is only the early return at src/components/ContextMenu.tsx:161-162. The menu renders in place under .sidebar, with no portal and no submenu, so menu.contains(t) covers the swatch row too. (b) Every other scroll keeps the old rule. A probe confirms it: a scroll of the editor's .writer-scroll left the menu open, and a document scroll closed it. The spec's sidebar step scrolls DIV.sidebar-groups, a child of the host, and asserts it moved. (c) The fail-first run in the notes is real, and so is the pass after the fix. (d) fb-folders --repeat-each 3 shows 45 passed and 0 failed in T491-pass.log, with 'in Color' passing 3/3. (e) My slot run of my-menu-scroll and sidebar-context-menu: 16 passed, 4 skipped, and my-menu-scroll passed. (f) tsc -b exits 0. (g) Escape closes the menu.\nREQUIRED: 1. src/components/ContextMenu.tsx:105-110 (highlightAt). The arrow keys and End do not keep the highlighted row visible. The probe used a 900x420 window and the section menu, whose 10 rows need 337px against the 320px cap. ArrowDown and End stop on \"Split section at cursor\", and the row sits at top 302 / bottom 334 inside a 318px menu with scrollTop 0, so it is cut off. The 320px cap means this menu overflows at every window height. The defect existed before this change, but this task's fix is what makes the cure safe: before it, any scroll inside the menu closed it. Required fix: after the highlight moves, adjust the menu's OWN scrollTop so the row (or the swatch row) is fully inside the menu. Do not use plain scrollIntoView unless you show that it scrolls no ancestor: a scroll of .sidebar or the page would close the menu. 2. tests/my-menu-scroll.spec.ts: add a keyboard step. Open the menu and press End (and ArrowDown to the last row). Assert the row is fully inside the menu's box and the menu is still open. Show that it fails before fix 1.\nNOTES (non-blocking): the in-menu wheel step never asserts that the menu's scrollTop moved. The fail-first run failed only through a 90-second click timeout, because line 42 raced the scroll; assert scrollTop > 0 after the wheel. The sidebar finder at spec lines 53-55 skips the menu only by 1px (337-318=19 is under the 20 threshold), so exclude [role=\"menu\"] explicitly. No owner question: keyboard access is already a project rule."
+  },
+  "review": {
+    "by": "agent-6e43",
+    "at": "2026-12-03T08:09:02+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus second review 2026-12-03). Both required changes are in. (1) src/components/ContextMenu.tsx:110-125: highlightAt calls reveal(index), which moves only the menu's own scrollTop (no scrollIntoView). A menu that needs no scroll has every row inside its client box, so reveal changes nothing (and scrollTop on a non-scrolling box is a no-op). The swatch row is revealed by its [role=group]; the swatch focus() calls at :107-108 pass preventScroll. Upward moves: r.top < top lowers scrollTop, so Home from the bottom and ArrowUp onto a row above the scrolled top both bring the row back; the spec's Home-after-End step covers it. The menu's own scroll event is ignored by the early return at :177. (2) tests/my-menu-scroll.spec.ts:68-97 presses End, Home and ArrowDown to the last row, checks row-inside-menu after each and the menu open; fail-first is real (T491-r2-fail.log: \"row 310-342, menu 9-327\" at End). Both earlier notes are in (:42 scrollTop poll, :56 menu excluded). My slot run of my-menu-scroll + sidebar-context-menu: 16 passed, 4 skipped, 0 failed, slot 2 released status=0 (T491-r2-review.log). npx tsc -b exit 0. Diff limited to registered paths. NOTES (non-blocking): moveSwatch at :128-129 still calls focus() without preventScroll; after reveal the row is already inside, so it is harmless today, but adding preventScroll there would match. Home aligns the first row to the menu's padding edge, so the top padding stays scrolled off (cosmetic). Plan differences: the swatch preventScroll is accepted."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T07:38:05+00:00",
+      "agent": "agent-3d9b",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:38:55+00:00",
+      "agent": "agent-cb57",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:38:58+00:00",
+      "agent": "agent-cb57",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:51:58+00:00",
+      "agent": "agent-cb57",
+      "event": "review requested",
+      "note": "MY58c: ContextMenu scrolled handler ignores scrolls inside the menu. New tests/my-menu-scroll.spec.ts: failed before fix (menu closed on in-menu scroll), passes after. Related specs: 31 passed, 8 skipped, 1 failed (my spec, pre-edit). fb-folders --repeat-each 3: 45 passed, 3 skipped, 0 failed. npx tsc -b exit 0. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY58c.md"
+    },
+    {
+      "at": "2026-12-03T08:02:14+00:00",
+      "agent": "agent-622e",
+      "event": "rejected",
+      "note": "REJECT (Opus review 2026-12-03). The scroll fix is right, but it does not cause the one defect below. Checks: (a) the diff is only the early return at src/components/ContextMenu.tsx:161-162. The menu renders in place under .sidebar, with no portal and no submenu, so menu.contains(t) covers the swatch row too. (b) Every other scroll keeps the old rule. A probe confirms it: a scroll of the editor's .writer-scroll left the menu open, and a document scroll closed it. The spec's sidebar step scrolls DIV.sidebar-groups, a child of the host, and asserts it moved. (c) The fail-first run in the notes is real, and so is the pass after the fix. (d) fb-folders --repeat-each 3 shows 45 passed and 0 failed in T491-pass.log, with 'in Color' passing 3/3. (e) My slot run of my-menu-scroll and sidebar-context-menu: 16 passed, 4 skipped, and my-menu-scroll passed. (f) tsc -b exits 0. (g) Escape closes the menu.\nREQUIRED: 1. src/components/ContextMenu.tsx:105-110 (highlightAt). The arrow keys and End do not keep the highlighted row visible. The probe used a 900x420 window and the section menu, whose 10 rows need 337px against the 320px cap. ArrowDown and End stop on \"Split section at cursor\", and the row sits at top 302 / bottom 334 inside a 318px menu with scrollTop 0, so it is cut off. The 320px cap means this menu overflows at every window height. The defect existed before this change, but this task's fix is what makes the cure safe: before it, any scroll inside the menu closed it. Required fix: after the highlight moves, adjust the menu's OWN scrollTop so the row (or the swatch row) is fully inside the menu. Do not use plain scrollIntoView unless you show that it scrolls no ancestor: a scroll of .sidebar or the page would close the menu. 2. tests/my-menu-scroll.spec.ts: add a keyboard step. Open the menu and press End (and ArrowDown to the last row). Assert the row is fully inside the menu's box and the menu is still open. Show that it fails before fix 1.\nNOTES (non-blocking): the in-menu wheel step never asserts that the menu's scrollTop moved. The fail-first run failed only through a 90-second click timeout, because line 42 raced the scroll; assert scrollTop > 0 after the wheel. The sidebar finder at spec lines 53-55 skips the menu only by 1px (337-318=19 is under the 20 threshold), so exclude [role=\"menu\"] explicitly. No owner question: keyboard access is already a project rule."
+    },
+    {
+      "at": "2026-12-03T08:03:08+00:00",
+      "agent": "agent-7bce",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T08:03:09+00:00",
+      "agent": "agent-7bce",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T08:06:39+00:00",
+      "agent": "agent-7bce",
+      "event": "review requested",
+      "note": "Rework per Opus rejection. ContextMenu.tsx: highlightAt calls new reveal(index), which moves only the menu's own scrollTop so the highlighted row (or swatch row) is fully inside the menu; swatch focus() in highlightAt now preventScroll. No scrollIntoView. my-menu-scroll.spec.ts: wheel step asserts scrollTop>0 (expect.poll); sidebar finder excludes [role=menu]; new keyboard step (End, Home, ArrowDown to last row; row inside menu box after each; menu open). Fail-first before fix: 1 failed, 'Received: row 310-342, menu 9-327' at End (T491-r2-fail.log). After fix, slot 2: my-menu-scroll + sidebar-context-menu + my-multiselect-projects + fb-folders: 41 passed, 6 skipped (MY_SHOTS), 0 failed, status=0 (T491-r2-pass.log). npx tsc -b exit 0. Plan differences: none. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY58c.md"
+    },
+    {
+      "at": "2026-12-03T08:09:02+00:00",
+      "agent": "agent-6e43",
+      "event": "approved",
+      "note": "APPROVE (Opus second review 2026-12-03). Both required changes are in. (1) src/components/ContextMenu.tsx:110-125: highlightAt calls reveal(index), which moves only the menu's own scrollTop (no scrollIntoView). A menu that needs no scroll has every row inside its client box, so reveal changes nothing (and scrollTop on a non-scrolling box is a no-op). The swatch row is revealed by its [role=group]; the swatch focus() calls at :107-108 pass preventScroll. Upward moves: r.top < top lowers scrollTop, so Home from the bottom and ArrowUp onto a row above the scrolled top both bring the row back; the spec's Home-after-End step covers it. The menu's own scroll event is ignored by the early return at :177. (2) tests/my-menu-scroll.spec.ts:68-97 presses End, Home and ArrowDown to the last row, checks row-inside-menu after each and the menu open; fail-first is real (T491-r2-fail.log: \"row 310-342, menu 9-327\" at End). Both earlier notes are in (:42 scrollTop poll, :56 menu excluded). My slot run of my-menu-scroll + sidebar-context-menu: 16 passed, 4 skipped, 0 failed, slot 2 released status=0 (T491-r2-review.log). npx tsc -b exit 0. Diff limited to registered paths. NOTES (non-blocking): moveSwatch at :128-129 still calls focus() without preventScroll; after reveal the row is already inside, so it is harmless today, but adding preventScroll there would match. Home aligns the first row to the menu's padding edge, so the top padding stays scrolled off (cosmetic). Plan differences: the swatch preventScroll is accepted."
+    }
+  ]
+}

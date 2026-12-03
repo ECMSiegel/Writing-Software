@@ -1,30 +1,71 @@
-import type { ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { words as countWords } from "../model";
+import { DEFAULT_FOOTER_ITEMS, type FooterItem } from "../settings/defs/footer";
 
-/** The strip under a writing pane: page status left, word count right. */
+// The words currently selected in the page (0 when nothing is selected).
+function useSelectedWords(enabled: boolean): number {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    const onChange = () => {
+      const text = window.getSelection()?.toString() ?? "";
+      setCount(text.trim() ? countWords(text) : 0);
+    };
+    document.addEventListener("selectionchange", onChange);
+    return () => document.removeEventListener("selectionchange", onChange);
+  }, [enabled]);
+  return count;
+}
+
+/** The strip under a writing pane. Shows the chosen items (Settings > Writing > Footer) in their order. */
 export function PaneFooter({
   status,
   words,
   characters,
   goals,
   side = "single",
+  items = DEFAULT_FOOTER_ITEMS,
+  sessionWords,
 }: {
   status?: { current: number; total: number };
   words: number;
   characters: number;
   goals?: ReactNode;
   side?: "left" | "right" | "single";
+  items?: FooterItem[];
+  /** Words added to the project since it was opened in this run. */
+  sessionWords?: number;
 }) {
+  const selected = useSelectedWords(items.includes("selection"));
+  const shown = (item: FooterItem): ReactNode => {
+    switch (item) {
+      case "pages":
+        return status && (
+          <span key={item} aria-label="Page count" aria-live="polite">
+            Section page {status.current} of {status.total}
+          </span>
+        );
+      case "goal":
+        return <Fragment key={item}>{goals}</Fragment>;
+      case "words":
+        return (
+          <span key={item} className="pane-footer-words" title={`${characters} characters`}>
+            {words.toLocaleString()} words
+          </span>
+        );
+      case "characters":
+        return <span key={item}>{characters.toLocaleString()} characters</span>;
+      case "selection":
+        return selected > 0 && <span key={item}>{selected.toLocaleString()} selected</span>;
+      case "readingTime":
+        return words > 0 && <span key={item}>{Math.ceil(words / 250)} min read</span>;
+      case "session":
+        return sessionWords !== undefined && <span key={item}>{sessionWords.toLocaleString()} this session</span>;
+    }
+  };
   return (
     <footer className="pane-footer bar bar-compact bar-main" data-side={side}>
-      {status && (
-        <span aria-label="Page count" aria-live="polite">
-          Section page {status.current} of {status.total}
-        </span>
-      )}
-      {goals}
-      <span className="pane-footer-words" title={`${characters} characters`}>
-        {words.toLocaleString()} words
-      </span>
+      {items.map((item) => shown(item))}
     </footer>
   );
 }

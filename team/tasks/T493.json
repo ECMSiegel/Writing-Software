@@ -1,0 +1,59 @@
+{
+  "id": "T493",
+  "title": "MIY MY58e -- Single-project Trash Undo closes its notice; tighten the multi-Undo check",
+  "description": "Found by the T492 review. (1) The single-project trashProject Undo in src/App.tsx (about lines 1394-1397) does not clear the notice; a second click throws an error nobody catches and nothing is shown. Fix: setNotice(\"\") at the start of that Undo run, as trashProjects (about line 1430) and the line-625 path do. Test first, shown failing: trash one project, click Undo, the notice is gone and the project is back. (2) tests/my-multiselect-projects.spec.ts about line 240: the 'Could not restore' check runs before the restore finishes so it cannot fail; move it after the row count of 4. Small Edit-tool region only (App.tsx is shared). Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY58e.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "src/App.tsx",
+    "tests/my-multiselect-projects.spec.ts",
+    "tests/my-trash-open.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY58e.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-3d9b",
+  "created_at": "2026-12-03T08:24:35+00:00",
+  "claimed_at": "2026-12-03T08:24:53+00:00",
+  "updated_at": "2026-12-03T08:29:29+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-1392",
+    "at": "2026-12-03T08:29:29+00:00",
+    "verdict": "approved",
+    "note": "Opus agent-1392: APPROVE. 1. App.tsx trashProject Undo (App.tsx:1397) now starts with setNotice(\"\"), same as trashProjects (1431) and line 625; setAsideOne (forgetResume, forgetLastProject, discardJournal, tab close) and the restoreProject+refreshLibrary Undo are unchanged, so the single path forgets the resume place and restores exactly as before. 2. Only T493 was active after T492 approval (08:24:21); App.tsx last written 08:26:16 UTC inside T493 window; no byte snapshot of the T492 version exists, so this rests on board timing plus the diff region. 3. Fail-first genuine: T493-fail.log, my-trash-open.spec.ts:69 .notice expected 0 received 1, status=1. 4. Moved check in my-multiselect-projects.spec.ts:241 now follows .project-row count 4 (240); setError(notRestored) is set in the same continuation as the post-refresh render, so a failed restore would now be caught. 5. Slot run my-trash-open: 4 passed, slot 2 released status=0 (T493-review.log); tsc -b 0. Plan differences: none. No owner questions."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T08:24:35+00:00",
+      "agent": "agent-3d9b",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T08:24:53+00:00",
+      "agent": "agent-1cf9",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T08:24:53+00:00",
+      "agent": "agent-1cf9",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T08:27:50+00:00",
+      "agent": "agent-1cf9",
+      "event": "review requested",
+      "note": "Fixed: App.tsx trashProject Undo now setNotice(\"\") first. Fail-first: new test in tests/my-trash-open.spec.ts failed on old code (notice count 1, expected 0); passes after fix. Slot run of both specs after fix: 15 passed, 1 skipped (MY_SHOTS screenshot test, not run). Multi-select 'Could not restore' check moved after row count 4. tsc -b exit 0. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY58e.md. Plan differences: none."
+    },
+    {
+      "at": "2026-12-03T08:29:29+00:00",
+      "agent": "agent-1392",
+      "event": "approved",
+      "note": "Opus agent-1392: APPROVE. 1. App.tsx trashProject Undo (App.tsx:1397) now starts with setNotice(\"\"), same as trashProjects (1431) and line 625; setAsideOne (forgetResume, forgetLastProject, discardJournal, tab close) and the restoreProject+refreshLibrary Undo are unchanged, so the single path forgets the resume place and restores exactly as before. 2. Only T493 was active after T492 approval (08:24:21); App.tsx last written 08:26:16 UTC inside T493 window; no byte snapshot of the T492 version exists, so this rests on board timing plus the diff region. 3. Fail-first genuine: T493-fail.log, my-trash-open.spec.ts:69 .notice expected 0 received 1, status=1. 4. Moved check in my-multiselect-projects.spec.ts:241 now follows .project-row count 4 (240); setError(notRestored) is set in the same continuation as the post-refresh render, so a failed restore would now be caught. 5. Slot run my-trash-open: 4 passed, slot 2 released status=0 (T493-review.log); tsc -b 0. Plan differences: none. No owner questions."
+    }
+  ]
+}

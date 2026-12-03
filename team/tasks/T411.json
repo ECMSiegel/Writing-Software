@@ -2,7 +2,7 @@
   "id": "T411",
   "title": "MIY GATE3 -- Wave 3 gate: full checks, budget compare, local commit",
   "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, Decision 16. Coordinator only: tsc, npm test, cargo, full browser suite at three workers, layout budget compared with 90a0955, then one local commit of the wave's named paths. Never pushed.",
-  "status": "available",
+  "status": "done",
   "owner": null,
   "priority": 3,
   "depends_on": [
@@ -15,8 +15,8 @@
   "review_required": false,
   "created_by": "agent-2c8c",
   "created_at": "2026-12-01T09:14:53+00:00",
-  "claimed_at": null,
-  "updated_at": "2026-12-01T09:14:53+00:00",
+  "claimed_at": "2026-12-03T08:29:41+00:00",
+  "updated_at": "2026-12-03T09:15:35+00:00",
   "handoff": null,
   "review": null,
   "log": [
@@ -25,6 +25,24 @@
       "agent": "agent-2c8c",
       "event": "created",
       "note": ""
+    },
+    {
+      "at": "2026-12-03T08:29:41+00:00",
+      "agent": "agent-3d9b",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T08:29:42+00:00",
+      "agent": "agent-3d9b",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T09:15:35+00:00",
+      "agent": "agent-3d9b",
+      "event": "done",
+      "note": "Wave 3 gate. All 18 wave 3 tasks approved by Opus reviewers (T407-T410, T482-T494). cargo: 152 passed, 0 failed, 2 ignored (T411-cargo.log). tsc -b exit 0. vitest: 2600 passed, 1 failed under load (languageViews 50k-word timing, 2100 ms vs 1000; file unchanged since d73ceb9); re-run alone 20/20 passed. Full browser suite, 3 workers: 1138 passed, 116 skipped, 4 failed (T411-e2e.log): hs3-checkbox x2 and hover-emphasis:413 (General tab lost its only checkbox in T407; specs fixed in T494, approved, 7/7 pass) and performance:175 (25.6 ms vs 25 under load; re-run alone 6/6 passed). Layout budget vs d73ceb9: only drag-reorder.css 1->2 and history.css 0->2 (owner answers 40, 44). One local commit of named paths, not pushed."
     }
   ]
 }

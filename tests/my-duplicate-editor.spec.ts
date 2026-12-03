@@ -1,9 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
 
-// A duplicated project keeps its original's section ids. The editor must still be
-// its own per project: switching tabs between the two must never save one
-// project's words over the other's (T478, built from the Opus probe P8).
+// Two projects that share section ids (the shape a copy made before T483 has, seeded
+// directly because Duplicate now mints fresh ids). The editor must still be its own per
+// project: switching tabs between the two must never save one project's words over the
+// other's (T478, built from the Opus probe P8).
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 const rightEditor = (page: Page) => page.getByRole("textbox", { name: "Writing editor, right pane" });
@@ -13,32 +14,62 @@ const tab = (page: Page, name: string) =>
 const row = (page: Page, title: string) =>
   page.locator(".sidebar .entry-main").filter({ hasText: new RegExp("^" + title) });
 
-async function newProject(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(editor(page)).toBeVisible();
-  await setPageView(page, false);
-}
-
-async function addSection(page: Page, title: string) {
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-}
-
 const projectRow = (page: Page, title: string) =>
   page.locator(".project-row").filter({ has: page.getByRole("button", { name: title, exact: true }) });
 
-async function duplicateAndOpenCopy(page: Page, title: string) {
-  await page.getByRole("button", { name: "Projects", exact: true }).click();
-  await projectRow(page, title).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
-  await projectRow(page, title + " copy").locator("button").first().click();
+const SHARED_SECTION_IDS = ["5e000001-0000-4000-8000-000000000001", "5e000001-0000-4000-8000-000000000002"];
+const SHARED_PROJECT_IDS = {
+  Alpha: "5e000002-0000-4000-8000-000000000001",
+  "Alpha copy": "5e000002-0000-4000-8000-000000000002",
+};
+
+// Seeds "Alpha" and "Alpha copy" with the SAME section ids in the preview store, then reloads.
+async function seedSharedIds(page: Page) {
+  await page.goto("/");
+  await page.evaluate(
+    ({ sections, projects }) => {
+      const stamp = "2026-01-01T00:00:00.000Z";
+      const section = (id: string, title: string, text: string) => ({
+        id,
+        kind: "section",
+        title,
+        text,
+        updatedAt: stamp,
+        origin: null,
+        content: {
+          type: "doc",
+          content: [{ type: "paragraph", content: text ? [{ type: "text", text }] : [] }],
+        },
+      });
+      for (const [title, id] of Object.entries(projects)) {
+        localStorage.setItem(
+          "folio.preview.project." + id,
+          JSON.stringify({
+            id,
+            title,
+            createdAt: stamp,
+            updatedAt: stamp,
+            revision: 1,
+            order: sections,
+            entries: [section(sections[0], "Opening", "Alpha base"), section(sections[1], "Two", "")],
+          }),
+        );
+      }
+    },
+    { sections: SHARED_SECTION_IDS, projects: SHARED_PROJECT_IDS },
+  );
+  await page.reload();
+}
+
+// Opens Alpha, then Alpha copy, so both are tabs and the copy is the one on screen.
+async function openSharedPair(page: Page) {
+  await projectRow(page, "Alpha").locator("button").first().click();
   await expect(editor(page)).toBeVisible();
+  await setPageView(page, false);
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await projectRow(page, "Alpha copy").locator("button").first().click();
+  await expect(editor(page)).toBeVisible();
+  await setPageView(page, false);
 }
 
 // The saved text of the project's first section, from the preview store.
@@ -60,11 +91,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("a project and its duplicate keep their own text after switching tabs and typing", async ({ page }) => {
-  await newProject(page, "Alpha");
-  await editor(page).click();
-  await page.keyboard.type("Alpha base");
-  await saved(page);
-  await duplicateAndOpenCopy(page, "Alpha");
+  await seedSharedIds(page);
+  await openSharedPair(page);
   await editor(page).click();
   await page.keyboard.press("End");
   await page.keyboard.type(" COPYEDIT");
@@ -100,13 +128,8 @@ test("a project and its duplicate keep their own text after switching tabs and t
 });
 
 test("the same holds with split view on in both projects", async ({ page }) => {
-  await newProject(page, "Alpha");
-  await addSection(page, "Two");
-  await row(page, "Opening").click();
-  await editor(page).click();
-  await page.keyboard.type("Alpha base");
-  await saved(page);
-  await duplicateAndOpenCopy(page, "Alpha");
+  await seedSharedIds(page);
+  await openSharedPair(page);
   await row(page, "Opening").click();
   await row(page, "Two").click({ modifiers: ["ControlOrMeta"] });
   await expect(page.locator(".split-pane")).toHaveCount(2);
@@ -167,11 +190,8 @@ test("the same holds with split view on in both projects", async ({ page }) => {
 });
 
 test("a change dispatched in the outgoing editor after the switch never reaches the copy", async ({ page }) => {
-  await newProject(page, "Alpha");
-  await editor(page).click();
-  await page.keyboard.type("base");
-  await saved(page);
-  await duplicateAndOpenCopy(page, "Alpha");
+  await seedSharedIds(page);
+  await openSharedPair(page);
   await editor(page).click();
   await page.keyboard.press("End");
   await page.keyboard.type(" COPY");

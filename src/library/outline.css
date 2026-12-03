@@ -296,6 +296,13 @@
   color: var(--accent);
 }
 
+/* MY58 selection: a selected row is marked in the accent colour only (owner, 2026-12-02: regular
+   weight, never bold, never a fill). */
+.outline .outline-row[data-selected] .outline-title,
+.outline .outline-row[data-selected] .outline-icon {
+  color: var(--accent);
+}
+
 /* While a drag is in progress no trash shows (the lifted row and the hovered target alike). */
 .outline[data-dragging] .delete-entry {
   visibility: hidden;

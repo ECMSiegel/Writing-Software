@@ -1,7 +1,7 @@
 {
   "src/components/command-palette.css": 2,
   "src/components/context-menu.css": 0,
-  "src/components/drag-reorder.css": 1,
+  "src/components/drag-reorder.css": 2,
   "src/components/drop-target.css": 1,
   "src/components/dropdown.css": 3,
   "src/components/floating.css": 1,
@@ -23,7 +23,7 @@
   "src/editor/tables.css": 0,
   "src/editor/toolbar-motion.css": 4,
   "src/export/export-menu.css": 1,
-  "src/history/history.css": 0,
+  "src/history/history.css": 2,
   "src/library/folders.css": 0,
   "src/library/outline.css": 0,
   "src/library/peek.css": 0,

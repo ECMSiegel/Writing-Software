@@ -56,3 +56,16 @@ test("the project menu has no Delete item", async ({ page }) => {
   await expect(page.getByRole("menuitem", { name: "Move to Trash", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Delete", exact: true })).toHaveCount(0);
 });
+
+// MY58e: Undo on a single-project Trash closes its notice, so a second click cannot run the restore again.
+test("Undo of a single Trash closes its notice and brings the project back", async ({ page }) => {
+  await create(page, "Trash undo notice");
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await expect(page.locator(".library")).toBeVisible();
+  await rowOf(page, "Trash undo notice").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move to Trash", exact: true }).click();
+  await expect(page.locator(".notice")).toContainText("Moved to Trash");
+  await page.locator(".notice").getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.locator(".notice")).toHaveCount(0);
+  await expect(rowOf(page, "Trash undo notice")).toHaveCount(1);
+});

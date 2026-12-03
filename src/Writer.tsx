@@ -79,6 +79,9 @@ import { sameFont } from "./fonts/names";
 import { useDocumentFontOptions, useInterfaceFont } from "./fonts/registry";
 import { documentFontStack, onScreenFace } from "./editor/documentFont";
 import { readSetting, useSetting, writeSetting } from "./settings/store";
+import { caretBlink, caretColour, currentLineSetting, selectionColour } from "./settings/defs/surface";
+import { contrastRatio } from "./looks/controls";
+import { CurrentLine } from "./editor/currentLine";
 import { rulerSide, rulerTop } from "./settings/defs/page";
 import { toolbarHidden, toolbarMode, toolbarOrder as toolbarOrderSetting } from "./settings/defs/toolbar";
 import { smartTyping as smartTypingSetting } from "./settings/defs/typing";
@@ -206,6 +209,10 @@ export function Writer({
   const [toolbarDisplayMode] = useSetting(toolbarMode);
   const [smartTyping] = useSetting(smartTypingSetting);
   const [focusHidesToolbar] = useSetting(focusHideToolbar);
+  const [caretColourValue] = useSetting(caretColour);
+  const [caretBlinks] = useSetting(caretBlink);
+  const [selectionColourValue] = useSetting(selectionColour);
+  const [currentLineOn] = useSetting(currentLineSetting);
   // Preferences can change while this writer is open: calculate all three lists per render.
   const TOOLBAR_ORDER = configuredToolbarOrder(savedToolbarOrder, hiddenToolbarGroups);
   const OVERFLOW_ORDER = configuredOverflowOrder(savedToolbarOrder, hiddenToolbarGroups);
@@ -593,6 +600,7 @@ export function Writer({
         () => (settingsRef.current?.firstLineIndent ? 0.5 : 0),
       ),
       Placeholder.configure({ placeholder: "" }),
+      CurrentLine,
     ],
     [smartTyping],
   );
@@ -1141,11 +1149,42 @@ export function Writer({
     "--page-gap": `${geometry.gap}px`,
     "--page-count": pages,
     "--page-scale": fitScale,
+    // MY56 surface settings: each is set only when it differs from today, so defaults add nothing.
+    ...(caretColourValue ? { "--caret-colour": caretColourValue } : {}),
+    // Selected text is black or white, whichever reads better on the chosen colour.
+    ...(selectionColourValue
+      ? {
+          "--selection-colour": selectionColourValue,
+          "--selection-text":
+            contrastRatio(selectionColourValue, "#000000") >= contrastRatio(selectionColourValue, "#ffffff") ? "#000000" : "#ffffff",
+        }
+      : {}),
+    // Continuous view: the column is this many characters of the document font; the paper and ruler follow it.
+    ...(layout.lineLength && layout.lineLength >= 50 && layout.lineLength <= 110
+      ? {
+          "--line-paper-width": `calc(${Math.round(layout.lineLength)}ch + var(--page-margin-left) + var(--page-margin-right))`,
+          "--line-font": defaultFont,
+          "--line-size": `${defaultSize}pt`,
+        }
+      : {}),
+    ...(documentSettings?.paragraphLook === "indent" ? { "--document-indent": "0.5in" } : {}),
+    ...(documentSettings?.paragraphLook === "space"
+      ? { "--document-indent": "0", "--paragraph-margin": "0 0 1em" }
+      : {}),
   } as CSSProperties;
   const pageStyle = {
     ...pageVars,
     zoom: (layout.zoom / 100) * (layout.mode === "pages" ? fitScale : 1),
   } as CSSProperties;
+  // With a line length the ruler is that many characters of the document font plus the margins. A
+  // character is narrower than 1em, so ticks out to that bound cover it (.ruler-ticks clips the rest).
+  const rulerTicksWidth =
+    layout.lineLength && layout.lineLength >= 50 && layout.lineLength <= 110
+      ? Math.max(
+          geometry.width,
+          Math.round(layout.lineLength) * defaultSize * (96 / 72) + geometry.margins.left + geometry.margins.right,
+        )
+      : geometry.width;
   const paragraphValue = editor.isActive("heading", { level: 1 })
     ? "1"
     : editor.isActive("heading", { level: 2 })
@@ -1427,7 +1466,7 @@ export function Writer({
             if (editor) blankPageClick(editor.view, event.nativeEvent);
           }}
           ref={viewport}
-          className={`editor-viewport ${layout.mode === "pages" ? "is-paged" : "is-continuous"}`}
+          className={`editor-viewport ${layout.mode === "pages" ? "is-paged" : "is-continuous"}${currentLineOn ? " show-current-line" : ""}${caretBlinks ? "" : " caret-steady"}${selectionColourValue ? " has-selection-colour" : ""}${documentSettings?.hyphenate ? " hyphenate-on" : ""}`}
           style={pageVars}
         >
           {rulerShown && !focusMode && (
@@ -1442,7 +1481,7 @@ export function Writer({
               <div className="ruler-band ruler-band--left" style={{ width: shownMargins.left }} aria-hidden="true" />
               <div className="ruler-band ruler-band--right" style={{ width: shownMargins.right }} aria-hidden="true" />
               <div className="ruler-ticks" aria-hidden="true">
-                {Array.from({ length: Math.floor(geometry.width / 12) + 1 }, (_, i) => (
+                {Array.from({ length: Math.floor(rulerTicksWidth / 12) + 1 }, (_, i) => (
                   <span
                     key={i}
                     className={`ruler-tick${i % 8 === 0 ? " is-inch" : ""}`}

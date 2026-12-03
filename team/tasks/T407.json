@@ -2,7 +2,7 @@
   "id": "T407",
   "title": "MIY MY55 -- Footer of your choice, health popover, start where you stopped",
   "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY55 (wave 3). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY55.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
-  "status": "available",
+  "status": "done",
   "owner": null,
   "priority": 3,
   "depends_on": [
@@ -18,21 +18,159 @@
     "src/components/pane-footer.css",
     "src/settings/defs/footer.ts",
     "src/settings/defs/launch.ts",
-    "tests/my-shell.spec.ts"
+    "tests/my-shell.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY55.md",
+    "src/settings/defs/general.ts",
+    "src/settings/store.test.ts",
+    "src/settings/setupFile.test.ts",
+    "tests/my-setup.spec.ts",
+    "src/app/HealthPopover.tsx",
+    "tests/my-settings-tabs.spec.ts",
+    "src/styles.css",
+    "src/settings/setupFile.ts"
   ],
   "review_required": true,
   "created_by": "agent-2c8c",
   "created_at": "2026-12-01T09:14:52+00:00",
-  "claimed_at": null,
-  "updated_at": "2026-12-01T09:14:52+00:00",
-  "handoff": null,
-  "review": null,
+  "claimed_at": "2026-12-03T07:07:53+00:00",
+  "updated_at": "2026-12-03T07:21:49+00:00",
+  "handoff": {
+    "by": "agent-9c00",
+    "at": "2026-12-03T07:07:17+00:00",
+    "text": "Repair pass for the Opus rejection: all 5 items coded; tsc -b exit 0 (empty); vitest resume/store/setupFile/health pass (88 tests, 5 files). Slot run 3 NOT green: light 78 passed, 3 failed; dark my-shell 5 passed, 2 failed. Two are test defects: (a) 'Words this session' test merges words(3) into word11 (fix: ControlOrMeta+End then ' '+words(3)); (b) resume-missing test: open tab list still restores 'Gone soon' (clear the saved tabs key too). Third: layout-invariants T13 1px on Projects page, ProjectLibrary.tsx not ours. Details and results in notes MY55.md (section 'Slot run 3'). Path states: src/App.tsx: uncommitted edits; src/app/resume.ts: uncommitted edits; src/app/resume.test.ts: uncommitted edits; src/app/HealthPopover.tsx: uncommitted edits; src/settings/setupFile.ts: uncommitted edits; src/settings/setupFile.test.ts: uncommitted edits; src/settings/defs/launch.ts: uncommitted edits; tests/my-shell.spec.ts: uncommitted edits; src/styles.css: uncommitted edits; docs/agent-work/2026-12-01-make-it-yours/notes/MY55.md: uncommitted edits; src/components/PaneFooter.tsx: clean; src/components/pane-footer.css: clean; src/settings/defs/footer.ts: clean; src/settings/defs/general.ts: clean; src/settings/store.test.ts: clean; tests/my-setup.spec.ts: clean; tests/my-settings-tabs.spec.ts: clean"
+  },
+  "review": {
+    "by": "agent-f8bb",
+    "at": "2026-12-03T07:21:49+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus agent-f8bb, second review). All three rejection items and calls (a)-(c) are met. Resume: library check, try/finally clear of pendingResume, editorReady applies a place only to the project it names, trash forgets the place and nulls current; place only moves selection/scroll, no project writes or deletes. Popover below the Saved mark at 900x600 (shots looked at, light+dark). Session base Map survives tab switches/close; set on create, open, import. setupFile reads old boolean general.restoreTabs exactly as before. vitest 4 files 85 passed; tsc -b 0; my my-shell slot run 8 passed (T407-review2.log). Notes only: popover has no right-edge clamp (pre-existing); rememberPlace precedes preventDefault in unload (no throw path seen). Details: notes/MY55.md 'Opus review, 2026-12-03 (second review)'."
+  },
   "log": [
     {
       "at": "2026-12-01T09:14:52+00:00",
       "agent": "agent-2c8c",
       "event": "created",
       "note": ""
+    },
+    {
+      "at": "2026-12-03T04:51:54+00:00",
+      "agent": "agent-b413",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T04:52:02+00:00",
+      "agent": "agent-b413",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T04:58:57+00:00",
+      "agent": "agent-b413",
+      "event": "handoff",
+      "note": "MY55 partly done; stopped at the tool budget. DONE: src/app/resume.test.ts (11 unit tests pass; fail-first log node_modules/.cache/personal-word-beta/MY55-failfirst-unit.log, pass log MY55-unit.log); src/settings/defs/launch.ts; src/app/resume.ts; src/settings/defs/footer.ts; src/components/PaneFooter.tsx; src/App.tsx regions (imports, tabs read, launch effect, editorReady restore, rememberPlace in blur, sessionBase in enter, footer props x2, Saved mark button + HealthPopover mount); npx tsc -b: no errors in my files (only ProjectLibrary.tsx and currentLine.test.ts, other tasks). NOT DONE, in order: (1) coordinator ruling #1862: remove the restoreTabs block (src/settings/defs/general.ts lines 3-13) and change general.restoreTabs to general.launch in src/settings/store.test.ts, src/settings/setupFile.test.ts, tests/my-setup.spec.ts (never delete a test); add a unit test that jsonBool(personal-word.restoreTabs) reads undefined for the resume value. (2) HealthPopover.tsx: place below the anchor (top = anchor.bottom + 4), keep inside a 600 px window; health.test.ts unchanged. (3) tests/my-shell.spec.ts e2e (footer items, launch, health popover), fail-first, slot run, light+dark screenshots in node_modules/.cache/personal-word-beta/T407-shots/. (4) check .save-status button styling in a screenshot. (5) notes in docs/agent-work/2026-12-01-make-it-yours/notes/MY55.md (Plan differences listed there). Unregistered edits: none. Path states: src/App.tsx: uncommitted edits; src/app/resume.test.ts: uncommitted edits; src/app/resume.ts: uncommitted edits; src/components/PaneFooter.tsx: uncommitted edits; src/components/pane-footer.css: clean; src/settings/defs/footer.ts: uncommitted edits; src/settings/defs/launch.ts: uncommitted edits; tests/my-shell.spec.ts: clean; src/settings/defs/general.ts: clean; src/settings/store.test.ts: clean; src/settings/setupFile.test.ts: clean; tests/my-setup.spec.ts: clean; src/app/HealthPopover.tsx: clean; notes MY55.md: uncommitted edits"
+    },
+    {
+      "at": "2026-12-03T05:00:37+00:00",
+      "agent": "agent-524d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:00:44+00:00",
+      "agent": "agent-524d",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:06:58+00:00",
+      "agent": "agent-524d",
+      "event": "handoff",
+      "note": "MY55 partly done. DONE: general.ts restoreTabs removed; store.test.ts, setupFile.test.ts, my-setup.spec.ts, my-settings-tabs.spec.ts renamed to general.launch / 'When Personal Word opens' (no tests deleted); vitest resume/store/setupFile/health 83 pass; HealthPopover placed below anchor, clamped to 600px; tests/my-shell.spec.ts written (4 tests, not yet run). NOT DONE: fail-first slot run queued (log node_modules/.cache/personal-word-beta/MY55-e2e-failfirst.log, waiting for slot); then beforeunload rememberPlace fix in App.tsx, light/dark shots in node_modules/.cache/personal-word-beta/T407-shots/, Saved-mark CSS check, npx tsc -b once, MY55.md notes, done T407. Path states: src/App.tsx: uncommitted edits; src/app/resume.test.ts: clean; src/app/resume.ts: clean; src/components/PaneFooter.tsx: clean; src/components/pane-footer.css: clean; src/settings/defs/footer.ts: clean; src/settings/defs/launch.ts: clean; tests/my-shell.spec.ts: uncommitted edits; src/settings/defs/general.ts: uncommitted edits; src/settings/store.test.ts: uncommitted edits; src/settings/setupFile.test.ts: uncommitted edits; tests/my-setup.spec.ts: uncommitted edits; tests/my-settings-tabs.spec.ts: uncommitted edits; src/app/HealthPopover.tsx: uncommitted edits; notes MY55.md: clean"
+    },
+    {
+      "at": "2026-12-03T05:09:35+00:00",
+      "agent": "agent-524d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:09:39+00:00",
+      "agent": "agent-524d",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:21:08+00:00",
+      "agent": "agent-524d",
+      "event": "handoff",
+      "note": "MY55 handoff 2. DONE: general.ts restoreTabs removed; store/setupFile/my-setup/my-settings-tabs renamed to general.launch and 'When Personal Word opens'; vitest resume/store/setupFile/health/layoutPrimitives: 86 passed; HealthPopover below anchor, clamped to 600px; footer.ts container class 'stack footer-items' (fixes layout T6, which now passes); src/App.tsx unload calls rememberPlace(); styles.css .save-status resets border/background/font/padding (T1 not yet confirmed in a run result). Slot run (MY55-e2e-pass.log): light run 94 passed, 2 failed: (a) my-shell footer test: regex /251 words\\s+2 min read/ fixed to \\s* in the spec (needs re-run); (b) my-shell resume test: project reopens but editor is empty, so the 'Second part' section is not restored; not yet diagnosed (check enter() sectionId and rememberPlace activeRef in src/App.tsx). Dark run did NOT run (chain stopped on light failure). NOT DONE: fix resume section; re-run tests/my-shell.spec.ts light and MY_SCHEME=dark (shots to node_modules/.cache/personal-word-beta/T407-shots/); confirm layout-invariants T1 Saved gaps; npx tsc -b once; MY55.md notes; done T407. Path states: src/App.tsx: uncommitted edits; src/styles.css: uncommitted edits; src/settings/defs/footer.ts: uncommitted edits; src/app/HealthPopover.tsx: uncommitted edits; tests/my-shell.spec.ts: uncommitted edits; src/settings/defs/general.ts: uncommitted edits; src/settings/store.test.ts: uncommitted edits; src/settings/setupFile.test.ts: uncommitted edits; tests/my-setup.spec.ts: uncommitted edits; tests/my-settings-tabs.spec.ts: uncommitted edits; src/app/resume.test.ts, src/app/resume.ts, src/settings/defs/launch.ts, src/components/PaneFooter.tsx, src/components/pane-footer.css: clean-or-uncommitted as listed by git status; notes MY55.md: clean (not yet written)"
+    },
+    {
+      "at": "2026-12-03T05:22:47+00:00",
+      "agent": "agent-c1fa",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:22:50+00:00",
+      "agent": "agent-c1fa",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:40:38+00:00",
+      "agent": "agent-c1fa",
+      "event": "review requested",
+      "note": "MY55 finished. Resume failure was the test, not the app: closeSettings() returns to Manuscript, which opens the empty first section, so the saved place was empty. Test now clicks the Second part row before the reload; both asserts pass, so no app change. Files changed in this pass: tests/my-shell.spec.ts (two Second part clicks), docs notes MY55.md. Checks: vitest resume, store, setupFile, health, layoutPrimitives: 86 passed (5 files). Light slot run (MY55-e2e-light2.log): my-shell, my-defaults, layout-invariants, my-setup, my-settings-tabs: 83 passed, status 0 (layout-invariants T1 and T6 pass). Dark slot run (MY55-e2e-dark.log): my-shell 4 passed, status 0. tsc -b exit 0 (MY55-tsc.log). Shots: node_modules/.cache/personal-word-beta/T407-shots/ (footer-light.png, health-popover-light.png; Saved mark is plain text, popover below it). Plan differences in MY55.md: session count = words typed this run; selection count from window selection; footer order = order turned on."
+    },
+    {
+      "at": "2026-12-03T06:47:49+00:00",
+      "agent": "agent-f365",
+      "event": "rejected",
+      "note": "REJECT (Opus agent-f365). 1) src/app/HealthPopover.tsx:136-138: at 900x600 (minimum window height) the popover is at y=4 and covers the Saved mark and tab strip. Place it at anchor.bottom+4 always, maxHeight = innerHeight - anchor.bottom - 8, overflow auto; add a my-shell 900x600 case. 2) 'Words this session' never shows for a project created this run (sessionBase set only in enter(), App.tsx:808; create path about :1730-1737 and import skip it), and every tab switch resets it. Keep a per-project base Map for the run, set once on first open/create/import; add a my-shell assertion for 'N this session'. 3) Resume to a missing or trashed project shows 'Error: This is not a valid Personal Word project.' at launch, and pendingResume stays set, so the next project opened gets the stale caret and scroll. Open the place only if the library lists the id (otherwise a quiet Projects page); clear pendingResume when open() did not enter it; trashProject afterSetAside (App.tsx:1362) also forgets the resume place (forgetResume(id) in resume.ts plus a unit test). Rulings: session = net words since first opened this run (after fix 2), accepted; selection from the window selection, accepted; resume without the tab list, accepted; styles.css .save-status reset outside the registered paths, accepted (coordinator: register it). OWNER QUESTION: footer order: (a) the order items were turned on, as built (recommended); (b) fixed Settings-list order; (c) a reorder handle. Notes: launch.ts comment overstates the fallback (a pre-cc94462 build reads 'resume' as truthy and restores tabs, which is harmless); setupFile.ts refuses wave 1-2 setup files holding general.restoreTabs (coordinator follow-up). Details: notes/MY55.md 'Opus review, 2026-12-03'."
+    },
+    {
+      "at": "2026-12-03T06:51:38+00:00",
+      "agent": "agent-9c00",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T06:51:44+00:00",
+      "agent": "agent-9c00",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:07:17+00:00",
+      "agent": "agent-9c00",
+      "event": "handoff",
+      "note": "Repair pass for the Opus rejection: all 5 items coded; tsc -b exit 0 (empty); vitest resume/store/setupFile/health pass (88 tests, 5 files). Slot run 3 NOT green: light 78 passed, 3 failed; dark my-shell 5 passed, 2 failed. Two are test defects: (a) 'Words this session' test merges words(3) into word11 (fix: ControlOrMeta+End then ' '+words(3)); (b) resume-missing test: open tab list still restores 'Gone soon' (clear the saved tabs key too). Third: layout-invariants T13 1px on Projects page, ProjectLibrary.tsx not ours. Details and results in notes MY55.md (section 'Slot run 3'). Path states: src/App.tsx: uncommitted edits; src/app/resume.ts: uncommitted edits; src/app/resume.test.ts: uncommitted edits; src/app/HealthPopover.tsx: uncommitted edits; src/settings/setupFile.ts: uncommitted edits; src/settings/setupFile.test.ts: uncommitted edits; src/settings/defs/launch.ts: uncommitted edits; tests/my-shell.spec.ts: uncommitted edits; src/styles.css: uncommitted edits; docs/agent-work/2026-12-01-make-it-yours/notes/MY55.md: uncommitted edits; src/components/PaneFooter.tsx: clean; src/components/pane-footer.css: clean; src/settings/defs/footer.ts: clean; src/settings/defs/general.ts: clean; src/settings/store.test.ts: clean; tests/my-setup.spec.ts: clean; tests/my-settings-tabs.spec.ts: clean"
+    },
+    {
+      "at": "2026-12-03T07:07:53+00:00",
+      "agent": "agent-06c7",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:07:54+00:00",
+      "agent": "agent-06c7",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:19:04+00:00",
+      "agent": "agent-06c7",
+      "event": "review requested",
+      "note": "Finish pass (Opus agent-06c7). Review of the Haiku repair vs rejection 1-3 and calls (a)-(c): popover, session-base Map, library check, forgetResume, setupFile legacy key OK. Fixed: (1) pendingResume could go stale when open() throws on a listed but unreadable project: now cleared in try/finally, and editorReady applies a place only to the project it names (src/App.tsx, 2 small regions). (2) launch.ts comment corrected (Nov 23 build reads resume as yes and restores tabs; wave 0-2 builds read it as no). Tests (tests/my-shell.spec.ts): session test types at the end with a leading space; missing-project test writes its keys by addInitScript (the real cause was the unload handler's rememberPlace overwriting the stale place, not the tabs key; tabs key cleared too, asserts no tab); new test drives the real Trash button (place forgotten, Projects page, no error). Browser fail-first (T407-ff.log, 4 perl doctors, restored before tests, FF left=0, numstat unchanged): 5 failed 3 passed, the five expected (popovers 71.5 vs 4; session '12 this session' missing; missing project Error: 1; trashed place not null). Clean slot run (T407-clean.log, status 0): light my-shell+my-setup+my-settings-tabs+layout-invariants 82 passed 10 skipped 0 failed (T13 green); dark my-shell 8 passed. vitest resume/store/setupFile/layoutPrimitives: 4 files 80 passed. tsc -b exit 0. Shots: node_modules/.cache/personal-word-beta/T407-shots/ (footer, health-popover, health-popover-900x600; light+dark). T13: not T407 (green at 00:31 with the .save-status reset, green now; ProjectLibrary.tsx is T410's). Plan differences: none new; footer order -> T490."
+    },
+    {
+      "at": "2026-12-03T07:21:49+00:00",
+      "agent": "agent-f8bb",
+      "event": "approved",
+      "note": "APPROVE (Opus agent-f8bb, second review). All three rejection items and calls (a)-(c) are met. Resume: library check, try/finally clear of pendingResume, editorReady applies a place only to the project it names, trash forgets the place and nulls current; place only moves selection/scroll, no project writes or deletes. Popover below the Saved mark at 900x600 (shots looked at, light+dark). Session base Map survives tab switches/close; set on create, open, import. setupFile reads old boolean general.restoreTabs exactly as before. vitest 4 files 85 passed; tsc -b 0; my my-shell slot run 8 passed (T407-review2.log). Notes only: popover has no right-edge clamp (pre-existing); rememberPlace precedes preventDefault in unload (no throw path seen). Details: notes/MY55.md 'Opus review, 2026-12-03 (second review)'."
     }
   ]
 }

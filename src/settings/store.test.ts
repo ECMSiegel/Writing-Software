@@ -4,7 +4,8 @@ import { allSettings } from "./registry";
 import {
   SETTINGS_MAP_KEY, bindProject, defineSetting, readSetting, resetSetting, useStorage, writeSetting,
 } from "./store";
-import { interfaceFont, restoreTabs } from "./defs/general";
+import { interfaceFont } from "./defs/general";
+import { launch } from "./defs/launch";
 import { goals } from "./defs/goals";
 import { appearance } from "./defs/appearance";
 import { sidebarFloating, sidebarHover, sidebarHidden } from "./defs/sidebar";
@@ -32,9 +33,9 @@ beforeEach(() => use());
 
 // Raw strings below are what today's code writes (App.tsx, Writer.tsx, sidebarPreferences.ts) for these keys.
 describe("legacy keys keep today's stored text", () => {
-  it("restoreTabs, focus mode, prose check: JSON booleans", () => {
+  it("launch (old restoreTabs key), focus mode, prose check: JSON booleans", () => {
     use({ "personal-word.restoreTabs": "true", "personal-word.focus-mode": "true", "personal-word.prose-check": "false" });
-    expect(readSetting(restoreTabs)).toBe(true);
+    expect(readSetting(launch)).toBe("tabs");
     expect(readSetting(focusMode)).toBe(true);
     expect(readSetting(proseCheck)).toBe(false);
     writeSetting(proseCheck, true);
@@ -61,7 +62,7 @@ describe("legacy keys keep today's stored text", () => {
   });
   it("defaults when nothing is stored", () => {
     expect(readSetting(sidebarHover)).toBe(true);
-    expect(readSetting(restoreTabs)).toBe(false);
+    expect(readSetting(launch)).toBe("projects");
     expect(readSetting(reader)).toEqual({ font: "var(--ui-font)", size: 18, spacing: 1.6, paged: true });
     expect(readSetting(splitRatio)).toBe(0.5);
     expect(readSetting(asideWidth)).toBe(390);
@@ -122,7 +123,7 @@ describe("the list", () => {
   it("collects every declared setting once, with unique ids", () => {
     const ids = allSettings().map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const id of ["general.restoreTabs", "appearance.main", "sidebar.hover", "sidebar.floating", "sidebar.hidden",
+    for (const id of ["general.launch", "appearance.main", "sidebar.hover", "sidebar.floating", "sidebar.hidden",
       "writing.focusMode", "writing.proseCheck", "reader.main", "page.ruler.top", "page.splitRatio", "page.asideWidth",
       "page.layout", "page.documentSettings", "goals.main"]) expect(ids).toContain(id);
   });

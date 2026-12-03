@@ -150,7 +150,7 @@ export type PageLayout = {
   margins?: { top: number; right: number; bottom: number; left: number };
   /** The Link margins box, kept per project: a ruler marker and the Page setup fields move all four sides while linked. Absent means linked. */
   marginsLinked?: boolean;
-  /** Line length in px, for the continuous view. */
+  /** Line length in characters (50 to 110 are shown), for the continuous view. Other values are ignored on screen. */
   lineLength?: number;
   margin: number;
   zoom: number;

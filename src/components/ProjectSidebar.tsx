@@ -25,6 +25,9 @@ import type { ResearchNote } from "../research/types";
 import type { PaneContent } from "../split";
 import { readSidebarPreferences, writeSidebarPreferences } from "../sidebarPreferences";
 import { Dropdown } from "./Dropdown";
+import { allActions } from "../actions/core";
+import { requestFind } from "../editor/find";
+import { REPLACE_IN_PROJECT_EVENT, findInProject } from "../organization/replaceAll";
 import { tintPaint } from "../looks/controls";
 import { ContextMenu, type ContextMenuItem, type ContextMenuSwatches } from "./ContextMenu";
 import { SWATCHES, type SectionColours, type Swatch } from "../appearance";
@@ -461,6 +464,8 @@ export function ProjectSidebar(props: Props) {
   const sections = project.order
     .map((id) => project.entries.find((e) => e.id === id))
     .filter((e): e is Entry => !!e);
+  const findHits = query ? findInProject(project, query, { caseSensitive: false, wholeWord: false }) : [];
+  const replaceLabel = allActions().find((a) => a.id === "edit.replaceInProject")?.label ?? "";
   const matches = (e: Entry) =>
     !query || (e.title + " " + e.text).toLowerCase().includes(query.toLowerCase());
   /** The section entries listed under one manuscript-type top-level section (all, or shown). */
@@ -1435,6 +1440,40 @@ export function ProjectSidebar(props: Props) {
             </button>
           </span>
         </div>
+        <div className="stack gap-4 sidebar-body">
+        {findHits.length > 0 && (
+          <div className="stack gap-0 find-hits" aria-label="Find in project results">
+            <button
+              type="button"
+              className="find-hit row"
+              onClick={() => window.dispatchEvent(new CustomEvent(REPLACE_IN_PROJECT_EVENT, { detail: { query } }))}
+            >
+              <span className="row-label">{replaceLabel}</span>
+            </button>
+            {findHits.map((hit) => {
+              const title = project.entries.find((e) => e.id === hit.entryId)?.title || "Untitled";
+              return (
+                <div key={hit.entryId} className="stack gap-0">
+                  <button
+                    type="button"
+                    className="find-hit row"
+                    aria-label={`${title} -- ${hit.count} ${hit.count === 1 ? "match" : "matches"}`}
+                    onClick={() => {
+                      requestFind(hit.entryId, query);
+                      onSelect(hit.entryId);
+                    }}
+                  >
+                    <span className="row-label">{title}</span>
+                    <span className="row-trail">{hit.count}</span>
+                  </button>
+                  <span className="row">
+                    <span className="row-label find-hit-snippet">{hit.snippets[0]}</span>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
         <div
           className="sidebar-groups"
           ref={groupsContainer}
@@ -1462,6 +1501,7 @@ export function ProjectSidebar(props: Props) {
               <span>Add header</span>
             </button>
           )}
+        </div>
         </div>
         <nav
           className="sidebar-bottom-groups"

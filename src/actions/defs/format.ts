@@ -1,7 +1,10 @@
+import { closeHistory } from "@tiptap/pm/history";
 import { defineAction } from "../core";
 import type { AppContext } from "../context";
 
 type Chain = ReturnType<NonNullable<AppContext["editor"]>["chain"]>;
+// Starts its own undo step, so one Undo does not also take back typing done a moment before (MY46b).
+const ownUndoStep = (c: Chain) => c.command(({ tr }) => { closeHistory(tr); return true; });
 const format = (id: string, label: string, order: number, run: (c: Chain) => void,
   extra: { defaultChord?: { key: string; meta?: boolean; shift?: boolean; alt?: boolean }; checked?: (ctx: AppContext) => boolean } = {}) =>
   defineAction({ id, label, group: "Format", where: "editor", order,
@@ -16,7 +19,7 @@ format("underline", "Underline", 30, (c) => c.toggleUnderline().run(), { default
 format("strikethrough", "Strikethrough", 40, (c) => c.toggleStrike().run(), { defaultChord: { key: "s", meta: true, shift: true }, checked: active("strike") });
 format("bulletList", "Bullet list", 50, (c) => c.toggleBulletList().run(), { defaultChord: { key: "8", meta: true, shift: true }, checked: active("bulletList") });
 format("orderedList", "Numbered list", 60, (c) => c.toggleOrderedList().run(), { defaultChord: { key: "7", meta: true, shift: true }, checked: active("orderedList") });
-format("blockquote", "Block quote", 70, (c) => c.toggleBlockquote().run(), { defaultChord: { key: "b", meta: true, shift: true }, checked: active("blockquote") });
+format("blockquote", "Block quote", 70, (c) => ownUndoStep(c).toggleBlockquote().run(), { defaultChord: { key: "b", meta: true, shift: true }, checked: active("blockquote") });
 format("normalText", "Normal text", 80, (c) => c.setParagraph().run(), { defaultChord: { key: "0", meta: true, alt: true } });
-format("heading1", "Heading 1", 90, (c) => c.toggleHeading({ level: 1 }).run(), { defaultChord: { key: "1", meta: true, alt: true }, checked: active("heading", { level: 1 }) });
-format("heading2", "Heading 2", 100, (c) => c.toggleHeading({ level: 2 }).run(), { defaultChord: { key: "2", meta: true, alt: true }, checked: active("heading", { level: 2 }) });
+format("heading1", "Heading 1", 90, (c) => ownUndoStep(c).toggleHeading({ level: 1 }).run(), { defaultChord: { key: "1", meta: true, alt: true }, checked: active("heading", { level: 1 }) });
+format("heading2", "Heading 2", 100, (c) => ownUndoStep(c).toggleHeading({ level: 2 }).run(), { defaultChord: { key: "2", meta: true, alt: true }, checked: active("heading", { level: 2 }) });

@@ -417,7 +417,7 @@
   top: 0;
   z-index: 3;
   display: block;
-  max-width: var(--page-width);
+  max-width: var(--line-paper-width, var(--page-width));
   height: 24px;
   margin: 0 auto;
   box-sizing: border-box;
@@ -450,6 +450,8 @@
   bottom: 0;
   height: 5px;
   border-left: 1px solid var(--muted);
+  /* Interface text, even where the ruler takes the document font so its ch width matches the column. */
+  font-family: var(--ui-font);
   font-size: var(--type-small);
   line-height: 1;
 }
@@ -525,7 +527,7 @@
 .is-continuous .editor-paper {
   box-sizing: border-box;
   margin: 0 auto;
-  max-width: var(--page-width);
+  max-width: var(--line-paper-width, var(--page-width));
   padding: var(--page-top-gap) var(--page-margin-right) 32px var(--page-margin-left);
 }
 .editor-paper .writing-surface {
@@ -534,7 +536,34 @@
   line-height: 1.5;
 }
 .editor-paper .writing-surface p {
-  margin: 0;
+  margin: var(--paragraph-margin, 0);
+}
+/* The paragraph look is for body paragraphs only, as in the export: list items and table cells keep their own. */
+.editor-paper .writing-surface :is(li, td, th) {
+  --paragraph-margin: initial;
+}
+/* MY56: caret colour (set only when chosen) and blink; the native caret is kept. */
+.editor-paper .writing-surface {
+  caret-color: var(--caret-colour, auto);
+}
+.caret-steady .writing-surface {
+  caret-animation: manual;
+}
+/* Not while ProseMirror hides the selection (it draws its own, transparent, for that). */
+.has-selection-colour .writing-surface:not(.ProseMirror-hideselection) ::selection {
+  background: var(--selection-colour);
+  color: var(--selection-text, inherit);
+}
+.is-continuous .editor-paper,
+.is-continuous .document-ruler {
+  font-family: var(--line-font, inherit);
+  font-size: var(--line-size, inherit);
+}
+.show-current-line .writing-surface .current-line {
+  background-color: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.hyphenate-on .writing-surface {
+  hyphens: auto;
 }
 .manual-page-break {
   border-top: 1px dashed var(--muted);

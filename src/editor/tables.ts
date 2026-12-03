@@ -8,6 +8,7 @@ import {
   type Transaction,
 } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+import { closeHistory } from "@tiptap/pm/history";
 import {
   addColumnAfter,
   addRowAfter,
@@ -535,6 +536,11 @@ const tablePasteGuard = () =>
         }
       },
       handlePaste: (view, event, slice) => {
+        try {
+          view.dispatch(closeHistory(view.state.tr)); // a paste starts its own undo step (MY46b)
+        } catch {
+          // the paste still runs; it may only join the typing before it in one Undo
+        }
         if (!isInTable(view.state)) return false;
         try {
           let own = slice;

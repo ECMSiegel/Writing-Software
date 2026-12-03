@@ -1,0 +1,91 @@
+{
+  "id": "T490",
+  "title": "MIY MY55b -- Footer items: drag to set their order",
+  "description": "Owner answer 2026-12-03 (45): the footer items can be put in any order by drag. In Settings > Writing > Footer, the 'Footer items' list (src/settings/defs/footer.ts, its custom render) becomes a reorderable list: each row keeps its checkbox and label and can be dragged up or down with the app's existing drag-reorder pattern (see how src/toolbar/CustomiseToolbar.tsx and src/components/drag-reorder.css do it: the same drop line, the same lifted row, Reduce Motion respected). Keyboard access is required (every drag must have a keyboard way, as the toolbar customiser does). The stored value footer.items keeps its shape (an array of item ids in display order, only the ones turned on); the footer (src/components/PaneFooter.tsx) shows items in exactly that order; turning an item on adds it at the end; turned-off items stay listed in the Settings list below or among the others in a stable order (follow CustomiseToolbar's choice and note it). Default unchanged: pages, goal, words. If the render grows, move it to a new component file OUTSIDE src/settings/defs (for example src/settings/FooterItemsList.tsx); NEVER put a test file in src/settings/defs. No new spacing outside layout primitives (src/layoutBudget.json may only go down). Tests first, shown failing: drag and keyboard reorder change the footer order and survive a reload. Light and dark shots of the Settings list mid-drag and the footer. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY55b.md. Waits for T407 (holds footer.ts and PaneFooter.tsx).",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T407"
+  ],
+  "files": [
+    "src/settings/defs/footer.ts",
+    "src/settings/FooterItemsList.tsx",
+    "src/components/PaneFooter.tsx",
+    "tests/my-footer-order.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY55b.md",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY55b-fail-first-2.log"
+  ],
+  "review_required": true,
+  "created_by": "agent-3d9b",
+  "created_at": "2026-12-03T06:50:40+00:00",
+  "claimed_at": "2026-12-03T07:40:55+00:00",
+  "updated_at": "2026-12-03T08:02:03+00:00",
+  "handoff": {
+    "by": "agent-7bc0",
+    "at": "2026-12-03T07:39:41+00:00",
+    "text": "REJECTED (Opus agent-7bc0, 2026-12-03). Checked: footer.items shape, parse and default (pages, goal, words) unchanged from T407; PaneFooter untouched; no CSS file, no budget line; tsc -b 0; vitest layoutPrimitives + src/settings 84 passed; review slot run of tests/my-footer-order.spec.ts 3 passed. Required:\n1. src/settings/FooterItemsList.tsx:64-67: drag must start from the whole row, as CustomiseToolbar.tsx:70-72 and the sidebar bottom rows (ProjectSidebar.tsx onRow) do; neither has a grip as the only hit area. Skip only presses on the checkbox (closest(\"input\")): the text sits inside the label, so the toolbar's \"input, label\" skip would leave nothing to drag; the hook keeps moves under 5 px as clicks and swallows the click after a real drag, so a press on the label text still toggles. The grip becomes decoration (<GripVertical size={16} aria-hidden=\"true\" />, no data-footer-grip hit area), and cursor: grab goes on the row (merge into row.style or an existing class), not on the grip span (line 79 inline style goes). A grip-only 16 px control would need the 24x24 hit area and icon magnify (design-system items 3 and 7), i.e. a new exception.\n2. Turned-off rows (line 92) put their checkbox about 16 px left of the chosen rows' (shots footer-order-mid-drag-light/dark: x 674 vs 690). The empty span has no width. Give it the grip's width with no new spacing (for example the same GripVertical with visibility hidden, aria-hidden) so every checkbox shares one left edge.\n3. Focus is lost on every toggle: chosen and off are two keyed arrays, so a row that changes block remounts and Space on its checkbox leaves focus on body. After toggle, refocus that item's checkbox (as moveBy does). Add a test: check an off item with Space, expect its checkbox focused; uncheck with Space, same.\n4. tests/my-footer-order.spec.ts dragRow: start the drag from the row body (not [data-footer-grip]) so the test proves item 1; re-run the spec once light and dark and add one Settings shot at a narrow width (about 900 px) where the long \"Words selected\" label may wrap.\nRulings: turned-off items below the chosen ones and not draggable: ACCEPTED (footer.items holds only the on ids and must keep its shape; the toolbar keeps hidden groups in place only because it stores order and hidden apart; the task text allows below). Keyboard: Alt+Up/Down from the checkbox, same handler and same (no) visible hint as the toolbar: ACCEPTED; no extra row tab stop needed.\nNotes (not blocking): footer.ts:24 comment \"Items keep the order they were turned on in\" is now stale (order is set by drag too); parse accepts duplicate ids (pre-existing, T407) which would collide React keys; fail-first log line numbers (51/73/89) predate a later trim of the spec."
+  },
+  "review": {
+    "by": "agent-80a9",
+    "at": "2026-12-03T08:02:03+00:00",
+    "verdict": "approved",
+    "note": "APPROVED (Opus agent-80a9, second review, 2026-12-03). All four required items from the first review are fixed. 1. FooterItemsList.tsx:67-70: drag starts from the whole row and skips only closest(\"input\"), matching CustomiseToolbar.tsx:70-73 (which skips \"input, label\" only because its text sits outside the label); the hook keeps moves under 5 px as clicks and swallows the click after a real drag; the grip is decoration (aria-hidden); cursor: grab sits on the row and is dropped while lifted, so drag-reorder.css's grabbing applies. 2. Ruling: the hidden grip (line 90, GripVertical 16 px, visibility hidden, aria-hidden) is ACCEPTED. It is the only way to match grip width plus gap-3 exactly with no new CSS: .indent and .depth (layout.css:100-107) step by --slot, which is a different width. A visibility-hidden SVG is already out of the accessibility tree and aria-hidden makes doubly sure, so screen readers do not hear it. outline.css:308 uses the same visibility-hidden pattern. 3. toggle (lines 46-51) refocuses the item's checkbox on the next frame, the same way moveBy does; spec test 4 presses Space twice and checks focus both times. 4. dragRow presses the row middle, not a grip; 900 px shots exist and look right in light and dark (checkboxes share one left edge, focus ring shows, no wrap). Fail-first MY55b-fail-first-2.log: 2 failed before the repair (row-body drag; Space focus); the alignment assert was masked there but the earlier shots measured x 674 vs 690. Checked: tsc -b 0; vitest layoutPrimitives + src/settings 84 passed; my slot run of tests/my-footer-order.spec.ts: light 4 passed, dark 4 passed; my footer shot shows the dragged order (pages, 2 min read, 251 words). No CSS file, layoutBudget.json untouched, footer.items shape and default unchanged.\nFocus scroll under the tabs: NOT caused by T490. A probe across all 31 other checkboxes in Settings > Writing at 900x720 showed that Chromium's focus() centres any control below the fold in the scrolling panel (element top about 467 in a panel from 260 to 688), so the heading of a tall section (Toolbar, Prose check, Caret and selection) goes under the tabs too. Follow-up, optional, other task: src/settings/settings-page.css:16-26 (the scrolling .tabs-panel) could get scroll-padding-block-start if the owner wants the section heading kept in view; check in WebKit first, which may scroll differently.\nNotes (not blocking): drag from the label text, the grab cursor and the refocus are not checked in macOS WebKit (CLAIMED). parse still accepts duplicate ids (pre-existing, T407)."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T06:50:40+00:00",
+      "agent": "agent-3d9b",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:22:27+00:00",
+      "agent": "agent-30f0",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:22:28+00:00",
+      "agent": "agent-30f0",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:33:26+00:00",
+      "agent": "agent-30f0",
+      "event": "review requested",
+      "note": "MY55b: Footer items list reorders by drag (grip) and Alt+Up/Down. New src/settings/FooterItemsList.tsx; footer.ts render uses it; footer.items shape and default unchanged; PaneFooter.tsx unchanged (already shows array order). Turned-off items follow in default order, not draggable. No new CSS file (no layoutBudget line needed). Fail-first: 3 failed before fix (notes/MY55b-fail-first.log). Green: slot light run my-footer-order + my-shell + my-settings-tabs + layout-invariants: 77 passed, 10 skipped, 0 failed; dark my-footer-order: 3 passed; vitest layoutPrimitives: 3 passed; tsc -b exit 0. Shots: node_modules/.cache/personal-word-beta/T490-shots/ (footer-order-mid-drag-light/dark, footer-order-light/dark). Plan differences in notes/MY55b.md."
+    },
+    {
+      "at": "2026-12-03T07:39:41+00:00",
+      "agent": "agent-7bc0",
+      "event": "rejected",
+      "note": "REJECTED (Opus agent-7bc0, 2026-12-03). Checked: footer.items shape, parse and default (pages, goal, words) unchanged from T407; PaneFooter untouched; no CSS file, no budget line; tsc -b 0; vitest layoutPrimitives + src/settings 84 passed; review slot run of tests/my-footer-order.spec.ts 3 passed. Required:\n1. src/settings/FooterItemsList.tsx:64-67: drag must start from the whole row, as CustomiseToolbar.tsx:70-72 and the sidebar bottom rows (ProjectSidebar.tsx onRow) do; neither has a grip as the only hit area. Skip only presses on the checkbox (closest(\"input\")): the text sits inside the label, so the toolbar's \"input, label\" skip would leave nothing to drag; the hook keeps moves under 5 px as clicks and swallows the click after a real drag, so a press on the label text still toggles. The grip becomes decoration (<GripVertical size={16} aria-hidden=\"true\" />, no data-footer-grip hit area), and cursor: grab goes on the row (merge into row.style or an existing class), not on the grip span (line 79 inline style goes). A grip-only 16 px control would need the 24x24 hit area and icon magnify (design-system items 3 and 7), i.e. a new exception.\n2. Turned-off rows (line 92) put their checkbox about 16 px left of the chosen rows' (shots footer-order-mid-drag-light/dark: x 674 vs 690). The empty span has no width. Give it the grip's width with no new spacing (for example the same GripVertical with visibility hidden, aria-hidden) so every checkbox shares one left edge.\n3. Focus is lost on every toggle: chosen and off are two keyed arrays, so a row that changes block remounts and Space on its checkbox leaves focus on body. After toggle, refocus that item's checkbox (as moveBy does). Add a test: check an off item with Space, expect its checkbox focused; uncheck with Space, same.\n4. tests/my-footer-order.spec.ts dragRow: start the drag from the row body (not [data-footer-grip]) so the test proves item 1; re-run the spec once light and dark and add one Settings shot at a narrow width (about 900 px) where the long \"Words selected\" label may wrap.\nRulings: turned-off items below the chosen ones and not draggable: ACCEPTED (footer.items holds only the on ids and must keep its shape; the toolbar keeps hidden groups in place only because it stores order and hidden apart; the task text allows below). Keyboard: Alt+Up/Down from the checkbox, same handler and same (no) visible hint as the toolbar: ACCEPTED; no extra row tab stop needed.\nNotes (not blocking): footer.ts:24 comment \"Items keep the order they were turned on in\" is now stale (order is set by drag too); parse accepts duplicate ids (pre-existing, T407) which would collide React keys; fail-first log line numbers (51/73/89) predate a later trim of the spec."
+    },
+    {
+      "at": "2026-12-03T07:40:55+00:00",
+      "agent": "agent-2340",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:40:58+00:00",
+      "agent": "agent-2340",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:57:57+00:00",
+      "agent": "agent-2340",
+      "event": "review requested",
+      "note": "MY55b repair: (1) drag starts from the whole row, only presses on the checkbox skipped; grip is decoration; cursor grab on the row (not while lifted). (2) off rows carry a visibility-hidden 16px GripVertical, checkboxes share one left edge (test: x diff < 1 px at 900 px). (3) toggle refocuses the item's checkbox; new test toggles with Space twice and checks focus. (4) dragRow starts from the row body; 900 px Settings shot added. Fail-first: notes/MY55b-fail-first-2.log 2 failed (row-body drag: footer '251 words2 min read'; Space focus: inactive), 2 passed. After: slot light my-footer-order+my-settings-tabs+layout-invariants 70 passed, 10 skipped, 0 failed; dark my-footer-order 4 passed; my-shell 8 passed; final my-footer-order light 4 / dark 4 passed; vitest layoutPrimitives 3 passed; tsc -b exit 0. No CSS, layoutBudget untouched. Also fixed stale footer.ts comment. Shots: node_modules/.cache/personal-word-beta/T490-shots/ (footer-order-mid-drag, footer-order, footer-settings-900; light+dark). Not checked in WebKit."
+    },
+    {
+      "at": "2026-12-03T08:02:03+00:00",
+      "agent": "agent-80a9",
+      "event": "approved",
+      "note": "APPROVED (Opus agent-80a9, second review, 2026-12-03). All four required items from the first review are fixed. 1. FooterItemsList.tsx:67-70: drag starts from the whole row and skips only closest(\"input\"), matching CustomiseToolbar.tsx:70-73 (which skips \"input, label\" only because its text sits outside the label); the hook keeps moves under 5 px as clicks and swallows the click after a real drag; the grip is decoration (aria-hidden); cursor: grab sits on the row and is dropped while lifted, so drag-reorder.css's grabbing applies. 2. Ruling: the hidden grip (line 90, GripVertical 16 px, visibility hidden, aria-hidden) is ACCEPTED. It is the only way to match grip width plus gap-3 exactly with no new CSS: .indent and .depth (layout.css:100-107) step by --slot, which is a different width. A visibility-hidden SVG is already out of the accessibility tree and aria-hidden makes doubly sure, so screen readers do not hear it. outline.css:308 uses the same visibility-hidden pattern. 3. toggle (lines 46-51) refocuses the item's checkbox on the next frame, the same way moveBy does; spec test 4 presses Space twice and checks focus both times. 4. dragRow presses the row middle, not a grip; 900 px shots exist and look right in light and dark (checkboxes share one left edge, focus ring shows, no wrap). Fail-first MY55b-fail-first-2.log: 2 failed before the repair (row-body drag; Space focus); the alignment assert was masked there but the earlier shots measured x 674 vs 690. Checked: tsc -b 0; vitest layoutPrimitives + src/settings 84 passed; my slot run of tests/my-footer-order.spec.ts: light 4 passed, dark 4 passed; my footer shot shows the dragged order (pages, 2 min read, 251 words). No CSS file, layoutBudget.json untouched, footer.items shape and default unchanged.\nFocus scroll under the tabs: NOT caused by T490. A probe across all 31 other checkboxes in Settings > Writing at 900x720 showed that Chromium's focus() centres any control below the fold in the scrolling panel (element top about 467 in a panel from 260 to 688), so the heading of a tall section (Toolbar, Prose check, Caret and selection) goes under the tabs too. Follow-up, optional, other task: src/settings/settings-page.css:16-26 (the scrolling .tabs-panel) could get scroll-padding-block-start if the owner wants the section heading kept in view; check in WebKit first, which may scroll differently.\nNotes (not blocking): drag from the label text, the grab cursor and the refocus are not checked in macOS WebKit (CLAIMED). parse still accepts duplicate ids (pre-existing, T407)."
+    }
+  ]
+}

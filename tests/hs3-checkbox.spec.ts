@@ -39,8 +39,9 @@ function expectSquare(styles: Awaited<ReturnType<typeof checkboxStyles>>, where:
   }
 }
 
-test("checkboxes in Settings (General and Export) are square 14px boxes that fill with the accent", async ({ page }) => {
+test("checkboxes in project Settings (Writing tab) are square 14px boxes that fill with the accent", async ({ page }) => {
   await openProjectSettings(page);
+  await page.getByRole("tab", { name: "Writing", exact: true }).click();
   expectSquare(await checkboxStyles(page, ".project-settings"), "project settings");
 
   const box = page.locator('.project-settings input[type="checkbox"]').first();
@@ -72,6 +73,8 @@ test("checkboxes in the Projects-screen Settings dialog are square too", async (
   await page.locator(".library-display > .library-settings").click();
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await expect(dialog).toBeVisible();
+  // Writing needs an open project, so this dialog (no project) uses Appearance, which has a checkbox.
+  await dialog.getByRole("tab", { name: "Appearance", exact: true }).click();
   expectSquare(await checkboxStyles(page, '[role="dialog"]'), "settings dialog");
 });
 

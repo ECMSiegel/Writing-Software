@@ -89,6 +89,52 @@ export function duplicateEntry(project: Project, entryId: string): Project {
   };
 }
 
+/**
+ * A deep copy of `project` under `newProjectId` in which every entry (section and fragment)
+ * has a new id, and every reference to an old entry id is rewritten: order, annotation
+ * entryId, fragment origin.sectionId, fragment uses (projectId and sectionId together, only when
+ * the section is in this project) and documentSettings.frontMatterEnd. An id that names no entry
+ * here (a deleted section) is left as it is. Header ids (Entry.group), footnote ids, annotation
+ * ids, content and every other field, unknown ones included, are copied unchanged. Never changes
+ * its argument. A new field that stores an entry id must be added here.
+ */
+export function renewEntryIds(project: Project, newProjectId: string): Project {
+  const copy = structuredClone(project);
+  const ids = new Map(copy.entries.map((entry) => [entry.id, crypto.randomUUID()] as const));
+  const to = (id: string) => ids.get(id) ?? id;
+  copy.id = newProjectId;
+  copy.order = copy.order.map(to);
+  for (const entry of copy.entries) {
+    entry.id = ids.get(entry.id)!;
+    if (entry.origin)
+      entry.origin = { ...entry.origin, sectionId: to(entry.origin.sectionId) };
+    if (entry.uses)
+      entry.uses = entry.uses.map((use) =>
+        ids.has(use.sectionId)
+          ? { ...use, projectId: newProjectId, sectionId: ids.get(use.sectionId)! }
+          : use,
+      );
+  }
+  if (copy.annotations)
+    copy.annotations = copy.annotations.map((annotation) => ({
+      ...annotation,
+      entryId: to(annotation.entryId),
+    }));
+  if (typeof copy.documentSettings?.frontMatterEnd === "string")
+    copy.documentSettings.frontMatterEnd = to(copy.documentSettings.frontMatterEnd);
+  return copy;
+}
+
+/** The project an imported archive becomes: new project and entry ids, "(recovered)" title, revision 1. */
+export function recoveredProject(archived: Project): Project {
+  return {
+    ...renewEntryIds(archived, crypto.randomUUID()),
+    revision: 1,
+    title: archived.title + " (recovered)",
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 /** Give a full project copy its own identity while keeping its content and staged assets. */
 export function duplicateProject(
   project: Project,
@@ -97,8 +143,7 @@ export function duplicateProject(
   const timestamp = new Date().toISOString();
   return {
     project: {
-      ...structuredClone(project),
-      id: crypto.randomUUID(),
+      ...renewEntryIds(project, crypto.randomUUID()),
       title: `${project.title} copy`,
       createdAt: timestamp,
       updatedAt: timestamp,

@@ -2,7 +2,7 @@
   "id": "T410",
   "title": "MIY MY58 -- Select several rows on the Projects page",
   "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY58 (wave 3). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY58.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
-  "status": "available",
+  "status": "done",
   "owner": null,
   "priority": 3,
   "depends_on": [
@@ -13,21 +13,129 @@
     "src/components/ProjectLibrary.tsx",
     "src/library/Outline.tsx",
     "src/library/useLibraryDrag.ts",
-    "tests/my-multiselect-projects.spec.ts"
+    "tests/my-multiselect-projects.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY58.md",
+    "src/library/outline.css",
+    "src/actions/defs/projectSelection.ts"
   ],
   "review_required": true,
   "created_by": "agent-2c8c",
   "created_at": "2026-12-01T09:14:53+00:00",
-  "claimed_at": null,
-  "updated_at": "2026-12-01T09:14:53+00:00",
-  "handoff": null,
-  "review": null,
+  "claimed_at": "2026-12-03T07:38:57+00:00",
+  "updated_at": "2026-12-03T07:52:07+00:00",
+  "handoff": {
+    "by": "agent-6dd2",
+    "at": "2026-12-03T07:37:21+00:00",
+    "text": "Opus third review agent-6dd2: REJECT (one spec fix; the code is right). Second-review items: (1) undoMove puts a folder's parent back through moveFolder (folders.ts:207 refuses a missing parent and a loop), and a project whose old folder is gone stays put: done; order keys restored are only ranks (outline.ts:168 ignores keys not in the container and draws unlisted rows first; parseLibrary keeps unknown order keys), version stays 1, nothing deletes a project or hides a row. (2) The selection's row menu gets no target (ProjectLibrary.tsx:819-820, same condition as withSelection): it shows exactly \"Move to folder…\", \"Deselect\"; single-row menus keep their target and registry items: done. Coordinator's Top level change: disabled only when every selected row already sits there (home in selectionItems): accepted. Fail-first 3/4/5 genuine. tsc -b clean. vitest selection/folders/outline/outlineDrag/layoutPrimitives: 82 passed, 1 failed (layoutPrimitives: src/settings/footer-items.css not in budget, another task). Browser (slot): my-multiselect + fb-folders 23 passed, 3 skipped, 1 failed (T410-review3c.log); that test alone x5: 2 of 5 failed (T410-review3d.log).\nREQUIRED:\n1. tests/my-multiselect-projects.spec.ts:171 (\"Undo ... old parent was deleted\") is flaky, about 1 run in 3. Cause (instrumented probe, T410-probe2.log): while a selection exists the folder menu has 10 items (the added \"Select\"), taller than the menu's max-height of 320px (src/components/dropdown.css:49), so \"Delete folder\" is clipped by about 5px; Playwright scrolls the menu to reach it, and ContextMenu closes itself on its own scroll (src/components/ContextMenu.tsx:156-160, host.contains(target) is true for the menu itself). Make the step not depend on that: after the right-click, choose the item by keyboard (End, then Enter, checking the highlighted row is \"Delete folder\"), or press Escape to clear the selection before right-clicking Essays. Show 5 of 5 passing with --repeat-each 5.\nNOTES (not blocking): menu screenshots in T410-shots/*-menu.png are from 01:52, before this repair, and still show Duplicate / Copy Link / Move to Trash; regenerate them with MY_SHOTS=1. moveAll calls fileProject on rows already in the destination, which strips them from that folder's saved order (they show first until Undo). \"Moved n items\" still counts refused folders. Undo reverts a hand reorder made in a touched container during the notice (no row lost).\nFOLLOW-UP (not T410, owner of ContextMenu.tsx): the menu closes on its own scroll (ContextMenu.tsx:159); a menu taller than 320px clips its last row and a wheel-scroll to reach it closes it. Any folder menu while a selection exists hits this in the real app; the Color swatch row likely explains the fb-folders \"in Color\" timeouts. Ignore scrolls whose target is inside the menu.\nRulings: plan differences unchanged, all still accepted."
+  },
+  "review": {
+    "by": "agent-ca62",
+    "at": "2026-12-03T07:52:07+00:00",
+    "verdict": "approved",
+    "note": "Opus fourth review agent-ca62: APPROVE. (1) tests/my-multiselect-projects.spec.ts:147-195 \"old parent was deleted\" still deletes Essays (the moved folder's old parent) while the selection exists, during the Undo notice: it picks Delete folder by keyboard (End, asserts [data-highlighted] reads \"Delete folder\", Enter), then asserts the Essays row is gone, Undo ran (Bravo placement cleared), Drafts stays under Notes, Alpha in Notes, rows visible. The highlight check stops it from silently choosing another row. (2) T410-repeat5.log 5/5 passed; its build (02:39-02:40) came before T491's ContextMenu edit (02:42:11), so the fix works without T491. T410-final4.log: my-multiselect + fb-folders 25 passed, 2 skipped, 0 failed. (3) T410-shots/*-menu.png (02:44): only \"Move to folder…\" and \"Deselect\", menu fully shown, light/dark at 1280/900, square corners, no fill. (4) Since the third review only the spec changed among T410 paths (ProjectLibrary 02:21, projectSelection 01:30, the rest earlier). ContextMenu.tsx is T491's (in progress, agent-cb57), not T410's. (5) npx tsc -b exit 0 including the opacity wait line (T410-review4-tsc.log). My slot run, that test x3: 3 passed (T410-review4b.log; this build includes T491's edit).\nNOTES (not blocking): the dark -menu shots show a blue focus ring on the menu box because that menu opens right after an Escape keypress (keyboard focus mode); existing menu style, not T410. Earlier third-review notes (moveAll strips already-there rows from saved order until Undo; \"Moved n items\" counts refused folders; Undo reverts a hand reorder made during the notice) still stand as follow-ups. Rulings: plan differences unchanged, all still accepted. No owner questions."
+  },
   "log": [
     {
       "at": "2026-12-01T09:14:53+00:00",
       "agent": "agent-2c8c",
       "event": "created",
       "note": ""
+    },
+    {
+      "at": "2026-12-03T04:51:53+00:00",
+      "agent": "agent-5253",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T04:51:56+00:00",
+      "agent": "agent-5253",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:37:55+00:00",
+      "agent": "agent-5253",
+      "event": "review requested",
+      "note": "MY58 Projects-page multi-select built. Changed: src/components/ProjectLibrary.tsx (selection state from organization/selection.ts; Cmd-click toggle, Shift-click range, plain click clears; Escape clears; Shift+Space selects the focused row; selection row menu: Move to folder (one write) and Move n to Trash (only when onTrashMany is passed); applyDrop moves the whole selection in one write), src/library/useLibraryDrag.ts (pressing a selected row drags the selection), src/library/outline.css ([data-selected] accent colour only), src/actions/defs/projectSelection.ts (labels only, no defineAction entries), tests/my-multiselect-projects.spec.ts (new, 4 tests). Fail-first: 4 of 4 failed before the change (node_modules/.cache/personal-word-beta/T410-failfirst.log). Checks: npx tsc -b exit 0; vitest layoutPrimitives + selection 8 passed; acceptance my-multiselect + ob-drag + ob-pins + fb-folders 50 passed, 5 skipped screenshot tests, 0 failed (T410-run4.log); related specs fb-folder-order ob-outline w9-projects-page projects-screen my-projects-extras 83 passed (T410-run5.log). Screenshots: node_modules/.cache/personal-word-beta/T410-shots/multiselect-light.png and multiselect-dark.png. PLAN DIFFERENCES: (1) Move n to Trash needs an App.tsx helper (trashProjects, one notice, one Undo) plus onTrashMany on ProjectLibrary; App.tsx is held by T407, so requested in message #1870; the row is hidden until wired. (2) Keyboard select is Shift+Space, not a menu item (a menu item on every row would change fb-folders menu lists; Select/Deselect appears in the menu only while a selection exists). (3) Folders can be selected; Trash counts projects only. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY58.md"
+    },
+    {
+      "at": "2026-12-03T06:17:34+00:00",
+      "agent": "agent-a9d5",
+      "event": "rejected",
+      "note": "Opus review agent-a9d5: REJECT. Acceptance 51 passed/6 skipped/0 failed; tsc clean; accent-only, regular weight, no fill confirmed; Trash row fully hidden until T489. Required: (1) src/components/ProjectLibrary.tsx selectionItems ~l.584: selection Move to folder needs one notice + one Undo restoring each moved row's folder/parent and touched container order via update (pattern ~l.720); spec asserts Undo restores placement. (2) Move ${n} items to title and the notice text go in src/actions/defs/projectSelection.ts. (3) Shift+Space must also select a focused folder (chevron; folders have no .outline-open) without toggling it; add to keyboard spec. (4) Light+dark screenshots at two widths with a folder and several projects selected, plus the selection row menu. (5) notes/MY58.md: drop stale 'The spec has no Trash test' sentence. Rulings: Trash split to T489 accepted (T489 fixme must assert one notice + one Undo restoring both); Shift+Space accepted; folders selectable accepted (folder+own child both move, as Finder); labels-only module accepted. Notes: add aria-selected like ProjectSidebar.tsx:955; duplicate doc comment on applyDrop ~l.433-440. Full text in notes/MY58.md."
+    },
+    {
+      "at": "2026-12-03T06:22:22+00:00",
+      "agent": "agent-6cad",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T06:22:27+00:00",
+      "agent": "agent-6cad",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T06:46:06+00:00",
+      "agent": "agent-6cad",
+      "event": "review requested",
+      "note": "MY58 repair: one notice and one Undo for Move to folder on a selection (undoMove restores placement, folder parents, changed order keys); menu title and notice text in src/actions/defs/projectSelection.ts; Shift+Space selects a focused folder via its chevron; aria-selected on outline rows; duplicate doc comment removed; MY58.md stale sentence removed. Fail-first: 2 failed before the change (undo step, folder Shift+Space step), 3 passed. tsc -b exit 0. Browser: 130 passed, 7 skipped, 1 failed (fb-folders in-Color timeout, load), recheck of that spec and 6 related specs 68 passed, 1 skipped, 0 failed. Shots: node_modules/.cache/personal-word-beta/T410-shots/ (w1280 and w900, light and dark, each with a -menu shot). Plan differences unchanged from the first pass (see MY58.md)."
+    },
+    {
+      "at": "2026-12-03T07:00:02+00:00",
+      "agent": "agent-7326",
+      "event": "rejected",
+      "note": "Opus second review agent-7326: REJECT (two small fixes). First-review items: (1) one notice + one Undo for selection Move to folder: done, spec asserts placement and rows back; (2) labels in src/actions/defs/projectSelection.ts: done, no label typed in the component; (3) Shift+Space selects a focused folder: done; (4) shots w1280/w900 light+dark + menus: done, accent colour only, regular weight, no fill; (5) stale sentence: gone. My run tests/my-multiselect-projects + fb-folders: 21 passed, 2 skipped (Trash fixme, OB shot guard), 0 failed (node_modules/.cache/personal-word-beta/T410-review2b.log). vitest selection/folders/outline/outlineDrag/layoutPrimitives 83 passed. tsc -b: 1 error, src/app/resume.test.ts, not T410. Fail-first2 log: 2 failed before the repair. undoMove: restores each project's placement, each folder's parent and every order key the move changed, version stays 1, nothing deletes a project.\nREQUIRED:\n1. src/components/ProjectLibrary.tsx:585 (undoMove): the folder parent is written raw, skipping moveFolder's checks. Folder X under P, move X to Top level, then within the 10 s notice move P into X (or delete P), then Undo: X.parent = P makes a cycle (or points at a deleted folder). Both folders and every project in them vanish from the Projects page, and library.json is written that way until the next launch, when parseLibrary repairs it. Put the parent back through moveFolder(next, id, parent) (it refuses a missing parent and a subtree), leaving the folder where it is when refused. Add a spec step: X under P, select X + a project, move to Top level, delete P, Undo: X and the project still show.\n2. src/components/ProjectLibrary.tsx:812 (project openMenu passes target): on a selection of several, the menu also lists the registry's single-row Duplicate, Copy Link and Move to Trash (ContextMenu.tsx:78-85); that Move to Trash trashes only the clicked row while several are selected (see T410-shots/w1280-light-menu.png). Pass no target when withSelection (l.633) serves the selection menu, so it holds only Move to folder…, Deselect (and Move n to Trash from T489). Spec: the selection menu has no \"Move to Trash\" / \"Duplicate\".\nNOTES (not blocking): Undo puts back each touched container's whole saved order, so a hand reorder made in that container during the 10 s notice is reverted (no row lost: unsaved rows show first). \"Moved n items\" counts keys.length even when a selected folder was refused or was itself the destination. tests/my-multiselect-projects.spec.ts:139 reads collapsed from storage once on an empty folder; assert the chevron's aria-expanded instead. Confirm in the real app (WebKit) that Shift+Space on the folder chevron does not also toggle it, and that Escape clears.\nRulings: plan differences unchanged from the first review, all still accepted."
+    },
+    {
+      "at": "2026-12-03T07:02:39+00:00",
+      "agent": "agent-f1b7",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:02:40+00:00",
+      "agent": "agent-f1b7",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:19:56+00:00",
+      "agent": "agent-f1b7",
+      "event": "review requested",
+      "note": "Second-review repair. (1) undoMove: folder parent restored through moveFolder (refuses missing parent or loop: folder stays put); a project whose old folder is gone stays put. (2) Selection row menu: openMenu gets no target when the row is in a selection of several, so menu is only Move to folder…, Deselect. Spec: 2 undo tests (parent deleted / parent moved into it), 1 menu test, folder Shift+Space now asserts aria-expanded. Fail-first: menu test failed T410-failfirst3.log (extra Duplicate, Copy Link, Move to Trash); undo tests failed on doctored copy T410-failfirst4.log, 2 failed Expected f-notes Received f-essays. Checks: my-multiselect + fb-folders + my-projects-extras 24 passed, 3 skipped, 0 failed (T410-final2.log). tsc -b: 1 error src/App.tsx(136,25) forgetResume unused, not T410. Found, not fixed (reviewer to rule): selection Move to folder passes current=null to moveMenu (ProjectLibrary.tsx ~606) so Top level is always disabled for a selection. Notes: notes/MY58.md."
+    },
+    {
+      "at": "2026-12-03T07:37:21+00:00",
+      "agent": "agent-6dd2",
+      "event": "rejected",
+      "note": "Opus third review agent-6dd2: REJECT (one spec fix; the code is right). Second-review items: (1) undoMove puts a folder's parent back through moveFolder (folders.ts:207 refuses a missing parent and a loop), and a project whose old folder is gone stays put: done; order keys restored are only ranks (outline.ts:168 ignores keys not in the container and draws unlisted rows first; parseLibrary keeps unknown order keys), version stays 1, nothing deletes a project or hides a row. (2) The selection's row menu gets no target (ProjectLibrary.tsx:819-820, same condition as withSelection): it shows exactly \"Move to folder…\", \"Deselect\"; single-row menus keep their target and registry items: done. Coordinator's Top level change: disabled only when every selected row already sits there (home in selectionItems): accepted. Fail-first 3/4/5 genuine. tsc -b clean. vitest selection/folders/outline/outlineDrag/layoutPrimitives: 82 passed, 1 failed (layoutPrimitives: src/settings/footer-items.css not in budget, another task). Browser (slot): my-multiselect + fb-folders 23 passed, 3 skipped, 1 failed (T410-review3c.log); that test alone x5: 2 of 5 failed (T410-review3d.log).\nREQUIRED:\n1. tests/my-multiselect-projects.spec.ts:171 (\"Undo ... old parent was deleted\") is flaky, about 1 run in 3. Cause (instrumented probe, T410-probe2.log): while a selection exists the folder menu has 10 items (the added \"Select\"), taller than the menu's max-height of 320px (src/components/dropdown.css:49), so \"Delete folder\" is clipped by about 5px; Playwright scrolls the menu to reach it, and ContextMenu closes itself on its own scroll (src/components/ContextMenu.tsx:156-160, host.contains(target) is true for the menu itself). Make the step not depend on that: after the right-click, choose the item by keyboard (End, then Enter, checking the highlighted row is \"Delete folder\"), or press Escape to clear the selection before right-clicking Essays. Show 5 of 5 passing with --repeat-each 5.\nNOTES (not blocking): menu screenshots in T410-shots/*-menu.png are from 01:52, before this repair, and still show Duplicate / Copy Link / Move to Trash; regenerate them with MY_SHOTS=1. moveAll calls fileProject on rows already in the destination, which strips them from that folder's saved order (they show first until Undo). \"Moved n items\" still counts refused folders. Undo reverts a hand reorder made in a touched container during the notice (no row lost).\nFOLLOW-UP (not T410, owner of ContextMenu.tsx): the menu closes on its own scroll (ContextMenu.tsx:159); a menu taller than 320px clips its last row and a wheel-scroll to reach it closes it. Any folder menu while a selection exists hits this in the real app; the Color swatch row likely explains the fb-folders \"in Color\" timeouts. Ignore scrolls whose target is inside the menu.\nRulings: plan differences unchanged, all still accepted."
+    },
+    {
+      "at": "2026-12-03T07:38:57+00:00",
+      "agent": "agent-406c",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:39:01+00:00",
+      "agent": "agent-406c",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:45:26+00:00",
+      "agent": "agent-406c",
+      "event": "review requested",
+      "note": "Third-review repair, spec only (tests/my-multiselect-projects.spec.ts): 'Undo ... old parent was deleted' picks Delete folder by keyboard (End, assert [data-highlighted] is 'Delete folder', Enter, assert Essays row gone); selection kept so intent unchanged; ContextMenu.tsx untouched (T491). Screenshot test waits for menu opacity 1. That test --repeat-each 5: 5 passed, 0 failed (T410-repeat5.log). Slot run my-multiselect + fb-folders with MY_SHOTS=1: 25 passed, 2 skipped, 0 failed (T410-final4.log). npx tsc -b exit 0 (T410-tsc5.log, run once, before the one-line opacity wait). Shots regenerated 02:45: node_modules/.cache/personal-word-beta/T410-shots/ (w1280/w900, light/dark, plain and -menu; menus show only Move to folder…, Deselect). Plan differences unchanged."
+    },
+    {
+      "at": "2026-12-03T07:52:07+00:00",
+      "agent": "agent-ca62",
+      "event": "approved",
+      "note": "Opus fourth review agent-ca62: APPROVE. (1) tests/my-multiselect-projects.spec.ts:147-195 \"old parent was deleted\" still deletes Essays (the moved folder's old parent) while the selection exists, during the Undo notice: it picks Delete folder by keyboard (End, asserts [data-highlighted] reads \"Delete folder\", Enter), then asserts the Essays row is gone, Undo ran (Bravo placement cleared), Drafts stays under Notes, Alpha in Notes, rows visible. The highlight check stops it from silently choosing another row. (2) T410-repeat5.log 5/5 passed; its build (02:39-02:40) came before T491's ContextMenu edit (02:42:11), so the fix works without T491. T410-final4.log: my-multiselect + fb-folders 25 passed, 2 skipped, 0 failed. (3) T410-shots/*-menu.png (02:44): only \"Move to folder…\" and \"Deselect\", menu fully shown, light/dark at 1280/900, square corners, no fill. (4) Since the third review only the spec changed among T410 paths (ProjectLibrary 02:21, projectSelection 01:30, the rest earlier). ContextMenu.tsx is T491's (in progress, agent-cb57), not T410's. (5) npx tsc -b exit 0 including the opacity wait line (T410-review4-tsc.log). My slot run, that test x3: 3 passed (T410-review4b.log; this build includes T491's edit).\nNOTES (not blocking): the dark -menu shots show a blue focus ring on the menu box because that menu opens right after an Escape keypress (keyboard focus mode); existing menu style, not T410. Earlier third-review notes (moveAll strips already-there rows from saved order until Undo; \"Moved n items\" counts refused folders; Undo reverts a hand reorder made during the notice) still stand as follow-ups. Rulings: plan differences unchanged, all still accepted. No owner questions."
     }
   ]
 }

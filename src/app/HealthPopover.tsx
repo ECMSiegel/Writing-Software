@@ -130,7 +130,14 @@ export function HealthPopover({
       className="popover panel health-popover"
       role="dialog"
       aria-label="Storage health"
-      style={{ position: "fixed", top: "auto", left: anchor.left, bottom: window.innerHeight - anchor.top + 4 }}
+      style={{
+        position: "fixed",
+        left: anchor.left,
+        // Always opens just below the Saved mark; in a short window it scrolls rather than moving up over the mark.
+        top: anchor.bottom + 4,
+        maxHeight: Math.max(120, window.innerHeight - anchor.bottom - 8),
+        overflowY: "auto",
+      }}
     >
       {healthRows(health, status, backup, failed !== null).map((row) => (
         <div className="row" key={row.label}>

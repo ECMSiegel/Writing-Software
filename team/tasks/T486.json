@@ -1,0 +1,88 @@
+{
+  "id": "T486",
+  "title": "MIY MY45c -- Layout budget also counts block-size and min-block-size",
+  "description": "Follow-up from wave 2 (MY45b). SPACING_PROP in src/layoutPrimitives.test.ts (line 84) counts height and min-height but not their logical twins block-size and min-block-size, so a component can set spacing past the budget. Add both to the pattern. Known uses today: src/history/history.css lines 27 and 35 (budget 0) and src/components/drag-reorder.css line 41 (budget 1), so the test will go red. Do NOT raise any number in src/layoutBudget.json on your own (numbers may only go down): for each use, either move it into a layout primitive in src/components/layout.css with no visible change, or write it in your notes as 'needs a ruling' and message the coordinator; an Opus reviewer rules. Show the test failing first. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY45c.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 3,
+  "depends_on": [],
+  "files": [
+    "src/layoutPrimitives.test.ts",
+    "src/layoutBudget.json",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY45c.md",
+    "src/components/drag-reorder.css",
+    "tests/fb-tab-drag.spec.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-3d9b",
+  "created_at": "2026-12-03T04:43:48+00:00",
+  "claimed_at": "2026-12-03T06:51:40+00:00",
+  "updated_at": "2026-12-03T07:10:56+00:00",
+  "handoff": {
+    "by": "agent-1e0a",
+    "at": "2026-12-03T06:30:06+00:00",
+    "text": "Opus review agent-1e0a: REJECT. Visible regression. Checks 1 and 3 pass: SPACING_PROP is anchored, matches block-size and min-block-size, no hit on inline-size, min-inline-size, max-block-size, border-block-size or custom properties; fail-first reasoned and saved (old budget: drag-reorder.css 2 vs 1, history.css 2 vs 0); vitest layoutPrimitives 3/3. history.css 0 to 2 matches owner answer 40.\nDEFECT: deleting `block-size: 100%` from src/components/drag-reorder.css (x-axis rule, old line 41) is NOT invisible. The base rule `[data-drag-edge]::after` (line 24) sets `height: 2px`; with top:0 + height:2px + bottom:0 the box is over-constrained and bottom is ignored, so the project-tab drop line is now a 2x2 px dot. Measured on a fresh preview build mid-drag: ::after height 2px now, 31px (full tab height) with the declaration restored. Screenshots: node_modules/.cache/personal-word-beta/T486-review/shots/tab-drag-current-zoom.png (no line) and tab-drag-restored-zoom.png (blue line before Alpha). Owner answer 40's premise (\"top:0; bottom:0 already size the drop line\") is wrong. The three specs pass 18/18 (log node_modules/.cache/personal-word-beta/T486-review.log) only because fb-tab-drag.spec.ts counts the edge and never measures it.\nREQUIRED: (1) Restore `block-size: 100%;` in the `[data-drag-axis=\"x\"] [data-drag-edge]::after` rule of src/components/drag-reorder.css. (2) That makes drag-reorder.css count 2 against budget 1, so layoutPrimitives.test.ts goes red: do NOT raise the number yourself. OWNER QUESTION (coordinator relays): (a) RECOMMENDED: raise drag-reorder.css 1 to 2 once, the same accounting correction as history.css (the declaration has always been there; nothing visible changes); (b) move the tab drop-line size into a primitive in src/components/layout.css (outside this task's paths; an odd home for a drop line); (c) redraw the drop line with borders instead of height (visible-risk, and tests/drag-reorder.spec.ts:65 pins height 2px). (3) Correct notes/MY45c.md: the deletion was not redundant.\nFOLLOW-UP (other paths): tests/fb-tab-drag.spec.ts:35 should also assert the drop line's ::after height equals the tab height, so this cannot regress silently."
+  },
+  "review": {
+    "by": "agent-2b8e",
+    "at": "2026-12-03T07:10:56+00:00",
+    "verdict": "approved",
+    "note": "Opus second review agent-2b8e: APPROVE. (1) git diff d73ceb9 -- src/components/drag-reorder.css is empty: block-size:100% restored. (2) layoutBudget.json diff vs d73ceb9 is exactly two lines: drag-reorder.css 1->2 (owner answer 44) and history.css 0->2 (owner answer 40); no other lines changed. (3) SPACING_PROP adds only block-size and min-block-size, still anchored; npx vitest run src/layoutPrimitives.test.ts 3/3 pass. (4) fb-tab-drag.spec.ts:36-41 reads getComputedStyle(edge,\"::after\").height mid-drag and requires >= height of tab 0 (the edged tab, Alpha) minus 2; a missing ::after gives NaN and also fails. Fail-first log confirms it catches the regression (Expected >= 29, Received 2). My slot run of tests/fb-tab-drag.spec.ts: 3 passed (log node_modules/.cache/personal-word-beta/T486-review2.log). No required changes."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T04:43:48+00:00",
+      "agent": "agent-3d9b",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:48:37+00:00",
+      "agent": "agent-1f1e",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:48:40+00:00",
+      "agent": "agent-1f1e",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T06:16:05+00:00",
+      "agent": "agent-1f1e",
+      "event": "review requested",
+      "note": "MY45c: SPACING_PROP adds block-size and min-block-size. Fail-first output saved in notes (named history.css and drag-reorder.css only). Removed redundant block-size:100% in drag-reorder.css:41 (budget stays 1). Raised history.css 0 to 2 once, per owner answer 40. vitest layoutPrimitives 3/3 pass. npx tsc -b exit 0. Browser specs drag-reorder, fb-tab-drag, my-history: 18/18 FAILED at boot ('Start new project' never appears), same as T408's concurrent run, so a shared build problem, not this CSS. Visual check NOT verified; re-run needed. No screenshots."
+    },
+    {
+      "at": "2026-12-03T06:30:06+00:00",
+      "agent": "agent-1e0a",
+      "event": "rejected",
+      "note": "Opus review agent-1e0a: REJECT. Visible regression. Checks 1 and 3 pass: SPACING_PROP is anchored, matches block-size and min-block-size, no hit on inline-size, min-inline-size, max-block-size, border-block-size or custom properties; fail-first reasoned and saved (old budget: drag-reorder.css 2 vs 1, history.css 2 vs 0); vitest layoutPrimitives 3/3. history.css 0 to 2 matches owner answer 40.\nDEFECT: deleting `block-size: 100%` from src/components/drag-reorder.css (x-axis rule, old line 41) is NOT invisible. The base rule `[data-drag-edge]::after` (line 24) sets `height: 2px`; with top:0 + height:2px + bottom:0 the box is over-constrained and bottom is ignored, so the project-tab drop line is now a 2x2 px dot. Measured on a fresh preview build mid-drag: ::after height 2px now, 31px (full tab height) with the declaration restored. Screenshots: node_modules/.cache/personal-word-beta/T486-review/shots/tab-drag-current-zoom.png (no line) and tab-drag-restored-zoom.png (blue line before Alpha). Owner answer 40's premise (\"top:0; bottom:0 already size the drop line\") is wrong. The three specs pass 18/18 (log node_modules/.cache/personal-word-beta/T486-review.log) only because fb-tab-drag.spec.ts counts the edge and never measures it.\nREQUIRED: (1) Restore `block-size: 100%;` in the `[data-drag-axis=\"x\"] [data-drag-edge]::after` rule of src/components/drag-reorder.css. (2) That makes drag-reorder.css count 2 against budget 1, so layoutPrimitives.test.ts goes red: do NOT raise the number yourself. OWNER QUESTION (coordinator relays): (a) RECOMMENDED: raise drag-reorder.css 1 to 2 once, the same accounting correction as history.css (the declaration has always been there; nothing visible changes); (b) move the tab drop-line size into a primitive in src/components/layout.css (outside this task's paths; an odd home for a drop line); (c) redraw the drop line with borders instead of height (visible-risk, and tests/drag-reorder.spec.ts:65 pins height 2px). (3) Correct notes/MY45c.md: the deletion was not redundant.\nFOLLOW-UP (other paths): tests/fb-tab-drag.spec.ts:35 should also assert the drop line's ::after height equals the tab height, so this cannot regress silently."
+    },
+    {
+      "at": "2026-12-03T06:51:40+00:00",
+      "agent": "agent-3b65",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T06:51:42+00:00",
+      "agent": "agent-3b65",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:04:09+00:00",
+      "agent": "agent-3b65",
+      "event": "review requested",
+      "note": "Restored block-size:100% in drag-reorder.css (diff vs d73ceb9 empty). layoutBudget drag-reorder.css 1->2 once (owner 44). fb-tab-drag asserts drop line height >= tab height-2. Fail-first without line: Expected >=29, Received 2 (fb-tab-drag.spec.ts:41). Clean slot run: 18 passed. vitest layoutPrimitives 3/3. tsc -b exit 0."
+    },
+    {
+      "at": "2026-12-03T07:10:56+00:00",
+      "agent": "agent-2b8e",
+      "event": "approved",
+      "note": "Opus second review agent-2b8e: APPROVE. (1) git diff d73ceb9 -- src/components/drag-reorder.css is empty: block-size:100% restored. (2) layoutBudget.json diff vs d73ceb9 is exactly two lines: drag-reorder.css 1->2 (owner answer 44) and history.css 0->2 (owner answer 40); no other lines changed. (3) SPACING_PROP adds only block-size and min-block-size, still anchored; npx vitest run src/layoutPrimitives.test.ts 3/3 pass. (4) fb-tab-drag.spec.ts:36-41 reads getComputedStyle(edge,\"::after\").height mid-drag and requires >= height of tab 0 (the edged tab, Alpha) minus 2; a missing ::after gives NaN and also fails. Fail-first log confirms it catches the regression (Expected >= 29, Received 2). My slot run of tests/fb-tab-drag.spec.ts: 3 passed (log node_modules/.cache/personal-word-beta/T486-review2.log). No required changes."
+    }
+  ]
+}

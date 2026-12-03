@@ -34,7 +34,8 @@ async function chooseFile(page: Page, button: string, name: string, text: string
 test("save a setup, reset the settings, load it, and the values return", async ({ page }) => {
   await create(page, "Setup source");
   await openTab(page, "General");
-  await page.getByLabel("Restore open project tabs at launch").check();
+  await page.getByLabel("When Personal Word opens").click();
+  await page.getByRole("option", { name: "Reopen the last project and its tabs" }).click();
   await shot(page, "general-setup");
   await page.getByRole("tab", { name: "Writing", exact: true }).click();
   await page.getByLabel("Smart quotes and dashes").uncheck();
@@ -49,17 +50,17 @@ test("save a setup, reset the settings, load it, and the values return", async (
   expect(file.format).toBe("personal-word-setup");
   expect(JSON.stringify(file)).not.toContain("Setup source");
 
-  await resetRow(page, "general.restoreTabs");
+  await resetRow(page, "general.launch");
   await page.getByRole("tab", { name: "Writing", exact: true }).click();
   await resetRow(page, "typing.smart");
   await expect(page.getByLabel("Smart quotes and dashes")).toBeChecked();
   await page.getByRole("tab", { name: "General", exact: true }).click();
-  await expect(page.getByLabel("Restore open project tabs at launch")).not.toBeChecked();
+  await expect(page.getByLabel("When Personal Word opens")).toContainText("Show the Projects page");
 
   await chooseFile(page, "Load a setup...", "mine.pwsetup", text);
   await expect(page.locator(".notice")).toContainText("Setup loaded.");
   await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
-  await expect(page.getByLabel("Restore open project tabs at launch")).toBeChecked();
+  await expect(page.getByLabel("When Personal Word opens")).toContainText("Reopen the last project and its tabs");
   expect(await restoreTabs(page)).toBe("true");
   expect((await settingsMap(page))["typing.smart"]).toBe(false);
 });

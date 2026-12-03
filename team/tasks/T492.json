@@ -1,0 +1,58 @@
+{
+  "id": "T492",
+  "title": "MIY MY58d -- Undo on 'Moved n projects to Trash' closes its notice",
+  "description": "Found by the T489 second review. In src/App.tsx trashProjects, the notice stays up after Undo is clicked; a second click tries to restore again and reports 'Could not restore n projects' although they are already back. Fix: clear the notice at the start of the Undo run (setNotice(\"\")), as the single-project path does (App.tsx about line 625). Test first in tests/my-multiselect-projects.spec.ts, shown failing: after Undo the notice is gone (and no error notice appears). Small Edit-tool region only (App.tsx is shared). Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY58d.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "src/App.tsx",
+    "tests/my-multiselect-projects.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY58d.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-3d9b",
+  "created_at": "2026-12-03T08:19:50+00:00",
+  "claimed_at": "2026-12-03T08:20:10+00:00",
+  "updated_at": "2026-12-03T08:24:21+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-7d89",
+    "at": "2026-12-03T08:24:21+00:00",
+    "verdict": "approved",
+    "note": "Opus agent-7d89: APPROVE. App.tsx trashProjects Undo run now starts with setNotice(\"\") (App.tsx:1430), same pattern as the setup notice at App.tsx:625; setNotice only touches notice state, and setError(notRestored) is set last after awaited restores+refresh, so the error still shows and nothing clears it. Only T492 touched App.tsx since T489 approval (board: no other task active after 08:19:32). Fail-first genuine (MY58d-fail.log: .notice count 1, expected 0). Slot my-multiselect-projects: 11 passed 1 skipped (T492-review.log); tsc -b 0. NOTES (not blocking): 1. tests/my-multiselect-projects.spec.ts:240 \"Could not restore\" toHaveCount(0) runs before restore finishes, so it cannot fail; move it after the .project-row count 4 check. 2. Follow-up outside this task: single trashProject Undo (App.tsx:1394-1397) also lacks setNotice(\"\"); a second click re-runs restoreProject, which throws unhandled with no error shown (Notice.tsx action button never dismisses). Same one-line fix. Plan differences: none. No owner questions."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T08:19:50+00:00",
+      "agent": "agent-3d9b",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T08:20:10+00:00",
+      "agent": "agent-60d7",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T08:20:10+00:00",
+      "agent": "agent-60d7",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T08:22:32+00:00",
+      "agent": "agent-60d7",
+      "event": "review requested",
+      "note": "Undo on 'Moved n projects to Trash' now clears its notice (App.tsx trashProjects: setNotice(\"\") at start of Undo run). Test: my-multiselect-projects 'several projects to the Trash with one Undo' asserts notice gone and no 'Could not restore'. Fail-first: 1 failed (notice count 1, expected 0) before fix. After fix: slot run my-multiselect-projects + my-trash-open: 14 passed, 1 skipped (MY_SHOTS), 0 failed. npx tsc -b exit 0. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY58d.md. Plan differences: none."
+    },
+    {
+      "at": "2026-12-03T08:24:21+00:00",
+      "agent": "agent-7d89",
+      "event": "approved",
+      "note": "Opus agent-7d89: APPROVE. App.tsx trashProjects Undo run now starts with setNotice(\"\") (App.tsx:1430), same pattern as the setup notice at App.tsx:625; setNotice only touches notice state, and setError(notRestored) is set last after awaited restores+refresh, so the error still shows and nothing clears it. Only T492 touched App.tsx since T489 approval (board: no other task active after 08:19:32). Fail-first genuine (MY58d-fail.log: .notice count 1, expected 0). Slot my-multiselect-projects: 11 passed 1 skipped (T492-review.log); tsc -b 0. NOTES (not blocking): 1. tests/my-multiselect-projects.spec.ts:240 \"Could not restore\" toHaveCount(0) runs before restore finishes, so it cannot fail; move it after the .project-row count 4 check. 2. Follow-up outside this task: single trashProject Undo (App.tsx:1394-1397) also lacks setNotice(\"\"); a second click re-runs restoreProject, which throws unhandled with no error shown (Notice.tsx action button never dismisses). Same one-line fix. Plan differences: none. No owner questions."
+    }
+  ]
+}

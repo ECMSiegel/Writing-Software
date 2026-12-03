@@ -49,6 +49,19 @@ function NumberField({ label, value, min, max, step, set }: { label: string; val
   );
 }
 
+/** The colour a default colour row stands for: the writing text colour for the caret, the system highlight for selection. */
+function colourInUse(id: string): string {
+  const probe = document.createElement("span");
+  document.body.appendChild(probe);
+  const selection = id === "selection.colour";
+  if (selection) probe.style.backgroundColor = "Highlight";
+  const surface = document.querySelector<HTMLElement>(".writing-surface") ?? document.body;
+  const rgb = selection ? getComputedStyle(probe).backgroundColor : getComputedStyle(surface).color;
+  probe.remove();
+  const parts = rgb.match(/\d+(\.\d+)?/g)?.slice(0, 3);
+  return parts ? "#" + parts.map((n) => Math.round(Number(n)).toString(16).padStart(2, "0")).join("") : "#000000";
+}
+
 /** One setting, drawn by its control kind, with where it reaches and a Reset that shows on hover or focus. */
 export function SettingRow({ def }: { def: SettingDef<any> }) {
   const [value, set] = useSetting(def);
@@ -71,7 +84,7 @@ export function SettingRow({ def }: { def: SettingDef<any> }) {
       </>
     );
   } else if (control.kind === "colour") {
-    field = <input type="color" aria-label={def.label} value={String(value ?? "#000000")} onChange={(e) => set(e.target.value)} />;
+    field = <input type="color" aria-label={def.label} value={value ? String(value) : colourInUse(def.id)} onChange={(e) => set(e.target.value)} />;
   } else {
     field = <input type="text" aria-label={def.label} value={String(value ?? "")} onChange={(e) => set(e.target.value)} />;
   }

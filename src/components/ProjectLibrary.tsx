@@ -20,6 +20,8 @@ import {
   type LibraryPreferences,
 } from "../libraryPreferences";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
+import { prune as pruneSelection, range as selectionRange, toggle as toggleSelection } from "../organization/selection";
+import { projectSelectionLabels } from "../actions/defs/projectSelection";
 import {
   ROOT,
   addFolder,
@@ -70,6 +72,7 @@ export function ProjectLibrary({
   onCreate,
   onOpen,
   onDelete,
+  onTrashMany,
   onImport,
   onImportWriting,
   damagedJournals,
@@ -95,6 +98,9 @@ export function ProjectLibrary({
   colours?: { id: string; label: string; colour: string }[];
   onOpen: (id: string) => void;
   onDelete: (project: Summary) => void;
+  /** MY58: several projects to the Trash with one notice and one Undo. Without it the selection
+   *  menu does not offer the Trash row. */
+  onTrashMany?: (projects: Summary[]) => void;
   onImport: (file: File) => void;
   onImportWriting: (file: File) => void;
   damagedJournals: DamagedJournal[];
@@ -205,6 +211,9 @@ export function ProjectLibrary({
   const [menu, setMenu] = useState<
     (Point & { key: number; label: string; items: ContextMenuItem[]; focus: string; target?: { kind: "project"; id: string } }) | null
   >(null);
+  // MY58: the selected rows (item keys) and the row a Shift-click counts from.
+  const [picked, setPicked] = useState<string[]>([]);
+  const pickAnchor = useRef<string | null>(null);
   const menuSeq = useRef(0);
   const menuFocus = useRef<string | null>(null);
   menuFocus.current = menu?.focus ?? null;
@@ -224,6 +233,14 @@ export function ProjectLibrary({
     },
     onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
       if (e.target instanceof HTMLInputElement) return;
+      // Shift+Space selects or deselects the focused row (MY58, the keyboard way to select).
+      if (e.key === " " && e.shiftKey && !e.repeat && e.target instanceof HTMLElement && e.target.closest(".outline-open, .folder-chevron")) {
+        e.preventDefault();
+        e.stopPropagation();
+        const key = e.currentTarget.dataset.key as ItemKey | undefined;
+        if (key) selectItem(key);
+        return;
+      }
       if (e.key === " " && !e.repeat && e.target instanceof HTMLElement && e.target.closest(".outline-open")) {
         e.preventDefault();
         e.stopPropagation();
@@ -254,7 +271,7 @@ export function ProjectLibrary({
     at: Point,
     label: string,
     focus: string,
-    current: string | null,
+    current: string | null | undefined,
     moving: string | undefined,
     move: (to: string | null) => void,
   ) =>
@@ -413,41 +430,61 @@ export function ProjectLibrary({
       run: () => step(dir),
     }));
   };
-  /** A drag released on a target (useLibraryDrag). A row changing container is filed or moved and
-   *  placed in one write; only the target container's order changes. A drop where the row already
-   *  is changes nothing (no write, the sort stays). */
-  const applyDrop = (source: ItemKey, drop: Drop) => {
+  /** A drag released on a target (useLibraryDrag). `sources` is the dragged row, or the whole
+   *  selection in drawn order (MY58): each moves in turn, the first where the drop says and every
+   *  later one right after the one before it, so the block keeps its order. Rows changing container
+   *  are filed or moved and placed in one write. A drop where nothing changes writes nothing (the
+   *  sort stays). */
+  const applyDrop = (sources: ItemKey[], drop: Drop) => {
     if (!canReorder) return;
-    const { kind, id } = parseKey(source);
-    const from = containerOfKey(source);
     const target = drop.kind === "end" ? ROOT : drop.kind === "into" ? drop.folder : drop.container;
-    const shown = shownIn(target);
-    const rest = shown.filter((k) => k !== source);
-    const side = drop.kind === "after" || drop.kind === "end" ? "after" : "before";
-    // Same place on screen: before its own next sibling, after its previous one, into its folder
-    // when it is already first there, end when it is already last at the top level.
-    if (target === from) {
-      const beside = drop.kind === "into" ? (rest[0] ?? null) : drop.kind === "end" ? null : drop.key;
-      const at = beside === null ? rest.length : rest.indexOf(beside) + (side === "after" ? 1 : 0);
-      if (shown.indexOf(source) === at) return;
-    }
-    // Into: first in the folder's saved order, so before the head of the list placeBeside saves
-    // (rows not yet saved come first, then the saved ones). End: last at the top level.
-    const saved = savedItems(lib, target) ?? [];
-    const head = [...rest.filter((k) => !saved.includes(k)), ...saved.filter((k) => rest.includes(k))][0];
-    const neighbour = drop.kind === "into" ? (head ?? null) : drop.kind === "end" ? null : drop.key;
-    const parent = target === ROOT ? null : target;
-    // moveFolder refuses a folder into its own subtree (the drop rules never offer one).
-    if (kind === "folder" && target !== from && moveFolder(lib, id, parent) === lib) return;
-    update((s) => {
-      const moved =
-        target === from ? s : kind === "project" ? fileProject(s, id, parent) : moveFolder(s, id, parent);
-      return placeBeside(moved, target, shown, source, neighbour, side);
-    });
+    // `custom`: the rows after the first are placed in the order they will show once the sort is
+    // Custom (the first row sees the order on screen, as a single drag always did).
+    const place = (s: LibraryState, source: ItemKey, at: Drop, custom: boolean): LibraryState => {
+      const { kind, id } = parseKey(source);
+      const from = kind === "project" ? containerOf(s, id) : (s.folders.find((f) => f.id === id)?.parent ?? ROOT);
+      const here = at.kind === "end" ? ROOT : at.kind === "into" ? at.folder : at.container;
+      const shown = shownIn(here, s, custom);
+      const rest = shown.filter((k) => k !== source);
+      const side = at.kind === "after" || at.kind === "end" ? "after" : "before";
+      // Same place on screen: before its own next sibling, after its previous one, into its folder
+      // when it is already first there, end when it is already last at the top level.
+      if (here === from) {
+        const beside = at.kind === "into" ? (rest[0] ?? null) : at.kind === "end" ? null : at.key;
+        const position = beside === null ? rest.length : rest.indexOf(beside) + (side === "after" ? 1 : 0);
+        if (shown.indexOf(source) === position) return s;
+      }
+      // Into: first in the folder's saved order, so before the head of the list placeBeside saves
+      // (rows not yet saved come first, then the saved ones). End: last at the top level.
+      const saved = savedItems(s, here) ?? [];
+      const head = [...rest.filter((k) => !saved.includes(k)), ...saved.filter((k) => rest.includes(k))][0];
+      const neighbour = at.kind === "into" ? (head ?? null) : at.kind === "end" ? null : at.key;
+      const parent = here === ROOT ? null : here;
+      // moveFolder refuses a folder into its own subtree (the drop rules never offer one).
+      if (kind === "folder" && here !== from && moveFolder(s, id, parent) === s) return s;
+      const moved = here === from ? s : kind === "project" ? fileProject(s, id, parent) : moveFolder(s, id, parent);
+      return placeBeside(moved, here, shown, source, neighbour, side);
+    };
+    const plan = (s: LibraryState): LibraryState => {
+      let at: Drop = drop;
+      return sources.reduce((state, source, i) => {
+        const next = place(state, source, at, i > 0);
+        at = { kind: "after", key: source, container: target };
+        return next;
+      }, s);
+    };
+    if (plan(lib) === lib) return;
+    update(plan);
     toCustom();
   };
   // What the drag needs from the model about each drawn row (OB5a RowRect less its box).
   const all = needle ? [] : [...outline.pinned, ...outline.rows];
+  // A selected row that is no longer on screen (collapsed, filtered, searched) leaves the selection.
+  const shownKeys = all.map((row) => row.key);
+  useEffect(() => {
+    setPicked((now) => pruneSelection(now, shownKeys) as string[]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownKeys.join("|")]);
   const dragInfo = new Map<ItemKey, DragRowInfo>();
   all.forEach((row, i) => {
     const ancestors: string[] = [];
@@ -472,6 +509,7 @@ export function ProjectLibrary({
     enabled: canReorder,
     info: (key) => dragInfo.get(key),
     foldersFirst,
+    selected: picked as ItemKey[],
     onDrop: applyDrop,
   });
   const lastKey = all[all.length - 1]?.key;
@@ -483,7 +521,7 @@ export function ProjectLibrary({
         ? drop.kind === "before" ? "start" : "end"
         : drop?.kind === "end" && row.key === lastKey ? "end" : undefined;
     return {
-      "data-drag-state": drag?.source === row.key ? "lifted" : undefined,
+      "data-drag-state": drag?.sources.includes(row.key) ? "lifted" : undefined,
       "data-drag-edge": edge,
       "data-drop-into": drop?.kind === "into" && row.kind === "folder" && drop.folder === row.id ? "" : undefined,
       "data-drop-end": drop?.kind === "end" && row.key === lastKey ? "" : undefined,
@@ -509,7 +547,104 @@ export function ProjectLibrary({
         }),
     };
   };
-  const folderItems = (f: LibraryFolder, at: Point): ContextMenuItem[] => [
+  /** MY58 selection. A plain click clears it and acts as before; Cmd-click toggles one row;
+   *  Shift-click takes every row from the last Cmd-click to this one. True when the selection took the click. */
+  const selectItem = (key: string) => {
+    setPicked((now) => toggleSelection(now, key));
+    pickAnchor.current = key;
+  };
+  const pickClick = (key: string, e: React.MouseEvent<Element>): boolean => {
+    if (e.metaKey) {
+      selectItem(key);
+      return true;
+    }
+    const from = pickAnchor.current;
+    if (e.shiftKey && from) {
+      setPicked((now) => selectionRange(now, shownKeys, from, key));
+      return true;
+    }
+    pickAnchor.current = key;
+    setPicked((now) => (now.length ? [] : now));
+    return false;
+  };
+  const selectMenuItem = (key: ItemKey): ContextMenuItem => ({
+    label: picked.includes(key) ? projectSelectionLabels.deselect : projectSelectionLabels.select,
+    run: () => selectItem(key),
+  });
+  /** Puts back what a selection move changed: each moved row's folder or parent, and the saved
+   *  order of each container the move touched. A folder goes back through moveFolder, so a parent
+   *  deleted or moved inside it since the move leaves it where it is; a project whose old folder
+   *  is gone stays put too. */
+  const undoMove = (before: LibraryState, after: LibraryState, keys: ItemKey[]) => (s: LibraryState): LibraryState => {
+    let next: LibraryState = { ...s, placement: { ...s.placement }, folders: [...s.folders], order: { ...s.order } };
+    for (const key of keys) {
+      const { kind, id } = parseKey(key);
+      if (kind === "project") {
+        const was = before.placement[id];
+        if (was === undefined) delete next.placement[id];
+        else if (next.folders.some((f) => f.id === was)) next.placement[id] = was;
+      } else {
+        next = moveFolder(next, id, before.folders.find((f) => f.id === id)?.parent ?? null);
+      }
+    }
+    for (const container of new Set([...Object.keys(before.order), ...Object.keys(after.order)])) {
+      if (JSON.stringify(before.order[container]) === JSON.stringify(after.order[container])) continue;
+      if (before.order[container] === undefined) delete next.order[container];
+      else next.order[container] = before.order[container];
+    }
+    return next;
+  };
+  /** The row menu on a selection of several: the whole selection moves, or goes to the Trash. */
+  const selectionItems = (focus: string, at: Point): ContextMenuItem[] => {
+    const keys = picked as ItemKey[];
+    const chosen = projects.filter((p) => keys.includes(itemKey("project", p.id)));
+    const homes = new Set(keys.map(containerOfKey));
+    const home = homes.size === 1 ? ([...homes][0] === ROOT ? null : [...homes][0]) : undefined;
+    return [
+      {
+        label: projectSelectionLabels.moveToFolder,
+        disabled: !ready,
+        run: () =>
+          // A destination is disabled only when every selected row already sits in it.
+          moveMenu(at, projectSelectionLabels.moveTitle(keys.length), focus, home, undefined, (to) => {
+            const moveAll = (s: LibraryState) =>
+              keys.reduce((state, key) => {
+                const { kind, id } = parseKey(key);
+                return kind === "project" ? fileProject(state, id, to) : moveFolder(state, id, to);
+              }, s);
+            // One notice and one Undo for the whole selection (MY58).
+            const before = lib;
+            const after = moveAll(before);
+            update(moveAll);
+            const place = to === null ? projectSelectionLabels.topLevel : (lib.folders.find((f) => f.id === to)?.name ?? "");
+            setUndoNotice({ text: projectSelectionLabels.moved(keys.length, place), run: () => update(undoMove(before, after, keys)) });
+            focusLater(focus);
+          }),
+      },
+      ...(onTrashMany && chosen.length
+        ? [{
+          label: projectSelectionLabels.trash(chosen.length),
+          danger: true,
+          run: () => {
+            onTrashMany(chosen);
+            setPicked([]);
+          },
+        }]
+        : []),
+    ];
+  };
+  /** A row's menu: on a selection of several it is the selection's menu; otherwise the row's own
+   *  items. While a selection exists the row's items also offer Select / Deselect after the first. */
+  const withSelection = (key: ItemKey, focus: string, at: Point, items: ContextMenuItem[]): ContextMenuItem[] => {
+    if (picked.length > 1 && picked.includes(key)) return [...selectionItems(focus, at), selectMenuItem(key)];
+    if (!picked.length) return items;
+    return [...items.slice(0, 1), selectMenuItem(key), ...items.slice(1)];
+  };
+  const folderItems = (f: LibraryFolder, at: Point): ContextMenuItem[] =>
+    withSelection(itemKey("folder", f.id), folderFocus(f.id), at, folderPlainItems(f, at));
+  const projectItems = (p: Summary, at: Point): ContextMenuItem[] =>
+    withSelection(itemKey("project", p.id), projectFocus(p.id), at, projectPlainItems(p, at));
+  const folderPlainItems = (f: LibraryFolder, at: Point): ContextMenuItem[] => [
     {
       label: f.collapsed ? "Expand" : "Collapse",
       run: () => update((s) => setFolderCollapsed(s, f.id, !f.collapsed)),
@@ -548,7 +683,7 @@ export function ProjectLibrary({
         ]
       : []),
   ];
-  const projectItems = (p: Summary, at: Point): ContextMenuItem[] => {
+  const projectPlainItems = (p: Summary, at: Point): ContextMenuItem[] => {
     const current = containerOf(lib, p.id);
     return [
       { label: "Open", run: () => onOpen(p.id) },
@@ -645,6 +780,16 @@ export function ProjectLibrary({
       properties: (state.properties ?? []).map((item) => item.id === result.id ? { ...result } : item),
     }));
   };
+  /** A row's selection mark and its click: a modifier click selects and never opens or toggles. */
+  const rowPick = (key: ItemKey) => ({
+    "data-selected": picked.includes(key) ? "" : undefined,
+    "aria-selected": picked.includes(key),
+    onClickCapture: (e: React.MouseEvent<HTMLDivElement>) => {
+      if (!pickClick(key, e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+  });
   const wiring = (row: OutlineRow): OutlineRowWiring => {
     if (row.kind === "folder") {
       const f = row.folder!;
@@ -655,6 +800,7 @@ export function ProjectLibrary({
             (dir) => stepFolder(f, dir),
           ),
           ...dragAttrs(row),
+          ...rowPick(row.key),
         },
         onActivate: () => update((s) => setFolderCollapsed(s, f.id, !f.collapsed)),
         tint: colours?.find((c) => c.id === f.colour)?.colour,
@@ -668,10 +814,13 @@ export function ProjectLibrary({
     return {
       attrs: {
         ...menuHandlers(
-          (at) => openMenu(at, `${p.title} actions`, projectFocus(p.id), projectItems(p, at), { kind: "project", id: p.id }),
+          // The selection's menu gets no target: the registry's single-row items would act on this row alone.
+          (at) => openMenu(at, `${p.title} actions`, projectFocus(p.id), projectItems(p, at),
+            picked.length > 1 && picked.includes(itemKey("project", p.id)) ? undefined : { kind: "project", id: p.id }),
           (dir) => stepProject(p, dir),
         ),
         ...dragAttrs(row),
+        ...rowPick(row.key),
       },
       onActivate: () => onOpen(p.id),
       onDelete: () => onDelete(p),
@@ -951,7 +1100,13 @@ export function ProjectLibrary({
         onHeaderMenu={headerMenu}
         renderRowProps={wiring}
         rootRef={tree}
-        rootAttrs={{ "data-dragging": drag ? "" : undefined, onPointerDown: startDrag }}
+        rootAttrs={{
+          "data-dragging": drag ? "" : undefined,
+          onPointerDown: startDrag,
+          onKeyDown: (e) => {
+            if (e.key === "Escape" && picked.length && !menu) setPicked([]);
+          },
+        }}
       >
         {needle
           ? projects.length > 0 && !matches.length && (

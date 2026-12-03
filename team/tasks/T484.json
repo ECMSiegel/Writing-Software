@@ -1,0 +1,59 @@
+{
+  "id": "T484",
+  "title": "MIY MY21h -- Project-id guard on Keep as fragment (extract)",
+  "description": "Follow-up from wave 2 (MY21e). extract() in src/App.tsx (about line 1430, 'const extract = (editor: Editor)') has no project-id check: between entering the function and the editor commit, a project switch could write the fragment into the wrong project. Add the same project-id guard the other editor callbacks got in T478 (look for how onUpdate/onInsertImage compare the project id). Test first, shown failing. src/App.tsx is shared: small Edit-tool regions only. Waits for T407 (holds src/App.tsx). Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY21h.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T407"
+  ],
+  "files": [
+    "src/App.tsx",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY21h.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-3d9b",
+  "created_at": "2026-12-03T04:43:46+00:00",
+  "claimed_at": "2026-12-03T07:35:37+00:00",
+  "updated_at": "2026-12-03T07:43:02+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-c7dc",
+    "at": "2026-12-03T07:43:02+00:00",
+    "verdict": "approved",
+    "note": "APPROVE. (1) Guard correct and in the right place: src/App.tsx:2283 compares the live ref current.current?.id with project.id captured by renderWriter for this Writer (not the same value twice), same shape as onFootnoteTextChange :2172 and the other T478 guards. Only T484 hunk in App.tsx is that one line; extract() body (:1487) unchanged since d73ceb9. (2) No-test argument accepted: extract has no await, setState callback or microtask before mutate (editor chain + mutate run in one synchronous turn); Writer calls callbacksRef.current.onExtract synchronously (Writer.tsx:1087, keepAsFragment action included); Writers are keyed by project.id so an old project editor unmounts on switch. A guard-removal test would need rendering App with a stale closure: not cheap, not required. Plan difference (line ~1487 not ~1430): accepted. Checks: tsc -b 0 errors; slot run tests/fragments-panel.spec.ts 6 passed, slot released status=0."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T04:43:46+00:00",
+      "agent": "agent-3d9b",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:35:37+00:00",
+      "agent": "agent-4318",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:35:39+00:00",
+      "agent": "agent-4318",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:39:08+00:00",
+      "agent": "agent-4318",
+      "event": "review requested",
+      "note": "Added the project-id guard on Keep as fragment: src/App.tsx onExtract prop now returns if current.current?.id !== project.id (same pattern as onEdit and onFootnoteTextChange). No fail-first browser test: extract is synchronous and the editorFor(active) check already rejects stale editors, so the race cannot be reproduced in a browser. Explained in docs/agent-work/2026-12-01-make-it-yours/notes/MY21h.md. Checks: npx tsc -b exit 0, 0 error TS lines. Slot run: fragments-panel.spec.ts + my-duplicate-editor.spec.ts, 9 passed (46.1s), status=0. Plan difference: the extract line is ~1487 not ~1430."
+    },
+    {
+      "at": "2026-12-03T07:43:02+00:00",
+      "agent": "agent-c7dc",
+      "event": "approved",
+      "note": "APPROVE. (1) Guard correct and in the right place: src/App.tsx:2283 compares the live ref current.current?.id with project.id captured by renderWriter for this Writer (not the same value twice), same shape as onFootnoteTextChange :2172 and the other T478 guards. Only T484 hunk in App.tsx is that one line; extract() body (:1487) unchanged since d73ceb9. (2) No-test argument accepted: extract has no await, setState callback or microtask before mutate (editor chain + mutate run in one synchronous turn); Writer calls callbacksRef.current.onExtract synchronously (Writer.tsx:1087, keepAsFragment action included); Writers are keyed by project.id so an old project editor unmounts on switch. A guard-removal test would need rendering App with a stale closure: not cheap, not required. Plan difference (line ~1487 not ~1430): accepted. Checks: tsc -b 0 errors; slot run tests/fragments-panel.spec.ts 6 passed, slot released status=0."
+    }
+  ]
+}

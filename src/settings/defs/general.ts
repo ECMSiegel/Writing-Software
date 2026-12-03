@@ -1,17 +1,4 @@
-import { defineSetting, jsonBool, parseBool } from "../store";
-
-export const restoreTabs = defineSetting<boolean>({
-  id: "general.restoreTabs",
-  reach: "app",
-  default: false,
-  parse: parseBool,
-  label: "Restore open project tabs at launch",
-  tab: "general",
-  group: "Launch",
-  keywords: ["tabs", "launch", "startup"],
-  control: { kind: "toggle" },
-  legacy: jsonBool("personal-word.restoreTabs"),
-});
+import { defineSetting } from "../store";
 
 // Declaration only: src/fonts/registry.ts still reads and writes this key itself.
 // The default is the first built-in font stack there (Futura).

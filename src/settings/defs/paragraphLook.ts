@@ -5,7 +5,7 @@ type ParagraphLook = NonNullable<DocumentSettings["paragraphLook"]>;
 // "today" is the choice that leaves the project without a look (the export's own first-line indent setting applies).
 type LookChoice = ParagraphLook | "today";
 
-// Export only: body paragraphs in Word and PDF. Paragraphs keep their own spacing and indent when they have it.
+// Export and the editor: body paragraphs (not list items or table cells). Paragraphs keep their own spacing and indent when they have it.
 export const paragraphLook = defineSetting<LookChoice>({
   id: "page.paragraphLook",
   reach: "project",
@@ -41,7 +41,7 @@ export const hyphenate = defineSetting<boolean>({
   reach: "project",
   default: false,
   parse: (raw) => (typeof raw === "boolean" ? raw : undefined),
-  label: "Hyphenate words in Word",
+  label: "Hyphenate words",
   tab: "page",
   group: "Paragraphs",
   order: 20,

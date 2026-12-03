@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import "./registry";
 import { SETTINGS_MAP_KEY, readSetting, resetSetting, useStorage, writeSetting } from "./store";
-import { restoreTabs } from "./defs/general";
+import { launch } from "./defs/launch";
 import { smartTyping } from "./defs/typing";
 import { toolbarMode } from "./defs/toolbar";
 import { SETUP_NOTICE_EVENT, announce, exportSetup, importSetup, loadSetup, makeUndo, type SetupNotice } from "./setupFile";
@@ -40,17 +40,17 @@ const file = (over: Record<string, unknown> = {}) =>
 
 describe("setup file", () => {
   it("saves, resets everything, loads, and the values return", () => {
-    writeSetting(restoreTabs, true);
+    writeSetting(launch, "tabs");
     writeSetting(smartTyping, false);
     writeSetting(toolbarMode, "selection");
     saveCustomLook(LOOK as never);
     setShortcutOverrides({ focusMode: { key: "g", meta: true, shift: true } });
     const text = exportSetup();
-    resetSetting(restoreTabs); resetSetting(smartTyping); resetSetting(toolbarMode);
+    resetSetting(launch); resetSetting(smartTyping); resetSetting(toolbarMode);
     setShortcutOverrides({});
     expect(readSetting(smartTyping)).toBe(true);
     expect(importSetup(text)).toMatchObject({ ok: true });
-    expect(readSetting(restoreTabs)).toBe(true);
+    expect(readSetting(launch)).toBe("tabs");
     expect(readSetting(smartTyping)).toBe(false);
     expect(readSetting(toolbarMode)).toBe("selection");
     expect(getShortcutOverrides().focusMode).toEqual({ key: "g", meta: true, shift: true });
@@ -75,7 +75,7 @@ describe("setup file", () => {
     ["wrong format", file({ format: "personal-word-look" })],
     ["a newer version", file({ version: 2 })],
     ["an unknown setting id", file({ settings: { "typing.smart": false, "no.such.setting": 1 } })],
-    ["a value of the wrong kind", file({ settings: { "typing.smart": false, "general.restoreTabs": "yes" } })],
+    ["a value of the wrong kind", file({ settings: { "typing.smart": false, "general.launch": "yes" } })],
     ["an invalid look", file({ settings: { "typing.smart": false }, looks: [{ ...LOOK, tokens: { "--paper": "red; x" } }] })],
     ["a refused shortcut", file({ settings: { "typing.smart": false }, shortcuts: { focusMode: { key: "c", meta: true } } })],
     ["a project field", file({ projects: [{ id: "x" }] })],
@@ -311,5 +311,14 @@ describe("use this project's settings for new projects", () => {
   it("saves good settings", () => {
     expect(saveProjectAsDefaults({ lineSpacing: 1 }, layout as never)).toMatchObject({ ok: true });
     expect(readSetting(newProjectDefaults)).toMatchObject({ documentSettings: { lineSpacing: 1 }, pageLayout: layout });
+  });
+});
+
+describe("setup file saved before general.launch (legacy general.restoreTabs)", () => {
+  it("reads restoreTabs true as tabs and false as projects instead of refusing the file", () => {
+    expect(importSetup(file({ settings: { "general.restoreTabs": true } }))).toMatchObject({ ok: true });
+    expect(readSetting(launch)).toBe("tabs");
+    expect(importSetup(file({ settings: { "general.restoreTabs": false } }))).toMatchObject({ ok: true });
+    expect(readSetting(launch)).toBe("projects");
   });
 });

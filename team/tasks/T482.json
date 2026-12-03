@@ -1,0 +1,45 @@
+{
+  "id": "T482",
+  "title": "MIY MY21g-scope -- Scope new section ids for duplicates and imports (coordinator's Opus only)",
+  "description": "COORDINATOR'S OPUS REVIEWER ONLY; outside agents do not claim this. Read-only scoping, no source edits. Today a duplicated project (src/organization/duplicate.ts about 93-112) and an imported project archive (importProject in src/App.tsx about 1711) keep the SAME section ids as the original. That is safe only because of the Writer key and project-id guards added in T478. Write docs/agent-work/2026-12-01-make-it-yours/notes/MY21g-scope.md: every place that stores a section id and must be remapped when ids are renewed (project.order, Entry.group, comments, footnotes, fragments, research links, split state, snapshots, recovery journal, anything else found), the exact remap function shape and where it is called, which tests to write first, and whether any of it is a risk to saved writing that needs the owner. Done = that notes file, then done on the board.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY21g-scope.md"
+  ],
+  "review_required": false,
+  "created_by": "agent-3d9b",
+  "created_at": "2026-12-03T04:43:44+00:00",
+  "claimed_at": "2026-12-03T04:51:47+00:00",
+  "updated_at": "2026-12-03T05:03:35+00:00",
+  "handoff": null,
+  "review": null,
+  "log": [
+    {
+      "at": "2026-12-03T04:43:44+00:00",
+      "agent": "agent-3d9b",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T04:51:47+00:00",
+      "agent": "agent-cbea",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T04:51:49+00:00",
+      "agent": "agent-cbea",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:03:35+00:00",
+      "agent": "agent-cbea",
+      "event": "done",
+      "note": "Scope written to docs/agent-work/2026-12-01-make-it-yours/notes/MY21g-scope.md. Six section-id references live inside the Project JSON and must be remapped: entries[].id (all entries, fragments too), order, annotations[].entryId, fragment origin.sectionId, fragment uses (projectId+sectionId together, only when the section is in the project) and documentSettings.frontMatterEnd (missing it silently changes export front-matter numbering). Everything else (native per-project SQLite incl. history/snapshots, recovery journal, split/tabs/resume/views UI state, search/trash/peek) is keyed by project id, so a new project has nothing to remap; no Rust change; flattened extra maps keep unknown fields as long as the remap starts from structuredClone and reassigns only those fields. Plan: renewEntryIds(project, newProjectId) and recoveredProject(archived) in src/organization/duplicate.ts, called by duplicateProject and App.tsx importProject; 14 unit tests incl. byte-for-byte original-unchanged and no-leftover-ids; existing duplicate.test.ts:132 assertion must change. Coordinator action: register tests/my-duplicate-editor.spec.ts to T483 and reseed it with shared ids, or it stops guarding the T478 fixes. Owner questions: leave existing shared-id copies (recommended) vs migrate; leave personalword:// links in copies (recommended)."
+    }
+  ]
+}

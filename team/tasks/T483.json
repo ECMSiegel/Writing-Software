@@ -1,0 +1,64 @@
+{
+  "id": "T483",
+  "title": "MIY MY21g -- Duplicates and imported archives get new section ids",
+  "description": "Follow-up from wave 2 (WAVE2-OPEN-ITEMS.md section 3, MY21e). Follow docs/agent-work/2026-12-01-make-it-yours/notes/MY21g-scope.md exactly (written by an Opus reviewer in MY21g-scope; read it first, it is the plan for this task). Give every section of a duplicated project (src/organization/duplicate.ts) and of an imported project archive (importProject in src/App.tsx, about line 1711) a fresh id, remapping every reference the scope note lists so nothing points at the old ids. Risk to saved writing: unit tests first, shown failing; the original project must be byte-for-byte unchanged by a duplicate or import. src/App.tsx is shared: small Edit-tool regions only. Waits for T407 (holds src/App.tsx). Notes file: docs/agent-work/2026-12-01-make-it-yours/notes/MY21g.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [
+    "T482",
+    "T407"
+  ],
+  "files": [
+    "src/organization/duplicate.ts",
+    "src/organization/duplicate.test.ts",
+    "src/App.tsx",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY21g.md",
+    "tests/my-duplicate-editor.spec.ts",
+    "tests/my-fresh-ids.spec.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-3d9b",
+  "created_at": "2026-12-03T04:43:45+00:00",
+  "claimed_at": "2026-12-03T07:22:39+00:00",
+  "updated_at": "2026-12-03T07:34:41+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-7132",
+    "at": "2026-12-03T07:34:41+00:00",
+    "verdict": "approved",
+    "note": "APPROVED (Opus, agent-7132). All six id references remapped; no others found in the Project JSON, settings defs, id-keyed storage or Rust (flatten extra keeps unknown fields). Original-unchanged proven by deep-freeze + JSON byte compare for renew, duplicate, duplicateWithAssets, recoveredProject. importProject/Recover-from-project.json: new project id, revision 1, (recovered), fresh entry ids. Reviewer fail-first on a scratch copy: no-op renew fails 7/26, mutating arg 7, no frontMatterEnd 2, uses w/o projectId 1, origin ! 1, group remap 1, named-field rebuild 1; restored 26/26. Writer-key fail-first and my-fresh-ids.spec.ts not required (T478 recorded the key fail-first; spec optional per owner 38). vitest 192/192, tsc -b clean, slot my-duplicate-editor+my-duplicate 8 passed. Plan differences 1-4 accepted. Follow-ups (not blocking): tests/native-reliability.js:748 and src/storage.test.ts:533 still build the old import shape (same entry ids); notes file has two Plan differences sections; template frontMatterEnd issue (templates/templateFile.ts:54) open."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T04:43:45+00:00",
+      "agent": "agent-3d9b",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:22:39+00:00",
+      "agent": "agent-045e",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:22:39+00:00",
+      "agent": "agent-045e",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:30:23+00:00",
+      "agent": "agent-045e",
+      "event": "review requested",
+      "note": "MY21g: renewEntryIds + recoveredProject in duplicate.ts; duplicateProject and importProject (App.tsx, 1 import line + 1 literal) use them. Vitest duplicate.test.ts 26/26; six-file unit set 192/192; fail-first spec: guard removed, case 3 fails (built copy), restored; real slot run 108 passed (12 specs incl. my-duplicate-editor reseeded); tsc -b clean. Plan differences in notes MY21g.md (importProject line 1768; Writer key in App.tsx). my-fresh-ids.spec.ts not written. Native not run. Copies made earlier keep shared ids (owner 37); links not rewritten (owner 38)."
+    },
+    {
+      "at": "2026-12-03T07:34:41+00:00",
+      "agent": "agent-7132",
+      "event": "approved",
+      "note": "APPROVED (Opus, agent-7132). All six id references remapped; no others found in the Project JSON, settings defs, id-keyed storage or Rust (flatten extra keeps unknown fields). Original-unchanged proven by deep-freeze + JSON byte compare for renew, duplicate, duplicateWithAssets, recoveredProject. importProject/Recover-from-project.json: new project id, revision 1, (recovered), fresh entry ids. Reviewer fail-first on a scratch copy: no-op renew fails 7/26, mutating arg 7, no frontMatterEnd 2, uses w/o projectId 1, origin ! 1, group remap 1, named-field rebuild 1; restored 26/26. Writer-key fail-first and my-fresh-ids.spec.ts not required (T478 recorded the key fail-first; spec optional per owner 38). vitest 192/192, tsc -b clean, slot my-duplicate-editor+my-duplicate 8 passed. Plan differences 1-4 accepted. Follow-ups (not blocking): tests/native-reliability.js:748 and src/storage.test.ts:533 still build the old import shape (same entry ids); notes file has two Plan differences sections; template frontMatterEnd issue (templates/templateFile.ts:54) open."
+    }
+  ]
+}

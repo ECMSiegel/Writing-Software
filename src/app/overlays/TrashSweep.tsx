@@ -21,7 +21,9 @@ function TrashSweep({ ctx }: { ctx: AppContext }) {
   useEffect(() => {
     if (swept.current) return;
     swept.current = true;
-    void sweepTrash(days).catch((error) => {
+    void sweepTrash(days).then(() => {
+      window.dispatchEvent(new Event("personal-word:trash-changed"));
+    }).catch((error) => {
       current.current.notify(error instanceof Error ? error.message : "Automatic Trash cleanup failed.");
     });
   }, [days]);

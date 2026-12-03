@@ -316,10 +316,10 @@ describe("Find in the Mac menu (T397)", () => {
     }
   });
 
-  it("lists only Find, Find next, Find previous and Find and replace in Edit (owner, 33)", () => {
+  it("lists only Find, Find next, Find previous, Find and replace and Replace in project in Edit (owner, 33 and 39)", () => {
     const edit = buildMenuModel(allActions(), ctx).find((group) => group.title === "Edit")!.items;
     const ids = edit.map((i) => i.id).filter((id) => id.startsWith("edit.find") || id.startsWith("edit.replace"));
-    expect(ids).toEqual(["edit.find", "edit.findNext", "edit.findPrevious", "edit.replace"]);
+    expect(ids).toEqual(["edit.find", "edit.findNext", "edit.findPrevious", "edit.replace", "edit.replaceInProject"]);
     const all = buildMenuModel(allActions(), ctx).flatMap((group) => group.items.map((i) => i.id));
     for (const id of ["edit.findMatchCase", "edit.findWholeWord", "edit.findShowReplace", "edit.replaceOne", "edit.replaceAll", "edit.findClose"])
       expect(all).not.toContain(id);

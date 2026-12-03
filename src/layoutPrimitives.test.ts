@@ -81,7 +81,7 @@ function declarations(body: string): { prop: string; value: string }[] {
     });
 }
 
-const SPACING_PROP = /^(margin(-.+)?|padding(-.+)?|gap|row-gap|column-gap|height|min-height)$/;
+const SPACING_PROP = /^(margin(-.+)?|padding(-.+)?|gap|row-gap|column-gap|height|min-height|block-size|min-block-size)$/;
 const isZero = (value: string) =>
   /^(?:[+-]?0(?:\.0+)?(?:px|em|rem|%)?\s*)+$/.test(value.replace(/!important/, "").trim());
 

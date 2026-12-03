@@ -104,9 +104,24 @@ export function ContextMenu({
   /** Moves the highlight; DOM focus follows into a swatch row and back to the menu. */
   const highlightAt = (index: number, swatch = swatchAt[index]) => {
     setHighlight(index);
-    if (items[index]?.kind === "swatches" && swatch === items[index].options.length) customColourButtons.current[index]?.focus();
-    else if (items[index]?.kind === "swatches") swatchButtons.current[`${index}:${swatch}`]?.focus();
+    if (items[index]?.kind === "swatches" && swatch === items[index].options.length) customColourButtons.current[index]?.focus({ preventScroll: true });
+    else if (items[index]?.kind === "swatches") swatchButtons.current[`${index}:${swatch}`]?.focus({ preventScroll: true });
     else if (menu.current && menu.current !== document.activeElement) menu.current.focus({ preventScroll: true });
+    reveal(index);
+  };
+  /** Keeps row `index` fully inside a long menu by moving only the menu's own scroll: a scroll of
+   *  the sidebar or page behind it would close the menu. */
+  const reveal = (index: number) => {
+    const el = menu.current;
+    const row =
+      items[index]?.kind === "swatches"
+        ? swatchButtons.current[`${index}:0`]?.closest<HTMLElement>('[role="group"]')
+        : document.getElementById(`${id}-${index}`);
+    if (!el || !row) return;
+    const top = el.getBoundingClientRect().top + el.clientTop;
+    const r = row.getBoundingClientRect();
+    if (r.top < top) el.scrollTop -= top - r.top;
+    else if (r.bottom > top + el.clientHeight) el.scrollTop += r.bottom - (top + el.clientHeight);
   };
   const moveSwatch = (index: number, to: number) => {
     setSwatchAt((s) => ({ ...s, [index]: to }));
@@ -158,6 +173,8 @@ export function ContextMenu({
     const scrolled = (e: Event) => {
       const host = menu.current?.parentElement;
       const t = e.target;
+      // A long menu scrolls its own rows; that never closes it.
+      if (t instanceof Node && menu.current?.contains(t)) return;
       if (!(t instanceof Node) || !host || t.contains(host) || host.contains(t)) away();
     };
     document.addEventListener("pointerdown", outside, true);

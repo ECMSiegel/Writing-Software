@@ -1,0 +1,90 @@
+{
+  "id": "T489",
+  "title": "MIY MY58b -- Wire Move n to Trash on the Projects page (App.tsx)",
+  "description": "Second half of T410 MY58, which could not edit src/App.tsx (held by T407). In src/App.tsx add a trashProjects(ids) helper beside trashProject: run trashInOrder for each id in turn, then ONE setNotice with ONE Undo that restores every id and then calls refreshLibrary. On the ProjectLibrary element (near its onDelete prop) add onTrashMany={(list) => void trashProjects(list.map((s) => s.id))}. ProjectLibrary.tsx already takes the optional onTrashMany prop and shows 'Move n to Trash' only when it is passed. A deleted project is only set aside (Trash); the app never erases a project folder. Un-fixme or add the 'Move n to Trash' case in tests/my-multiselect-projects.spec.ts (one notice, Undo brings all back), shown failing before the wiring. src/App.tsx is shared: small Edit-tool regions only. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY58b.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T407",
+    "T410"
+  ],
+  "files": [
+    "src/App.tsx",
+    "tests/my-multiselect-projects.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY58b.md",
+    "src/actions/defs/projectSelection.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-3d9b",
+  "created_at": "2026-12-03T05:10:26+00:00",
+  "claimed_at": "2026-12-03T08:08:33+00:00",
+  "updated_at": "2026-12-03T08:19:32+00:00",
+  "handoff": {
+    "by": "agent-aeef",
+    "at": "2026-12-03T08:07:54+00:00",
+    "text": "Opus agent-aeef: REJECT (two small fixes). Single Trash path unchanged vs T407 (forgetResume, pending place, tabs, current, notice, Undo; trash-changed was never dispatched by App, count refreshes via projects). Each id flushed (saveAll/queue.flush) and snapshotted via trashInOrder; loop stops at first failure, set-aside ones keep one Undo (probe: folder+custom order identical after Undo; failure after two: notice+error, Undo restores both). Slot: my-multiselect + my-trash-open 15 passed 1 skipped (T489-review.log); tsc -b 0; fail-first genuine. REQUIRED: 1. src/App.tsx trashProjects Undo: one failed restoreProject stops the loop, later projects stay in Trash, refreshLibrary skipped, no error shown. Restore each id in its own try, always refreshLibrary, setError with the count not restored. 2. tests/my-multiselect-projects.spec.ts:209: folder check cannot fail (placement {} and name sort). Seed a trashed project in Essays plus a custom items:root order; assert stored library and row containers equal before vs after Undo. NOTES: singular for 1 ('Move 1 to Trash', 'Moved 1 projects'); 'dates' plural when one failed; refreshLibrary throw in trashProjects unhandled. Rulings: T410 menu assertion change accepted; projectSelection.ts edit accepted. No owner questions. Details: notes/MY58b.md 'Opus review, 2026-12-03'."
+  },
+  "review": {
+    "by": "agent-b30f",
+    "at": "2026-12-03T08:19:32+00:00",
+    "verdict": "approved",
+    "note": "Opus agent-b30f (second review): APPROVE. 1. App.tsx trashProjects Undo: per-project try, refused one stays in Trash (preview and Rust restore_at move nothing), others restored, count shown; Undo refresh error goes to setError (not silent); post-move refresh uses failure ||= so a failed move keeps its message and Undo still covers what was set aside. 2. Folder test seeds Essays + hand-made root/folder order, asserts seed, compares stored library and rows per container after Undo; doctor log fails on stored library. Refused-restore test bites: chosen follows newest-edit order (Alpha before Bravo), fail-first genuine. 3. Singular labels OK. Ruling: plan difference accepted (trash never writes library.json; placement-dropping doctor is the right proof). Slot my-multiselect+my-trash-open 14 passed 1 skipped (T489-review2.log); tsc -b 0. NOTE (follow-up, not blocking): Notice does not dismiss on Undo, so a second click natively reports 'Could not restore n projects' though they are back; fix: setNotice('') at start of run (as App.tsx:625). No owner questions. Details: notes/MY58b.md 'Opus review (second)'."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T05:10:26+00:00",
+      "agent": "agent-3d9b",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:52:42+00:00",
+      "agent": "agent-5cb3",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:52:43+00:00",
+      "agent": "agent-5cb3",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T08:01:50+00:00",
+      "agent": "agent-5cb3",
+      "event": "review requested",
+      "note": "Wired Move n to Trash: setAsideOne + trashProjects in App.tsx, onTrashMany on ProjectLibrary, labels in projectSelection.ts; fixme turned into a real test (one notice, one Undo restores both, Trash count returns). Fail-first: T489-failfirst.log (menuitem missing, timeout). Slot 4 specs: 15 passed, 0 failed, 1 skipped (T489-final2.log). tsc -b exit 0. T410 assertion now lists 'Move 2 to Trash' (plan difference, noted in MY58b.md)."
+    },
+    {
+      "at": "2026-12-03T08:07:54+00:00",
+      "agent": "agent-aeef",
+      "event": "rejected",
+      "note": "Opus agent-aeef: REJECT (two small fixes). Single Trash path unchanged vs T407 (forgetResume, pending place, tabs, current, notice, Undo; trash-changed was never dispatched by App, count refreshes via projects). Each id flushed (saveAll/queue.flush) and snapshotted via trashInOrder; loop stops at first failure, set-aside ones keep one Undo (probe: folder+custom order identical after Undo; failure after two: notice+error, Undo restores both). Slot: my-multiselect + my-trash-open 15 passed 1 skipped (T489-review.log); tsc -b 0; fail-first genuine. REQUIRED: 1. src/App.tsx trashProjects Undo: one failed restoreProject stops the loop, later projects stay in Trash, refreshLibrary skipped, no error shown. Restore each id in its own try, always refreshLibrary, setError with the count not restored. 2. tests/my-multiselect-projects.spec.ts:209: folder check cannot fail (placement {} and name sort). Seed a trashed project in Essays plus a custom items:root order; assert stored library and row containers equal before vs after Undo. NOTES: singular for 1 ('Move 1 to Trash', 'Moved 1 projects'); 'dates' plural when one failed; refreshLibrary throw in trashProjects unhandled. Rulings: T410 menu assertion change accepted; projectSelection.ts edit accepted. No owner questions. Details: notes/MY58b.md 'Opus review, 2026-12-03'."
+    },
+    {
+      "at": "2026-12-03T08:08:33+00:00",
+      "agent": "agent-c2bb",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T08:08:34+00:00",
+      "agent": "agent-c2bb",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T08:15:54+00:00",
+      "agent": "agent-c2bb",
+      "event": "review requested",
+      "note": "Repair of the Opus rejection. 1) App.tsx trashProjects Undo: each restoreProject in its own try, failures counted, refreshLibrary always runs (own try), then setError(notRestored(n)); refreshLibrary after set-aside also in a try. 2) Spec: Trash test seeds Alpha+Bravo in Essays with hand-made items:root and items:f-essays orders (differ from name order), asserts seed took, then stored library and row containers/order equal before vs after Undo. New test: one project refused on restore -> others restored, error 'Could not restore 1 project; it is still in the Trash.', refused one stays in Trash. Labels singular for 1 (projectSelection.ts, plus notRestored). Fail-first: failed-restore test vs old App.tsx 1 failed/10 passed/1 skipped (T489-c2bb-failfirst.log); doctored Undo (drops folder+order) built and restored in one slot command, test failed on stored-library assertion, marker 0 after restore (T489-c2bb-doctor-final.log). Final slot run 4 specs: 16 passed, 0 failed, 1 skipped (MY_SHOTS). npx tsc -b exit 0. Plan difference: no placement-restore step exists to skip (trash never touches library.json); doctor used a placement-dropping Undo instead. Notes: notes/MY58b.md."
+    },
+    {
+      "at": "2026-12-03T08:19:32+00:00",
+      "agent": "agent-b30f",
+      "event": "approved",
+      "note": "Opus agent-b30f (second review): APPROVE. 1. App.tsx trashProjects Undo: per-project try, refused one stays in Trash (preview and Rust restore_at move nothing), others restored, count shown; Undo refresh error goes to setError (not silent); post-move refresh uses failure ||= so a failed move keeps its message and Undo still covers what was set aside. 2. Folder test seeds Essays + hand-made root/folder order, asserts seed, compares stored library and rows per container after Undo; doctor log fails on stored library. Refused-restore test bites: chosen follows newest-edit order (Alpha before Bravo), fail-first genuine. 3. Singular labels OK. Ruling: plan difference accepted (trash never writes library.json; placement-dropping doctor is the right proof). Slot my-multiselect+my-trash-open 14 passed 1 skipped (T489-review2.log); tsc -b 0. NOTE (follow-up, not blocking): Notice does not dismiss on Undo, so a second click natively reports 'Could not restore n projects' though they are back; fix: setNotice('') at start of run (as App.tsx:625). No owner questions. Details: notes/MY58b.md 'Opus review (second)'."
+    }
+  ]
+}

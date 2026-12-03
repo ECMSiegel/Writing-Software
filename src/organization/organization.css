@@ -154,3 +154,51 @@
 .reader-options input {
   width: 64px;
 }
+
+/* Find in project results under the sidebar search box (MY57). Flat rows, sidebar text colour.
+   The groups below sit in .sidebar-body, so the results and the groups are separated by its gap-4. */
+.sidebar-body {
+  flex: 1;
+  min-height: 0;
+}
+/* Floating: the body takes its natural height so the bottom rows follow the last section
+   (as .sidebar-groups does in floating.css). */
+.sidebar-shell.is-floating .sidebar-body {
+  flex: 0 1 auto;
+}
+/* Many results scroll inside their own list. With results showing, the groups shrink with
+   the list in proportion (auto basis) instead of being squeezed to nothing. */
+.find-hits {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.find-hits::-webkit-scrollbar {
+  display: none;
+}
+.find-hits + .sidebar-groups {
+  flex: 1 1 auto;
+}
+.find-hit {
+  width: 100%;
+  text-align: start;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.find-hit:hover,
+.find-hit:focus-visible {
+  color: var(--text);
+}
+.find-hit-snippet {
+  display: block;
+  color: var(--muted);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

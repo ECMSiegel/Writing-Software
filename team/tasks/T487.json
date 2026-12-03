@@ -1,0 +1,58 @@
+{
+  "id": "T487",
+  "title": "MIY MY52c -- Faster PDF export of long footnotes (memoise fullLines)",
+  "description": "Follow-up from wave 2 (MY52). In src/export/pdf/notes.ts, fullLines(referenceId) (defined about line 40, called at 56, 58 and 104) re-lays out the whole note every call; a 900-word footnote export took 30-150 seconds on a busy Mac. Memoise its result per reference id for one export (a Map created per export run, never a module-level cache that outlives it). Output must be identical: add a test that exports the same notes before and after and compares the lines, plus a timing or call-count test that fails before the change (a call-count spy is better than a clock). Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY52c.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src/export/pdf/notes.ts",
+    "src/export/pdf/notesMemo.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY52c.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-3d9b",
+  "created_at": "2026-12-03T04:43:48+00:00",
+  "claimed_at": "2026-12-03T05:04:38+00:00",
+  "updated_at": "2026-12-03T05:22:10+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-63b1",
+    "at": "2026-12-03T05:22:10+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus agent-63b1). Map per createNotes call (one per export, index.ts:179); cached arrays are only read/sliced. vitest src/export/pdf 28/28 pass incl. unchanged notes.test.ts and notes.split.test.ts (the real output-identity evidence); tsc clean for these files; call-count test shown failing 7 vs 1. Minor: the 'same lines on every call' test is weak on its own (stub wrap, cached vs first call) -- no change required. Details: notes/MY52c.md 'Opus review, 2026-12-03'."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T04:43:48+00:00",
+      "agent": "agent-3d9b",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:04:38+00:00",
+      "agent": "agent-da2b",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:04:41+00:00",
+      "agent": "agent-da2b",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:12:03+00:00",
+      "agent": "agent-da2b",
+      "event": "review requested",
+      "note": "notesMemo.test.ts fail-first: expected 7 to be 1 (unfixed). Fix: Map inside createNotes in src/export/pdf/notes.ts. vitest notesMemo 3/3 pass; vitest src/export/pdf 5 files 28 tests pass (39.94s). Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY52c.md. tsc -b run once at end."
+    },
+    {
+      "at": "2026-12-03T05:22:10+00:00",
+      "agent": "agent-63b1",
+      "event": "approved",
+      "note": "APPROVE (Opus agent-63b1). Map per createNotes call (one per export, index.ts:179); cached arrays are only read/sliced. vitest src/export/pdf 28/28 pass incl. unchanged notes.test.ts and notes.split.test.ts (the real output-identity evidence); tsc clean for these files; call-count test shown failing 7 vs 1. Minor: the 'same lines on every call' test is weak on its own (stub wrap, cached vs first call) -- no change required. Details: notes/MY52c.md 'Opus review, 2026-12-03'."
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "id": "T485",
+  "title": "MIY MY46b -- Block quote, Heading 1/2 and paste start their own undo step",
+  "description": "Follow-up from the wave 2 gate (T480 fixed this for Replace only, with closeHistory in src/editor/find.ts:162). Block quote (Shift+Cmd+B), Heading 1 and Heading 2 (Option+Cmd+1/2) in src/actions/defs/format.ts (lines about 19-22), and a paste made under half a second after typing, can join the typing's undo step, so one Cmd+Z undoes both. Make each start its own undo step with closeHistory from @tiptap/pm/history, as find.ts does. Find where paste is handled; if that is src/Writer.tsx (held by T408), do not edit it: send the exact lines to the coordinator by message. Test first, shown failing ON AN IDLE RUN: under load the 500 ms grouping hides the bug (wave 2 trap 8). NEVER put a test file inside src/actions/defs (the app loads that folder whole). Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY46b.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src/actions/defs/format.ts",
+    "tests/my-undo-steps.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY46b.md",
+    "src/editor/tables.ts",
+    "src/editor/undoSteps.test.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-3d9b",
+  "created_at": "2026-12-03T04:43:47+00:00",
+  "claimed_at": "2026-12-03T05:26:17+00:00",
+  "updated_at": "2026-12-03T06:47:28+00:00",
+  "handoff": {
+    "by": "agent-63b1",
+    "at": "2026-12-03T05:20:03+00:00",
+    "text": "REJECT (Opus agent-63b1). Fix is correct; needs a test that can fail and one safety point. 1) Add a unit test outside src/actions/defs (e.g. src/editor/undoSteps.test.ts, files add), built like make() in src/editor/find.test.ts, caret in the typed paragraph, commands via runAction, one undo: Heading 1 and Heading 2 right after typing keep 'Typed text'; Block quote after typing then Enter (splitBlock) keeps 'Typed text' + empty paragraph and drops the quote. Show all three failing with format.ts lines 22/24/25 reverted to d73ceb9 (reviewer reproduced: base gives an empty doc in all three). 2) src/editor/tables.ts:539: closeHistory dispatch is above the try, against the rule at 517-518; make it throw-safe. 3) tests/my-undo-steps.spec.ts: block quote case must be type, Enter, chord (current one cannot fail); rerun the spec once with format.ts genuinely reverted and explain in notes if headings still pass in the browser; same slot: tests/pages-gap.spec.ts:362. Rulings: paste coverage accepted (only Link's URL-over-selection paste runs before the guard and it is a mark-only change history never joins with typing; probed). Plan difference 'format test not shown failing' not accepted (replaced by 1 and 3). Details: notes/MY46b.md 'Opus review, 2026-12-03'."
+  },
+  "review": {
+    "by": "agent-f365",
+    "at": "2026-12-03T06:47:28+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus agent-f365, second review). All three required changes done: undoSteps.test.ts fails 3/3 on reverted format.ts and passes now (94 with tables.test.ts); tables.ts closeHistory dispatch in its own try/catch that wraps only it; spec block quote case is type, Enter, chord and failed in the browser on reverted code. Unit test is enough: the browser heading cases cannot fail on reverted code because clearContent from the previous case joins the same undo group and the undo returns to the previous case's 'Typed text' (probed headless). Note, not required: give each spec case its own typed text. Details: notes/MY46b.md 'Opus review (second)'."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T04:43:47+00:00",
+      "agent": "agent-3d9b",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T04:51:44+00:00",
+      "agent": "agent-fc05",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T04:51:52+00:00",
+      "agent": "agent-fc05",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:03:04+00:00",
+      "agent": "agent-fc05",
+      "event": "review requested",
+      "note": "MY46b: paste (tables.ts tablePasteGuard handlePaste) and Block quote / Heading 1 / Heading 2 (format.ts ownUndoStep) start their own undo step via closeHistory. Fail-first (unfixed, idle): paste test FAILED (Expected Typed text, Received empty); block quote/heading test PASSED on unfixed code, so not shown failing (see notes Plan differences). Fixed run: tests/my-undo-steps.spec.ts 2 passed (log node_modules/.cache/personal-word-beta/T485-fixed.log). npx tsc -b: no errors in format.ts, tables.ts or my-undo-steps.spec.ts. Screenshots: none (no visible change). Files: src/actions/defs/format.ts, src/editor/tables.ts, tests/my-undo-steps.spec.ts, notes/MY46b.md. Paste is not in src/Writer.tsx, so T408 untouched."
+    },
+    {
+      "at": "2026-12-03T05:20:03+00:00",
+      "agent": "agent-63b1",
+      "event": "rejected",
+      "note": "REJECT (Opus agent-63b1). Fix is correct; needs a test that can fail and one safety point. 1) Add a unit test outside src/actions/defs (e.g. src/editor/undoSteps.test.ts, files add), built like make() in src/editor/find.test.ts, caret in the typed paragraph, commands via runAction, one undo: Heading 1 and Heading 2 right after typing keep 'Typed text'; Block quote after typing then Enter (splitBlock) keeps 'Typed text' + empty paragraph and drops the quote. Show all three failing with format.ts lines 22/24/25 reverted to d73ceb9 (reviewer reproduced: base gives an empty doc in all three). 2) src/editor/tables.ts:539: closeHistory dispatch is above the try, against the rule at 517-518; make it throw-safe. 3) tests/my-undo-steps.spec.ts: block quote case must be type, Enter, chord (current one cannot fail); rerun the spec once with format.ts genuinely reverted and explain in notes if headings still pass in the browser; same slot: tests/pages-gap.spec.ts:362. Rulings: paste coverage accepted (only Link's URL-over-selection paste runs before the guard and it is a mark-only change history never joins with typing; probed). Plan difference 'format test not shown failing' not accepted (replaced by 1 and 3). Details: notes/MY46b.md 'Opus review, 2026-12-03'."
+    },
+    {
+      "at": "2026-12-03T05:26:17+00:00",
+      "agent": "agent-bf4a",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:26:19+00:00",
+      "agent": "agent-bf4a",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:41:34+00:00",
+      "agent": "agent-bf4a",
+      "event": "review requested",
+      "note": "Repair of the 2026-12-03 Opus REJECT. Changed: src/editor/undoSteps.test.ts (new, 3 cases through runAction: Heading 1, Heading 2, Enter then Block quote; one undo each). src/editor/tables.ts handlePaste: closeHistory dispatch wrapped in try/catch (still above the isInTable check). tests/my-undo-steps.spec.ts: block quote case is now type, Enter, chord. format.ts unchanged from the fixed state (reverted only for proof, restored by Edit). Checks: fail-first, format.ts lines 22/24/25 reverted: undoSteps 3 failed (3), received empty doc, log node_modules/.cache/personal-word-beta/T485-unfixed-vitest.log. Fixed: undoSteps + tables.test.ts Test Files 2 passed, Tests 94 passed. npx tsc -b exit 0. Browser reverted (slot 2, T485-reverted.log): my-undo-steps block quote 1 failed (received empty), pages-gap:362 passed, paste test passed; heading cases did not run (spec stops at first failure). Browser fixed (slot 2, T485-fixed.log): 3 passed. Plan difference: the heading browser result on reverted code is not measured; headless shows they fail. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY46b.md 'Repair, 2026-12-03'."
+    },
+    {
+      "at": "2026-12-03T06:47:28+00:00",
+      "agent": "agent-f365",
+      "event": "approved",
+      "note": "APPROVE (Opus agent-f365, second review). All three required changes done: undoSteps.test.ts fails 3/3 on reverted format.ts and passes now (94 with tables.test.ts); tables.ts closeHistory dispatch in its own try/catch that wraps only it; spec block quote case is type, Enter, chord and failed in the browser on reverted code. Unit test is enough: the browser heading cases cannot fail on reverted code because clearContent from the previous case joins the same undo group and the undo returns to the previous case's 'Typed text' (probed headless). Note, not required: give each spec case its own typed text. Details: notes/MY46b.md 'Opus review (second)'."
+    }
+  ]
+}

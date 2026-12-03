@@ -28,6 +28,14 @@ export function exportSetup(): string {
   );
 }
 
+/** A setup saved before general.launch names general.restoreTabs (true = tabs, false = projects): read it as general.launch. */
+function launchFromLegacy(settings: Record<string, unknown>): Record<string, unknown> {
+  const { "general.restoreTabs": restore, ...rest } = settings;
+  if (restore === true) return { "general.launch": "tabs", ...rest };
+  if (restore === false) return { "general.launch": "projects", ...rest };
+  return settings;
+}
+
 /** Check the whole file first; only when every part is good is anything changed. */
 export function importSetup(text: string): SetupResult {
   if (text.length > MAX_FILE_BYTES) return { ok: false, reason: "The setup file is over 1 MB." };
@@ -44,7 +52,7 @@ export function importSetup(text: string): SetupResult {
 
   const known = new Map(setupSettings().map((def) => [def.id, def]));
   const writes: (() => void)[] = [];
-  for (const [id, value] of Object.entries(parsed.settings)) {
+  for (const [id, value] of Object.entries(launchFromLegacy(parsed.settings))) {
     const def = known.get(id);
     if (!def) return { ok: false, reason: `The setup file names a setting this version does not have (${id}).` };
     if (value === null && def.default === null) { writes.push(() => resetSetting(def)); continue; }

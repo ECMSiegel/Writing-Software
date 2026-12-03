@@ -1,0 +1,86 @@
+{
+  "id": "T488",
+  "title": "MIY MY48c -- Trash row recounts after the startup sweep",
+  "description": "Follow-up from wave 2 (MY48). src/app/overlays/TrashSweep.tsx (about line 22; the handoff named src/library/ by mistake) runs sweepTrash at startup but does not send the 'personal-word:trash-changed' event afterwards, so the Projects page Trash row keeps an old count. Dispatch the event after sweepTrash resolves (look at src/library/Trash.tsx and src/components/ProjectLibrary.tsx for how the event is sent and heard). Browser test first, shown failing. NEVER put a test file inside src/app/overlays (the app loads that folder whole). Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY48c.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 3,
+  "depends_on": [],
+  "files": [
+    "src/app/overlays/TrashSweep.tsx",
+    "tests/my-trash-sweep.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY48c.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-3d9b",
+  "created_at": "2026-12-03T04:43:49+00:00",
+  "claimed_at": "2026-12-03T06:22:28+00:00",
+  "updated_at": "2026-12-03T06:42:30+00:00",
+  "handoff": {
+    "by": "agent-a9d5",
+    "at": "2026-12-03T06:17:35+00:00",
+    "text": "Opus review agent-a9d5: REJECT (test only; fix in TrashSweep.tsx is correct; spec removes the right key, matches previewProjectKey trash.ts:18). Ruling: a failing-capable test is required and practical. Required in tests/my-trash-sweep.spec.ts: (1) addInitScript counting personal-word:trash-changed on window before reload; expect.poll count >= 1 after reload; show it failing with the dispatch line temporarily reverted, save the log. (2) keep the toHaveCount(0) check but after the event check (it passes vacuously while the count is null). (3) fix the comment above the reload: in the preview the sweep runs before the page counts; the stale count is native-only. Status after: CLAIMED, native needs owner check. Full text in notes/MY48c.md."
+  },
+  "review": {
+    "by": "agent-1e0a",
+    "at": "2026-12-03T06:42:30+00:00",
+    "verdict": "approved",
+    "note": "Opus review agent-1e0a (second review): APPROVE. All three required items done in tests/my-trash-sweep.spec.ts: (1) addInitScript counter (lines 27-32) with expect.poll >= 1 (line 39); fail-first log node_modules/.cache/personal-word-beta/T488-fail.log shows received 0 with the dispatch removed, and the source was restored (1 dispatch line after). (2) toHaveCount(0) now follows the event check (line 40). (3) Comment at lines 34-36 corrected. src/app/overlays/TrashSweep.tsx still dispatches personal-word:trash-changed after sweepTrash resolves (line 25). My own slot run on a fresh build: 1 passed (node_modules/.cache/personal-word-beta/T488-review.log). Status: CLAIMED; the native recount still needs the owner hand-test (add to the hand-test list)."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T04:43:49+00:00",
+      "agent": "agent-3d9b",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:12:11+00:00",
+      "agent": "agent-da2b",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:12:16+00:00",
+      "agent": "agent-da2b",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:35:37+00:00",
+      "agent": "agent-da2b",
+      "event": "review requested",
+      "note": "TrashSweep.tsx: dispatches personal-word:trash-changed after sweepTrash resolves. New tests/my-trash-sweep.spec.ts. FAIL-FIRST NOT ACHIEVED: spec passed unfixed (run1); preview sweep is synchronous and runs before ProjectLibrary reads (OverlayHost is first in app-shell), so the stale count only shows natively. After fix: my-trash-sweep + my-trash-open + my-projects-extras = 5 passed (run2). Screenshot: node_modules/.cache/personal-word-beta/T488-shots/trash-sweep-recount.png (light only). tsc -b: 1 error, src/actions/defs/format.ts(7,7) TS6133 ownUndoStep (not my file). Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY48c.md"
+    },
+    {
+      "at": "2026-12-03T06:17:35+00:00",
+      "agent": "agent-a9d5",
+      "event": "rejected",
+      "note": "Opus review agent-a9d5: REJECT (test only; fix in TrashSweep.tsx is correct; spec removes the right key, matches previewProjectKey trash.ts:18). Ruling: a failing-capable test is required and practical. Required in tests/my-trash-sweep.spec.ts: (1) addInitScript counting personal-word:trash-changed on window before reload; expect.poll count >= 1 after reload; show it failing with the dispatch line temporarily reverted, save the log. (2) keep the toHaveCount(0) check but after the event check (it passes vacuously while the count is null). (3) fix the comment above the reload: in the preview the sweep runs before the page counts; the stale count is native-only. Status after: CLAIMED, native needs owner check. Full text in notes/MY48c.md."
+    },
+    {
+      "at": "2026-12-03T06:22:28+00:00",
+      "agent": "agent-ff93",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T06:22:30+00:00",
+      "agent": "agent-ff93",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T06:28:38+00:00",
+      "agent": "agent-ff93",
+      "event": "review requested",
+      "note": "Test repaired (TrashSweep.tsx unchanged). Fail-first: dispatch line removed, built, restored in one command; expect.poll received 0, expected >=1 (node_modules/.cache/personal-word-beta/T488-fail.log, status=1). Clean slot run: 5 passed (T488-pass.log), 1 spec + my-trash-open 3 + my-projects-extras 1. tsc -b: 0 errors. Screenshot: node_modules/.cache/personal-word-beta/T488-shots/trash-sweep-recount.png (light). Native recount: CLAIMED, not tested natively. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY48c.md"
+    },
+    {
+      "at": "2026-12-03T06:42:30+00:00",
+      "agent": "agent-1e0a",
+      "event": "approved",
+      "note": "Opus review agent-1e0a (second review): APPROVE. All three required items done in tests/my-trash-sweep.spec.ts: (1) addInitScript counter (lines 27-32) with expect.poll >= 1 (line 39); fail-first log node_modules/.cache/personal-word-beta/T488-fail.log shows received 0 with the dispatch removed, and the source was restored (1 dispatch line after). (2) toHaveCount(0) now follows the event check (line 40). (3) Comment at lines 34-36 corrected. src/app/overlays/TrashSweep.tsx still dispatches personal-word:trash-changed after sweepTrash resolves (line 25). My own slot run on a fresh build: 1 passed (node_modules/.cache/personal-word-beta/T488-review.log). Status: CLAIMED; the native recount still needs the owner hand-test (add to the hand-test list)."
+    }
+  ]
+}

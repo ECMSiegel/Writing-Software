@@ -2,7 +2,7 @@
   "id": "T409",
   "title": "MIY MY57 -- Find and replace across the project",
   "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY57 (wave 3). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY57.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
-  "status": "available",
+  "status": "done",
   "owner": null,
   "priority": 3,
   "depends_on": [
@@ -14,21 +14,143 @@
     "src/components/ProjectSidebar.tsx",
     "src/organization/replaceAll.test.ts",
     "src/organization/replaceAll.ts",
-    "tests/my-find-project.spec.ts"
+    "tests/my-find-project.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY57.md",
+    "src/actions/defs/replaceInProject.ts",
+    "src/app/overlays/replaceInProject.tsx",
+    "src/organization/organization.css",
+    "src/actions/menuModel.test.ts"
   ],
   "review_required": true,
   "created_by": "agent-2c8c",
   "created_at": "2026-12-01T09:14:53+00:00",
-  "claimed_at": null,
-  "updated_at": "2026-12-01T09:14:53+00:00",
-  "handoff": null,
-  "review": null,
+  "claimed_at": "2026-12-03T06:57:25+00:00",
+  "updated_at": "2026-12-03T07:19:06+00:00",
+  "handoff": {
+    "by": "agent-a300",
+    "at": "2026-12-03T06:55:33+00:00",
+    "text": "Opus review agent-a300 (second review): REJECT. The four earlier items are done: (1) menuModel test lists edit.replaceInProject last, 21 pass; (2) hits are .row with .row-label/.row-trail, name \"Title -- N matches\", count no longer runs into the title; (3) dialog has visible Find / Replace with labels and the checkboxes line up with the boxes (replace-dialog-dark.png); (4) open-section test fails on the doctored build (\"A cat again.\", T409-failfirst3.log), and App.tsx:692 reads 'if (stale) remountEditors();'. My slot run: my-find-project + sidebar-search 12 passed, 8 screenshot tests skipped (T409-review.log). vitest replaceAll/menuModel/layoutPrimitives 36 passed; tsc has one error, outside this task (src/app/resume.test.ts).\nNEW DEFECTS from the .sidebar-body wrapper (measured with my own spec on a fresh build; shots in node_modules/.cache/personal-word-beta/T409-review/shots/):\n1. Many hits overflow. With 15 matching sections at 1300x700 the .find-hits list is 992 px tall inside a 446 px .sidebar-body: hit rows draw over Read manuscript, Comments and Settings, and .sidebar-groups shrinks to 0 px and is pushed below the window (many-hits-light.png). Required: the results must never cover the bottom rows or push the sections off screen. Suggested: in organization.css '.find-hits { flex: 0 1 auto; min-height: 0; overflow-y: auto; }' (no new spacing; min-height 0 is not counted). Add a spec check in tests/my-find-project.spec.ts (enough sections to overflow a short window: the last results row ends above .sidebar-bottom-groups and .sidebar-groups is taller than 0), shown failing first on today's code.\n2. Floating mode changed. organization.css '.sidebar-body { flex: 1 }' now pins the bottom rows to the window bottom when the sidebar floats. Before, they followed Research (floating.css:51-56: '.sidebar-shell.is-floating .sidebar-groups { flex: 0 1 auto }'). Measured: bottom rows start at 840 px now and at 432 px (right after the groups) with the wrapper not growing (floating-current.png, floating-nogrow.png). Required: add '.sidebar-shell.is-floating .sidebar-body { flex: 0 1 auto; }' in organization.css, or the same in another registered file, and re-run tests/floating.spec.ts.\n3. Snippet colour. The snippet line (.find-hit-snippet) is in the full text colour while the title rows above it are --muted, so the snippet reads louder than its title (results-light.png). The sidebar rule says rows at rest use --muted. Required: colour the snippet --muted too.\nThen re-run my-find-project, sidebar-search and floating, with light and dark shots at two widths.\nKnown limits to carry into MY60 (unchanged): replace skips synopses, origin.context, comment quotes and footnote text; 'İ' never matches when case is ignored. Earlier notes still open: useMemo for findInProject (ProjectSidebar.tsx:467); catch a failed snapshot (replaceInProject.tsx:36); the notice Undo has no revision guard (:45)."
+  },
+  "review": {
+    "by": "agent-8b7d",
+    "at": "2026-12-03T07:19:06+00:00",
+    "verdict": "approved",
+    "note": "Opus review 3 (agent-8b7d): APPROVE. The three required changes from the second review are done (organization.css only): (1) many results scroll inside .find-hits and never cover the bottom rows; the section list keeps its height (many-results light/dark 1300x700; my run at a 190 px sidebar in a 900x560 window: hits 169 px of 708 px content, groups 121 px, bottom rows inside the window); (2) floating: bottom rows follow the last section with and without results; (3) the snippet is --muted. Plan difference `.find-hits + .sidebar-groups { flex: 1 1 auto }` ACCEPTED: the suggested rule alone leaves the groups at 0 px (flex:1 has a 0 basis), and floating.css still outranks it in floating mode. Edge case measured: Manuscript collapsed with 11 hits leaves the groups 58 px (Manuscript heading visible, Fragments/Research scroll); visible enough, so a note, not a fix. Hover and focus on hit rows: muted at rest, --text plus the shared 0.3 px faux bold on hover and :focus-visible, inset square ring not clipped; Tab walks every hit and each scrolls into view inside the list (keyboard access OK). Fail-first T409-failfirst4.log valid (2 failed on old code). My slot run my-find-project + floating: 49 passed (T409-review3/run.log). tsc -b exit 0; vitest replaceAll/menuModel/layoutPrimitives 36 passed; organization.css budget unchanged. NOTES (not blocking): a) at a narrow sidebar the hit title wraps to two lines while entry rows end with an ellipsis (T409-review3/shots/narrow-light.png); a nowrap/ellipsis on `.find-hit .row-label` would match, follow-up. b) If the owner finds the proportional shrink too tight, `max-height: 50%` on .find-hits is the fix. c) Earlier notes still open: memoize findInProject (ProjectSidebar.tsx:467), catch a failed snapshot (replaceInProject.tsx:36), notice Undo has no revision guard (:45). Known limits for MY60: replace skips synopses, origin.context, comment quotes and footnote text; \"İ\" never matches when case is ignored."
+  },
   "log": [
     {
       "at": "2026-12-01T09:14:53+00:00",
       "agent": "agent-2c8c",
       "event": "created",
       "note": ""
+    },
+    {
+      "at": "2026-12-03T04:51:49+00:00",
+      "agent": "agent-04e5",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T04:51:51+00:00",
+      "agent": "agent-04e5",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T04:56:57+00:00",
+      "agent": "agent-04e5",
+      "event": "handoff",
+      "note": "Pure functions (replaceAll.ts, 12 unit tests green), action, dialog overlay and sidebar results written; tsc shows no error in my paths (one error in src/editor/currentLine.test.ts, not mine). Not done: E2E spec tests/my-find-project.spec.ts, slot browser runs, light/dark screenshots, sidebar-search spec run. Full state and next steps in docs/agent-work/2026-12-01-make-it-yours/notes/MY57.md.\nsrc/components/ProjectSidebar.tsx: uncommitted edits\nsrc/organization/replaceAll.ts: uncommitted edits\nsrc/organization/replaceAll.test.ts: uncommitted edits\nsrc/organization/organization.css: uncommitted edits\nsrc/actions/defs/replaceInProject.ts: uncommitted edits\nsrc/app/overlays/replaceInProject.tsx: uncommitted edits\ntests/my-find-project.spec.ts: clean (not yet created)\ndocs/agent-work/2026-12-01-make-it-yours/notes/MY57.md: uncommitted edits"
+    },
+    {
+      "at": "2026-12-03T04:57:55+00:00",
+      "agent": "agent-44b4",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T04:57:57+00:00",
+      "agent": "agent-44b4",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:28:02+00:00",
+      "agent": "agent-44b4",
+      "event": "review requested",
+      "note": "MY57 finished from agent-04e5's handoff. Changed: tests/my-find-project.spec.ts (new, 4 tests); notes MY57.md. Existing code untouched except none. Fail-first: doctored replaceAll.ts line 'next.text = textOf(body.content)' to 'next.text = entry.text' in the built folder; restored at once; the reload test failed (row Opening not found after search 'dog'); log node_modules/.cache/personal-word-beta/T409-failfirst.log. Checks: vitest replaceAll.test.ts + layoutPrimitives.test.ts 2 files 15 tests passed; browser slot run my-find-project + sidebar-search + sidebar-selection + drag-reorder + my-multiselect-sidebar 65 passed 0 failed (T409-clean2.log); npx tsc -b exit 0. Screenshots: node_modules/.cache/personal-word-beta/T409-shots/ (results and replace-dialog light/dark). Plan differences in notes. Visual flag: results count runs into title (Opening2), needs a ruling. Saved-writing: Entry.text recomputed with textOf and contentRevision bumped; reload check passes."
+    },
+    {
+      "at": "2026-12-03T05:44:45+00:00",
+      "agent": "agent-7be5",
+      "event": "rejected",
+      "note": "Opus REJECTED (full text: notes/MY57.md 'Opus review, 2026-12-03'). Required: (1) files add src/actions/menuModel.test.ts: line 322 expected list -> [edit.find, edit.findNext, edit.findPrevious, edit.replace, edit.replaceInProject], keep the not.toContain loop (owner answer 39); test fails today. (2) Results rows ProjectSidebar.tsx:1443-1467: title in .row-label, count in .row-trail (muted), snippet own line; line up with entry rows via existing primitives (no number), separate from the groups with the sidebar's .stack gap-N; no new spacing; '--' for any written separator; accessible name 'Opening -- 2 matches'. (3) replaceInProject.tsx:52-53: visible labels for Find and Replace with (ProjectDialogs.tsx:53 pattern); checkboxes aligned to the boxes. (4) Spec: open section shows the replacement and cannot write the old text back (type, Saved, reload, still 'dog'), fail-first on a doctored build without App.tsx:692 remount. Rulings: skipping synopses, origin.context, annotation quotes (and footnote text) ACCEPTED, MY60 lists them; fragments too, Titles-too checkbox, results only with hits accepted. Notes: memoize findInProject (ProjectSidebar.tsx:467); catch a failed snapshot; notice Undo has no revision guard; case-folding length guard skips blocks with e.g. 'İ'."
+    },
+    {
+      "at": "2026-12-03T05:48:34+00:00",
+      "agent": "agent-666e",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T05:48:38+00:00",
+      "agent": "agent-666e",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T06:19:17+00:00",
+      "agent": "agent-666e",
+      "event": "handoff",
+      "note": "Repair of the Opus rejection, partly done. DONE: required 1 (menuModel test, 21 passed), required 2 (result rows in ProjectSidebar.tsx and organization.css, new .sidebar-body wrapper), required 3 (dialog labels and checkbox alignment in replaceInProject.tsx). Required 4 (new open-section test in tests/my-find-project.spec.ts) is written but its fail-first is NOT valid: both runs on the doctored build fail at 'Start new project' before the remount check. NOT DONE: find the cause and redo fail-first; clean-build slot run of my-find-project, sidebar-search and my-multiselect-sidebar; light and dark shots; vitest. App.tsx restored (line 692 back to 'if (stale) remountEditors();'). npx tsc -b exit 0 (empty output). Full state: docs/agent-work/2026-12-01-make-it-yours/notes/MY57.md section 'Repair, 2026-12-03'. Registered paths: src/components/ProjectSidebar.tsx: uncommitted edits | src/organization/replaceAll.test.ts: clean | src/organization/replaceAll.ts: clean | tests/my-find-project.spec.ts: uncommitted edits | docs/agent-work/2026-12-01-make-it-yours/notes/MY57.md: uncommitted edits | src/actions/defs/replaceInProject.ts: clean | src/app/overlays/replaceInProject.tsx: uncommitted edits | src/organization/organization.css: uncommitted edits | src/actions/menuModel.test.ts: uncommitted edits"
+    },
+    {
+      "at": "2026-12-03T06:22:44+00:00",
+      "agent": "agent-0411",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T06:22:45+00:00",
+      "agent": "agent-0411",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T06:44:22+00:00",
+      "agent": "agent-0411",
+      "event": "review requested",
+      "note": "Repair 2: fail-first valid (my-find-project:148 fails 'A dog again.' vs 'A cat again.' on doctored build, App.tsx restored, log T409-failfirst3.log). Clean slot run 56 passed, 1 failed (stale selector in my spec, fixed; rerun 5/5 passed, T409-clean4.log). Skipped 8 = sidebar-search screenshot tests (need E1_SHOTS). vitest 3 files 36 passed. tsc -b exit 0. Shots: node_modules/.cache/personal-word-beta/T409-shots/ results and replace-dialog light/dark. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY57.md 'Repair 2'."
+    },
+    {
+      "at": "2026-12-03T06:55:33+00:00",
+      "agent": "agent-a300",
+      "event": "rejected",
+      "note": "Opus review agent-a300 (second review): REJECT. The four earlier items are done: (1) menuModel test lists edit.replaceInProject last, 21 pass; (2) hits are .row with .row-label/.row-trail, name \"Title -- N matches\", count no longer runs into the title; (3) dialog has visible Find / Replace with labels and the checkboxes line up with the boxes (replace-dialog-dark.png); (4) open-section test fails on the doctored build (\"A cat again.\", T409-failfirst3.log), and App.tsx:692 reads 'if (stale) remountEditors();'. My slot run: my-find-project + sidebar-search 12 passed, 8 screenshot tests skipped (T409-review.log). vitest replaceAll/menuModel/layoutPrimitives 36 passed; tsc has one error, outside this task (src/app/resume.test.ts).\nNEW DEFECTS from the .sidebar-body wrapper (measured with my own spec on a fresh build; shots in node_modules/.cache/personal-word-beta/T409-review/shots/):\n1. Many hits overflow. With 15 matching sections at 1300x700 the .find-hits list is 992 px tall inside a 446 px .sidebar-body: hit rows draw over Read manuscript, Comments and Settings, and .sidebar-groups shrinks to 0 px and is pushed below the window (many-hits-light.png). Required: the results must never cover the bottom rows or push the sections off screen. Suggested: in organization.css '.find-hits { flex: 0 1 auto; min-height: 0; overflow-y: auto; }' (no new spacing; min-height 0 is not counted). Add a spec check in tests/my-find-project.spec.ts (enough sections to overflow a short window: the last results row ends above .sidebar-bottom-groups and .sidebar-groups is taller than 0), shown failing first on today's code.\n2. Floating mode changed. organization.css '.sidebar-body { flex: 1 }' now pins the bottom rows to the window bottom when the sidebar floats. Before, they followed Research (floating.css:51-56: '.sidebar-shell.is-floating .sidebar-groups { flex: 0 1 auto }'). Measured: bottom rows start at 840 px now and at 432 px (right after the groups) with the wrapper not growing (floating-current.png, floating-nogrow.png). Required: add '.sidebar-shell.is-floating .sidebar-body { flex: 0 1 auto; }' in organization.css, or the same in another registered file, and re-run tests/floating.spec.ts.\n3. Snippet colour. The snippet line (.find-hit-snippet) is in the full text colour while the title rows above it are --muted, so the snippet reads louder than its title (results-light.png). The sidebar rule says rows at rest use --muted. Required: colour the snippet --muted too.\nThen re-run my-find-project, sidebar-search and floating, with light and dark shots at two widths.\nKnown limits to carry into MY60 (unchanged): replace skips synopses, origin.context, comment quotes and footnote text; 'İ' never matches when case is ignored. Earlier notes still open: useMemo for findInProject (ProjectSidebar.tsx:467); catch a failed snapshot (replaceInProject.tsx:36); the notice Undo has no revision guard (:45)."
+    },
+    {
+      "at": "2026-12-03T06:57:25+00:00",
+      "agent": "agent-36ff",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T06:57:27+00:00",
+      "agent": "agent-36ff",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T07:11:36+00:00",
+      "agent": "agent-36ff",
+      "event": "review requested",
+      "note": "Repair 3 (Opus): organization.css only. (1) .find-hits scrolls (flex 0 1 auto, min-height 0, overflow-y auto, hidden scrollbar like .sidebar-groups) and '.find-hits + .sidebar-groups { flex: 1 1 auto }' so the groups shrink in proportion instead of to 0 px (reviewer's rule alone leaves groups at 0: flex:1 has a 0 basis; noted as plan difference). (2) '.sidebar-shell.is-floating .sidebar-body { flex: 0 1 auto }'. (3) .find-hit-snippet color var(--muted). New tests in my-find-project.spec.ts: many results at 1300x700 (16 hits) and floating bottom rows. Fail-first on old code: 2 failed (T409-failfirst4.log: scrollHeight 992 = clientHeight 992; floating bottom rows 840 vs sections end 432). Clean slot run my-find-project+sidebar-search+floating+my-multiselect-sidebar+layout-invariants: 106 passed, 14 skipped, 0 failed (T409-clean5.log). vitest layoutPrimitives+replaceAll+menuModel 36 passed; organization.css budget unchanged at 14. npx tsc -b exit 0. Shots T409-shots/: many-results-*, floating-results-*, results-*, replace-dialog-* (light/dark). Notes: MY57.md 'Repair 3'."
+    },
+    {
+      "at": "2026-12-03T07:19:06+00:00",
+      "agent": "agent-8b7d",
+      "event": "approved",
+      "note": "Opus review 3 (agent-8b7d): APPROVE. The three required changes from the second review are done (organization.css only): (1) many results scroll inside .find-hits and never cover the bottom rows; the section list keeps its height (many-results light/dark 1300x700; my run at a 190 px sidebar in a 900x560 window: hits 169 px of 708 px content, groups 121 px, bottom rows inside the window); (2) floating: bottom rows follow the last section with and without results; (3) the snippet is --muted. Plan difference `.find-hits + .sidebar-groups { flex: 1 1 auto }` ACCEPTED: the suggested rule alone leaves the groups at 0 px (flex:1 has a 0 basis), and floating.css still outranks it in floating mode. Edge case measured: Manuscript collapsed with 11 hits leaves the groups 58 px (Manuscript heading visible, Fragments/Research scroll); visible enough, so a note, not a fix. Hover and focus on hit rows: muted at rest, --text plus the shared 0.3 px faux bold on hover and :focus-visible, inset square ring not clipped; Tab walks every hit and each scrolls into view inside the list (keyboard access OK). Fail-first T409-failfirst4.log valid (2 failed on old code). My slot run my-find-project + floating: 49 passed (T409-review3/run.log). tsc -b exit 0; vitest replaceAll/menuModel/layoutPrimitives 36 passed; organization.css budget unchanged. NOTES (not blocking): a) at a narrow sidebar the hit title wraps to two lines while entry rows end with an ellipsis (T409-review3/shots/narrow-light.png); a nowrap/ellipsis on `.find-hit .row-label` would match, follow-up. b) If the owner finds the proportional shrink too tight, `max-height: 50%` on .find-hits is the fix. c) Earlier notes still open: memoize findInProject (ProjectSidebar.tsx:467), catch a failed snapshot (replaceInProject.tsx:36), notice Undo has no revision guard (:45). Known limits for MY60: replace skips synopses, origin.context, comment quotes and footnote text; \"İ\" never matches when case is ignored."
     }
   ]
 }

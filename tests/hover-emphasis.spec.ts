@@ -436,6 +436,7 @@ test("H2 emphasis: no-shift faux bold and no grow on hover", async ({ page }) =>
   await assertEmphasis(page, page.getByRole("button", { name: "Delete note" }), "Delete note");
   await group(page, "Settings").click();
   await assertEmphasis(page, page.locator(".settings-button").first(), "settings button");
+  await page.getByRole("tab", { name: "Writing", exact: true }).click();
   await assertEmphasis(page, page.locator("label.settings-check").first(), "settings checkbox label");
 
   // A number input's Settings row is a div with a text span beside the input (MY09 tabs), not a label
@@ -456,7 +457,7 @@ test("H2 emphasis: no-shift faux bold and no grow on hover", async ({ page }) =>
 
   // A checkbox label gets the same treatment from the keyboard (focus-visible on its input).
   await page.mouse.move(720, 892);
-  await page.getByRole("tab", { name: "General", exact: true }).click();
+  await page.getByRole("tab", { name: "Writing", exact: true }).click();
   const box = page.locator("label.settings-check input[type=checkbox]").first();
   await page.keyboard.press("Tab"); // a key press first, so the programmatic focus below is :focus-visible
   await box.focus();

@@ -1,0 +1,86 @@
+{
+  "id": "T494",
+  "title": "MIY MY55c -- Checkbox and hover tests look for a checkbox where one still exists",
+  "description": "Found at the wave 3 gate. T407 (approved) replaced the 'Restore open project tabs at launch' toggle with the general.launch choice, which removed the only checkbox from the Settings General tab. Three tests assumed General has a checkbox and now fail: tests/hs3-checkbox.spec.ts:42 (project Settings, 'has checkboxes' 0) and :69 (Projects-screen Settings dialog), and tests/hover-emphasis.spec.ts:413 (times out at line 439 waiting for label.settings-check, and again at about line 458 where it clicks the General tab for the keyboard check). The app is correct; the tests must go to a Settings tab that still has checkboxes (find one, for example Writing or Export) before they look, keeping every assertion they make. Do not change app code. HS3 test writes screenshots to docs/agent-work/2026-11-11-home-stretch/notes/HS3-*.png: keep that. Show each test failing on the current tree, then passing. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY55c.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "tests/hs3-checkbox.spec.ts",
+    "tests/hover-emphasis.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY55c.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-3d9b",
+  "created_at": "2026-12-03T09:00:08+00:00",
+  "claimed_at": "2026-12-03T09:13:57+00:00",
+  "updated_at": "2026-12-03T09:15:14+00:00",
+  "handoff": {
+    "by": "agent-7df6",
+    "at": "2026-12-03T09:13:36+00:00",
+    "text": "REJECTED (Opus review, agent-7df6) for one stale test title only; everything else is correct. Required change: (1) tests/hs3-checkbox.spec.ts:42 title still reads \"checkboxes in Settings (General and Export) are square 14px boxes that fill with the accent\", but the test now checks the Writing tab (General has no checkbox, Export was never a tab). Rename it, e.g. \"checkboxes in project Settings (Writing tab) are square 14px boxes that fill with the accent\"; change nothing else, then rerun tests/hs3-checkbox.spec.ts once through scripts/test-slot.sh. Checked and accepted: diff vs d73ceb9 is three added tab clicks plus one General->Writing swap and a comment; no assertion dropped or weakened (has-checkboxes >0, appearance none, radius 0, 14x14, 1px border, accent fill, emphasis stroke and scale 1 all unchanged); HS3-light/dark.png still written (now show the Writing tab). Appearance in the no-project dialog is correct: writing is in NEEDS_PROJECT (src/settings/SettingsPage.tsx:40). hover-emphasis H2 title names no tab; it still checks the settings button on General, then a checkbox label on Writing, both hover and keyboard. No app code touched by T494. Fail-first log: 3 failed exactly at the three named tests (has checkboxes 0 twice, H2 timeout). Pass log 7/7. My slot run (T494-review.log): 7 passed, slot 2 released status=0."
+  },
+  "review": {
+    "by": "agent-9e5f",
+    "at": "2026-12-03T09:15:14+00:00",
+    "verdict": "approved",
+    "note": "APPROVED (second Opus review, agent-9e5f). tests/hs3-checkbox.spec.ts:42 title now names the project Settings Writing tab, which is the tab the test clicks and checks. Diff vs d73ceb9 is only the retitle, the Writing tab click (line 44), and the Appearance tab click plus its comment (lines 76-77), the same as the first review; no assertion changed. T494-retitle.log (written 04:14, after the spec's 04:13 edit): 3 passed, slot 2 released status=0."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T09:00:08+00:00",
+      "agent": "agent-3d9b",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T09:00:56+00:00",
+      "agent": "agent-2e8e",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T09:00:57+00:00",
+      "agent": "agent-2e8e",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T09:10:56+00:00",
+      "agent": "agent-2e8e",
+      "event": "review requested",
+      "note": "Spec-only fix. Fail-first (node_modules/.cache/personal-word-beta/MY55c-fail-first.log): 3 failed, 4 passed (hover-emphasis:413; hs3:42 'has checkboxes' 0; hs3:69 'has checkboxes' 0). After (MY55c-pass.log): 7 passed, exit 0. Writing tab used in hs3:42 and hover-emphasis; Appearance tab used in hs3:69 dialog (Writing needs a project). tsc -b exit 0. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY55c.md. No app code changed."
+    },
+    {
+      "at": "2026-12-03T09:13:36+00:00",
+      "agent": "agent-7df6",
+      "event": "rejected",
+      "note": "REJECTED (Opus review, agent-7df6) for one stale test title only; everything else is correct. Required change: (1) tests/hs3-checkbox.spec.ts:42 title still reads \"checkboxes in Settings (General and Export) are square 14px boxes that fill with the accent\", but the test now checks the Writing tab (General has no checkbox, Export was never a tab). Rename it, e.g. \"checkboxes in project Settings (Writing tab) are square 14px boxes that fill with the accent\"; change nothing else, then rerun tests/hs3-checkbox.spec.ts once through scripts/test-slot.sh. Checked and accepted: diff vs d73ceb9 is three added tab clicks plus one General->Writing swap and a comment; no assertion dropped or weakened (has-checkboxes >0, appearance none, radius 0, 14x14, 1px border, accent fill, emphasis stroke and scale 1 all unchanged); HS3-light/dark.png still written (now show the Writing tab). Appearance in the no-project dialog is correct: writing is in NEEDS_PROJECT (src/settings/SettingsPage.tsx:40). hover-emphasis H2 title names no tab; it still checks the settings button on General, then a checkbox label on Writing, both hover and keyboard. No app code touched by T494. Fail-first log: 3 failed exactly at the three named tests (has checkboxes 0 twice, H2 timeout). Pass log 7/7. My slot run (T494-review.log): 7 passed, slot 2 released status=0."
+    },
+    {
+      "at": "2026-12-03T09:13:57+00:00",
+      "agent": "agent-a673",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T09:13:57+00:00",
+      "agent": "agent-a673",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T09:14:48+00:00",
+      "agent": "agent-a673",
+      "event": "review requested",
+      "note": "Rework: retitled tests/hs3-checkbox.spec.ts:42 to 'checkboxes in project Settings (Writing tab) are square 14px boxes that fill with the accent'; no other change. grep 'General and Export' in tests and make-it-yours docs: only the quoted rejection in notes/MY55c.md. Slot run T494-retitle.log: 3 passed (6.0s), slot 2 released status=0. Notes line added to MY55c.md."
+    },
+    {
+      "at": "2026-12-03T09:15:14+00:00",
+      "agent": "agent-9e5f",
+      "event": "approved",
+      "note": "APPROVED (second Opus review, agent-9e5f). tests/hs3-checkbox.spec.ts:42 title now names the project Settings Writing tab, which is the tab the test clicks and checks. Diff vs d73ceb9 is only the retitle, the Writing tab click (line 44), and the Appearance tab click plus its comment (lines 76-77), the same as the first review; no assertion changed. T494-retitle.log (written 04:14, after the spec's 04:13 edit): 3 passed, slot 2 released status=0."
+    }
+  ]
+}

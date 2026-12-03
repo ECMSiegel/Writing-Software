@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
-import type { ItemKey } from "./folders";
+import { itemKey, type ItemKey } from "./folders";
 import { outlineDropTarget, type Drop, type RowRect } from "./outlineDrag";
 
 /** Pixels of travel before a press becomes a drag; a smaller move stays a click. */
@@ -31,12 +31,15 @@ function measure(tree: HTMLElement, info: (key: ItemKey) => DragRowInfo | undefi
  * Release applies through `onDrop`; Escape or pointercancel cancels. Rows are measured on every
  * move, so scrolling mid-drag is fine. Nothing else moves while dragging, and the click that ends
  * a real drag is swallowed, so it neither opens a project nor toggles a folder.
+ * MY58: pressing a row that is part of the selection drags the whole selection (its rows keep their
+ * on-screen order); `drag.sources` lists them, `drag.source` is the row pressed.
  */
 export function useLibraryDrag({
   tree,
   enabled,
   info,
   foldersFirst,
+  selected,
   onDrop,
 }: {
   tree: RefObject<HTMLElement | null>;
@@ -46,14 +49,16 @@ export function useLibraryDrag({
   info: (key: ItemKey) => DragRowInfo | undefined;
   /** Folders on top: a before/after of the other kind is not offered (outlineDropTarget). */
   foldersFirst: boolean;
-  onDrop: (source: ItemKey, drop: Drop) => void;
+  /** The selected rows (MY58); pressing one of several drags them all. */
+  selected: ItemKey[];
+  onDrop: (sources: ItemKey[], drop: Drop) => void;
 }): {
-  drag: { source: ItemKey; drop: Drop | null } | null;
+  drag: { source: ItemKey; sources: ItemKey[]; drop: Drop | null } | null;
   onPointerDown: (e: ReactPointerEvent<HTMLElement>) => void;
 } {
-  const [drag, setDrag] = useState<{ source: ItemKey; drop: Drop | null } | null>(null);
-  const latest = useRef({ info, onDrop, foldersFirst });
-  latest.current = { info, onDrop, foldersFirst };
+  const [drag, setDrag] = useState<{ source: ItemKey; sources: ItemKey[]; drop: Drop | null } | null>(null);
+  const latest = useRef({ info, onDrop, foldersFirst, selected });
+  latest.current = { info, onDrop, foldersFirst, selected };
   const stop = useRef<(() => void) | null>(null);
   const end = useCallback(() => {
     stop.current?.();
@@ -75,6 +80,13 @@ export function useLibraryDrag({
     const known = latest.current.info(source);
     if (!known || known.pinnedTop) return;
     end();
+    // The selection moves together, in the order it is drawn; band rows never move.
+    const picked = latest.current.selected;
+    const sources: ItemKey[] = picked.includes(source) && picked.length > 1
+      ? [...tree.current.querySelectorAll<HTMLElement>(".outline-row[data-key]")]
+        .map((r) => r.dataset.key as ItemKey)
+        .filter((key) => picked.includes(key) && !latest.current.info(key)?.pinnedTop)
+      : [source];
     const start = { x: e.clientX, y: e.clientY };
     let active = false;
     /** Escape ended the drag; the release still must not click. */
@@ -91,9 +103,12 @@ export function useLibraryDrag({
       if (!el) return end();
       const { rects, listBottom } = measure(el, latest.current.info);
       drop = outlineDropTarget({ x: ev.clientX, y: ev.clientY }, rects, source, listBottom, latest.current.foldersFirst);
+      // Nothing can land on a row that is itself moving.
+      if (drop && drop.kind !== "end" && (drop.kind === "into" ? sources.includes(itemKey("folder", drop.folder)) : sources.includes(drop.key)))
+        drop = null;
       const now = drop;
       setDrag((old) =>
-        old && JSON.stringify(old.drop) === JSON.stringify(now) ? old : { source, drop: now },
+        old && JSON.stringify(old.drop) === JSON.stringify(now) ? old : { source, sources, drop: now },
       );
     };
     const up = (ev: PointerEvent) => {
@@ -109,7 +124,7 @@ export function useLibraryDrag({
       };
       window.addEventListener("click", swallow, { capture: true, once: true });
       window.setTimeout(() => window.removeEventListener("click", swallow, true), 0);
-      if (dropped) latest.current.onDrop(source, dropped);
+      if (dropped) latest.current.onDrop(sources, dropped);
     };
     const key = (ev: KeyboardEvent) => {
       if (ev.key !== "Escape" || !active) return;
