@@ -4,7 +4,12 @@
 
 **Why this sheet exists:** everything below has only been checked in a web browser, in unit tests and in Rust tests. Nothing has been run in the real Mac app. Your report is the truth: if a line fails, tell me what you saw, and I will treat that as the answer over any passing check. Status stays CLAIMED until you confirm.
 
-**Be safe:** nothing needs backing up, because every test uses a test project. Make a NEW test project (a few sections of throwaway text) and use it for anything that deletes, trashes, replaces or imports. Do not use real writing for those lines.
+**Be safe -- back up first:** this is the first time the Mac app runs four waves of changes to how projects are saved, and a project that gets merged table cells can no longer be saved by your old build. So BEFORE you open the new build for the first time, back up your projects folder:
+- Find the folder: open your old build (below), Settings, General section, "Storage location" -- "Show path". A notice shows the folder's path (it does not open Finder). In the new build the same button is under Settings > Storage.
+- Quit the app, then copy that whole folder somewhere else (another drive or folder of your own), or check that Time Machine has a recent backup of it.
+- Your old build (the one you used until now, built 2026-11-23) is kept at `node_modules/.cache/personal-word-beta/previous-app/Personal Word 2026-11-23.app`. That cache folder is not a safe place to keep it (a clean reinstall of the packages, `npm ci`, deletes it): copy it somewhere of your own if you want to keep it.
+
+Then make a NEW test project (a few sections of throwaway text) and use only test projects for every line that deletes, trashes, replaces, restores, merges or imports. Do not use real writing for those lines.
 
 **How to read a line:** where to click, what to do, what you should see. Tick the box if it matches. If not, leave it empty and note what happened. Lines marked "(inferred)" were written from the feature, not from a task note. Lines marked "skip with this build" need a special build.
 
@@ -31,7 +36,7 @@
 - [ ] 5. **Second screen and full screen.** Put the window on a second monitor, quit, unplug that monitor, reopen: it opens on the screen you still have. Also: go full screen, quit, reopen: it comes back at its earlier windowed size, not full screen.
 - [ ] 6. **First launch size (only if you can test it).** With no saved window place, the window should appear at the default size. Skip this if you cannot clear the saved place without touching real data.
 - [ ] 7. **Window still appears if the page is slow (optional, skip if unsure).** On a COPY of the app only, break the page; the window should still appear by itself after about a second and a half. Skip unless you are comfortable making a copy.
-- [ ] 8. **Nothing moves by default.** With no setting touched in this build, the toolbar groups, sidebar rows, colours, fonts, spacing, page shape and exports should look the same as in your installed build. New controls only appear beside the old ones.
+- [ ] 8. **Nothing moves by default.** With no setting touched in this build, the toolbar groups, sidebar rows, colours, fonts, spacing, page shape and exports should look the same as in your installed build. New controls only appear beside the old ones. One exception: this work was measured against commit 90a0955 ("Projects outline: no document icon, pin in the icon slot, no gap under pins", 2026-11-25). Your installed build was made on 2026-11-23 from the commit before it (2814f80), possibly with those changes already in it but not yet committed. So if your installed build still shows a document icon on project rows, the pin mark somewhere else, or a gap under the pinned band, the new build changing those three is expected, not a default that moved.
 - [ ] 9. **Start where you stopped (inferred).** Settings > General: turn on the choice to start where you stopped (restore open tabs). Quit and reopen: the last project and section open. With it off, the app opens on the Projects page.
 
 ## Settings
@@ -77,64 +82,64 @@
 - [ ] 42. **Accent colour.** Settings > Appearance: the native colour panel opens from both the header menu and Settings. Choosing "System" accent follows the Mac's accent colour.
 - [ ] 43. **Page and desk colour, text size, row density (inferred).** Change each in Settings > Appearance. The page, desk, interface text and row spacing change; nothing overlaps.
 - [ ] 44. **Caret, selection and current line (inferred).** Settings > Writing: change the caret colour, the selection colour and the current-line highlight. Each shows in the editor.
-- [ ] 45. **Save a look, template, shortcut set.** Save each to a file and load it back (inferred).
+- [ ] 45. **Save a look, template, key set.** Each pair of buttons opens the Mac's Save dialog, then a file chooser to load. (a) Look: Settings > Appearance, "Look file" row: "Save this look..." saves a .pwlook file and a note says "Saved the <name> look."; pick another look, then "Load a look..." and choose that file: a note says "Loaded the <name> look and switched to it.", and the page and interface change back. (b) Template: Settings > Writing, "Template file" row: pick one in "Template to save", "Save template..." saves a .pwtemplate file; "Load a template..." with that file says "Loaded the <name> template." (c) Key set: Settings > Shortcuts, "Save key set..." saves "Personal Word Key Set.pwkeys"; change one key, then "Load key set..." with that file: a note says "Loaded n shortcuts." and the key is back. (The whole setup, .pwsetup, is line 11: Settings > General, "Save my setup..." and "Load a setup...".)
 
 ## Projects page and Trash
 
 - [ ] 46. **Delete shows Undo.** Make a throwaway project and move it to the Trash from the Projects page. A "Moved to Trash" notice with Undo appears. Undo brings it back with all sections and History.
-- [ ] 47. **Trash with unsaved typing.** Open a project, type a sentence and at once click Projects, right-click the project, Move to Trash. The tab disappears. Click Undo in the notice, reopen the project: the sentence is there.
+- [ ] 47. **Trash with unsaved typing.** Open a test project, type a sentence and at once click Projects, right-click that test project, Move to Trash. The tab disappears. Click Undo in the notice, reopen the project: the sentence is there.
 - [ ] 48. **Trash window.** Show Trash (menu, palette or the Trash row). ONE Trash window opens, with title, date, words. Restore returns the whole project with its history, and the count updates.
 - [ ] 49. **No Delete item.** Right-click a project: there is no "Delete", only Move to Trash.
 - [ ] 50. **Delete now goes to the Mac's Trash.** In a test project's Trash row choose Delete now. In Finder's Trash look for a folder named "<id>.deleted". Drag it back into the projects folder, renamed without ".deleted", to recover. This has never run for real, so use a test project only.
-- [ ] 51. **Trash date and 30 days.** The Trash shows a deletion date. After the number of days set in Settings (30 by default, changeable, or never) the Mac's Trash receives the folder, not before. Skip the wait unless you set a short number.
-- [ ] 52. **Trash count after startup.** With a test project in the Trash older than the keep-days, quit and reopen. The "Trash (n)" count on the Projects page is right without opening Trash. (Only the real app can show this.)
+- [ ] 51. **Trash date and keep time.** The Trash window shows each project's deletion date. Settings > Storage > Trash, "Keep in Trash for": the choices are Never, 7 days, 30 days (the default) and 90 days. A project goes to the Mac's Trash only after that many days, not before. This setting covers every project in the app's Trash, so lower it only if the Trash holds nothing but test projects. Otherwise just check the four choices and skip the wait.
+- [ ] 52. **Trash count after startup (skip unless you have the right test project).** This needs a test project that has been in the app's Trash longer than "Keep in Trash for" (at least 7 days, at the shortest choice), and a Trash holding nothing but test projects. Quit and reopen: that project goes to the Mac's Trash, and the "Trash (n)" count on the Projects page is right without opening Trash. (Only the real app can show this.) If you have no such project, skip this line.
 - [ ] 53. **Peek.** Select a row and press Space: Peek opens; Space or Escape closes. Square corners, padded text.
 - [ ] 54. **Search in every project.** Type a filter, then a letter and Backspace fast: results come back and do not stick on "Searching...". It shows at most 100 results and says so (inferred).
-- [ ] 55. **Several rows at once.** Shift-click rows. Right-click: Move to folder, Move to Trash. One Undo notice puts them all back. Escape clears. Shift+Space on a folder's chevron does not also open the folder. A long folder menu scrolls with the wheel without closing.
+- [ ] 55. **Several rows at once.** Shift-click two test projects. Right-click: Move to folder, Move to Trash (Move to Trash on test projects only). One Undo notice puts them all back. Escape clears. Shift+Space on a folder's chevron does not also open the folder. A long folder menu scrolls with the wheel without closing.
 - [ ] 56. **Your own columns (inferred).** Add a column (text, choice, date, tags). Sort, filter, drag column width and order, switch relative or exact dates.
 - [ ] 57. **Duplicate project (inferred).** Duplicate a test project: a second copy with the same sections appears.
 
 ## Writing
 
-- [ ] 58. **Find and replace in a section.** Cmd+F: hits are highlighted. Replace one, replace all. Press Cmd+Z right after Replace all: only the replace is undone, not the typing before it.
-- [ ] 59. **Find in project.** Search across the project: results show in the sidebar and scroll inside it without covering the bottom rows. Replace in project changes all sections; one Undo. (Snippets may start mid-word: known.)
+- [ ] 58. **Find and replace in a section.** In a test project press Cmd+F: hits are highlighted. Replace one, replace all. Press Cmd+Z right after Replace all: only the replace is undone, not the typing before it.
+- [ ] 59. **Find in project.** Search across the project: results show in the sidebar and scroll inside it without covering the bottom rows. Replace in project (in a test project) changes all sections; one Undo. (Snippets may start mid-word: known.)
 - [ ] 60. **Sidebar multi-select.** Shift-click a range, Shift+Cmd-click to remove one, Escape clears, Cmd-click still opens beside. Selected rows turn the accent colour with no fill, in Plain and Color, light and dark.
-- [ ] 61. **Move and delete a selection.** Drag a selected block: it moves together. Right-click: "Move to header" works; "Delete n sections" makes one "Before deleting n sections" snapshot and one Undo notice that brings all back.
+- [ ] 61. **Move and delete a selection.** In a test project, drag a selected block: it moves together. Right-click: "Move to header" works; "Delete n sections" makes one "Before deleting n sections" snapshot and one Undo notice that brings all back.
 - [ ] 62. **Picks with the cursor in the editor.** Cursor in the text, Shift-click two rows, press Escape: picks stay. Then click the open row: picks clear. With only the Manuscript header, Shift-click two rows and right-click one: the normal one-row menu opens and the other row's colour clears.
 - [ ] 63. **Card view picks.** In card view open one section, Shift+Cmd-click three empty cards from the top: all three turn accent, none opens Synopsis/Notes, nothing jumps. Tab onto a card: its details still show.
 - [ ] 64. **Bottom rows drag and Escape.** Reorder the bottom rows (Read, Comments, History, Settings) by drag; the order sticks for the project.
-- [ ] 65. **Alignment, highlighter, text colour.** Use the alignment buttons (including justified), the highlighter and text colour.
+- [ ] 65. **Alignment, highlighter, text colour.** In a section with a paragraph of several lines, click in the paragraph and use the four alignment icons in the toolbar (Align left, Align center, Align right, Justify; in a narrow window they may be under More formatting). The paragraph moves to the left, the centre, the right, then lines up on both edges (the last line stays left), and the icon for the current alignment shows as pressed. Select a few words and open the palette icon (Text colour and highlight): a swatch under "Text colour" colours the words; a swatch under "Highlight" puts that colour behind them, and clicking the same highlight swatch again takes it off. "Clear text colour" and "Clear highlight" remove each. Check in light and dark that the text stays readable.
 - [ ] 66. **Headings list.** Click a row in the toolbar Headings list: it scrolls to and selects that heading, also from More in a narrow window. Look in light and dark.
 - [ ] 67. **Margins and paper.** Page setup: four separate margins and six paper sizes. The ruler and page view follow.
-- [ ] 68. **Page setup, header and footer text.** Set page footer text, "page X of Y" and roman numerals for front matter. Page view does not show roman numerals (known); the PDF and Word do.
+- [ ] 68. **Page setup, Page header and Page footer text.** Set page footer text, "page X of Y" and roman numerals for front matter. Page view does not show roman numerals (known); the PDF and Word do.
 - [ ] 69. **Endnotes.** Turn on endnotes and per-section note numbering. Notes show with the right numbers in the editor.
-- [ ] 70. **Tables.** Merge cells, set column widths.
+- [ ] 70. **Tables (test project only: your old build cannot save merged cells).** Click the Insert table icon in the toolbar. Drag across two cells side by side in one row, then right-click them: the "Table actions" menu opens (Add row below ... Merge cells, Split cell ... Delete table). Choose Merge cells: the two become one wide cell spanning both columns, with no border between them. Right-click it: Split cell gives two cells back. Column width: move the pointer onto the border between two columns: the pointer becomes a left-right resize arrow and a thin accent-coloured line shows on that border; drag it right: that column gets wider. Quit and reopen: the merged cell and the width are kept.
 - [ ] 71. **Images.** Click an image: four corner handles resize it. Add a caption. Shift+Left or Right steps the width.
 - [ ] 72. **Block quote and headings undo.** Type, apply Block quote or Heading 1/2 by shortcut, then Cmd+Z: each is its own undo step.
 - [ ] 73. **Focus mode.** Turn on focus by paragraph, then by sentence; the dim slider changes how dim the rest is.
 - [ ] 74. **Prose check.** Options you set are remembered after quit. Views tab: word counts, repeated phrases, sentence-length bars. Click a bar: it selects that sentence in the editor (inferred).
 - [ ] 75. **Writing surface.** Line length in continuous view (the ruler's numbers use the interface font), one-click paragraph look and first-line indent, hyphenation.
-- [ ] 76. **Split and merge sections.** Put the cursor in a section and split it there; merge with the next; duplicate a section. Each is one undo step.
+- [ ] 76. **Split and merge sections.** In a test project, put the cursor in a section and split it there; merge with the next; duplicate a section. Each is one undo step.
 - [ ] 77. **Smart quotes off.** Switch smart quotes off in Settings: typing " gives a straight quote.
 - [ ] 78. **Read: table of contents (inferred).** Settings > Table of contents on: Read shows a Contents list (paged and continuous), links in text colour, and the links scroll.
 
 ## Panes and split
 
-- [ ] 79. **Three panes (WebKit).** Open beside twice. At a wide window (about 1,530 px with the sidebar open, 1,440 px without it) you get three panes. Each pane needs at least 420 px. Close the middle one: the other two keep their text.
+- [ ] 79. **Three panes (WebKit).** Open beside twice. At a wide window (about 1,530 px with the sidebar open, about 1,260 px without it) you get three panes. Each pane needs at least 420 px. Close the middle one: the other two keep their text.
 - [ ] 80. **Third pane refused when too narrow.** At a narrow window (about 1,100 px) opening a third pane shows a notice instead. Already-open three-pane splits still open.
 - [ ] 81. **Dividers.** Drag both dividers. The thin 1 px line stays in every state (kept by your decision). If a ring shows after you click a divider, say so.
 - [ ] 82. **Pane editing.** Type in each pane, switch focus, close panes: the toolbar follows the focused pane and nothing is lost.
 
 ## Undo and safety
 
-- [ ] 83. **Page setup undo.** In Page setup toggle Page numbers, Different first page, Position, and type a header. Cmd+Z reverts each (typing a header is one step). Quit and relaunch: the undone value stays.
+- [ ] 83. **Page setup undo.** In Page setup toggle Page numbers, Different first page, Position, and type in Page header text. Cmd+Z reverts each (one burst of typing in Page header text is one step). Quit and relaunch: the undone value stays.
 - [ ] 84. **Ruler undo.** Drag a ruler margin; Cmd+Z takes it back.
 - [ ] 85. **Backup on quit.** Settings > Storage: choose a new empty test folder, keep 10. Type in a project, wait for "Saved", press Cmd+Q. In the folder you see "<project title> (<first 8 characters of id>)" with a dated folder made just now, and a readable text copy.
 - [ ] 86. **Backup rules.** Open the app and quit again at once without typing: no new dated folder. Quit within an hour of the last backup with a new edit: no new backup. After an hour with an edit: a new one.
 - [ ] 87. **Two projects.** Edit project A, switch to B, edit B, wait for "Saved", Cmd+Q: both get a new dated folder. Close with the red window button after an hour with an edit: a new folder appears.
 - [ ] 88. **Missing drive.** Point the backup folder at a USB drive, remove the drive, then quit. The app still closes within about 3 seconds.
 - [ ] 89. **Health popover.** Click the "Saved" mark: a health popover opens with plain information.
-- [ ] 90. **History slider.** In Versions > Recovery history, drag the slider: square 12 px thumb, 1 px line, crisp on Retina. Click on the line: it jumps to the nearest save. The open section does not change while sliding. "Restore this" makes a "Before restoring" snapshot. Light and dark, the rule and ticks are visible enough.
+- [ ] 90. **History slider.** In a test project, in Versions > Recovery history, drag the slider: square 12 px thumb, 1 px line, crisp on Retina. Click on the line: it jumps to the nearest save. The open section does not change while sliding. "Restore this" makes a "Before restoring" snapshot. Light and dark, the rule and ticks are visible enough.
 - [ ] 91. **History slider by keyboard and VoiceOver.** Tab onto the slider: a ring shows around the whole strip. Say whether a mouse click draws a ring in WebKit. VoiceOver reads the date and time.
 - [ ] 92. **Snapshot before delete (inferred).** Delete a test section: a notice with Undo shows instead of a confirm box.
 
@@ -145,7 +150,7 @@
 - [ ] 95. **Citation check before export.** Export with a missing source detail: a check lists the problem first.
 - [ ] 96. **RIS and EndNote import.** Import a real .ris file and a .enw file (from Zotero or EndNote). Sources appear (inferred).
 - [ ] 97. **Details from a PDF.** Attach a PDF to a source: its details are read from the PDF's own properties. "Look up DOI": the year fills only from a real publication date (inferred).
-- [ ] 98. **Sources from the same folder.** In a folder with 3 projects, the "From this folder" tab lists the other two's sources; using one copies it in. For the damage check, copy a TEST project and damage its project.sqlite3: the tab still lists the other two and shows "Could not read: <title or id>" once.
+- [ ] 98. **Sources from the same folder.** In a Projects-page folder with 3 projects, the "From this folder" tab lists the other two's sources; using one copies it in. Damage check (optional, test projects only): make the copy with the app's own Duplicate project (right-click a test project on the Projects page), not in Finder; the app lists only folders named by a project's id, so a Finder copy never shows up. The copy lands in the same Projects-page folder. Quit the app. In Finder open the projects folder (Settings > Storage, "Show path" tells you where it is); in list view sort by Date Created: the copy's folder is the newest one. Damage the project.sqlite3 inside that folder only. Reopen the app: the tab still lists the other two and shows "Could not read: <title or id>" once.
 
 ## Exports (open the .docx in Word, the PDF in Preview)
 
@@ -164,7 +169,7 @@
 ## Mac: Dock, links, updates
 
 - [ ] 110. **Open Recent.** Open three different projects. File > Open Recent lists them, newest first. Click the oldest: it opens and moves to the top. Rename a project: the menu shows the new title next time.
-- [ ] 111. **Recent and the Trash.** Trash a listed project, go to another project and back to Projects (or click its row): a notice says it is no longer in your list, nothing opens, and the row goes. Open nine projects: only the last eight are listed.
+- [ ] 111. **Recent and the Trash.** Trash a listed test project, go to another project and back to Projects (or click its row): a notice says it is no longer in your list, nothing opens, and the row goes. Open nine projects: only the last eight are listed.
 - [ ] 112. **Clear Menu.** Clear Menu empties the list ('No Recent Projects') and leaves every project. With nothing recent it is dimmed. A project titled "Tom & Jerry" shows one "&".
 - [ ] 113. **Dock icon menu.** Right-click the Dock icon after opening two projects: they are listed, newest first. Click one: the window comes forward (even if minimised) and the project opens. If the list is missing, tell me. Clear Menu also empties the Dock list (check after a moment).
 - [ ] 114. **Dock icon colour.** Settings > Appearance > App icon: choose Dark, Cream, Blue, Green: the Dock icon changes within a second. Quit and reopen: the tint comes back. Choose Default: the normal icon returns at once. (It may look slightly larger or squarer.)
@@ -182,6 +187,19 @@
 - [ ] 123. **Duplicate or import overwrote a section.** Duplicate a project, open the same section in both tabs, edit one, switch tabs and type: each keeps its own text (also in split view and with a late image insert). The installed build can overwrite writing when an exported project is imported while the original exists. This build should not.
 - [ ] 124. **Web lookup landed in another project.** (Same as the lookup line above.) If it ever happened to you: open the project, Versions, "Recovery history", pick the state just before the lookup, "Restore this version".
 - [ ] 125. **Cmd+Z after Replace all.** Pressing Cmd+Z right after Replace all undoes only the replace (see the Find line).
+
+## Added at the gate review
+
+- [ ] 126. **Copy, paste, select all, cut.** In a test project's section, Cmd+A selects all the text, Cmd+C copies, Cmd+X cuts and Cmd+V pastes it back. Do the same in the Projects page search box. The app's own menu bar replaces the Mac's default one, so these four come from the Edit menu (Cut, Copy, Paste, Select All); if any key does nothing, tell me which, and where.
+- [ ] 127. **Sans labels in the typeface lists.** Settings > Page: open the "Exported document" typeface list: Sans reads "Sans (Arial in Word, Noto Sans in PDF)". Open the "On screen" list: Sans reads "Sans (the interface font)".
+
+## Not hand tests: the last three "Definition of done" lines
+
+Nothing to click for these. They are here so the sheet covers every line of the plan. What the gate checked is in `VALIDATION.md` (same folder) and the task notes named below; status CLAIMED.
+
+128. **Small defects** (plan: each MY44 item has a test that failed before and passes after). Partly met, from notes MY44a to MY44g (VALIDATION.md has no row for it). Fixed, each with a test that failed first: a PDF's size shown only in KB (83), the side ruler cut off at 150 percent in page view (65), a pane left open after its PDF is removed (82), a restore overwritten by a save already under way (80). Not changed: "Cite here" focus going to the Page field (43, kept as an earlier written decision); the floating sidebar's top after the tabs toggle (44, judged already gone, no test); a citation placed after a block quote (74, not reproduced); comments on identical passages (75, already handled by the code). If you ever see 44, 74 or 75 happen, tell me.
+129. **Tidy code** (plan: App.tsx and Writer.tsx each smaller than at the start, no new packages, layout budget not raised). NOT met in full. `src/Writer.tsx` shrank (1,665 lines, was 2,385). `src/App.tsx` did NOT shrink: 3,766 lines, was 3,492. Your answer (53): commit now, and moving code out of App.tsx is a separate task after this hand test. Met: `src/settings/SettingsNav.tsx` and `src/editor/shortcuts.ts` are gone; `package.json` has no new packages; `Cargo.toml` has only new feature switches, no new crate. Not met as written: the layout budget went up once (`drag-reorder.css` 1 to 2, your answer 44) and `history.css` entered at 2 instead of 0 (your answer 40). Not re-checked at the gate: whether every duplicated paper-size list is gone (at least one separate list of paper names remains in `src/settings/defs/defaults.ts`).
+130. **Checks** (plan: tsc clean; unit, Rust and the full browser suite pass; Opus reviews with light and dark screenshots; app rebuilt and not launched; this sheet). From VALIDATION.md: tsc clean; 2,630 unit tests passed; 152 Rust tests passed (2 ignored). The full browser suite at three workers had 1,157 passed and 2 failed (a menu-scroll test and a table test); both were timing problems in the tests, not the app, fixed in the tests only, and then passed on repeat runs. Screenshots: the README gallery was looked at by Opus at this gate; the four built-in looks, custom columns, search and peek, and the selection bar were looked at only in their own task reviews. The app was rebuilt on 2026-12-03 and not launched. Nothing here was run in the Mac app: that is what this sheet is for.
 
 ## Source files used
 

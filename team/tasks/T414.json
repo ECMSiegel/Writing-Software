@@ -2,8 +2,8 @@
   "id": "T414",
   "title": "MIY MY61 -- Prove it, rebuild, hand over",
   "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY61 (wave 4). Worker model: orchestrator with one Opus reviewer. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY61.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
-  "status": "in_progress",
-  "owner": "agent-a4f6",
+  "status": "done",
+  "owner": null,
   "priority": 3,
   "depends_on": [
     "T411",
@@ -18,10 +18,19 @@
   "review_required": true,
   "created_by": "agent-2c8c",
   "created_at": "2026-12-01T09:14:54+00:00",
-  "claimed_at": "2026-12-03T20:24:30+00:00",
-  "updated_at": "2026-12-03T21:16:36+00:00",
-  "handoff": null,
-  "review": null,
+  "claimed_at": "2026-12-03T22:32:41+00:00",
+  "updated_at": "2026-12-03T22:35:17+00:00",
+  "handoff": {
+    "by": "agent-bb48",
+    "at": "2026-12-03T22:24:37+00:00",
+    "text": "REJECTED, documents only (code, commit 750bc12 and the bundle are sound; sha256 544f05c1...f819 matches; no rebuild needed). Full review: docs/agent-work/2026-12-01-make-it-yours/notes/MY61.md 'Opus review, 2026-12-03'. Required: (1) HANDOFF.md: new STATE line for T414 with bundle path, build time and sha256 (MY61 acceptance check; missing today; newest STATE still says wave 4 is uncommitted). (2) VALIDATION.md row 7 over-claims: the gallery has no built-in looks, custom columns, search/peek or selection bar; list what it shows and cite the task reviews (MY08/08b, MY48, MY14/14c, MY12) for the rest. (3) VALIDATION.md row 4: no saved log backs 'fail the same way on f34b75b', and both passed at T411 (T411-e2e.log:729, 916); reword to the code explanation, say '5 runs each, 2 workers' plus the reviewer's 15-each rerun (30/30), and add the BASELINE.md comparison. (4) HANDTEST.md line fixes 1-13 in MY61.md: Be safe header (back up before the first launch, old build location), test-project wording on items 47/55/58/59/61/76/90/111, items 51/52 (Keep in Trash for: Never/7/30/90), item 98 (use Duplicate project, not a Finder copy), where/what on items 45/65/70, add Cmd+C/V/A/X and the Sans labels, lines for Small defects/Tidy code/Checks, item 79 1,260 px, item 83 Page header text, item 8 baseline note. (5) Commit those documents with the pending VALIDATION.md row 8, BOARD.md and T414.json. Test-only fixes in my-menu-scroll and my-tables accepted."
+  },
+  "review": {
+    "by": "agent-76b4",
+    "at": "2026-12-03T22:35:17+00:00",
+    "verdict": "approved",
+    "note": "Opus re-review 2026-12-03: APPROVED. Required changes 1-4 met: (a) HANDOFF.md:20 newest STATE has bundle path and sha256 544f05c1...f819, matches shasum; (b) VALIDATION.md rows 4 and 7 true against GATE4-rerun1/rerun2, GATE4-f34-run1..run4 (f34: 1/5 each, then 15/20 and 9/20), BASELINE.md and gallery INDEX, nothing over-claimed; (c) HANDTEST.md all 13 fixes applied and checked against code, items 1..130 in order, top-ten pointers right, 126-130 right, item 68 renamed. Commit step (5) is next. Non-blocking notes in notes/MY61.md: HANDOFF.md:20 wrongly says known-good-outline-2814f80 holds the previous build (hash differs); drop 'bar' from 'find and replace (bar and results)' in VALIDATION row 7 and HANDTEST 130."
+  },
   "log": [
     {
       "at": "2026-12-01T09:14:54+00:00",
@@ -40,6 +49,42 @@
       "agent": "agent-a4f6",
       "event": "started",
       "note": ""
+    },
+    {
+      "at": "2026-12-03T22:13:31+00:00",
+      "agent": "agent-a4f6",
+      "event": "review requested",
+      "note": "Gate passed as recorded in docs/agent-work/2026-12-01-make-it-yours/VALIDATION.md: tsc clean; vitest 2630/2630; cargo 152/0/2 ignored; e2e 1157 passed, 2 pre-existing racy tests fixed test-only (55/55); App.tsx size not met (owner answer 53); local commit 750bc12 (not pushed, no trailer); release app built 17:13 EST, sha256 folio 544f05c1...f819; HANDTEST.md 125 lines. VALIDATION.md row 8 updated after the commit (uncommitted)."
+    },
+    {
+      "at": "2026-12-03T22:24:37+00:00",
+      "agent": "agent-bb48",
+      "event": "rejected",
+      "note": "REJECTED, documents only (code, commit 750bc12 and the bundle are sound; sha256 544f05c1...f819 matches; no rebuild needed). Full review: docs/agent-work/2026-12-01-make-it-yours/notes/MY61.md 'Opus review, 2026-12-03'. Required: (1) HANDOFF.md: new STATE line for T414 with bundle path, build time and sha256 (MY61 acceptance check; missing today; newest STATE still says wave 4 is uncommitted). (2) VALIDATION.md row 7 over-claims: the gallery has no built-in looks, custom columns, search/peek or selection bar; list what it shows and cite the task reviews (MY08/08b, MY48, MY14/14c, MY12) for the rest. (3) VALIDATION.md row 4: no saved log backs 'fail the same way on f34b75b', and both passed at T411 (T411-e2e.log:729, 916); reword to the code explanation, say '5 runs each, 2 workers' plus the reviewer's 15-each rerun (30/30), and add the BASELINE.md comparison. (4) HANDTEST.md line fixes 1-13 in MY61.md: Be safe header (back up before the first launch, old build location), test-project wording on items 47/55/58/59/61/76/90/111, items 51/52 (Keep in Trash for: Never/7/30/90), item 98 (use Duplicate project, not a Finder copy), where/what on items 45/65/70, add Cmd+C/V/A/X and the Sans labels, lines for Small defects/Tidy code/Checks, item 79 1,260 px, item 83 Page header text, item 8 baseline note. (5) Commit those documents with the pending VALIDATION.md row 8, BOARD.md and T414.json. Test-only fixes in my-menu-scroll and my-tables accepted."
+    },
+    {
+      "at": "2026-12-03T22:32:41+00:00",
+      "agent": "agent-a4f6",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T22:32:41+00:00",
+      "agent": "agent-a4f6",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T22:32:42+00:00",
+      "agent": "agent-a4f6",
+      "event": "review requested",
+      "note": "Repair 1 of the gate's documents per the Opus review in notes/MY61.md: VALIDATION.md rows 4 (logs, f34 comparison, BASELINE compare, run counts) and 7 (honest coverage) fixed; HANDTEST.md 13 fixes by an Opus worker (Repair 1 in MY61.md) plus item 68 naming; HANDOFF.md newest STATE line has the bundle path and sha256. Commit of these docs and the pending board files follows approval."
+    },
+    {
+      "at": "2026-12-03T22:35:17+00:00",
+      "agent": "agent-76b4",
+      "event": "approved",
+      "note": "Opus re-review 2026-12-03: APPROVED. Required changes 1-4 met: (a) HANDOFF.md:20 newest STATE has bundle path and sha256 544f05c1...f819, matches shasum; (b) VALIDATION.md rows 4 and 7 true against GATE4-rerun1/rerun2, GATE4-f34-run1..run4 (f34: 1/5 each, then 15/20 and 9/20), BASELINE.md and gallery INDEX, nothing over-claimed; (c) HANDTEST.md all 13 fixes applied and checked against code, items 1..130 in order, top-ten pointers right, 126-130 right, item 68 renamed. Commit step (5) is next. Non-blocking notes in notes/MY61.md: HANDOFF.md:20 wrongly says known-good-outline-2814f80 holds the previous build (hash differs); drop 'bar' from 'find and replace (bar and results)' in VALIDATION row 7 and HANDTEST 130."
     }
   ]
 }
