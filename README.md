@@ -4,19 +4,22 @@
 
 I wanted writing software built for writing. Docs excels in collaborative environments, but stopped meeting my needs for long term projects. The other prominent options had a prominent cost barrier. I built Personal Word to make a focused writing workspace freely available. Personal Word is easy to personalize; change the interface based to help with your goals, not mine. No subscription or account: the source is here to inspect, change, and share under the GPL.
 
+Built with AI, not for AI.
+
 [Download for Mac](https://github.com/ECMSiegel/Personal-Word/releases/latest) · [Getting started](#quick-start) · [User guide](docs/user-guide.md) · [Contribute](CONTRIBUTING.md)
 
 ![Two sections of one paper open side by side, with the sidebar on the left](docs/evidence/readme/split-light.png)
 
 ## Features
 
-### Two panes, side by side
-- **Split view.** Two sections open next to each other, each pane editing its own section and keeping its own footer with page count and word count.
+### Up to three panes, side by side
+- **Split view.** Two or three sections open next to each other, each pane editing its own section and keeping its own footer with page count and word count.
+- **Third pane.** While two panes are open, Open beside adds a third; each pane has its own close button. A third pane opens only if every pane would be at least 420 px wide (about a 1,530 px window with the sidebar pinned).
 - **Open beside.** A section, a fragment or a source's PDF opens in a second pane from the **Open beside** button on its sidebar row, from its right-click menu, or with Cmd+click.
 - **A source beside the draft.** An attached or uploaded PDF reads in the right pane while the draft stays editable in the left.
 - **A fragment beside a section.** A fragment opens next to the section being written, ready to copy back.
-- **Adjustable divider.** Dragging the divider changes the split, and the ratio is remembered.
-- **Steady panes.** Opening or closing a split keeps the left pane's undo history and scroll position, and both panes line their pages up under matching title bars.
+- **Adjustable divider.** Dragging the divider changes the split, and the ratio is remembered for the next two-pane split.
+- **Steady panes.** Opening or closing a pane keeps the other panes' undo history and scroll position, and panes line their pages up under matching title bars.
 
 ### Built for long pieces
 ![The sidebar with coloured headers and the draft open in one pane](docs/evidence/readme/writing-light.png)
@@ -57,7 +60,8 @@ I wanted writing software built for writing. Docs excels in collaborative enviro
 ### Safe with the work
 - **Saves while typing**, with crash recovery.
 - **Snapshots and history.** A snapshot before a big revision can be compared side by side, and one section or a single paragraph restored.
-- **Local only.** No account, no subscription, no cloud. The only time it reaches the internet is a citation lookup; the optional Zotero refresh talks only to Zotero on the same Mac.
+- **Local only.** No account, no subscription, no cloud. It reaches the internet only when you ask: a citation lookup (DOI, ISBN, PubMed or web address), or **Check for updates** when you press it. The optional Zotero refresh talks only to Zotero on the same Mac.
+- **Undo and Trash.** Deleting shows a notice with **Undo** instead of a confirm dialog. Deleted projects wait in a Trash on the Projects screen, and go to the Mac's Trash after 30 days by default (changeable). Projects deleted before this build go to the Mac's Trash 30 days after the new build first runs; "Never" keeps them.
 - **Easy to get out.** Word (with real footnotes), PDF, Markdown and plain text exports, plus a full-project backup file.
 
 ![Page view in dark mode](docs/evidence/readme/writing-dark.png)
@@ -109,7 +113,7 @@ The [user guide](docs/user-guide.md) walks through a whole paper: projects, sect
 - **It's beta.** I use it for real writing, but keep your own backups. The download icon at the top right saves a complete copy of a project. Known gaps are listed in [Limitations](docs/limitations.md).
 - **Mac only.** Windows, Linux, iPad and phones are not supported.
 - **Where it keeps your writing:** each project is a folder in the Mac's app-data area (look under `com.folio.writing`). **Settings > Show path** shows the exact folder. To back up, quit the app and copy the folder.
-- **What it isn't:** a full replacement for Microsoft Word. There are no tracked changes, live collaboration or merged table cells.
+- **What it isn't:** a full replacement for Microsoft Word. There are no tracked changes or live collaboration.
 
 ## For developers
 

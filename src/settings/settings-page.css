@@ -59,6 +59,60 @@
   color: var(--muted);
   font-size: var(--type-small);
 }
+/* A slider row (MY60f): square and flat like the History slider (owner answer 27): a 1 px --line track
+   with no fill and a square accent thumb; its value kept at one width so it does not jump. */
+.settings-page input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  /* The page-wide input box (styles.css) would draw a bordered, padded box around the track. */
+  border: 0;
+  background: transparent;
+  padding: 0;
+  /* The browser's own 2 px range margin would make the row 36 px instead of one control height (32). */
+  margin: 0;
+}
+.settings-page input[type="range"]::-webkit-slider-runnable-track {
+  height: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+}
+.settings-page input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  inline-size: var(--space-3);
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--accent);
+  transform: translateY(-50%);
+}
+.settings-page input[type="range"]::-moz-range-track {
+  height: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+}
+.settings-page input[type="range"]::-moz-range-progress {
+  background: transparent;
+}
+.settings-page input[type="range"]::-moz-range-thumb {
+  inline-size: var(--space-3);
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--accent);
+}
+/* Beats the page-wide input focus line (styles.css, loaded later at equal weight) with the shared ring. */
+.settings-page input[type="range"]:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+  border-bottom: 0;
+}
+.settings-value {
+  min-width: 4ch;
+  font-variant-numeric: tabular-nums;
+}
 /* Reset shows on hover or keyboard focus of its row; it takes its room at rest, so nothing moves. It is
    faded out, not hidden, so Tab and Shift+Tab still reach it (a hidden control leaves the tab order). */
 .settings-row .settings-reset,

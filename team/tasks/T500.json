@@ -1,0 +1,67 @@
+{
+  "id": "T500",
+  "title": "MIY MY60g -- Docs for the pane-width rule and MY60f",
+  "description": "After T496-T499 are approved. Make the docs match the code (read each task's notes file MY59c.md, MY60f-a.md, MY60f-b.md, MY60f-c.md under docs/agent-work/2026-12-01-make-it-yours/notes and the code, not the plan). Lines known to be stale today: docs/user-guide.md:20 and :122 (1,100 px window rule -> 420 px per pane), :108 (dim 'number box' -> slider); docs/limitations.md:24 (narrow columns 'owner deciding' -> decided: refused by pane width, 420 px, decision 52), :50 ('Zoom in and Zoom out have no key by default'), :72 ('Some Page setup rows are not undo steps': remove or narrow to what is still true); docs/design-system.md:326 (1,100 px rule; add the slider control under the settings controls if the file lists controls); docs/architecture.md:113 (THIRD_PANE_MIN_WIDTH); docs/changelog.md:13 (wave 4 line); README.md:17 (third pane line only: the owner edits the rest of README himself). Also user-guide Actions / shortcuts lists for Cmd+= and Cmd+- and the Undo section for Page setup. UI dash separators are '--'. Plain English. grep docs/ README.md for '1,100', '1100', 'no key by default', 'number box', 'not undo steps' and fix every hit. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY60g.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T496",
+    "T497",
+    "T498",
+    "T499"
+  ],
+  "files": [
+    "docs/user-guide.md",
+    "docs/limitations.md",
+    "docs/design-system.md",
+    "docs/architecture.md",
+    "docs/changelog.md",
+    "README.md",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY60g.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-a4f6",
+  "created_at": "2026-12-03T20:25:16+00:00",
+  "claimed_at": "2026-12-03T21:08:16+00:00",
+  "updated_at": "2026-12-03T21:11:45+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-f37d",
+    "at": "2026-12-03T21:11:45+00:00",
+    "verdict": "approved",
+    "note": "APPROVED (docs only). Every changed sentence checked against code: MIN_PANE_WIDTH 420 + thirdPaneFits (src/split.ts:12,152), refuseThirdPane notice text (src/App.tsx:811-818), zoom Cmd+=/Cmd+- with yieldsKey (src/actions/defs/view.ts:16-21, src/shortcuts/store.ts:137), dim slider 0.1-0.6 step 0.05 default 0.35 (src/settings/defs/focus.ts:19-30, SettingRow.tsx:53), Page setup undo + header-text fold 1 s, no project redo (App.tsx:2321, src/undo/stack.ts). README only line 17. Left-alone hits judged right (design-system.md:173 toolbar table; wave 6 history). No claim about Cmd+Z on a Page setup checkbox (T502). Notes: 1,530 px assumes an even split; 220 px is an estimate; /t500_edit.py does not exist. Follow-up outside scope: docs/design-system.md:336 says ruler drag 'Cmd-Z does not undo it', stale since MY11. Details in notes/MY60g.md 'Opus review, 2026-12-03'."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T20:25:16+00:00",
+      "agent": "agent-a4f6",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T21:08:16+00:00",
+      "agent": "agent-5845",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T21:08:17+00:00",
+      "agent": "agent-5845",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T21:09:34+00:00",
+      "agent": "agent-5845",
+      "event": "review requested",
+      "note": "Docs only. Fixed stale pane-width, zoom-key, dim-slider and Page setup undo lines in docs/user-guide.md (:20 :84 :108 :122 :127), docs/limitations.md (:24 :50 :72), docs/design-system.md (:326), docs/architecture.md (:113), docs/changelog.md (:13), README.md (:17 only). Line-by-line before/after in docs/agent-work/2026-12-01-make-it-yours/notes/MY60g.md. design-system.md:173 '1100' row is a toolbar overflow width table, left alone. Wave 6 evidence lines mentioning 1100/1600 px resize checks left as history. No code or tests touched. Stray /t500_edit.py may exist at filesystem root (my mistake; cleanup rm was blocked by safety check; owner to delete by hand)."
+    },
+    {
+      "at": "2026-12-03T21:11:45+00:00",
+      "agent": "agent-f37d",
+      "event": "approved",
+      "note": "APPROVED (docs only). Every changed sentence checked against code: MIN_PANE_WIDTH 420 + thirdPaneFits (src/split.ts:12,152), refuseThirdPane notice text (src/App.tsx:811-818), zoom Cmd+=/Cmd+- with yieldsKey (src/actions/defs/view.ts:16-21, src/shortcuts/store.ts:137), dim slider 0.1-0.6 step 0.05 default 0.35 (src/settings/defs/focus.ts:19-30, SettingRow.tsx:53), Page setup undo + header-text fold 1 s, no project redo (App.tsx:2321, src/undo/stack.ts). README only line 17. Left-alone hits judged right (design-system.md:173 toolbar table; wave 6 history). No claim about Cmd+Z on a Page setup checkbox (T502). Notes: 1,530 px assumes an even split; 220 px is an estimate; /t500_edit.py does not exist. Follow-up outside scope: docs/design-system.md:336 says ruler drag 'Cmd-Z does not undo it', stale since MY11. Details in notes/MY60g.md 'Opus review, 2026-12-03'."
+    }
+  ]
+}

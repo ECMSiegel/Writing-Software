@@ -49,6 +49,26 @@ function NumberField({ label, value, min, max, step, set }: { label: string; val
   );
 }
 
+/** A slider (native range input, so arrows, Home and End work) with its value written beside it. */
+function RangeField({ label, value, min, max, step, set }: { label: string; value: unknown; min: number; max: number; step: number; set: (v: number) => void }) {
+  const places = (String(step).split(".")[1] ?? "").length;
+  const current = typeof value === "number" && Number.isFinite(value) ? value : min;
+  return (
+    <>
+      <input
+        type="range"
+        aria-label={label}
+        min={min}
+        max={max}
+        step={step}
+        value={current}
+        onChange={(e) => set(Number(Number(e.target.value).toFixed(places)))}
+      />
+      <span className="settings-value">{current.toFixed(places)}</span>
+    </>
+  );
+}
+
 /** The colour a default colour row stands for: the writing text colour for the caret, the system highlight for selection. */
 function colourInUse(id: string): string {
   const probe = document.createElement("span");
@@ -83,6 +103,8 @@ export function SettingRow({ def }: { def: SettingDef<any> }) {
         {control.unit && <span className="settings-unit row">{control.unit}</span>}
       </>
     );
+  } else if (control.kind === "range") {
+    field = <RangeField label={def.label} value={value} min={control.min} max={control.max} step={control.step} set={(v) => set(v)} />;
   } else if (control.kind === "colour") {
     field = <input type="color" aria-label={def.label} value={value ? String(value) : colourInUse(def.id)} onChange={(e) => set(e.target.value)} />;
   } else {

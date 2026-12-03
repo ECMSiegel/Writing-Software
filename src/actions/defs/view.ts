@@ -14,6 +14,8 @@ defineAction({ id: "toggleSidebar", label: "Toggle sidebar", group: "View", wher
 defineAction({ id: "toggleAppearance", label: "Switch light or dark", group: "View", where: "app", order: 40,
   defaultChord: { key: "l", meta: true, shift: true }, run: (ctx) => ctx.app.toggleAppearance() });
 defineAction({ id: "zoomIn", label: "Zoom in", group: "View", where: "editor", order: 50,
+  yieldsKey: true, defaultChord: { key: "=", meta: true },
   enabled: (ctx) => !!ctx.writer, run: (ctx) => ctx.writer?.zoomStep(1) });
 defineAction({ id: "zoomOut", label: "Zoom out", group: "View", where: "editor", order: 60,
+  yieldsKey: true, defaultChord: { key: "-", meta: true },
   enabled: (ctx) => !!ctx.writer, run: (ctx) => ctx.writer?.zoomStep(-1) });

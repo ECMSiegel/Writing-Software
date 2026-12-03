@@ -1,5 +1,9 @@
 # First milestone validation — October 14, 2026
 
+## Make it yours, waves 0-4 (2026-12-01 to 2026-12-03, CLAIMED)
+
+Per-task check output is in `docs/agent-work/2026-12-01-make-it-yours/notes/` (one `MYnn.md` per task, with fail-first logs beside them). The final validation record and hand-test sheet are written by task MY61 (`docs/agent-work/2026-12-01-make-it-yours/VALIDATION.md`); until it exists, this section is the only summary. Wave 4 (third pane) is Chromium-only so far. Nothing from these waves has been run in the native Mac app.
+
 ## Current status -- 2026-10-25 owner acceptance
 
 **Beta: all nine owner real-use gates passed, confirmed directly by the owner.** See [owner results](agent-work/2026-10-24-team-reconciliation/OWNER_TEST_RESULTS.md). Earlier dated statements below about pending owner testing or an unopened app describe the pre-acceptance state. Q001-Q004 were also resolved; the legacy PDF exporter remains, and signing/download distribution remains outside beta scope.

@@ -1,23 +1,30 @@
 import { useRef } from "react";
 
-/** The draggable line between the two split panes; ratio is the left pane's share. */
+/** A draggable line between two split panes; `position` is where it sits, as a share of the full width. */
 export function SplitDivider({
-  ratio,
-  onRatio,
+  position,
+  onPosition,
+  label = "Resize split view",
+  min = 25,
+  max = 75,
 }: {
-  ratio: number;
-  onRatio: (ratio: number) => void;
+  position: number;
+  onPosition: (position: number) => void;
+  label?: string;
+  /** Range in percent, for assistive tech. */
+  min?: number;
+  max?: number;
 }) {
   const dragging = useRef(false);
   return (
     <div
       className="split-divider"
       role="separator"
-      aria-label="Resize split view"
+      aria-label={label}
       aria-orientation="vertical"
-      aria-valuemin={25}
-      aria-valuemax={75}
-      aria-valuenow={Math.round(ratio * 100)}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={Math.round(position * 100)}
       tabIndex={0}
       onPointerDown={(event) => {
         event.preventDefault();
@@ -28,7 +35,7 @@ export function SplitDivider({
         const panes = event.currentTarget.parentElement;
         if (!dragging.current || !panes) return;
         const box = panes.getBoundingClientRect();
-        if (box.width > 0) onRatio((event.clientX - box.left) / box.width);
+        if (box.width > 0) onPosition((event.clientX - box.left) / box.width);
       }}
       onPointerUp={() => {
         dragging.current = false;
@@ -39,7 +46,7 @@ export function SplitDivider({
       onKeyDown={(event) => {
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
         event.preventDefault();
-        onRatio(ratio + (event.key === "ArrowLeft" ? -0.02 : 0.02));
+        onPosition(position + (event.key === "ArrowLeft" ? -0.02 : 0.02));
       }}
     />
   );

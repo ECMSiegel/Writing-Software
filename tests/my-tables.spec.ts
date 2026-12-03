@@ -87,10 +87,12 @@ test("dragging a column border sets that column's width and keeps it after reloa
   await createProject(page, "Column widths");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await insertTable(page);
-  const first = await center(page, ".ProseMirror table td", 0);
   await editor.locator("table td").first().click();
+  // Measured after the click: the click may scroll the page while it settles (gate T414 race).
+  const first = await center(page, ".ProseMirror table td", 0);
   const edge = first.box.x + first.box.width - 2;
   await page.mouse.move(edge, first.y);
+  await expect(editor).toHaveClass(/resize-cursor/);
   await page.mouse.down();
   await page.mouse.move(edge + 80, first.y, { steps: 8 });
   await page.mouse.up();

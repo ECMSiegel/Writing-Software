@@ -8,6 +8,7 @@ export type Control =
   | { kind: "toggle" }
   | { kind: "choice"; options: { value: string; label: string }[] }
   | { kind: "number"; min: number; max: number; step: number; unit?: string }
+  | { kind: "range"; min: number; max: number; step: number }
   | { kind: "colour" }
   | { kind: "text" }
   | { kind: "custom"; render: (p: { value: unknown; set: (v: unknown) => void }) => ReactNode };

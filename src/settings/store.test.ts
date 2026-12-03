@@ -11,6 +11,7 @@ import { appearance } from "./defs/appearance";
 import { sidebarFloating, sidebarHover, sidebarHidden } from "./defs/sidebar";
 import { focusMode, proseCheck } from "./defs/writing";
 import { reader } from "./defs/reader";
+import { focusDim } from "./defs/focus";
 import { asideWidth, documentSettings, pageLayout, rulerSide, rulerTop, splitRatio } from "./defs/page";
 import { noteNumbering, notePlacement } from "./defs/notes";
 import type { Project } from "../model";
@@ -218,5 +219,15 @@ describe("repair 1 (T349 review)", () => {
     expect(readSetting(interfaceFont)).toBe('Futura, "Avenir Next", -apple-system, BlinkMacSystemFont, sans-serif');
     use({ "folio.workspace.interfaceFont": "Georgia, serif" });
     expect(readSetting(interfaceFont)).toBe("Georgia, serif");
+  });
+});
+
+// MY60f: a range control is a slider with the same bounds and step as the number box it replaces.
+describe("range control kind (MY60f)", () => {
+  it("Dimmed text opacity is a range from 0.1 to 0.6 in steps of 0.05, default 0.35", () => {
+    expect(focusDim.control).toEqual({ kind: "range", min: 0.1, max: 0.6, step: 0.05 });
+    expect(focusDim.default).toBe(0.35);
+    expect(focusDim.parse(0.05)).toBe(0.1);
+    expect(focusDim.parse(0.9)).toBe(0.6);
   });
 });

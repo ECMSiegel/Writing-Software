@@ -1,0 +1,60 @@
+{
+  "id": "T499",
+  "title": "MIY MY60f-c -- Page setup changes are undo steps",
+  "description": "Owner answer (50). Spec: docs/agent-work/2026-12-01-make-it-yours/notes/MY60.md, paragraph 'MY60f'. Today the Page numbers rows in Page setup (Page numbers, Page header text, Different first page, Page number position) reach the project through onDocumentSettingsChange in src/App.tsx (about line 2313-2320), which calls mutate() WITHOUT an undo entry; ruler, margins and paper size go through onLayoutChange (about 2321-2360), which passes { label, undo: true } and coalesces by label ('Ruler drag' / 'Ruler key <time>'). Make the Page setup document-setting changes undo steps through the SAME path: mutate(..., undefined, { label, undo: true }), with a readable label, and typing in Page header text coalescing into ONE step (same label while typing, like ruler keys; read how pushUndo in src/history or wherever it lives joins entries). Scope: only the Page setup rows that call onDocumentSettingsChange from Page setup; first find every caller of onDocumentSettingsChange (Writer.tsx and Page setup component) and say in notes which become undo steps; if other callers exist (toolbar font, etc.) leave them as they are unless they are Page setup rows. No new undo stack. Keep the two guards (mountEpoch, current project id). Tests first, failing on today's code (tests/ e2e, find the Page setup spec: grep 'Page header text', 'Page number position'): Cmd+Z reverts a Page numbers toggle, a position change, and a whole typed header text in one step; Shift+Cmd+Z redoes; the undone value survives a reload (saved); undo after switching to another project never writes into that project. grep tests/ for the 'not undo steps' behaviour and fix what breaks. Do not edit docs/. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY60f-c.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [
+    "T496"
+  ],
+  "files": [
+    "src/App.tsx",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY60f-c.md",
+    "tests/my-page-setup-undo.spec.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-a4f6",
+  "created_at": "2026-12-03T20:25:15+00:00",
+  "claimed_at": "2026-12-03T20:52:12+00:00",
+  "updated_at": "2026-12-03T21:07:18+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-5e57",
+    "at": "2026-12-03T21:07:18+00:00",
+    "verdict": "approved",
+    "note": "APPROVE. Diff vs wave4b-base/T499/src/App.tsx is only onDocumentSettingsChange (App.tsx:2324-2333): mutate(..., undefined, {label, undo:true}), both guards kept; setup.tsx (Page numbers, Position) and PageHeaderRows (text, Different first page) are the only callers. Rulings: (1) No redo: ACCEPT as documented limitation. There is no project redo path: redo action (src/actions/defs/edit.ts:3-7) is editor-only, src/undo/stack.ts has no redo list; adding one is a new stack, out of scope. Docs task must update docs/limitations.md:72 (Page setup rows ARE now undo steps; say Shift+Cmd+Z does not redo project changes: ruler, margins, paper size, Page setup) and docs/user-guide.md:127 (drop \"neither are the Page numbers rows\"). (2) 1 s fold (FOLD_MS, direct continuation only): ACCEPT. (3) Saved writing: safe. undoLast restores entry.before only while project.revision === entry.after (stack.ts:67-70); every editor transaction mutates and bumps the revision, so typing after a Page setup change blocks the restore and clears the stack, never thrown away. Restore goes through mutate -> apply -> SaveQueue (test checks localStorage + reload). apply() clears the stack on project switch (App.tsx:672) plus the id check in undoLast. (4) Tests: fail log shows toBeChecked failing on old code; test 2 is a guard regression test (passes on old code too, acceptable). Reviewer run: my-page-setup-undo + hs8-page-numbers + sb-page-header 12/12 passed; tsc -b clean. Notes (not blocking): a) Cmd+Z while focus is still on the Page numbers / Different first page checkbox is skipped by the input guard (App.tsx:1166-1167, \"input\" matches checkboxes); undo works from the editor and the toolbar Undo button, same as margin fields today. b) Labels with JSON are internal (fold key only), never shown."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T20:25:15+00:00",
+      "agent": "agent-a4f6",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T20:52:12+00:00",
+      "agent": "agent-59e4",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T20:52:12+00:00",
+      "agent": "agent-59e4",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T21:04:32+00:00",
+      "agent": "agent-59e4",
+      "event": "review requested",
+      "note": "App.tsx onDocumentSettingsChange -> mutate(...,{label,undo:true}); header text fixed label folds typing. New tests/my-page-setup-undo.spec.ts failed first (toBeChecked after Cmd+Z), now 2 passed; my-undo/hs8/sb-page-header/my-settings-rows: 40 passed, 1 failed (800px Dimmed text opacity row height 36, dim slider task, not mine). tsc -b clean. Plan diff: no redo exists for project undo (editor-only), Shift+Cmd+Z not testable without new stack."
+    },
+    {
+      "at": "2026-12-03T21:07:18+00:00",
+      "agent": "agent-5e57",
+      "event": "approved",
+      "note": "APPROVE. Diff vs wave4b-base/T499/src/App.tsx is only onDocumentSettingsChange (App.tsx:2324-2333): mutate(..., undefined, {label, undo:true}), both guards kept; setup.tsx (Page numbers, Position) and PageHeaderRows (text, Different first page) are the only callers. Rulings: (1) No redo: ACCEPT as documented limitation. There is no project redo path: redo action (src/actions/defs/edit.ts:3-7) is editor-only, src/undo/stack.ts has no redo list; adding one is a new stack, out of scope. Docs task must update docs/limitations.md:72 (Page setup rows ARE now undo steps; say Shift+Cmd+Z does not redo project changes: ruler, margins, paper size, Page setup) and docs/user-guide.md:127 (drop \"neither are the Page numbers rows\"). (2) 1 s fold (FOLD_MS, direct continuation only): ACCEPT. (3) Saved writing: safe. undoLast restores entry.before only while project.revision === entry.after (stack.ts:67-70); every editor transaction mutates and bumps the revision, so typing after a Page setup change blocks the restore and clears the stack, never thrown away. Restore goes through mutate -> apply -> SaveQueue (test checks localStorage + reload). apply() clears the stack on project switch (App.tsx:672) plus the id check in undoLast. (4) Tests: fail log shows toBeChecked failing on old code; test 2 is a guard regression test (passes on old code too, acceptable). Reviewer run: my-page-setup-undo + hs8-page-numbers + sb-page-header 12/12 passed; tsc -b clean. Notes (not blocking): a) Cmd+Z while focus is still on the Page numbers / Different first page checkbox is skipped by the input guard (App.tsx:1166-1167, \"input\" matches checkboxes); undo works from the editor and the toolbar Undo button, same as margin fields today. b) Labels with JSON are internal (fold key only), never shown."
+    }
+  ]
+}

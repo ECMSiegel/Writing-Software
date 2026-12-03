@@ -1,0 +1,58 @@
+{
+  "id": "T502",
+  "title": "MIY MY60f-c2 -- Cmd+Z works with focus on a Page setup checkbox",
+  "description": "From the T499 Opus review (notes docs/agent-work/2026-12-01-make-it-yours/notes/MY60f-c.md). After T499, toggling Page numbers or Different first page and pressing Cmd+Z at once (focus still on the checkbox) does nothing, because the undo key handler in src/App.tsx (about lines 1160-1170, comment 'A text field outside the editor ... keeps its own undo') treats every input, checkboxes included, as a text field. Fix: that text-field check must not match non-text inputs (type checkbox, radio; check select and range too and say what you chose and why; the dim slider and ruler use role=slider / [data-toolbar-panel] which the next check handles). Text inputs such as Page header text keep their own undo. Smallest change, small Edit region of App.tsx only. Tests first, failing now: in tests/my-page-setup-undo.spec.ts, toggle Page numbers with a click and press Cmd+Z with focus still on the checkbox -> reverted; same for Different first page and the Position control if it is a select/radio; Page header text field still gets its own native undo while focused. Run tests/my-page-setup-undo.spec.ts, hs8-page-numbers, sb-page-header, my-undo through the slot; tsc once. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY60f-c2.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "src/App.tsx",
+    "tests/my-page-setup-undo.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY60f-c2.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-a4f6",
+  "created_at": "2026-12-03T21:07:45+00:00",
+  "claimed_at": "2026-12-03T21:08:18+00:00",
+  "updated_at": "2026-12-03T21:16:18+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-300e",
+    "at": "2026-12-03T21:16:18+00:00",
+    "verdict": "approved",
+    "note": "APPROVE. (1) Diff vs wave4b-base/T499 is exactly one hunk: the selector at src/App.tsx:1167; no stray edit from the failed sed. Spec diff is only the two new tests. (2) Outside [data-toolbar-panel] and explicit [role=\"slider\"] the handler still returns without acting (layoutTarget false), so Settings (its native range in SettingRow.tsx:59 has only an implicit slider role), find bar, Projects page and dialogs behave as before. Every explicit role=\"slider\" (TimeSlider.tsx:114, SideRuler.tsx:38, Writer.tsx:1503/1519/1540) is a div with no inputs inside. Inside toolbar panels the checkboxes now take project undo exactly as the panels' buttons already did; none of these controls has a native undo, so nothing native is swallowed. (3) No native <select> anywhere in src; Dropdown is a button+listbox. (4) text, number (margin fields), search, email, url, color, file and untyped inputs still match input:not(...) and keep their own undo. (5) Test 1 fails on old code at spec line 110 (reasoned: old check returned for the checkbox). Reruns: my-page-setup-undo 4/4 passed in slot 2; tsc -b clean.\nNotes (not blocking): (a) The header-field guard (spec ~line 127) cannot fail for the regression it guards: native undo and the project undo (header text is one coalesced step) both leave the value \"\" and focus in the field. A discriminating version passed on current code in my scratch run: uncheck Page numbers first, type in Page header text, press Cmd+Z twice, then expect Page numbers still unchecked (a project undo would reach the Page numbers step). Worth adopting when the spec is next touched. (b) The Position step of test 1 is not fail-first: the Dropdown trigger is a button, never caught by the old check. (c) Follow-up for the coordinator: the Prose check \"On\" checkbox (src/toolbar/groups/aids.tsx:30) is a view toggle, not an undo step; Cmd+Z with focus on it now undoes the newest typing and moves focus to the editor (checked in a scratch run). Same as a focused button in that panel already did before T502, so consistent, but someone might expect Cmd+Z to turn Prose check back off."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T21:07:45+00:00",
+      "agent": "agent-a4f6",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T21:08:18+00:00",
+      "agent": "agent-dd12",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T21:08:18+00:00",
+      "agent": "agent-dd12",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T21:11:48+00:00",
+      "agent": "agent-dd12",
+      "event": "review requested",
+      "note": "App.tsx guard no longer treats checkbox/radio/range/button/select as text fields. Fail-first: new focus test failed at toBeChecked on old code. Slot run: my-page-setup-undo, hs8-page-numbers, sb-page-header, my-undo = 30 passed. tsc -b clean. Notes in MY60f-c2.md."
+    },
+    {
+      "at": "2026-12-03T21:16:18+00:00",
+      "agent": "agent-300e",
+      "event": "approved",
+      "note": "APPROVE. (1) Diff vs wave4b-base/T499 is exactly one hunk: the selector at src/App.tsx:1167; no stray edit from the failed sed. Spec diff is only the two new tests. (2) Outside [data-toolbar-panel] and explicit [role=\"slider\"] the handler still returns without acting (layoutTarget false), so Settings (its native range in SettingRow.tsx:59 has only an implicit slider role), find bar, Projects page and dialogs behave as before. Every explicit role=\"slider\" (TimeSlider.tsx:114, SideRuler.tsx:38, Writer.tsx:1503/1519/1540) is a div with no inputs inside. Inside toolbar panels the checkboxes now take project undo exactly as the panels' buttons already did; none of these controls has a native undo, so nothing native is swallowed. (3) No native <select> anywhere in src; Dropdown is a button+listbox. (4) text, number (margin fields), search, email, url, color, file and untyped inputs still match input:not(...) and keep their own undo. (5) Test 1 fails on old code at spec line 110 (reasoned: old check returned for the checkbox). Reruns: my-page-setup-undo 4/4 passed in slot 2; tsc -b clean.\nNotes (not blocking): (a) The header-field guard (spec ~line 127) cannot fail for the regression it guards: native undo and the project undo (header text is one coalesced step) both leave the value \"\" and focus in the field. A discriminating version passed on current code in my scratch run: uncheck Page numbers first, type in Page header text, press Cmd+Z twice, then expect Page numbers still unchecked (a project undo would reach the Page numbers step). Worth adopting when the spec is next touched. (b) The Position step of test 1 is not fail-first: the Dropdown trigger is a button, never caught by the old check. (c) Follow-up for the coordinator: the Prose check \"On\" checkbox (src/toolbar/groups/aids.tsx:30) is a view toggle, not an undo step; Cmd+Z with focus on it now undoes the newest typing and moves focus to the editor (checked in a scratch run). Same as a focused button in that panel already did before T502, so consistent, but someone might expect Cmd+Z to turn Prose check back off."
+    }
+  ]
+}

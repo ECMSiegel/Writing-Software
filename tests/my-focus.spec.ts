@@ -39,6 +39,44 @@ test("the Focus mode rows are on the Writing tab with today's defaults", async (
   await expect(panel.getByLabel("Hide the footer")).not.toBeChecked();
 });
 
+// MY60f: Dimmed text opacity is a slider (0.1 to 0.6, step 0.05) with its value shown as text.
+test("Dimmed text opacity is a slider: arrows and Home/End move it, the value shows, the editor follows, Reset gives 0.35", async ({ page }) => {
+  const editor = await start(page, "Focus slider");
+  await writingTab(page);
+  const panel = page.getByRole("tabpanel");
+  const slider = panel.getByLabel("Dimmed text opacity");
+  await expect(slider).toHaveAttribute("type", "range");
+  await expect(slider).toHaveAttribute("min", "0.1");
+  await expect(slider).toHaveAttribute("max", "0.6");
+  await expect(slider).toHaveAttribute("step", "0.05");
+  await expect(slider).toHaveValue("0.35");
+  const row = page.locator('[data-setting="focus.dim"]');
+  await expect(row).toContainText("0.35");
+  await slider.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(slider).toHaveValue("0.4");
+  // Keyboard focus draws the shared focus ring around the slider, not the page-wide 1 px line under inputs.
+  const ring = await slider.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { matches: el.matches(":focus-visible"), outline: `${s.outlineStyle} ${s.outlineWidth}`, borderBottom: s.borderBottomWidth };
+  });
+  expect(ring).toEqual({ matches: true, outline: "solid 2px", borderBottom: "0px" });
+  await expect(row).toContainText("0.4");
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--focus-dim"))).toBe("0.4");
+  await page.keyboard.press("End");
+  await expect(slider).toHaveValue("0.6");
+  await page.keyboard.press("Home");
+  await expect(slider).toHaveValue("0.1");
+  await row.getByRole("button", { name: "Reset" }).click();
+  await expect(slider).toHaveValue("0.35");
+  await closeSettings(page);
+  // Caret at the end of the last paragraph, so the first paragraph is the dimmed one.
+  await editor.locator("p").nth(1).click();
+  await editor.press("ControlOrMeta+End");
+  await focusOn(page);
+  await expect.poll(() => editor.locator("p").nth(0).evaluate((el) => getComputedStyle(el).opacity)).toBe("0.35");
+});
+
 test("sentence mode dims the other sentences; a stronger dim shows in the style; both are live", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("folio.workspace.settings", JSON.stringify({ "focus.unit": "sentence", "focus.dim": 0.2 }));
@@ -185,5 +223,38 @@ for (const scheme of ["light", "dark"] as const) {
     await page.getByRole("option", { name: "Go to Read", exact: true }).click();
     await expect(page.locator(".sidebar-shell").first()).toBeVisible();
     await page.screenshot({ path: `${process.env.MY39_SHOTS}/read-sidebar-shown-${scheme}.png` });
+  });
+}
+
+// MY60f-b screenshots for the reviewer (only when MY_SHOTS is set): the Focus mode rows, light and dark, at 1440 and 900 px.
+for (const width of [1440, 900] as const) {
+  for (const scheme of ["light", "dark"] as const) {
+    test(`focus slider screenshots ${width} ${scheme}`, async ({ page }) => {
+      test.skip(!process.env.MY_SHOTS, "set MY_SHOTS=<folder>");
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await start(page, `Focus slider shots ${width} ${scheme}`);
+      await writingTab(page);
+      const row = page.locator('[data-setting="focus.dim"]');
+      await row.scrollIntoViewIfNeeded();
+      await expect(row).toBeVisible();
+      await page.screenshot({ path: `${process.env.MY_SHOTS}/focus-dim-slider-${width}-${scheme}.png` });
+    });
+  }
+}
+// MY60f-b repair 1: the slider with keyboard focus (focus ring), light and dark, at 1440 px.
+for (const scheme of ["light", "dark"] as const) {
+  test(`focus slider keyboard-focused screenshot ${scheme}`, async ({ page }) => {
+    test.skip(!process.env.MY_SHOTS, "set MY_SHOTS=<folder>");
+    await page.emulateMedia({ colorScheme: scheme });
+    await start(page, `Focus slider focused ${scheme}`);
+    await writingTab(page);
+    const row = page.locator('[data-setting="focus.dim"]');
+    await row.scrollIntoViewIfNeeded();
+    const slider = page.getByRole("tabpanel").getByLabel("Dimmed text opacity");
+    await slider.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(slider).toHaveValue("0.4");
+    await page.screenshot({ path: `${process.env.MY_SHOTS}/focus-dim-slider-focused-${scheme}.png` });
   });
 }

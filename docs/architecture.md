@@ -1,6 +1,6 @@
 # Personal Word architecture
 
-A single-writer, Mac-first desktop application. Tauri 2 hosts React/TypeScript and Tiptap 3 (ProseMirror). Rust owns SQLite and file access. No network service, accounts, or AI. The one outbound request is the opt-in citation lookup: when the writer clicks Look up, the typed DOI, ISBN, or web address is sent to Crossref, Open Library, or that website (natively through the `lookup_fetch` Rust command: http/https only, 12 s timeout, 3 MB cap). The browser development preview uses explicitly labeled browser storage, still one whole-project blob per save; it is not desktop persistence.
+A single-writer, Mac-first desktop application. Tauri 2 hosts React/TypeScript and Tiptap 3 (ProseMirror). Rust owns SQLite and file access. No network service, accounts, or AI. There are two outbound requests, both started by the writer: the citation lookup, when the writer clicks Look up, sends the typed DOI, ISBN, or web address to Crossref, Open Library, or that website (natively through the `lookup_fetch` Rust command: http/https only, 12 s timeout, 3 MB cap); and the update check, when the writer presses Check for updates, asks the GitHub releases API for the latest release (`src/updates/check.ts`). The browser development preview uses explicitly labeled browser storage, still one whole-project blob per save; it is not desktop persistence.
 
 ## Boundaries
 
@@ -93,6 +93,24 @@ Opening a project still loads and validates every entry (about 45 ms of Rust for
 
 - https://v2.tauri.app/start/prerequisites/
 - https://tiptap.dev/docs/editor/getting-started/install/react
+
+## Make it yours (waves 0-4, 2026-12-01 to 2026-12-03)
+
+Shared lists that features plug into, so a new setting, action or dialog is one file rather than an edit to `App.tsx`:
+
+- **Settings.** Each setting is declared in `src/settings/defs/*.ts`; `src/settings/store.ts` reads them. A setting's default reproduces the behaviour before it existed. The settings page is tabs (`src/settings/SettingsPage.tsx`).
+- **Actions.** Each action is declared in `src/actions/defs/*.ts`; `src/actions/registry.ts` lists them. The command palette, menus, shortcuts and the Projects page read this one list.
+- **Dialogs and panels.** `src/app/overlays.ts` (`defineOverlay`) registers one overlay per file in `src/app/overlays/*.tsx`; `App.tsx` renders them all once.
+- **Looks.** The built-in looks (`BUILT_IN_LOOKS`) are defined in `src/looks/builtin.ts` and re-exported by `src/looks/looks.ts`, which holds the look types, custom looks and `applyLook`, which sets inline custom properties after the appearance is applied. The chosen look is setting `look.id`.
+- **Undo.** `src/undo/stack.ts` keeps the last 20 project changes made through `ctx.mutate(..., {undo: true})`; each restores the project as it was, with a new revision.
+- **Projects-page properties.** `src/library/properties.ts` holds the logic and the `properties` field of `src/library/folders.ts` stores the column definitions. They are optional fields in `library.json`, which stays at version 1.
+
+New native features in this plan are one Rust file each in `src-tauri/src/`: `appicon.rs`, `backup.rs`, `dock.rs`, `health.rs`, `menu.rs`, `peek.rs`, `search.rs`, `shell.rs`, `sources.rs` and `trash.rs`, each with a wrapper of the same name in `src/native/` that the browser preview answers without the Mac app; `quit.rs` (the Dock and log-out quit answer, beside the save on quit in `lib.rs`) has none. `src/native/links.ts` reads `personalword://` links and has no Rust file of its own. Older native files such as `fonts.rs`, `lookup.rs` and `zotero.rs` predate the plan and have no `src/native/` wrapper.
+- **Dock and window (MY54b).** `dock.rs` keeps the Dock icon's recent-projects list and a fallback that shows the window 1.5 s after launch if the page has not shown it. The window starts hidden (`"visible": false` in `tauri.conf.json`); `src/app/overlays/WindowState.tsx` places it and then shows it.
+- **Sources from this folder (MY49b).** The `folder_sources` command returns `{projects, skipped}`: a sibling project that cannot be read is named in `skipped` and never hides the others.
+- **Page footer (MY51).** Footer text, the number style and the end of front matter live in `documentSettings` (`pageFooterText`, `pageNumberStyle` "n" or "n-of-total", `frontMatterEnd`, in `src/research/types.ts`); their setting ids stay `page.*`. A template's `frontMatterEnd` names a section id, so a new project made from it starts with no front matter.
+
+Split view: `src/split.ts` models up to three panes (`Split`, `MAX_PANES`, `MIN_PANE_WIDTH` = 420 px, `thirdPaneFits`). `refuseThirdPane` in `src/App.tsx` measures the pane area, sidebar excluded, before a third pane opens. `src/App.tsx` renders the panes from one keyed list so a pane keeps its editor, undo history and scroll when another opens or closes.
 
 ## Expanded workspace (October 2026)
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { Editor } from "@tiptap/react";
 import type { Transaction } from "@tiptap/pm/state";
 import { invoke } from "@tauri-apps/api/core";
@@ -45,13 +45,19 @@ import { FLOAT_GAP, useMarginFit } from "./components/floating";
 import { CitationCard } from "./research/CitationCard";
 import {
   activeOf,
-  closeRight,
-  focusSide,
+  canClose,
+  closePane,
+  focusPane,
   openBeside,
   pdfHolderIds,
   prune,
   select,
-  type Side,
+  setDivider,
+  shares,
+  MIN_PANE_WIDTH,
+  thirdPaneFits,
+  wouldAddPane,
+  type PaneContent,
   type Split,
 } from "./split";
 import { goalStatus, goalWords, goalDate, goalBaselineKey } from "./goals";
@@ -164,6 +170,10 @@ function researchPdfHolderIds(p: Project): string[] {
 function standalonePdfSource(pdf: ResearchPdf | undefined): Source | undefined {
   return pdf ? { id: pdf.id, kind: "book", title: "", authors: [], pdf: { assetId: pdf.assetId, name: pdf.name, byteLength: pdf.byteLength } } : undefined;
 }
+/** What each pane is called (its data-side and its labels), left to right. */
+type PaneName = "left" | "middle" | "right";
+const paneNames = (count: number): PaneName[] => (count >= 3 ? ["left", "middle", "right"] : ["left", "right"]);
+const ONE_PAGE = { current: 1, total: 1 };
 /** Selects the footnote marker with this id in the editor, scrolled into view. */
 function selectFootnoteMarker(editor: Editor, footnoteId: string) {
   let at = -1;
@@ -361,21 +371,22 @@ export default function App() {
       editor.chain().focus().setTextSelection(range).scrollIntoView().run();
     }
   }, []);
-  // Split view: two Writers register here; editorRef follows the focused pane.
+  // Split view: up to three Writers register here, by the entry each shows (a pane keeps its
+  // editor when another pane opens or closes); editorRef follows the focused pane.
   const [split, setSplit] = useState<Split | null>(null);
   const splitRef = useRef<Split | null>(null);
   splitRef.current = split;
   const [splitRatio, setSplitRatio] = useSetting(splitRatioSetting);
   const [splitToolbar, setSplitToolbar] = useState<HTMLElement | null>(null);
-  const paneEditors = useRef<Record<Side, Editor | null>>({ left: null, right: null });
-  const focusedSide = useRef<Side>("left");
+  const paneEditors = useRef<Record<string, Editor | null>>({});
+  const focusedEntry = useRef("");
   // After an undo remounts the editors, the pane the person pressed Cmd+Z in gets focus back.
-  const pendingUndoFocus = useRef<{ side: Side; pos: number } | null>(null);
+  const pendingUndoFocus = useRef<{ id: string; pos: number } | null>(null);
   const registerEditor = useCallback(
-    (side: Side, editor: Editor | null) => {
-      paneEditors.current[side] = editor;
-      if (side === focusedSide.current) editorReady(editor);
-      if (editor && pendingUndoFocus.current?.side === side) {
+    (id: string, editor: Editor | null) => {
+      paneEditors.current[id] = editor;
+      if (id === focusedEntry.current) editorReady(editor);
+      if (editor && pendingUndoFocus.current?.id === id) {
         const { pos } = pendingUndoFocus.current;
         pendingUndoFocus.current = null;
         requestAnimationFrame(() => {
@@ -385,12 +396,21 @@ export default function App() {
     },
     [editorReady],
   );
-  const registerLeft = useCallback((e: Editor | null) => registerEditor("left", e), [registerEditor]);
-  const registerRight = useCallback((e: Editor | null) => registerEditor("right", e), [registerEditor]);
   // The open writers' commands, so the palette can run editor actions. The focused pane's are used.
-  const paneWriters = useRef<Record<Side, WriterCommands | null>>({ left: null, right: null });
-  const writerLeft = useCallback((c: WriterCommands | null) => { paneWriters.current.left = c; }, []);
-  const writerRight = useCallback((c: WriterCommands | null) => { paneWriters.current.right = c; }, []);
+  const paneWriters = useRef<Record<string, WriterCommands | null>>({});
+  // One callback per entry, kept so a Writer is not told its callback changed on every render.
+  const paneCallbacks = useRef(new Map<string, { editor: (e: Editor | null) => void; writer: (c: WriterCommands | null) => void }>());
+  const callbacksFor = (id: string) => {
+    let found = paneCallbacks.current.get(id);
+    if (!found) {
+      found = {
+        editor: (e) => registerEditor(id, e),
+        writer: (c) => { paneWriters.current[id] = c; },
+      };
+      paneCallbacks.current.set(id, found);
+    }
+    return found;
+  };
   const [tabs, setTabs] = useState<{ id: string; title: string }[]>(() =>
     readSetting(launchSetting) === "tabs" ? readTabs<{ id: string; title: string }>() : [],
   );
@@ -603,10 +623,8 @@ export default function App() {
   activeRef.current = active;
   const [mode, setMode] = useState<"write" | "read">("write");
   const [status, setStatus] = useState<SaveStatus>({ state: "saved" });
-  const [pageStatus, setPageStatus] = useState<Record<Side, { current: number; total: number }>>({
-    left: { current: 1, total: 1 },
-    right: { current: 1, total: 1 },
-  });
+  // Page status of each open pane, by the entry it shows.
+  const [pageStatus, setPageStatus] = useState<Record<string, { current: number; total: number }>>({});
   const [storedAsideWidth, setAsideWidth] = useSetting(asideWidthSetting);
   const asideWidth = clampAside(storedAsideWidth);
   const [error, setError] = useState("");
@@ -693,7 +711,7 @@ export default function App() {
         // renames, comments, footnote text) never remount, so focus and the editor's own undo stay.
         if (!edit) {
           const open = splitRef.current;
-          const shown = open ? [open.left, ...(open.right.kind === "entry" ? [open.right.id] : [])] : [activeRef.current];
+          const shown = open ? open.panes.flatMap((pane) => (pane.kind === "entry" ? [pane.id] : [])) : [activeRef.current];
           const stale = shown.some((id) => {
             const before = p.entries.find((e) => e.id === id);
             if (!before) return false;
@@ -724,9 +742,12 @@ export default function App() {
     // An undo can remove the section that was open (undoing a split): move to one that still exists.
     setActive((a) => current.current?.entries.some((e) => e.id === a) ? a : (current.current?.order[0] ?? ""));
     if (!contentChanged) return;
-    const side = (["left", "right"] as Side[]).find((s) => paneEditors.current[s]?.view.hasFocus());
-    const focused = side ? paneEditors.current[side] : null;
-    pendingUndoFocus.current = side && focused ? { side, pos: focused.state.selection.from } : null;
+    const id = Object.keys(paneEditors.current).find((key) => {
+      const editor = paneEditors.current[key];
+      return editor && !editor.isDestroyed && editor.view.hasFocus();
+    });
+    const focused = id ? paneEditors.current[id] : null;
+    pendingUndoFocus.current = id && focused ? { id, pos: focused.state.selection.from } : null;
     remountEditors();
   }), []);
   const notifyUndo = (text: string) => {
@@ -783,8 +804,23 @@ export default function App() {
       },
     }));
   });
+  // A third pane needs room: every pane of the new split must be at least MIN_PANE_WIDTH wide,
+  // measured as the room the panes will have after the open (no sidebar). Otherwise it is refused with a notice.
+  // The workspace is there in every view (Comments and Read too, where .split-panes is not), and both
+  // callers close the Research or Fragments aside, so its width and its resizer's count as pane room.
+  const refuseThirdPane = (target: PaneContent) => {
+    const open = splitRef.current;
+    if (!open || open.panes.length < 2 || !wouldAddPane(open, target)) return false;
+    const workspace = workspaceRef.current?.getBoundingClientRect();
+    const aside = document.querySelector<HTMLElement>(".research-aside")?.getBoundingClientRect();
+    const container = workspace ? (aside?.right ?? workspace.right) - workspace.left : window.innerWidth;
+    if (thirdPaneFits(open, container)) return false;
+    setNotice(`A third pane needs at least ${MIN_PANE_WIDTH} px for each pane.`);
+    return true;
+  };
   const openPdfBeside = (sourceId: string) => {
-    const opened = openBeside(splitRef.current, active, { kind: "pdf", sourceId });
+    if (refuseThirdPane({ kind: "pdf", sourceId })) return;
+    const opened = openBeside(splitRef.current, active, { kind: "pdf", sourceId }, splitRatio);
     if (opened) changeSplit(opened);
     setDestination("manuscript");
     setMode("write");
@@ -1128,7 +1164,7 @@ export default function App() {
       const editorTarget = event.target instanceof Node && editorRef.current?.view.dom.contains(event.target);
       // A text field outside the editor (a toolbar panel's "Page header text") keeps its own undo.
       if (!editorTarget && event.target instanceof Element &&
-        event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
+        event.target.closest('input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"]), textarea, [contenteditable]:not([contenteditable="false"])')) return;
       const layoutTarget = event.target instanceof Element &&
         !!event.target.closest('[role="slider"], [data-toolbar-panel]');
       const stackCanUndo = canUndo(current.current?.id, current.current?.revision);
@@ -1176,12 +1212,17 @@ export default function App() {
   useEffect(() => {
     if (project) saveSplit(project.id, split);
   }, [split, project?.id]);
-  // A pdf pane whose source lost its pdf (or was removed) closes; the left entry stays open.
+  // A pane whose section is gone (an undone split, a merge, a deletion) or whose source lost its pdf
+  // closes; the other panes stay open, and active follows the pane that is left on screen.
   useEffect(() => {
-    if (!project || !split || split.right.kind !== "pdf") return;
-    if (prune(split, project.entries.map((e) => e.id), researchPdfHolderIds(project))) return;
-    splitRef.current = null;
-    setSplit(null);
+    if (!project || !split) return;
+    const ids = project.entries.map((e) => e.id);
+    const pruned = prune(split, ids, split.panes.some((pane) => pane.kind === "pdf") ? researchPdfHolderIds(project) : []);
+    if (pruned === split) return;
+    const survivor = survivingEntry(split, pruned, (id) => !ids.includes(id));
+    splitRef.current = pruned;
+    setSplit(pruned);
+    if (survivor) setActive(survivor);
   }, [project, split]);
   // While split is set, active is always the focused pane's entry.
   const changeSplit = (next: Split | null) => {
@@ -1196,10 +1237,28 @@ export default function App() {
     if (open) changeSplit(select(open, id));
     else setActive(id);
   };
-  const closeSplit = () => {
+  // Closes one pane; the others keep their documents, undo history and scroll position.
+  // A divider moved: its two neighbours trade width. With two panes the first divider also sets the
+  // global ratio, which seeds the next split that opens.
+  const resizePanes = (index: number, position: number) => {
+    const open = splitRef.current;
+    if (!open) return;
+    const next = setDivider(open, index, position);
+    if (next.ratios.every((ratio, i) => ratio === open.ratios[i])) return;
+    splitRef.current = next;
+    setSplit(next);
+    if (next.panes.length === 2) setSplitRatio(next.ratios[0]);
+  };
+  // After entries vanish: the entry still open in the panes that survive ("" with no split).
+  const survivingEntry = (open: Split | null, pruned: Split | null, gone: (id: string) => boolean) =>
+    !open ? "" : pruned ? activeOf(pruned) : open.panes.flatMap((pane) => (pane.kind === "entry" && !gone(pane.id) ? [pane.id] : []))[0] ?? "";
+  const closeSplitPane = (index: number) => {
     if (!split) return;
-    setActive(closeRight(split));
-    setSplit(null);
+    const closed = closePane(split, index);
+    if (closed.split === split) return;
+    splitRef.current = closed.split;
+    setSplit(closed.split);
+    setActive(closed.active);
   };
   // Sidebar navigation: a plain click opens the entry in the focused pane;
   // Cmd/Ctrl+click or the row's open-beside button opens it in the pane last
@@ -1207,7 +1266,8 @@ export default function App() {
   const selectEntry = (id: string, beside?: boolean) => {
     let next = id;
     if (beside) {
-      const opened = openBeside(split, active, { kind: "entry", id });
+      if (refuseThirdPane({ kind: "entry", id })) return;
+      const opened = openBeside(split, active, { kind: "entry", id }, splitRatio);
       if (opened !== split) changeSplit(opened);
       next = opened ? activeOf(opened) : active;
     } else openEntry(id);
@@ -1221,19 +1281,12 @@ export default function App() {
   // The live editor showing this entry in either pane, else null. Writes to an
   // open entry must go through it, or its next save overwrites them.
   const editorFor = (entryId: string): Editor | null => {
-    // Same resolution as the render: a split that does not draw two panes
-    // has only the single (left) Writer.
-    const shown = splitPanes?.split;
-    const side: Side | null = shown
-      ? shown.left === entryId
-        ? "left"
-        : shown.right.kind === "entry" && shown.right.id === entryId
-          ? "right"
-          : null
-      : active === entryId
-        ? "left"
-        : null;
-    const editor = side ? paneEditors.current[side] : null;
+    // Same resolution as the render: a split that does not draw all its panes
+    // has only the single Writer.
+    const shown = splitOn && split
+      ? split.panes.some((pane) => pane.kind === "entry" && pane.id === entryId)
+      : active === entryId;
+    const editor = shown ? paneEditors.current[entryId] : null;
     return editor && !editor.isDestroyed ? editor : null;
   };
   // Research "Go to": show the footnote's section beside or in place of the
@@ -1321,11 +1374,7 @@ export default function App() {
     // A split showing the deleted entry closes; the other pane's entry stays open.
     const open = splitRef.current;
     const pruned = prune(open, p.entries.map((x) => x.id), researchPdfHolderIds(p));
-    const survivor = open && !pruned
-      ? open.left !== e.id
-        ? open.left
-        : open.right.kind === "entry" && open.right.id !== e.id ? open.right.id : ""
-      : "";
+    const survivor = survivingEntry(open, pruned, (id) => id === e.id);
     splitRef.current = pruned;
     setSplit(pruned);
     if (active === e.id) setActive(survivor || p.order[0] || p.entries[0]?.id || "");
@@ -1356,11 +1405,7 @@ export default function App() {
     // A split showing a deleted entry closes; a surviving pane stays open.
     const open = splitRef.current;
     const pruned = prune(open, p.entries.map((x) => x.id), researchPdfHolderIds(p));
-    const survivor = open && !pruned
-      ? !ids.has(open.left)
-        ? open.left
-        : open.right.kind === "entry" && !ids.has(open.right.id) ? open.right.id : ""
-      : "";
+    const survivor = survivingEntry(open, pruned, (id) => ids.has(id));
     splitRef.current = pruned;
     setSplit(pruned);
     if (ids.has(activeRef.current)) setActive(survivor || p.order[0] || p.entries[0]?.id || "");
@@ -2156,13 +2201,13 @@ export default function App() {
                   {goals.daysLeft !== undefined && <span className="goal-deadline">{goals.daysLeft} {goals.daysLeft === 1 ? "day" : "days"} left{goals.perDayNeeded !== undefined ? `, ${goals.perDayNeeded.toLocaleString()} a day` : ""}</span>}
                 </span>
   );
-  const paneFooter = (entry: Entry, side: "left" | "right") => (
+  const paneFooter = (entry: Entry, side: PaneName, first: boolean) => (
     <PaneFooter
       side={side}
-      status={project?.pageLayout?.mode === "pages" ? pageStatus[side] : undefined}
+      status={project?.pageLayout?.mode === "pages" ? pageStatus[entry.id] ?? ONE_PAGE : undefined}
       words={words(entry.text)}
       characters={entry.text.length}
-      goals={side === "left" && hasGoals ? goalsNode : undefined}
+      goals={first && hasGoals ? goalsNode : undefined}
       items={footerChoice}
       sessionWords={sessionWordsOf(project)}
     />
@@ -2190,7 +2235,8 @@ export default function App() {
       return { ...p, goals: Object.keys(next).length ? next : undefined };
     });
   };
-  const renderWriter = (entry: Entry, side: Side, inSplit = false) => {
+  // `pane` is set for a writer inside the split: its place from the left and how many panes there are.
+  const renderWriter = (entry: Entry, pane?: { index: number; count: number }) => {
     const mountEpoch = editorEpoch;
     return project && (
       <Writer
@@ -2275,10 +2321,16 @@ export default function App() {
         onDocumentSettingsChange={(patch) => {
           if (mountEpoch !== editorEpochRef.current) return;
           if (current.current?.id !== project.id) return;
+          // Every caller is a Page setup row (Page numbers, Page header text, Different first page,
+          // Position): each is one undo step. Typing in Page header text keeps one label, so the
+          // undo stack folds the keystrokes into a single step.
+          const label = "pageHeaderText" in patch
+            ? "Page header text"
+            : `Page setup: ${Object.keys(patch).join(", ")} ${JSON.stringify(patch)}`;
           mutate((p) => ({
             ...p,
             documentSettings: { ...p.documentSettings, ...patch },
-          }));
+          }), undefined, { label, undo: true });
         }}
         onLayoutChange={(pageLayout, exported) => {
           if (mountEpoch !== editorEpochRef.current) return;
@@ -2321,8 +2373,8 @@ export default function App() {
             { label, undo: changed.some((key) => key !== "mode" && key !== "zoom") },
           );
         }}
-        onEditorReady={side === "left" ? registerLeft : registerRight}
-        onWriterCommands={side === "left" ? writerLeft : writerRight}
+        onEditorReady={callbacksFor(entry.id).editor}
+        onWriterCommands={callbacksFor(entry.id).writer}
         onSelectionChange={reattachment ? (editor) => {
           const { from, to, empty } = editor.state.selection;
           const hasText = !empty && !!editor.state.doc.textBetween(from, to, "\n");
@@ -2362,47 +2414,41 @@ export default function App() {
         onComment={() => addAnnotation("comment")}
         onPageStatus={(s) =>
           setPageStatus((prev) =>
-            prev[side].current === s.current && prev[side].total === s.total
+            prev[entry.id]?.current === s.current && prev[entry.id]?.total === s.total
               ? prev
-              : { ...prev, [side]: s },
+              : { ...prev, [entry.id]: s },
           )
         }
         header={
-          inSplit ? undefined : entry.origin ? (
+          pane ? undefined : entry.origin ? (
             <p className="origin">
               Kept from “{entry.origin.sectionTitle}” --{" "}
               {new Date(entry.origin.removedAt).toLocaleDateString()}
             </p>
           ) : undefined
         }
-        editorLabel={side === "right" ? "Writing editor, right pane" : undefined}
-        showToolbar={side === focusedPane}
-        toolbarTarget={split && splitLeft ? splitToolbar : undefined}
+        editorLabel={pane && pane.index > 0 ? `Writing editor, ${paneNames(pane.count)[pane.index]} pane` : undefined}
+        showToolbar={!pane || entry.id === focusedEntryId}
+        toolbarTarget={splitOn ? splitToolbar : undefined}
       />
     );
   };
-  // Split view panes, resolved from the split state; a missing entry falls back to one pane.
-  const splitLeft = split && project?.entries.find((e) => e.id === split.left);
-  const splitRightId = split?.right.kind === "entry" ? split.right.id : undefined;
-  const splitRight = splitRightId ? project?.entries.find((e) => e.id === splitRightId) : undefined;
-  const splitPdfSourceId = split?.right.kind === "pdf" ? split.right.sourceId : undefined;
-  const splitPdfSource = splitPdfSourceId
-    ? project?.research?.sources.find((source) => source.id === splitPdfSourceId) ??
-      standalonePdfSource(project?.research?.pdfs?.find((pdf) => pdf.id === splitPdfSourceId))
-    : undefined;
-  const splitPanes =
-    split && splitLeft && splitRight
-      ? { split, focused: split.focused, left: splitLeft, right: splitRight }
-      : null;
-  const focusedPane: Side = splitPanes ? splitPanes.focused : "left";
-  // What the sidebar lights (wave 4 B1): what is on screen -- both drawn split
-  // panes (same test as the render: split && splitLeft; a PDF pane as its
-  // `pdf:<sourceId>` row), else the main pane's entry; nothing on a destination page.
+  // Split view panes, resolved from the split state; a pane whose entry is missing falls back to one pane.
+  const splitSources = (content: PaneContent) =>
+    content.kind === "pdf"
+      ? project?.research?.sources.find((source) => source.id === content.sourceId) ??
+        standalonePdfSource(project?.research?.pdfs?.find((pdf) => pdf.id === content.sourceId))
+      : undefined;
+  const splitOn = !!split && !!project && split.panes.every((pane) => pane.kind === "pdf" || project.entries.some((e) => e.id === pane.id));
+  // The entry whose pane has focus (the single pane's entry with no split).
+  const focusedEntryId = splitOn && split ? activeOf(split) : active;
+  // What the sidebar lights (wave 4 B1): what is on screen -- every drawn split
+  // pane (a PDF pane as its `pdf:<sourceId>` row), else the main pane's entry;
+  // nothing on a destination page.
   const openIds = new Set<string>();
   if (writing) {
-    if (split && splitLeft) {
-      openIds.add(split.left);
-      openIds.add(split.right.kind === "entry" ? split.right.id : `pdf:${split.right.sourceId}`);
+    if (splitOn && split) {
+      for (const pane of split.panes) openIds.add(pane.kind === "entry" ? pane.id : `pdf:${pane.sourceId}`);
     } else if (active) openIds.add(active);
   }
   // Scrollspy lines (R1): in Read mode the sidebar line of the section being read is
@@ -2415,7 +2461,7 @@ export default function App() {
   // as the reader moves through the section (Read mode). `.writer-scroll` is the element
   // that scrolls in every layout (measured; see scrollspy.ts).
   const writeScroller = () =>
-    document.querySelector<HTMLElement>(`.split-pane[data-side="${focusedPane}"] .writer-scroll`) ??
+    document.querySelector<HTMLElement>(`.split-pane[data-focused] .writer-scroll`) ??
     document.querySelector<HTMLElement>(".writer-scroll");
   const writeProgress = useWriteProgress(writing, writeScroller);
   const spyProgress = mode === "read" ? readSpy.progress : writeProgress;
@@ -2443,11 +2489,11 @@ export default function App() {
       onDone: () => cancelReadScroll.current(),
     });
   };
-  focusedSide.current = focusedPane;
+  focusedEntry.current = focusedEntryId;
   useEffect(() => {
-    const editor = paneEditors.current[focusedPane];
+    const editor = paneEditors.current[focusedEntryId] ?? null;
     if (editorRef.current !== editor) editorReady(editor);
-  }, [focusedPane, editorReady]);
+  }, [focusedEntryId, editorReady]);
   // Floating sidebar (wave 5 C2, consumed by C3): measure the room beside the
   // document column with C1's useMarginFit, and pass the left fit + vertical
   // extent down. Read mode, page view and split view feed the context; a
@@ -2620,7 +2666,7 @@ export default function App() {
     get project() { return current.current ?? project; },
     get activeEntryId() { return activeRef.current; },
     get editor() { return editorRef.current; },
-    get writer() { return paneWriters.current[focusedSide.current] ?? paneWriters.current.left ?? undefined; },
+    get writer() { return paneWriters.current[focusedEntry.current] ?? undefined; },
     onProjects: !project,
     mutate: (change, opts) => mutate(change, undefined, opts),
     select: (entryId) => selectEntry(entryId),
@@ -3408,7 +3454,7 @@ export default function App() {
                   )}
                 </div>
               ) : item ? (
-                <div className={"editor-area" + (split && splitLeft ? " is-split" : "")}>
+                <div className={"editor-area" + (splitOn ? " is-split" : "")}>
                   {reattachment?.projectId === project.id && reattachment.entryId === item.id && (
                     <div className="reattach-banner" role="region" aria-label="Reattach comment">
                       <span>Select the passage to attach this comment.</span>
@@ -3420,100 +3466,81 @@ export default function App() {
                       </button>
                     </div>
                   )}
-                  {split && splitLeft && (
+                  {splitOn && (
                     <div className="writer split-toolbar" ref={setSplitToolbar} />
                   )}
                   <div
                     className="split-panes"
                     key="split-panes"
-                    style={
-                      split && splitLeft
-                        ? ({ "--split-ratio": splitRatio } as CSSProperties)
-                        : undefined
-                    }
-                    data-single={split && splitLeft ? undefined : ""}
+                    data-single={splitOn ? undefined : ""}
                   >
-                        <section
-                          className="split-pane"
-                          data-side="left"
-                          data-focused={split && splitLeft && split.focused === "left" ? "" : undefined}
-                          aria-label="Left pane"
-                          onPointerDownCapture={
-                            split && splitLeft
-                              ? () => changeSplit(focusSide(split, "left"))
-                              : undefined
-                          }
-                          onFocusCapture={
-                            split && splitLeft
-                              ? () => changeSplit(focusSide(split, "left"))
-                              : undefined
-                          }
-                        >
-                          {split && splitLeft && (
-                            <div className="split-pane-header bar bar-compact bar-main">
-                              <span className="split-pane-title">{splitLeft.title}</span>
-                              {splitLeft.origin && (
-                                <span className="split-pane-origin">
-                                  Kept from “{splitLeft.origin.sectionTitle}” --{" "}
-                                  {new Date(splitLeft.origin.removedAt).toLocaleDateString()}
-                                </span>
-                              )}
-                            </div>
+                    {/* One list for one pane and for several, keyed by what each pane shows: a pane
+                        keeps its editor (undo history, scroll) when another opens or closes. */}
+                    {(splitOn && split ? split.panes : [{ kind: "entry", id: item.id } as PaneContent]).map((content, index, list) => {
+                      const names = paneNames(list.length);
+                      const entry = content.kind === "entry" ? project.entries.find((e) => e.id === content.id) : undefined;
+                      const pdfSource = splitSources(content);
+                      const paneShares = splitOn && split ? shares(split) : [1];
+                      const focusThis = splitOn && split ? () => changeSplit(focusPane(split, index)) : undefined;
+                      return (
+                        <Fragment key={content.kind === "entry" ? "e:" + content.id : "p:" + content.sourceId}>
+                          {splitOn && split && index > 0 && (
+                            <SplitDivider
+                              position={paneShares.slice(0, index).reduce((sum, share) => sum + share, 0)}
+                              onPosition={(position) => resizePanes(index - 1, position)}
+                              label={list.length === 2 ? "Resize split view" : `Resize split view, ${names[index - 1]} divider`}
+                              min={list.length === 2 ? 25 : 20}
+                              max={list.length === 2 ? 75 : 80}
+                            />
                           )}
-                          {renderWriter((split && splitLeft) || item, "left", Boolean(split && splitLeft))}
-                          {split && splitLeft && paneFooter(splitLeft, "left")}
-                        </section>
-                        {split && splitLeft && (
-                          <>
-                        <SplitDivider
-                          ratio={splitRatio}
-                          onRatio={(ratio) => {
-                            const next = Math.min(0.75, Math.max(0.25, Math.round(ratio * 1000) / 1000));
-                            setSplitRatio(next);
-                          }}
-                        />
-                        <section
-                          className="split-pane"
-                          data-side="right"
-                          data-focused={split.right.kind === "entry" && split.focused === "right" ? "" : undefined}
-                          aria-label="Right pane"
-                          onPointerDownCapture={() => changeSplit(focusSide(split, "right"))}
-                          onFocusCapture={() => changeSplit(focusSide(split, "right"))}
-                        >
-                          <div className="split-pane-header bar bar-compact bar-main">
-                            <span className="split-pane-title">{split.right.kind === "entry"
-                              ? splitRight?.title
-                              : splitPdfSource?.pdf?.name ?? "PDF"}</span>
-                            {splitRight?.origin && (
-                              <span className="split-pane-origin">
-                                Kept from “{splitRight.origin.sectionTitle}” --{" "}
-                                {new Date(splitRight.origin.removedAt).toLocaleDateString()}
-                              </span>
+                          <section
+                            className="split-pane"
+                            data-side={names[index]}
+                            data-focused={splitOn && split && index === split.focused ? "" : undefined}
+                            aria-label={names[index][0].toUpperCase() + names[index].slice(1) + " pane"}
+                            style={splitOn ? ({ "--pane-share": paneShares[index] } as CSSProperties) : undefined}
+                            onPointerDownCapture={focusThis}
+                            onFocusCapture={focusThis}
+                          >
+                            {splitOn && split && (
+                              <div className="split-pane-header bar bar-compact bar-main">
+                                <span className="split-pane-title">{content.kind === "entry"
+                                  ? entry?.title
+                                  : pdfSource?.pdf?.name ?? "PDF"}</span>
+                                {entry?.origin && (
+                                  <span className="split-pane-origin">
+                                    Kept from “{entry.origin.sectionTitle}” --{" "}
+                                    {new Date(entry.origin.removedAt).toLocaleDateString()}
+                                  </span>
+                                )}
+                                {canClose(split, index) && (
+                                  <span className="cluster flush-end">
+                                    <button
+                                      className="split-close slot"
+                                      aria-label={`Close ${names[index]} pane`}
+                                      title={`Close ${names[index]} pane`}
+                                      onClick={() => closeSplitPane(index)}
+                                    >
+                                      <X size={16} />
+                                    </button>
+                                  </span>
+                                )}
+                              </div>
                             )}
-                            <span className="cluster flush-end">
-                              <button
-                                className="split-close slot"
-                                aria-label="Close right pane"
-                                title="Close right pane"
-                                onClick={closeSplit}
-                              >
-                                <X size={16} />
-                              </button>
-                            </span>
-                          </div>
-                          {split.right.kind === "entry"
-                            ? splitRight && (
-                                <>
-                                  {renderWriter(splitRight, "right", true)}
-                                  {paneFooter(splitRight, "right")}
-                                </>
-                              )
-                            : (() => {
-                                return splitPdfSource ? <PdfPane projectId={project.id} source={splitPdfSource} /> : <p role="alert">This PDF is not stored in this project.</p>;
-                              })()}
-                        </section>
-                          </>
-                        )}
+                            {content.kind === "entry"
+                              ? entry && (
+                                  <>
+                                    {renderWriter(entry, splitOn ? { index, count: list.length } : undefined)}
+                                    {splitOn && paneFooter(entry, names[index], index === 0)}
+                                  </>
+                                )
+                              : pdfSource
+                                ? <PdfPane projectId={project.id} source={pdfSource} />
+                                : <p role="alert">This PDF is not stored in this project.</p>}
+                          </section>
+                        </Fragment>
+                      );
+                    })}
                   </div>
                 </div>
               ) : (
@@ -3524,10 +3551,10 @@ export default function App() {
                   </button>
                 </div>
               )}
-              {!(split && splitLeft && item && mode !== "read") && (
+              {!(splitOn && item && mode !== "read") && (
                 <PaneFooter
                   side="single"
-                  status={writing && project.pageLayout?.mode === "pages" ? pageStatus.left : undefined}
+                  status={writing && project.pageLayout?.mode === "pages" ? (item && pageStatus[item.id]) || ONE_PAGE : undefined}
                   words={mode === "read" ? sections.reduce((n, e) => n + words(e.text), 0) : words(item?.text ?? "")}
                   characters={item?.text.length ?? 0}
                   goals={hasGoals ? goalsNode : undefined}
@@ -3608,8 +3635,7 @@ export default function App() {
                   activeIds={
                     mode === "write"
                       ? [
-                          split?.left,
-                          split?.right.kind === "entry" ? split.right.id : undefined,
+                          ...(split?.panes ?? []).map((pane) => (pane.kind === "entry" ? pane.id : undefined)),
                           item?.id,
                         ].filter((id): id is string => !!id)
                       : undefined

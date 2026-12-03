@@ -849,8 +849,9 @@ p {
   min-width: 0;
   min-height: 0;
 }
-.split-pane[data-side="left"] {
-  flex: 0 0 calc(var(--split-ratio) * 100%);
+.split-pane[data-side="left"],
+.split-pane[data-side="middle"] {
+  flex: 0 0 calc(var(--pane-share) * 100%);
 }
 .split-pane[data-side="right"] {
   flex: 1 1 0;

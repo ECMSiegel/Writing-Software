@@ -668,7 +668,10 @@ for (const palette of ["plain", "color"] as const)
       await expectEntry(page, "Beside words", true);
 
       // A source PDF beside: Research heading lit, its PDF row regular; Fragments goes dim again.
+      // MY59: with two panes open a PDF opened beside would add a third, so close the fragment's pane first.
       await page.locator('.split-pane[data-side="left"] .ProseMirror').click();
+      await page.getByRole("button", { name: "Close right pane" }).click();
+      await expect(page.locator(".split-pane")).toHaveCount(1);
       await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
       await page.getByRole("button", { name: "Enter manually" }).click();
       await page.getByLabel("Title", { exact: true }).fill("Lit source");

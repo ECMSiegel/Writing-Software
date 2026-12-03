@@ -79,6 +79,8 @@ test("a long menu stays open when scrolled inside, and a scroll behind it still 
     });
   const enabledRows = menu(page).locator('[role^="menuitem"]:not([aria-disabled])');
   await row.scrollIntoViewIfNeeded();
+  // The scroll event arrives a frame later and would close a menu opened before it (gate T414 race).
+  await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
   const again = (await row.boundingBox())!;
   await page.mouse.click(again.x + 30, again.y + again.height / 2, { button: "right" });
   await expect(menu(page)).toBeVisible();

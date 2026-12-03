@@ -386,6 +386,8 @@ const actions = (page: Page, title: string) =>
     .locator(".reorder");
 
 test("open beside: the row button shows on hover and keyboard focus and opens the right pane", async ({ page }) => {
+  // The fragment opens as a third pane: the pane container must hold three panes of 420 px.
+  await page.setViewportSize({ width: 1800, height: 900 });
   await page.goto("/");
   await createProject(page, "Open beside fixture");
   await keepFragment(page, "Beside fragment");
@@ -416,24 +418,21 @@ test("open beside: the row button shows on hover and keyboard focus and opens th
   await expect(fragmentButton).toBeFocused();
   await expect(actions(page, "Beside fragment")).toHaveCSS("opacity", "1");
   await page.keyboard.press("Enter");
-  await expect(page.locator(".split-pane")).toHaveCount(2);
+  // With two panes open the fragment goes in a third pane (MY59).
+  await expect(page.locator(".split-pane")).toHaveCount(3);
   await expect(page.locator('.split-pane[data-side="right"] .split-pane-title')).toHaveText("Beside fragment");
   await expect(rightEditor(page)).toContainText("Beside fragment");
 
-  // The entry already on the left never opens in both panes; B4 moves focus to
+  // The entry already open never opens in two panes; B4 moves focus to
   // the pane that already shows it.
   await row(page, "One").hover();
   await page.getByRole("button", { name: "Open One beside" }).click();
   await expect(page.locator('.split-pane[data-side="right"] .split-pane-title')).toHaveText("Beside fragment");
-  await expect(page.locator(".ProseMirror")).toHaveCount(2);
+  await expect(page.locator(".ProseMirror")).toHaveCount(3);
 
-  // Deleting the right pane's entry closes the split. B4: focus moved to the
-  // left pane in the step above, so focus the right pane first to make it the
-  // pane last used. Old expectation (pre-B4): "Open Two beside" replaced the
-  // right pane regardless of focus, so this click was done without focusing.
-  await rightEditor(page).click();
-  await row(page, "Two").hover();
-  await page.getByRole("button", { name: "Open Two beside" }).click();
+  // Closing the fragment's pane leaves two. Deleting the right pane's entry then closes the split.
+  await page.getByRole("button", { name: "Close right pane" }).click();
+  await expect(page.locator(".split-pane")).toHaveCount(2);
   await expect(page.locator('.split-pane[data-side="right"] .split-pane-title')).toHaveText("Two");
   await rightEditor(page).click();
   await page.getByRole("button", { name: "Delete section" }).click();

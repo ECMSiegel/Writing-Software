@@ -26,7 +26,7 @@ export const focusDim = defineSetting<number>({
   tab: "writing",
   group: "Focus mode",
   keywords: ["focus", "dim", "opacity", "strength"],
-  control: { kind: "number", min: 0.1, max: 0.6, step: 0.05 },
+  control: { kind: "range", min: 0.1, max: 0.6, step: 0.05 },
 });
 
 export const focusHideToolbar = defineSetting<boolean>({

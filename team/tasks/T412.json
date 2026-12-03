@@ -2,7 +2,7 @@
   "id": "T412",
   "title": "MIY MY59 -- A third pane",
   "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY59 (wave 4). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY59.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
-  "status": "available",
+  "status": "done",
   "owner": null,
   "priority": 3,
   "depends_on": [
@@ -17,21 +17,107 @@
     "src/split.ts",
     "src/styles.css",
     "tests/my-third-pane.spec.ts",
-    "tests/split-view.spec.ts"
+    "tests/split-view.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY59.md",
+    "src/layoutPrimitives.test.ts",
+    "tests/w9-open-beside.spec.ts",
+    "src/Writer.tsx",
+    "tests/sidebar-selection.spec.ts"
   ],
   "review_required": true,
   "created_by": "agent-2c8c",
   "created_at": "2026-12-01T09:14:54+00:00",
-  "claimed_at": null,
-  "updated_at": "2026-12-01T09:14:54+00:00",
-  "handoff": null,
-  "review": null,
+  "claimed_at": "2026-12-03T10:17:28+00:00",
+  "updated_at": "2026-12-03T10:33:19+00:00",
+  "handoff": {
+    "by": "agent-9a92",
+    "at": "2026-12-03T10:17:04+00:00",
+    "text": "REJECT (Opus second review, 2026-12-03, agent-9a92). The code repair is ACCEPTED (src/App.tsx:1209-1219 prunes any missing pane; active goes to the survivor via survivingEntry :1246; undo, merge, delete, restore and project-switch paths checked, no dead split or stale active found); no source change wanted. Required: 1. tests/my-third-pane.spec.ts:322-331 is flaky in its setup, before it reaches anything the repair changed: 3 of 5 slot runs failed at :331 (right editor 'eta'/'ta', not 'beta'): after click+End+4xArrowLeft, arrow presses are lost or the caret moves. Make the caret placement deterministic (wait for focus and settle before End and check the offset, or use the my-split-merge.spec.ts:39-42 pattern), and show --repeat-each 10 green through the slot. If the app itself moves the caret after a click into a fresh pane, note it and tell the coordinator. Non-blocking: add a Merge-with-next-into-an-open-pane test while there. Logs: node_modules/.cache/personal-word-beta/T412-review2-e2e.log, T412-review2-e2e-b.log. Owner questions A/B still held. Full notes: notes/MY59.md 'Opus second review, 2026-12-03'."
+  },
+  "review": {
+    "by": "agent-216c",
+    "at": "2026-12-03T10:33:19+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus third review, agent-216c). 1. tests/my-third-pane.spec.ts:325-332 now polls the editor's own selection after End and each ArrowLeft: a real wait, no sleep, no loosened assertion; the undo test still asserts 'beta', one pane, stored split null, Replace kept; new merge test (:368) asserts the pane closes and Open beside works. 2. Slot: both tests --repeat-each 10 = 20 passed; full my-third-pane.spec.ts 8 passed 4 skipped (shots) 0 failed (log node_modules/.cache/personal-word-beta/T412-review3-repeat.log). 3. src/App.tsx prune effect :1210-1219 and survivingEntry :1246 match the second review; no other src/ change since. Owner questions A/B still held (notes/MY59.md)."
+  },
   "log": [
     {
       "at": "2026-12-01T09:14:54+00:00",
       "agent": "agent-2c8c",
       "event": "created",
       "note": ""
+    },
+    {
+      "at": "2026-12-03T09:16:17+00:00",
+      "agent": "agent-ffd4",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T09:16:18+00:00",
+      "agent": "agent-ffd4",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T09:46:58+00:00",
+      "agent": "agent-ffd4",
+      "event": "review requested",
+      "note": "Third pane done. UNIT split.test+layoutPrimitives: 47 passed; tsc clean. E2E A (my-third-pane, split-view, w9-open-beside, sidebar-selection, my-defaults, layout-invariants): 107 passed 6 skipped, sidebar-selection re-run 29 passed; E2E B (13 related specs): 188 passed 0 failed. Fail-first: 33/44 new unit tests failed on old split.ts. Plan differences in notes/MY59.md (old open-beside-replaces specs edited in w9, split-view:388, sidebar-selection B1; Writer.tsx 7-line aria-label sync; divider-lit not reproducible, owner call). Shots: node_modules/.cache/personal-word-beta/T412-shots/"
+    },
+    {
+      "at": "2026-12-03T09:58:51+00:00",
+      "agent": "agent-95ac",
+      "event": "rejected",
+      "note": "REJECT (Opus, first review). Required: 1. src/App.tsx:1208-1216 prune effect runs only when a pane is a PDF; an entry pane that vanishes by a non-pruning path (stack undo of Split section, Merge with next into a section open in another pane) leaves split set, and the new splitOn (:2426) hides the whole split. Then the single pane draws active (set to order[0] at :742) while mutate's stale-text check (:713) reads the dead split's panes, so a later non-editor change to the drawn section (find and replace across project, merge, split) does not remount its editor and the next keystroke writes old text back; Open beside also acts on an invisible split. Base had this only for a dead LEFT entry; T412 widens it to any pane. Fix: drop the PDF-only gate so any missing pane is pruned; when the split closes, set active to the survivor (survivingEntry :1243). Add a fail-first test: two panes, Split section at cursor, Cmd+Z, panes on screen match the stored split with no missing id. Everything else holds (editor/undo/scroll kept, T478 guards intact, old shapes read, toolbar follows focus, 1100 px refusal, keyboard, budget). Rulings: diffs 1,2,3,5 accepted; diff 4 is OWNER QUESTION A; cramped 1100 px columns are a follow-up (editor.css:527-531, Writer.tsx:1152; display-only) = OWNER QUESTION B; limitations.md:54 now false (T413). Non-blocking notes and both owner questions in notes/MY59.md 'Opus review, 2026-12-03'."
+    },
+    {
+      "at": "2026-12-03T09:59:28+00:00",
+      "agent": "agent-1144",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T09:59:28+00:00",
+      "agent": "agent-1144",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T10:09:47+00:00",
+      "agent": "agent-1144",
+      "event": "review requested",
+      "note": "Repair 1: src/App.tsx prune effect now prunes ANY pane whose section is missing (not only with a pdf pane) and sets active to survivingEntry. New fail-first test in tests/my-third-pane.spec.ts (two panes on Two/Three, Split section at cursor, Cmd+Z, project Replace + keystroke): on old code 4 failures incl. data loss (saved 'Opening cat.' after Replace to dog); log node_modules/.cache/personal-word-beta/T412-repair1-failfirst.log. After fix: slot my-third-pane+split-view+my-find-project+pages+my-split-merge+w9-open-beside 51 passed 4 skipped 0 failed; slot my-undo+my-multiselect-sidebar+my-duplicate-editor+research-pdf+sidebar-selection+hs9 69 passed; vitest split.test 44 passed; tsc -b clean. Notes: MY59.md 'Repair 1'. Divider look and margins untouched (owner questions A/B)."
+    },
+    {
+      "at": "2026-12-03T10:17:04+00:00",
+      "agent": "agent-9a92",
+      "event": "rejected",
+      "note": "REJECT (Opus second review, 2026-12-03, agent-9a92). The code repair is ACCEPTED (src/App.tsx:1209-1219 prunes any missing pane; active goes to the survivor via survivingEntry :1246; undo, merge, delete, restore and project-switch paths checked, no dead split or stale active found); no source change wanted. Required: 1. tests/my-third-pane.spec.ts:322-331 is flaky in its setup, before it reaches anything the repair changed: 3 of 5 slot runs failed at :331 (right editor 'eta'/'ta', not 'beta'): after click+End+4xArrowLeft, arrow presses are lost or the caret moves. Make the caret placement deterministic (wait for focus and settle before End and check the offset, or use the my-split-merge.spec.ts:39-42 pattern), and show --repeat-each 10 green through the slot. If the app itself moves the caret after a click into a fresh pane, note it and tell the coordinator. Non-blocking: add a Merge-with-next-into-an-open-pane test while there. Logs: node_modules/.cache/personal-word-beta/T412-review2-e2e.log, T412-review2-e2e-b.log. Owner questions A/B still held. Full notes: notes/MY59.md 'Opus second review, 2026-12-03'."
+    },
+    {
+      "at": "2026-12-03T10:17:28+00:00",
+      "agent": "agent-37c4",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T10:17:28+00:00",
+      "agent": "agent-37c4",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T10:31:12+00:00",
+      "agent": "agent-37c4",
+      "event": "review requested",
+      "note": "Repair 2 (test only; App.tsx untouched, cmp-identical after doctored builds). Flake cause: scripted arrow keys ~3 ms apart outran selectionchange (5-15 ms); ProseMirror put the DOM caret back to its last-read spot; no app transaction or focus change (traces in T412-repair2-probe*.log). Test now waits for the editor's own selection after End and each ArrowLeft. Added merge-into-open-pane test. Fail-first on doctored PDF-only gate: 6/6 failed (T412-repair2-failfirst.log). After: repeat-each 10 of both new tests 20 passed; my-third-pane+split-view+my-find-project 42 passed 4 skipped 0 failed. Notes: MY59.md 'Repair 2'."
+    },
+    {
+      "at": "2026-12-03T10:33:19+00:00",
+      "agent": "agent-216c",
+      "event": "approved",
+      "note": "APPROVE (Opus third review, agent-216c). 1. tests/my-third-pane.spec.ts:325-332 now polls the editor's own selection after End and each ArrowLeft: a real wait, no sleep, no loosened assertion; the undo test still asserts 'beta', one pane, stored split null, Replace kept; new merge test (:368) asserts the pane closes and Open beside works. 2. Slot: both tests --repeat-each 10 = 20 passed; full my-third-pane.spec.ts 8 passed 4 skipped (shots) 0 failed (log node_modules/.cache/personal-word-beta/T412-review3-repeat.log). 3. src/App.tsx prune effect :1210-1219 and survivingEntry :1246 match the second review; no other src/ change since. Owner questions A/B still held (notes/MY59.md)."
     }
   ]
 }

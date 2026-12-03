@@ -1,0 +1,60 @@
+ RUN  v4.1.11 /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor
+ ❯ src/zzOldSplit.test.ts (44 tests | 33 failed) 35ms
+     × opens an entry beside the active one and focuses the new pane 10ms
+     × seeds the first divider with the ratio it is given 1ms
+     × opens a pdf beside and keeps focus on the entry 1ms
+     × adds a third pane on the right while two are open 1ms
+     × adds a pdf as the third pane without moving focus 1ms
+     × replaces the pdf pane when another pdf is opened 1ms
+     × focuses the pane already showing the target (B4) 0ms
+     × with three panes open, replaces the focused pane (pane last used) 0ms
+     × with three panes open, a pdf replaces the last pane that is not focused 1ms
+     × says whether opening beside makes a new pane 1ms
+     × moves focus and keeps identity when nothing changes 0ms
+     × never focuses a pdf pane 0ms
+     × moves focus to the pane that already shows the entry 0ms
+     × replaces the focused pane's entry otherwise 0ms
+     × replaces the entry pane when the other pane holds a pdf 0ms
+     × returns the focused pane's entry 1ms
+     × ends a two-pane split and keeps the other pane's entry 0ms
+     × leaves the other two panes in order when one of three closes 0ms
+     × keeps focus on the same pane when an earlier pane closes 0ms
+     × gives the closed pane's width to its neighbour and keeps the shares at one 0ms
+     × refuses to close the only entry pane 0ms
+     × never leaves focus on a pdf pane 0ms
+     × moves the only divider of two panes within a quarter and three quarters 0ms
+     × moves one divider of three and leaves the other where it was 0ms
+     × never lets a pane shrink under a fifth among three 0ms
+     × ignores a divider that does not exist 0ms
+     × keeps a split whose panes still exist 1ms
+     × drops only the missing pane of three and keeps the others 0ms
+     × round-trips two and three panes and removes 1ms
+     × reads the two-pane shape stored before three panes, seeding the first divider from the global ratio 1ms
+     × never restores focus onto a pdf pane 1ms
+     × repairs ratios that do not fit, from the global ratio or an even split 0ms
+     × keeps the other two panes when one of three is gone 0ms
+⎯⎯⎯⎯⎯⎯ Failed Tests 33 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/zzOldSplit.test.ts > openBeside > opens an entry beside the active one and focuses the new pane
+AssertionError: expected { left: 'a', right: { …(2) }, …(1) } to deeply equal { panes: [ { …(2) }, { …(2) } ], …(2) }
+- Expected
++ Received
+  {
+-   "focused": 1,
+-   "panes": [
+-     {
+-       "id": "a",
+-       "kind": "entry",
+-     },
+-     {
++   "focused": "right",
++   "left": "a",
++   "right": {
+      "id": "b",
+      "kind": "entry",
+    },
+-   ],
+-   "ratios": [
+-     0.5,
+-   ],
+  }
+ ❯ src/zzOldSplit.test.ts:49:47

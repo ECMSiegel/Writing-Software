@@ -1,0 +1,92 @@
+{
+  "id": "T496",
+  "title": "MIY MY59c -- Third pane refused by pane width (420 px)",
+  "description": "Owner answers (49) and (52) in team/DECISIONS.md. Replace the window-width rule (src/split.ts THIRD_PANE_MIN_WIDTH = 1100, checked with window.innerWidth in refuseThirdPane, src/App.tsx about line 806-813) with a pane-width rule: a third pane opens only if EVERY pane of the new split would be at least 420 px wide. Measure the real pane container in the DOM (the element holding the .split-pane elements; sidebar excluded, dividers counted), and compute each new pane's width from the shares withExtraPane (src/split.ts about line 141) would give, not width/3; export a small pure helper from split.ts (e.g. thirdPaneFits(split, containerWidth)) with unit tests in src/split.test.ts. Notice text: 'A third pane needs at least 420 px for each pane.' or close to it (name the constant e.g. MIN_PANE_WIDTH = 420). Scope: the open-time check only. Do NOT add auto-close on resize, new divider limits, or margin changes; a stored three-pane split still opens with three. Tests: tests/my-third-pane.spec.ts (it uses 1440 and 1099/1100 viewports today: at 1440 with the sidebar open three panes are now refused, so move the 'opens' cases to a wide viewport such as 1800 and add: refused at 1440 with sidebar open, allowed at 1440 with the sidebar hidden if the math allows, and the exact boundary), fail-first on the old rule. grep tests/ for '1,100', '1100', 'third pane', '.split-pane' toHaveCount(3) and fix every spec the new rule breaks. tests/readme-gallery.spec.ts G14 (three panes, around line 918-930) is gated by README_SHOTS=1 and will silently fail: give G14 a wide viewport and re-shoot ONLY G14 (G00 must have run: exact command in docs/agent-work/2026-12-01-make-it-yours/notes/README-gallery.md; save over docs/evidence/readme/gallery/14-split-*.png). Docs are a separate task: do not edit docs/. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY59c.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "src/split.ts",
+    "src/split.test.ts",
+    "src/App.tsx",
+    "tests/my-third-pane.spec.ts",
+    "tests/readme-gallery.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY59c.md",
+    "tests/w9-open-beside.spec.ts",
+    "tests/split-view.spec.ts",
+    "docs/evidence/readme/gallery"
+  ],
+  "review_required": true,
+  "created_by": "agent-a4f6",
+  "created_at": "2026-12-03T20:24:30+00:00",
+  "claimed_at": "2026-12-03T20:40:01+00:00",
+  "updated_at": "2026-12-03T20:51:23+00:00",
+  "handoff": {
+    "by": "agent-8fc4",
+    "at": "2026-12-03T20:39:25+00:00",
+    "text": "REJECT. The split.ts helper, unit tests, divider math (flex 0 0 7px, margins -4/-3 = net 0, checked in src/styles.css:894-896), unequal shares, boundary 1259/1260, unpinned 1440, G14 re-shoot (light+dark, 1800) and the stored-split path (enter/loadSplit untouched) are right. But the measurement in src/App.tsx:812-813 is wrong in two places the spec run never reaches; both confirmed in a browser run (reviewer scratch spec /private/tmp/claude-502/s/448930500206/scratchpad/t496/t496-review.spec.ts, preview build, slot 2):\n1. Fails open when .split-panes is not on screen (Settings, Bibliography, Comments, Read: App.tsx ~3128-3166 render instead of the editor area). Run: two panes at 1800, open Comments, window 1000, Cmd+click a third row -> THREE panes of 243 px each, no notice. The old window-width rule refused this. `container === undefined` must not mean \"fits\".\n2. Over-refuses when the Research (or Fragments) aside is open: .research-aside is a flex sibling (styles.css:1901, width asideWidth) that narrows .split-panes, but openPdfBeside/selectEntry then set the destination to manuscript, which closes it. Run: pinned sidebar, 1800 window, two panes, Research -> source -> Open beside on its PDF: container measured 1137 (1530 without the aside) -> refused with the notice, the PDF does not open. The old rule allowed this, so the main way to open a PDF as a third pane regressed.\nFix both by measuring the width the panes will have after the open, sidebar excluded: e.g. main.workspace (workspaceRef, present in every view; at 1800 pinned it should equal the 1530 .split-panes width with no aside; check nothing else that stays open sits beside the panes inside it), or .split-panes width plus the open aside's width with a fallback when .split-panes is absent. Keep thirdPaneFits as it is.\n3. Add both cases to tests/my-third-pane.spec.ts (refused from Comments or Read at a narrow window; PDF opened beside from the Research aside at 1800 with the sidebar pinned opens three panes), each shown failing on the current code first.\nRulings: registering tests/split-view.spec.ts and tests/w9-open-beside.spec.ts accepted (their viewport-only changes are fine).\nNotes (not blocking): README.md:17 still says \"a window at least 1,100 px wide\" -> T500. Gallery 14 two-pane PNGs are 2880x1800, three-pane 3600x2000 (different window sizes): T500 to check the README embed. Stored three-pane split at a narrow window is untested (code path fine). The sidebar-selection W7 hover-scale flake (passed 4/4 alone) is unrelated and noted only. In refused-1440.png the notice sits over the right pane's word count (existing notice placement, not this task)."
+  },
+  "review": {
+    "by": "agent-e52c",
+    "at": "2026-12-03T20:51:23+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Repair 1). refuseThirdPane (src/App.tsx:807-820) now measures main.workspace left to the .research-aside right edge, and both defects are fixed. Checked in the browser on the repaired build: Comments and Read at 1000 refused; Read at 1800 opens 3; PDF beside from Research at 1800 pinned gives 1530 before, 1137 with the aside, 3 panes of 510 after. Floating mode: with a split the sidebar docks (floating.ts:114), so ws 270-1440 = .split-panes 1170 and the third pane is refused. Unpinned: ws is the whole window, allowed. Versions aside stays open and is rightly left out. Citation card needs !split. The innerWidth fallback can't be reached (both callers render beside main.workspace). Every accepted open closes the aside: openPdfBeside sets manuscript, selectEntry(id,true) sets manuscript or fragment-editor, and the asides render only for fragments or research. my-third-pane 11 passed 4 skipped; fail-first log shows the 2 new tests failing on the old code; vitest split 47 passed; tsc -b exit 0. Notes, not blocking: a transient over-count of up to 16 px during the aside's entrance slide (asideMotion.ts); README.md:17 and the gallery 14 sizes stay with T500. Details in notes/MY59c.md."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T20:24:30+00:00",
+      "agent": "agent-a4f6",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T20:27:08+00:00",
+      "agent": "agent-8198",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T20:27:10+00:00",
+      "agent": "agent-8198",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T20:34:12+00:00",
+      "agent": "agent-8198",
+      "event": "review requested",
+      "note": "MIN_PANE_WIDTH 420 + thirdPaneFits, measured on .split-panes. vitest split.test 47 passed (fail-first 2 failed|46 passed on old rule); spec fail-first shown on old rule; browser run 127 passed 4 skipped 1 unrelated flake (sidebar-selection W7 Plain, 4/4 passed alone); G14 re-shot 1800x1000 light+dark; tsc clean in my files. Also edited split-view, w9-open-beside specs."
+    },
+    {
+      "at": "2026-12-03T20:39:25+00:00",
+      "agent": "agent-8fc4",
+      "event": "rejected",
+      "note": "REJECT. The split.ts helper, unit tests, divider math (flex 0 0 7px, margins -4/-3 = net 0, checked in src/styles.css:894-896), unequal shares, boundary 1259/1260, unpinned 1440, G14 re-shoot (light+dark, 1800) and the stored-split path (enter/loadSplit untouched) are right. But the measurement in src/App.tsx:812-813 is wrong in two places the spec run never reaches; both confirmed in a browser run (reviewer scratch spec /private/tmp/claude-502/s/448930500206/scratchpad/t496/t496-review.spec.ts, preview build, slot 2):\n1. Fails open when .split-panes is not on screen (Settings, Bibliography, Comments, Read: App.tsx ~3128-3166 render instead of the editor area). Run: two panes at 1800, open Comments, window 1000, Cmd+click a third row -> THREE panes of 243 px each, no notice. The old window-width rule refused this. `container === undefined` must not mean \"fits\".\n2. Over-refuses when the Research (or Fragments) aside is open: .research-aside is a flex sibling (styles.css:1901, width asideWidth) that narrows .split-panes, but openPdfBeside/selectEntry then set the destination to manuscript, which closes it. Run: pinned sidebar, 1800 window, two panes, Research -> source -> Open beside on its PDF: container measured 1137 (1530 without the aside) -> refused with the notice, the PDF does not open. The old rule allowed this, so the main way to open a PDF as a third pane regressed.\nFix both by measuring the width the panes will have after the open, sidebar excluded: e.g. main.workspace (workspaceRef, present in every view; at 1800 pinned it should equal the 1530 .split-panes width with no aside; check nothing else that stays open sits beside the panes inside it), or .split-panes width plus the open aside's width with a fallback when .split-panes is absent. Keep thirdPaneFits as it is.\n3. Add both cases to tests/my-third-pane.spec.ts (refused from Comments or Read at a narrow window; PDF opened beside from the Research aside at 1800 with the sidebar pinned opens three panes), each shown failing on the current code first.\nRulings: registering tests/split-view.spec.ts and tests/w9-open-beside.spec.ts accepted (their viewport-only changes are fine).\nNotes (not blocking): README.md:17 still says \"a window at least 1,100 px wide\" -> T500. Gallery 14 two-pane PNGs are 2880x1800, three-pane 3600x2000 (different window sizes): T500 to check the README embed. Stored three-pane split at a narrow window is untested (code path fine). The sidebar-selection W7 hover-scale flake (passed 4/4 alone) is unrelated and noted only. In refused-1440.png the notice sits over the right pane's word count (existing notice placement, not this task)."
+    },
+    {
+      "at": "2026-12-03T20:40:01+00:00",
+      "agent": "agent-57cd",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T20:40:01+00:00",
+      "agent": "agent-57cd",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T20:45:04+00:00",
+      "agent": "agent-57cd",
+      "event": "review requested",
+      "note": "Repair 1: refuseThirdPane measures main.workspace left to (.research-aside right edge or workspace right edge), fallback window.innerWidth; thirdPaneFits/split.ts unchanged. Fixes: refuses from Comments/Read etc (no .split-panes), allows PDF Open beside with Research aside open (aside closes on open; checked both callers set destination manuscript/fragment-editor). Two new tests in tests/my-third-pane.spec.ts, fail-first 2 failed (T496-repair-failfirst.log). After: my-third-pane+split-view+w9-open-beside+research-pdf 41 passed 4 skipped 0 failed; PDF case 1530 before/1137 with aside/1530 after, panes 510x3. vitest split.test 47 passed. tsc -b exit 0."
+    },
+    {
+      "at": "2026-12-03T20:51:23+00:00",
+      "agent": "agent-e52c",
+      "event": "approved",
+      "note": "APPROVE (Repair 1). refuseThirdPane (src/App.tsx:807-820) now measures main.workspace left to the .research-aside right edge, and both defects are fixed. Checked in the browser on the repaired build: Comments and Read at 1000 refused; Read at 1800 opens 3; PDF beside from Research at 1800 pinned gives 1530 before, 1137 with the aside, 3 panes of 510 after. Floating mode: with a split the sidebar docks (floating.ts:114), so ws 270-1440 = .split-panes 1170 and the third pane is refused. Unpinned: ws is the whole window, allowed. Versions aside stays open and is rightly left out. Citation card needs !split. The innerWidth fallback can't be reached (both callers render beside main.workspace). Every accepted open closes the aside: openPdfBeside sets manuscript, selectEntry(id,true) sets manuscript or fragment-editor, and the asides render only for fragments or research. my-third-pane 11 passed 4 skipped; fail-first log shows the 2 new tests failing on the old code; vitest split 47 passed; tsc -b exit 0. Notes, not blocking: a transient over-count of up to 16 px during the aside's entrance slide (asideMotion.ts); README.md:17 and the gallery 14 sizes stay with T500. Details in notes/MY59c.md."
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "id": "T501",
+  "title": "MIY MY60f-b2 -- Slider row is 36 px tall, must be 32",
+  "description": "Found by the T499 worker's run: tests/my-settings-rows.spec.ts:177 ('at 800 px every row with a single-line control is one line ...') fails with 'Writing / Dimmed text opacity: height 36' (expects 32 +-1). Log: node_modules/.cache/personal-word-beta/T499-pass.log line ~137. Cause is the T498 range slider (approved; src/settings/settings-page.css range rules and RangeField in src/settings/SettingRow.tsx). Fix the CODE so the row is 32 px at 800 and wider and still passes the centre/overflow checks; do not change the spec. Keep the approved look (square flat thumb, 1 px track, focus ring), layout budget may not rise. Show the spec failing now and passing after; also run tests/my-focus.spec.ts and every my-settings-rows test, and check 1440 px. Light and dark shot of the row. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY60f-b2.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "src/settings/settings-page.css",
+    "src/settings/SettingRow.tsx",
+    "tests/my-settings-rows.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY60f-b2.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-a4f6",
+  "created_at": "2026-12-03T21:04:55+00:00",
+  "claimed_at": "2026-12-03T21:05:39+00:00",
+  "updated_at": "2026-12-03T21:13:20+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-2e68",
+    "at": "2026-12-03T21:13:20+00:00",
+    "verdict": "approved",
+    "note": "APPROVED. Diff of src/settings/settings-page.css against wave4b-base is the T498 rules (as approved in MY60f-b.md Repair 1) plus only lines 71-72 (`margin: 0;` and its comment). SettingRow.tsx (mtime 15:28) and tests/my-settings-rows.spec.ts (Dec 2) are unchanged since before the claim, so the spec was not edited. Cascade: no author rule in src/**/*.css sets a margin that matches this input (only .stack > * / .panel > * margin-block: 0, which agree); the 2 px comes from the browser stylesheet, which any author rule beats, so the styles.css load-order trap does not apply; specificity (0,2,1) in any case. WebKit: its html.css also gives input[type=range] margin: 2px, and author margin: 0 removes it there too (inferred, not run; real app CLAIMED until the T414 hand test). Budget: isZero() skips the zero, settings-page.css stays 0; vitest layoutPrimitives 3 passed; npx tsc -b exit 0. Fail-first is real: T501-failfirst.log has my-settings-rows:177 \"height 36\"; after: 30 passed / 7 skipped, T6 4 passed (h 32, controlX 735). Looked at slider-row 800/1440 light and dark and focused-light: even row pitch, left edge level with the dropdown, flat line with no fill, square thumb, ring not clipped. No plan differences. Note only (not this task): at 800 px the slider column is about 75 px wide, as are the other controls at that width; fine."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T21:04:55+00:00",
+      "agent": "agent-a4f6",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T21:05:39+00:00",
+      "agent": "agent-4a3e",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T21:05:39+00:00",
+      "agent": "agent-4a3e",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T21:11:59+00:00",
+      "agent": "agent-4a3e",
+      "event": "review requested",
+      "note": "Cause: the browser's own 2 px margin on input[type=range] (row 32+2+2=36, slider 2 px right of the control column); proven in one run with margin:revert (2px -> row 36) vs margin 0 (row 32) at 800 and 1440. Fix: margin: 0 in .settings-page input[type=range] (src/settings/settings-page.css), nothing else; look unchanged; budget unchanged (zero). Fail-first T501-failfirst.log: 1 failed (my-settings-rows:177 'Writing / Dimmed text opacity: height 36'), 13 passed, 3 skipped. After: my-settings-rows + my-focus 30 passed, 7 skipped, 0 failed (T501-after.log); layout-invariants -g T6 4 passed, row h 32, controlX 735 (T501-t6.log); vitest src/settings + layoutPrimitives 8 files 85 passed; tsc -b exit 0. Shots: node_modules/.cache/personal-word-beta/T501-shots/ (800/1440 light/dark, focused). Plan differences: none. WebKit: CLAIMED."
+    },
+    {
+      "at": "2026-12-03T21:13:20+00:00",
+      "agent": "agent-2e68",
+      "event": "approved",
+      "note": "APPROVED. Diff of src/settings/settings-page.css against wave4b-base is the T498 rules (as approved in MY60f-b.md Repair 1) plus only lines 71-72 (`margin: 0;` and its comment). SettingRow.tsx (mtime 15:28) and tests/my-settings-rows.spec.ts (Dec 2) are unchanged since before the claim, so the spec was not edited. Cascade: no author rule in src/**/*.css sets a margin that matches this input (only .stack > * / .panel > * margin-block: 0, which agree); the 2 px comes from the browser stylesheet, which any author rule beats, so the styles.css load-order trap does not apply; specificity (0,2,1) in any case. WebKit: its html.css also gives input[type=range] margin: 2px, and author margin: 0 removes it there too (inferred, not run; real app CLAIMED until the T414 hand test). Budget: isZero() skips the zero, settings-page.css stays 0; vitest layoutPrimitives 3 passed; npx tsc -b exit 0. Fail-first is real: T501-failfirst.log has my-settings-rows:177 \"height 36\"; after: 30 passed / 7 skipped, T6 4 passed (h 32, controlX 735). Looked at slider-row 800/1440 light and dark and focused-light: even row pitch, left edge level with the dropdown, flat line with no fill, square thumb, ring not clipped. No plan differences. Note only (not this task): at 800 px the slider column is about 75 px wide, as are the other controls at that width; fine."
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "id": "T495",
+  "title": "README -- Gallery of UX and customisation screenshots for the owner to choose from",
+  "description": "Owner request 2026-12-03: extensive screenshots of the interface and everything you can customise, for the README, which the owner will edit himself. Do NOT edit README.md and do NOT overwrite the six existing images in docs/evidence/readme/. Write a NEW gated spec tests/readme-gallery.spec.ts in the style of tests/readme-shots.spec.ts: runs only with README_SHOTS=1; builds the same demo project ('The Erie Canal and the Making of New York', reuse or copy its helpers and prose) through the app's own UI in the browser preview (isolated storage, never a real project); 1440 x 900 at device scale factor 2 unless a narrower width shows the point better; every shot in light AND dark; wait for motion to settle; no test-looking names, no debug text, no hover leftovers, no empty panels. Output: docs/evidence/readme/gallery/<nn>-<topic>-<light|dark>.png plus docs/evidence/readme/gallery/INDEX.md, a contact sheet listing every image inline with a one-line plain-English caption of what it shows and which setting or action produces it. Shots, at least: (1) every Settings tab in turn (General, Appearance, Writing, Page, Goals, Sidebar, Storage, Shortcuts if present, and the Settings search finding a setting); (2) Appearance: Plain vs Color palette, accent and desk and page colours changed, interface density and text size, interface font; (3) header colours: the swatch row in a header's right-click menu, and a sidebar with several coloured headers; (4) sidebar: custom headers, list vs card view, a pinned and an unpinned sidebar, floating mode with wide margins, bottom rows reordered by drag (mid-drag), sidebar multi-select; (5) toolbar: the customise-toolbar dialog mid-drag, the magnifying dock on hover, overflow into More formatting at a narrow width; (6) writing surface: line length 50 vs 110 in continuous view, current-line highlight, caret colour, selection colour, paragraph look (indent vs space), document typeface choices, Page view vs continuous; (7) footer: the footer with several items, and the Settings footer list mid-drag; (8) health popover open below the Saved mark; (9) Focus mode (paragraph dimming, hidden toolbar); (10) shortcut keys editor with a changed key; (11) command palette; (12) find and replace across the project with results and the Replace dialog; (13) Projects page: outline with folders and subfolders, pins band, sort menu, multi-select with the selection menu, the Trash; (14) split view with two panes, and with THREE panes (T412, approved before this runs); (15) Versions panel with the history slider; (16) research panel with a source; (17) Read view and its own display settings; (18) export menu. If a feature is missing or looks broken in a shot, do not fix the app: list it in INDEX.md under 'Problems seen' with file names. Run it through the slot script with README_SHOTS=1 (it may take long; run in the background and wait on 'slot . released'). Check every image by eye before done. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/README-gallery.md.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T412"
+  ],
+  "files": [
+    "tests/readme-gallery.spec.ts",
+    "docs/evidence/readme/gallery/INDEX.md",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/README-gallery.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-3d9b",
+  "created_at": "2026-12-03T09:17:03+00:00",
+  "claimed_at": "2026-12-03T10:33:57+00:00",
+  "updated_at": "2026-12-03T11:11:57+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-70f3",
+    "at": "2026-12-03T11:11:57+00:00",
+    "verdict": "approved",
+    "note": "Approved after an Opus repair (spec only, no app code). All 134 images looked at, light and dark; all 18 groups covered. Found and fixed by re-shoot: (1) 02 colours shots ran under the Color palette so the accent change was invisible (docs/limitations.md:74) -> Plain palette first; (2) Helvetica carried into 02 density/text/colours -> default font restored; (3) 03 header colours used a non-existent Pink -> Red/Purple/Teal; (4) 04-sidebar-multiselect focus leftovers -> blur; (5) 04-sidebar-unpinned-hidden was byte-identical to -revealed (Toggle sidebar reveals) -> focus and pointer moved away, asserted hidden; (6) 05-toolbar-customise half-cut heading -> scrolled; (7) 06 paragraph/typeface shots kept the current-line tint -> turned off. Skip run 21 skipped; re-shoot --grep G02|G03|G04 sidebar|G05 toolbar|G06 5 passed; 134 PNGs. INDEX captions and two wrong Problems-seen lines fixed. Triage: Action drop-down, 853 of 400, floating fade, toggle icon are all expected (file:line in notes). One real app bug found: Find in project snippets start mid-word (src/organization/replaceAll.ts:124-125); follow-up task text in docs/agent-work/2026-12-01-make-it-yours/notes/README-gallery.md \"Opus review, 2026-12-03\"."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T09:17:03+00:00",
+      "agent": "agent-3d9b",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T10:33:57+00:00",
+      "agent": "agent-a32c",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T10:33:57+00:00",
+      "agent": "agent-a32c",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T10:52:50+00:00",
+      "agent": "agent-a32c",
+      "event": "review requested",
+      "note": "Added tests/readme-gallery.spec.ts (21 gated tests, 18 groups), 134 PNGs (67 shots light+dark) and INDEX.md with Problems seen in docs/evidence/readme/gallery/. Full run 20/21, two fixed groups re-run alone and passed; gate run without README_SHOTS: 21 skipped. Every image looked at. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/README-gallery.md"
+    },
+    {
+      "at": "2026-12-03T11:11:57+00:00",
+      "agent": "agent-70f3",
+      "event": "approved",
+      "note": "Approved after an Opus repair (spec only, no app code). All 134 images looked at, light and dark; all 18 groups covered. Found and fixed by re-shoot: (1) 02 colours shots ran under the Color palette so the accent change was invisible (docs/limitations.md:74) -> Plain palette first; (2) Helvetica carried into 02 density/text/colours -> default font restored; (3) 03 header colours used a non-existent Pink -> Red/Purple/Teal; (4) 04-sidebar-multiselect focus leftovers -> blur; (5) 04-sidebar-unpinned-hidden was byte-identical to -revealed (Toggle sidebar reveals) -> focus and pointer moved away, asserted hidden; (6) 05-toolbar-customise half-cut heading -> scrolled; (7) 06 paragraph/typeface shots kept the current-line tint -> turned off. Skip run 21 skipped; re-shoot --grep G02|G03|G04 sidebar|G05 toolbar|G06 5 passed; 134 PNGs. INDEX captions and two wrong Problems-seen lines fixed. Triage: Action drop-down, 853 of 400, floating fade, toggle icon are all expected (file:line in notes). One real app bug found: Find in project snippets start mid-word (src/organization/replaceAll.ts:124-125); follow-up task text in docs/agent-work/2026-12-01-make-it-yours/notes/README-gallery.md \"Opus review, 2026-12-03\"."
+    }
+  ]
+}

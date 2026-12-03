@@ -861,6 +861,13 @@ export function Writer({
     onEditorReady?.(editor);
     return () => onEditorReady?.(null);
   }, [editor, onEditorReady]);
+  // A pane keeps its editor when another pane opens beside it, so its name ("middle pane") follows.
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const props = editor.options.editorProps;
+    if (props.attributes && (props.attributes as Record<string, string>)["aria-label"] === editorLabel) return;
+    editor.setOptions({ editorProps: { ...props, attributes: { ...props.attributes, "aria-label": editorLabel } } });
+  }, [editor, editorLabel]);
   // Stable hand-up object: each call reads the latest commands through actionCtxRef.
   const handUp = useRef<WriterCommands>({
     focusMode: () => actionCtxRef.current.writer?.focusMode(),

@@ -31,7 +31,7 @@ export function PaneFooter({
   words: number;
   characters: number;
   goals?: ReactNode;
-  side?: "left" | "right" | "single";
+  side?: "left" | "middle" | "right" | "single";
   items?: FooterItem[];
   /** Words added to the project since it was opened in this run. */
   sessionWords?: number;
