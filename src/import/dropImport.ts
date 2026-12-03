@@ -1,14 +1,28 @@
 import { invoke } from "@tauri-apps/api/core";
 
-/** The file types the writing importer reads; mirrors DROPPED_EXTENSIONS in src-tauri/src/dropped.rs. */
-export const DROP_EXTENSIONS = [".txt", ".md", ".markdown", ".docx", ".html", ".htm", ".zip"];
+/** Native read allowlist; mirrors DROPPED_EXTENSIONS in src-tauri/src/dropped.rs. */
+export const DROP_EXTENSIONS = [".txt", ".md", ".markdown", ".docx", ".html", ".htm", ".zip", ".ris", ".enw", ".xml"];
+/** The Projects page imports writing documents; research formats use the research panel. */
+export const WRITING_DROP_EXTENSIONS = DROP_EXTENSIONS.filter(
+  (extension) => ![".ris", ".enw", ".xml"].includes(extension),
+);
+export const RESEARCH_IMPORT_EXTENSIONS = [".ris", ".enw", ".xml"];
 
 /** Why a drop cannot be imported, or null when it is exactly one importable file. */
 export function dropProblem(names: string[]): string | null {
   if (names.length !== 1) return "Drop one file at a time.";
   const name = names[0].toLowerCase();
-  if (DROP_EXTENSIONS.some((ext) => name.endsWith(ext))) return null;
+  if (WRITING_DROP_EXTENSIONS.some((ext) => name.endsWith(ext))) return null;
   return "Personal Word can import .txt, .md, .docx, .html or .zip files.";
+}
+
+/** Research files are accepted only by the research importer, never as writing projects. */
+export function researchDropProblem(names: string[]): string | null {
+  if (names.length !== 1) return "Drop one file at a time.";
+  const name = names[0].toLowerCase();
+  return RESEARCH_IMPORT_EXTENSIONS.some((ext) => name.endsWith(ext))
+    ? null
+    : "Research imports accept .ris, .enw or .xml files.";
 }
 
 export const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;

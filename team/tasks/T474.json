@@ -1,0 +1,58 @@
+{
+  "id": "T474",
+  "title": "MIY MY25d -- Update two specs to the new toolbar fold order",
+  "description": "Owner answer 2026-12-02 (26) changed the fold order into More formatting to Headings, Text colour, Alignment, Page view (task T469 MY25c, src/toolbar/groups/colour.tsx overflowRank 0.15). Two existing specs still expect the old order at 1600 px and now fail; update ONLY their expectations, never the source. (1) tests/my-headings.spec.ts about lines 130-140 (1600 px, sidebar pinned) expects only Alignment to fold: it must now expect Headings and Text colour inside More formatting and Alignment and Page view on the bar. (2) tests/my-format.spec.ts about lines 52, 82 and 122 (light and dark, 1600 px) click 'Text colour and highlight' on the bar and time out because it is now inside More formatting: keep each test's purpose (it tests the colour control, not the fold) by using a viewport wide enough that everything fits (1700 px or wider; everything fits from about 1614 px) or by opening More formatting first, whichever keeps the test's screenshots meaningful; say which in the notes. Show each failing before the edit (the failing lines are already in docs/agent-work/2026-12-01-make-it-yours/notes/MY25c.md and node_modules/.cache/personal-word-beta/T469-pass.log) and passing after, through scripts/test-slot.sh. Then grep tests/ once more for any other spec that assumes Text colour is on the bar between 1456 and 1613 px. Haiku; Opus review together with T469.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "tests/my-headings.spec.ts",
+    "tests/my-format.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY25d.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-7988",
+  "created_at": "2026-12-02T21:39:25+00:00",
+  "claimed_at": "2026-12-02T21:40:09+00:00",
+  "updated_at": "2026-12-02T21:47:33+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-2af2",
+    "at": "2026-12-02T21:47:33+00:00",
+    "verdict": "approved",
+    "note": "Opus review 2026-12-02: approved. See notes (T474). tsc clean, vitest src/toolbar 7 passed, slot run 5 specs 56 passed. Non-blocking: my-toolbar-more.spec.ts:74-75 comment/describe title still cite answer (25); screenshots written without MY_SHOTS gate."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T21:39:25+00:00",
+      "agent": "agent-7988",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:40:09+00:00",
+      "agent": "agent-902e",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:40:18+00:00",
+      "agent": "agent-902e",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:44:10+00:00",
+      "agent": "agent-902e",
+      "event": "review requested",
+      "note": "Updated expectations only: tests/my-headings.spec.ts 1600 px test (Headings and Text colour fold into More; Alignment and Page view stay on bar); tests/my-format.spec.ts viewport 1600 to 1700 for the file. Slot run (scripts/test-slot.sh, log node_modules/.cache/personal-word-beta/T474-run.log): 24 passed (41.3s), slot 2 released status=0. Covers my-headings, my-format, my-toolbar-more. Other specs assuming Text colour on the bar in 1456-1613: none. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY25d.md"
+    },
+    {
+      "at": "2026-12-02T21:47:33+00:00",
+      "agent": "agent-2af2",
+      "event": "approved",
+      "note": "Opus review 2026-12-02: approved. See notes (T474). tsc clean, vitest src/toolbar 7 passed, slot run 5 specs 56 passed. Non-blocking: my-toolbar-more.spec.ts:74-75 comment/describe title still cite answer (25); screenshots written without MY_SHOTS gate."
+    }
+  ]
+}

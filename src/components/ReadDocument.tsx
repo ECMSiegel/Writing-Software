@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/react";
 import { useEffect, useState, type ReactNode } from "react";
+import { COLOURS, isColourName } from "../editor/colours";
 
 function ReadImage({
   node,
@@ -13,6 +14,7 @@ function ReadImage({
   const title = (node.attrs?.title as string | null | undefined) ?? null;
   const width = node.attrs?.width as number | null | undefined;
   const height = node.attrs?.height as number | null | undefined;
+  const caption = typeof node.attrs?.caption === "string" ? node.attrs.caption : "";
   const [src, setSrc] = useState<string | null>(null);
 
   useEffect(() => {
@@ -47,22 +49,34 @@ function ReadImage({
       ) : (
         <span className="doc-image-alt">{alt || "Image"}</span>
       )}
+      {caption.trim() ? <figcaption>{caption}</figcaption> : null}
     </figure>
   );
+}
+
+function cellWidthStyle(node: JSONContent): { width: string } | undefined {
+  const widths = node.attrs?.colwidth;
+  if (!Array.isArray(widths) || widths.length === 0 || !widths.every((width) => typeof width === "number" && Number.isFinite(width) && width > 0)) return undefined;
+  return { width: `${widths.reduce((total, width) => total + width, 0)}px` };
 }
 
 export function ReadDocument({
   content,
   numbers,
   resolveAsset,
+  contents,
 }: {
   content: JSONContent;
   numbers: Record<string, number>;
   resolveAsset?: (id: string) => Promise<string | null>;
+  contents?: { id: string; title: string }[];
 }) {
   function render(node: JSONContent, key: string): ReactNode {
     if (node.type === "text") {
       let value: ReactNode = node.text ?? "";
+      const textFormat = node.marks?.find((mark) => mark.type === "textFormat")?.attrs;
+      const colour = isColourName(textFormat?.color) ? COLOURS[textFormat.color].text : null;
+      const highlight = isColourName(textFormat?.highlight) ? COLOURS[textFormat.highlight].highlight : null;
       for (const mark of node.marks ?? []) {
         if (mark.type === "bold") value = <strong>{value}</strong>;
         if (mark.type === "italic") value = <em>{value}</em>;
@@ -75,12 +89,22 @@ export function ReadDocument({
             </a>
           );
       }
-      return <span key={key}>{value}</span>;
+      return (
+        <span
+          key={key}
+          style={colour || highlight ? {
+            ...(colour ? { color: `light-dark(${colour.light}, ${colour.dark})` } : {}),
+            ...(highlight ? { backgroundColor: `light-dark(${highlight.light}, ${highlight.dark})` } : {}),
+          } : undefined}
+        >
+          {value}
+        </span>
+      );
     }
     const children = node.content?.map((n, i) => render(n, key + "." + i));
     switch (node.type) {
       case "paragraph":
-        return <p key={key}>{children ?? <br />}</p>;
+        return <p key={key} style={node.attrs?.textAlign ? { textAlign: node.attrs.textAlign } : undefined}>{children ?? <br />}</p>;
       case "heading":
         return node.attrs?.level === 1 ? (
           <h2 key={key}>{children}</h2>
@@ -121,6 +145,7 @@ export function ReadDocument({
         return (
           <th
             key={key}
+            style={cellWidthStyle(node)}
             colSpan={
               typeof node.attrs?.colspan === "number" && node.attrs.colspan > 1
                 ? node.attrs.colspan
@@ -139,6 +164,7 @@ export function ReadDocument({
         return (
           <td
             key={key}
+            style={cellWidthStyle(node)}
             colSpan={
               typeof node.attrs?.colspan === "number" && node.attrs.colspan > 1
                 ? node.attrs.colspan
@@ -157,5 +183,17 @@ export function ReadDocument({
         return <span key={key}>{children}</span>;
     }
   }
-  return <>{content.content?.map((n, i) => render(n, String(i)))}</>;
+  return (
+    <>
+      {contents?.length ? (
+        <nav aria-label="Contents">
+          <h2>Contents</h2>
+          <ol>
+            {contents.map((item) => <li key={item.id}><a href={`#read-${item.id}`}>{item.title}</a></li>)}
+          </ol>
+        </nav>
+      ) : null}
+      {content.content?.map((n, i) => render(n, String(i)))}
+    </>
+  );
 }

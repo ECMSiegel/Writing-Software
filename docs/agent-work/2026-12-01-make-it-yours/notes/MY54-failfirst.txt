@@ -1,0 +1,12 @@
+ FAIL  src/app/recent.test.ts [ src/app/recent.test.ts ]
+Error: Cannot find module './recent' imported from /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/app/recent.test.ts
+ FAIL  src/app/windowState.test.ts [ src/app/windowState.test.ts ]
+Error: Cannot find module './windowState' imported from /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/app/windowState.test.ts
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/actions/menuModel.test.ts > File > Open Recent > lists the recent projects, then a separator and Clear Menu
+TypeError: Cannot read properties of undefined (reading 'label')
+ FAIL  src/actions/menuModel.test.ts > File > Open Recent > with nothing recent shows a dimmed line and a dimmed Clear Menu
+TypeError: Cannot read properties of undefined (reading 'children')
+ FAIL  src/actions/menuModel.test.ts > File > Open Recent > dims the project rows while the app cannot open a link yet, and uses the title as written
+TypeError: Cannot read properties of undefined (reading 'children')
+ Test Files  3 failed (3)

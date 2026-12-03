@@ -1,0 +1,61 @@
+{
+  "id": "T477",
+  "title": "MIY MY49b -- Sources from this folder: one damaged project must not hide the others",
+  "description": "From the Opus review of T400 MY49 (read 'Opus review, 2026-12-02' in docs/agent-work/2026-12-01-make-it-yours/notes/MY49.md, section about what must be fixed before T470 mounts the 'From this folder' tab; MY36 precondition 1 in notes/MY36.md). (1) src-tauri/src/sources.rs about lines 21-29: listing the sources of sibling projects fails as a whole when ONE sibling project is damaged or unreadable, hiding every other project's sources. Skip the unreadable project (and report it by name in the result so the page can show one plain line such as 'Could not read: <title>'), never fail the whole list; never write to or repair any project; read-only. Rust unit tests first, seen failing, using temporary directories only (never the owner's real projects folder): one damaged sibling among three, an empty folder, a sibling with no sources. (2) src/research/FolderSources.tsx about line 71: the separator must be '--' (interface rule), and show the 'Could not read' line when the native result names skipped projects (browser-preview branch included). Checks: cargo through scripts/test-slot.sh --slot1; npx vitest run src/research; tsc. Do not edit src/App.tsx or src/research/ResearchPanel.tsx. Sonnet; Opus review reads the Rust line by line.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src-tauri/src/sources.rs",
+    "src/research/FolderSources.tsx",
+    "src/research/folderSources.ts",
+    "src/research/folderSources.test.ts",
+    "src/native/sources.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY49b.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-7988",
+  "created_at": "2026-12-02T23:26:42+00:00",
+  "claimed_at": "2026-12-02T23:27:32+00:00",
+  "updated_at": "2026-12-02T23:34:14+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-8c8c",
+    "at": "2026-12-02T23:34:14+00:00",
+    "verdict": "approved",
+    "note": "APPROVED, no required changes. Read-only via existing Store::read_only (SQLITE_OPEN_READ_ONLY, no pragmas/migration/checkpoint); gather/title_of cannot panic or abort; locked sibling fails fast and is named; .deleted and current project excluded; only caller src/native/sources.ts reads both shapes. cargo 152 passed (slot1), vitest 47/47, tsc clean. Rulings: return-shape change accepted; added ' -- ' accepted. Notes (optional): 1) sources.rs:179-185 test helper duplicates the command's open/Gone logic (sources.rs:44-49), so the command's Gone branch is untested; 2) corrupt-db test checks only main-file bytes, not absence of new -wal/-shm; 3) skippedLine has no cap and UUID names are unbroken: T470 reviewer must check wrapping at narrowest sidebar width, light/dark. Full review in notes/MY49b.md."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T23:26:42+00:00",
+      "agent": "agent-7988",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:27:32+00:00",
+      "agent": "agent-5934",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:27:34+00:00",
+      "agent": "agent-5934",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:31:14+00:00",
+      "agent": "agent-5934",
+      "event": "review requested",
+      "note": "Rust gather() skips+names unreadable siblings (skipped list), read-only; wrapper+page updated, ' -- ' separator, 'Could not read' line. Fail-first seen (3 FAILED doctored). cargo 152 passed; vitest 47 passed; tsc clean. Return shape now {projects,skipped} (wrapper reads old list too). No browser run (tab not mounted)."
+    },
+    {
+      "at": "2026-12-02T23:34:14+00:00",
+      "agent": "agent-8c8c",
+      "event": "approved",
+      "note": "APPROVED, no required changes. Read-only via existing Store::read_only (SQLITE_OPEN_READ_ONLY, no pragmas/migration/checkpoint); gather/title_of cannot panic or abort; locked sibling fails fast and is named; .deleted and current project excluded; only caller src/native/sources.ts reads both shapes. cargo 152 passed (slot1), vitest 47/47, tsc clean. Rulings: return-shape change accepted; added ' -- ' accepted. Notes (optional): 1) sources.rs:179-185 test helper duplicates the command's open/Gone logic (sources.rs:44-49), so the command's Gone branch is untested; 2) corrupt-db test checks only main-file bytes, not absence of new -wal/-shm; 3) skippedLine has no cap and UUID names are unbroken: T470 reviewer must check wrapping at narrowest sidebar width, light/dark. Full review in notes/MY49b.md."
+    }
+  ]
+}

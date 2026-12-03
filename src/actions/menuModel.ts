@@ -1,8 +1,10 @@
 import { formatChord, type Chord } from "../shortcuts/chords";
 import type { Editor } from "@tiptap/core";
 import type { ActionDef, ActionGroup } from "./core";
-import { getShortcutOverrides } from "../shortcuts/store";
+import { chordFor, getShortcutOverrides } from "../shortcuts/store";
+import { getAction } from "./registry";
 import type { AppContext } from "./context";
+import { recentProjects, type RecentProject } from "../app/recent";
 
 export type MenuItem = {
   id: string;
@@ -86,7 +88,10 @@ export function createMenuSender(
 }
 
 function item(action: ActionDef, ctx: AppContext): MenuItem {
-  const chord = getShortcutOverrides()[action.id] ?? action.defaultChord;
+  // The store's rule, so a key the person saved for another action is never also shown on a
+  // default that yields it (Format and Find). Actions not in the registry (tests) keep their own.
+  const overrides = getShortcutOverrides();
+  const chord = getAction(action.id) === action ? chordFor(action.id, overrides) : overrides[action.id] ?? action.defaultChord;
   const key = accelerator(chord);
   const label = action.appMenuLabel ?? action.menuLabel ?? action.label;
   return {
@@ -100,10 +105,38 @@ function item(action: ActionDef, ctx: AppContext): MenuItem {
   };
 }
 
+/** Menu id of a recent project row (`recent:<project id>`) and of "Clear Menu". */
+export const RECENT_PREFIX = "recent:";
+export const RECENT_CLEAR_ID = "recent.clear";
+
+/** File > Open Recent. Rows are dimmed until the app can open a project from a link. */
+function openRecent(recent: RecentProject[], ctx: AppContext): MenuItem {
+  const canOpen = !!ctx.app?.openProjectLink;
+  return {
+    id: "recent",
+    label: "Open Recent",
+    enabled: true,
+    children: [
+      ...(recent.length
+        // The Mac menu library drops one "&" from a title (it reads it as a shortcut marker), so double it.
+        ? recent.map((r) => ({ id: RECENT_PREFIX + r.id, label: r.title.replaceAll("&", "&&"), enabled: canOpen }))
+        : [{ id: "recent.none", label: "No Recent Projects", enabled: false }]),
+      { id: "recent.separator", label: "", enabled: true, separator: true },
+      { id: RECENT_CLEAR_ID, label: "Clear Menu", enabled: recent.length > 0 },
+    ],
+  };
+}
+
+const FIND_BAR_ONLY = [
+  "edit.findMatchCase", "edit.findWholeWord", "edit.findShowReplace",
+  "edit.replaceOne", "edit.replaceAll", "edit.findClose",
+];
+
 /** The native menu is rebuilt from the same action definitions and current app context. */
 export function buildMenuModel(
   actions: ActionDef[],
   ctx: AppContext,
+  recent: RecentProject[] = recentProjects(),
 ): MenuModel {
   const byGroup = new Map<ActionGroup, MenuItem[]>(
     GROUPS.map((group) => [group, []]),
@@ -111,6 +144,8 @@ export function buildMenuModel(
   for (const action of actions) {
     // Edit roles are supplied by AppKit/Tauri so they continue to work in native text fields.
     if (["edit.undo", "redo", "openSettings"].includes(action.id)) continue;
+    // The find bar's own buttons stay off the menu bar (owner, 2026-12-02, decision 33).
+    if (FIND_BAR_ONLY.includes(action.id)) continue;
     // Find lives in Edit in a conventional Mac menu, even though the action belongs to Go.
     if (action.id === "findInProject") {
       byGroup.get("Edit")!.push(item(action, ctx));
@@ -145,6 +180,12 @@ export function buildMenuModel(
     ],
   };
   const groups = GROUPS.map((title) => ({ title, items: byGroup.get(title)! }));
+  groups
+    .find((group) => group.title === "File")!
+    .items.unshift(
+      openRecent(recent, ctx),
+      { id: "separator.recent", label: "", enabled: true, separator: true },
+    );
   groups
     .find((group) => group.title === "Edit")!
     .items.unshift(

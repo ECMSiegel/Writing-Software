@@ -8,7 +8,7 @@ export function drawPageLabel(
   page: PDFPage,
   pageText: string,
   s: DocumentSettings,
-  headerText: string,
+  rich: boolean,
   paperWidth: number,
   paperHeight: number,
   margins: { top: number; right: number; bottom: number; left: number },
@@ -26,14 +26,15 @@ export function drawPageLabel(
       ? margins.left
       : position.endsWith("center")
         ? paperWidth / 2 - labelWidth / 2
-        : paperWidth - margins.right - (headerText ? labelWidth : 10);
-  const tail = s.pageNumbers ? " " + pageText.split(" ").pop() : "";
+        : paperWidth - margins.right - (rich ? labelWidth : 10);
+  // The number phrase ("12" or "page 3 of 12") is kept whole when a long header text is cut short.
+  const tail = s.pageNumbers ? " " + (pageText.match(/(page \S+ of \S+|\S+)$/)?.[0] ?? "") : "";
   let head = pageText.slice(0, pageText.length - tail.length);
   let label = pageText;
   const chunksOf = (text: string) =>
-    headerText ? segment({ text }, false) : [];
+    rich ? segment({ text }, false) : [];
   const widthOf = (text: string) =>
-    headerText
+    rich
       ? chunksOf(text).reduce(
           (w, c) => w + font(c).widthOfTextAtSize(c.text, 10),
           0,
@@ -43,7 +44,7 @@ export function drawPageLabel(
     head = head.slice(0, -1);
     label = head.trimEnd() + "..." + tail;
   }
-  if (headerText) {
+  if (rich) {
     let x = placeX(widthOf(label));
     for (const c of chunksOf(label)) {
       page.drawText(c.text, { x, y, size: 10, font: font(c) });
@@ -57,5 +58,34 @@ export function drawPageLabel(
       size: 10,
       font: numberFont,
     });
+  }
+}
+
+// Footer text (the "Page footer text" setting): bottom margin, left-aligned, or right-aligned when the number sits bottom-left.
+export function drawFooterText(
+  page: PDFPage,
+  text: string,
+  s: DocumentSettings,
+  paperWidth: number,
+  margins: { top: number; right: number; bottom: number; left: number },
+  segment: (r: Inline, useCustomFont?: boolean) => Inline[],
+  font: (r: Inline) => PDFFont,
+) {
+  const position = pageLabelPosition(s);
+  const numberBelow = s.pageNumbers && position.startsWith("bottom");
+  const room = (paperWidth - margins.left - margins.right) * (numberBelow ? 0.4 : 1);
+  const chunks = (t: string) => segment({ text: t }, false);
+  const widthOf = (t: string) => chunks(t).reduce((w, c) => w + font(c).widthOfTextAtSize(c.text, 10), 0);
+  let head = text;
+  let label = text;
+  while (head.length > 1 && widthOf(label) > room) {
+    head = head.slice(0, -1);
+    label = head.trimEnd() + "...";
+  }
+  const rightSide = numberBelow && position.endsWith("left");
+  let x = rightSide ? paperWidth - margins.right - widthOf(label) : margins.left;
+  for (const c of chunks(label)) {
+    page.drawText(c.text, { x, y: margins.bottom / 2, size: 10, font: font(c) });
+    x += font(c).widthOfTextAtSize(c.text, 10);
   }
 }

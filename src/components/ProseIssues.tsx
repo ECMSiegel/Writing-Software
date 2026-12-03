@@ -1,6 +1,10 @@
+import type { Editor } from "@tiptap/react";
+import { useState } from "react";
 import type { ProseIssue } from "../editor/proseCheck";
 import { proseRules } from "../settings/defs/prose";
 import { useSetting } from "../settings/store";
+import { LanguageViews } from "./LanguageViews";
+import { Tabs } from "./Tabs";
 
 export function ProseIssues({
   issues,
@@ -47,4 +51,14 @@ export function ProseIssues({
       <button type="button" className="toolbar-text-button" aria-label="Next issue page" disabled={currentPage + 1 >= pageCount} onClick={() => onPageChange(currentPage + 1)}>Next</button>
     </div>}
   </section>;
+}
+
+type ProseIssuesProps = Parameters<typeof ProseIssues>[0];
+
+/** The Prose check panel body: the issue list ("Checks", as it always was) and the language views ("Views"). */
+export function ProsePanel({ editor, ...issueProps }: ProseIssuesProps & { editor: Editor }) {
+  const [tab, setTab] = useState("checks");
+  return <Tabs tabs={[{ id: "checks", label: "Checks" }, { id: "views", label: "Views" }]} value={tab} onChange={setTab} label="Prose check">
+    {tab === "views" ? <LanguageViews editor={editor} /> : <ProseIssues {...issueProps} />}
+  </Tabs>;
 }

@@ -1,0 +1,6 @@
+     × roman front matter, then the body restarts at 1 (and of counts body pages) 34553ms
+     × front matter: a roman section, then a section at the body start that restarts at 1 4729ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+Error: Test timed out in 30000ms.
+AssertionError: expected 1 to be 2 // Object.is equality
+      Tests  2 failed | 9 skipped (11)

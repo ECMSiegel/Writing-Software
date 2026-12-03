@@ -7,6 +7,7 @@ import { ModalFrame } from "../app/ProjectDialogs";
 import { ExportPanel } from "../export/ExportPanel";
 import { BUILT_IN_FONTS, setInterfaceFont } from "../fonts/registry";
 import type { Project } from "../model";
+import type { CitationCheckIssue } from "../research/citationCheck";
 import { changedSettings, exportSettings } from "../research/documentSettingsDefaults";
 import { pageLayoutFromExport } from "../page/margins";
 import type { WritingTemplate } from "../templates";
@@ -115,6 +116,7 @@ export default function SettingsPage({
   onChooseTemplate,
   onSaveTemplate,
   onDeleteTemplate,
+  onGoToCitation,
 }: {
   project: Project | null;
   mutate: (change: (p: Project) => Project) => void;
@@ -134,6 +136,7 @@ export default function SettingsPage({
   onChooseTemplate: (id: string) => void;
   onSaveTemplate: () => void;
   onDeleteTemplate: (id: string) => void;
+  onGoToCitation?: (issue: CitationCheckIssue) => void;
 }) {
   const [appearance, setAppearance] = useSetting(appearanceSetting);
   const asked = useSyncExternalStore(subscribe, () => lastTab, () => lastTab);
@@ -290,6 +293,7 @@ export default function SettingsPage({
   const exportForm: ReactNode = project ? (
     <ExportPanel
       project={project}
+      onGoToCitation={onGoToCitation}
       onSettingsChange={(documentSettings) =>
         mutate((p) => ({
           ...p,

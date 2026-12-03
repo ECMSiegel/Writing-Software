@@ -1,0 +1,59 @@
+{
+  "id": "T480",
+  "title": "MIY GATE2a -- Regression: Cmd+Z after Replace all empties the editor (my-find.spec.ts:15)",
+  "description": "Found by the wave 2 gate on 2026-12-02 and reproduced three times alone (logs node_modules/.cache/personal-word-beta/GATE2-e2e.log lines 1350-1375 and GATE2-rerun1.log to GATE2-rerun3.log; error context under GATE2-rerun-out/). tests/my-find.spec.ts:15 'Cmd+F opens the bar, finds, steps, replaces, and Escape returns to the text' fails at line 46: after Replace all, clicking the editor and pressing Cmd+Z should bring back 'The cat sat. The cat ran. A concatenation.' but the editor is EMPTY (received \"\"). This test passed when T397 MY46 was approved (18 passed in its last review run), so a LATER wave 2 change broke it. Suspects, in order: T478 MY21e (Writer key now project.id + ':' + entry.id + ':' + editorEpoch, and the new project-id guards in renderWriter's onEdit and friends in src/App.tsx); the App-level Cmd+Z routing of Decision 8 (src/undo/stack.ts: Cmd+Z goes to whichever is newer, the editor's last transaction or the undo stack's last entry; the editorAt map; clearUndo in apply()/enter()); T470 MY45w (removeMany, onFlush, cross-project guards); T479 MY21f (save queue per-project slots: does a save completing now trigger an apply or remount that resets the editor?). THIS IS AN UNDO THAT WIPES TEXT: treat as a risk to saved writing. Method (systematic, no guessing): reproduce with the spec alone through scripts/test-slot.sh; find out whether the document is really emptied and SAVED empty (reload and read the stored project) or only displayed empty; find which change introduced it (for example by temporarily and locally neutralising one suspect at a time, building, RESTORING AT ONCE by hand, testing the built folder: never with git); fix the cause with the smallest change in the file that owns it (run files add for that file first; if it is held, message the coordinator). Do NOT weaken the guards that stop cross-project writes, and do not change the spec's expectation. Add a unit or browser test that pins the cause if the existing spec does not isolate it. Also explain the other gate failure seen only under load: tests/my-language-views.spec.ts:85 once selected 'Zeta eta theta.1' (the footnote marker included) instead of 'Zeta eta theta.' and passes alone 3 of 3: say whether it is a timing flake in the test or a real intermittent defect. Checks: tests/my-find.spec.ts tests/shortcuts.spec.ts tests/writing.spec.ts tests/my-duplicate-editor.spec.ts tests/my-multi-delete.spec.ts tests/revisions.spec.ts tests/my-history.spec.ts tests/my-save-switch.spec.ts through scripts/test-slot.sh; unit tests for files touched; tsc. Sonnet; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "docs/agent-work/2026-12-01-make-it-yours/notes/GATE2a.md",
+    "src/editor/find.ts",
+    "src/editor/find.test.ts",
+    "node_modules/.cache/personal-word-beta/T480/char.spec.js"
+  ],
+  "review_required": true,
+  "created_by": "agent-7988",
+  "created_at": "2026-12-03T02:59:41+00:00",
+  "claimed_at": "2026-12-03T03:00:13+00:00",
+  "updated_at": "2026-12-03T03:19:54+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-d432",
+    "at": "2026-12-03T03:19:54+00:00",
+    "verdict": "approved",
+    "note": "APPROVED, no required changes. Diagnosis confirmed: prosemirror-history joins a tr <500 ms later that touches prior ranges; closeHistory mocked to no-op reproduces the empty undo (scratch T480-review/nofix.rtest.ts). Cmd+Z runs editor history (no pushUndo for fill/find; Redo restores); stored project after undo + reload match the editor (rev.log). Fix uses existing @tiptap/pm/history, no package change; replace all still one step; close-after not needed (adjacent typing within 500 ms after Replace all is not humanly reachable from the find bar). find.test.ts 18/18; my-find:15 5/5 alone; my-find+shortcuts+writing+revisions+my-duplicate-editor 22 passed; tsc clean. Follow-up (optional): same grouping for Block quote/Heading shortcuts (src/actions/defs/format.ts:19-22) and paste right after typing. my-language-views:85: 'theta.1' is intended when the marker truly follows theta. (MY53 U+FFFC closing mark); test setup only (T481). Details: notes/GATE2a.md 'Opus review, 2026-12-02'."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T02:59:41+00:00",
+      "agent": "agent-7988",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T03:00:13+00:00",
+      "agent": "agent-a4c9",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T03:00:13+00:00",
+      "agent": "agent-a4c9",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T03:07:12+00:00",
+      "agent": "agent-a4c9",
+      "event": "review requested",
+      "note": "Cause: ProseMirror history folded Replace all into typing done <500ms earlier (fast machine); fix closeHistory(tr) in find.ts replaceCurrent/replaceAll; pinned by 2 new find.test.ts tests (failed before, 18/18 after). Slot run 35 passed 1 failed (my-language-views:85, test caret-placement flake, see notes). tsc clean."
+    },
+    {
+      "at": "2026-12-03T03:19:54+00:00",
+      "agent": "agent-d432",
+      "event": "approved",
+      "note": "APPROVED, no required changes. Diagnosis confirmed: prosemirror-history joins a tr <500 ms later that touches prior ranges; closeHistory mocked to no-op reproduces the empty undo (scratch T480-review/nofix.rtest.ts). Cmd+Z runs editor history (no pushUndo for fill/find; Redo restores); stored project after undo + reload match the editor (rev.log). Fix uses existing @tiptap/pm/history, no package change; replace all still one step; close-after not needed (adjacent typing within 500 ms after Replace all is not humanly reachable from the find bar). find.test.ts 18/18; my-find:15 5/5 alone; my-find+shortcuts+writing+revisions+my-duplicate-editor 22 passed; tsc clean. Follow-up (optional): same grouping for Block quote/Heading shortcuts (src/actions/defs/format.ts:19-22) and paste right after typing. my-language-views:85: 'theta.1' is intended when the marker truly follows theta. (MY53 U+FFFC closing mark); test setup only (T481). Details: notes/GATE2a.md 'Opus review, 2026-12-02'."
+    }
+  ]
+}

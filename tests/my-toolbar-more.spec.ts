@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { create, setZoom } from "./pages-helpers";
 
 // With the system's Reduce Motion on, a popover unmounts the moment it closes. The More menu used to close in a
@@ -68,3 +70,51 @@ for (const reduced of [true, false]) {
     });
   });
 }
+
+// T469 (owner answer 2026-12-02 (25)): at about 1600 px with the sidebar pinned, Headings folds into More formatting
+// before Alignment, so Alignment stays on the bar. Where everything fits, both stay on the bar.
+const PINNED_SIDEBAR = { width: 270, pinned: true, hover: true, floating: false };
+
+test.describe("Headings folds before Alignment (T469)", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript((sidebar) => {
+      try {
+        localStorage.setItem("folio.workspace.sidebar", JSON.stringify(sidebar));
+      } catch {
+        // Storage can be blocked; the page then keeps its own default.
+      }
+    }, PINNED_SIDEBAR);
+  });
+
+  test("at 1600 px Alignment and Page view stay on the bar and Headings and Text colour are inside More formatting", async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await create(page, "Fold order 1600");
+    const bar = page.locator(".format-bar");
+    await expect(bar.getByRole("button", { name: "Align left", exact: true })).toBeVisible();
+    await expect(bar.getByRole("button", { name: "Page view", exact: true })).toBeVisible();
+    await expect(bar.getByRole("button", { name: "Headings", exact: true })).toHaveCount(0);
+    await expect(bar.getByRole("button", { name: "Text colour and highlight", exact: true })).toHaveCount(0);
+    const menu = await openMore(page);
+    await expect(menu.getByRole("button", { name: "Headings", exact: true })).toBeVisible();
+    await expect(menu.getByRole("button", { name: "Text colour and highlight", exact: true })).toBeVisible();
+
+    const dir = join(process.cwd(), "node_modules/.cache/personal-word-beta/T469-shots");
+    mkdirSync(dir, { recursive: true });
+    for (const width of [1600, 1500] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const scheme of ["light", "dark"] as const) {
+        await page.keyboard.press("Escape");
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.screenshot({ path: join(dir, `toolbar-${width}-${scheme}.png`), fullPage: false });
+      }
+    }
+  });
+
+  test("where everything fits, Alignment and Headings are both on the bar", async ({ page }) => {
+    await page.setViewportSize({ width: 2400, height: 900 });
+    await create(page, "Fold order 2400");
+    const bar = page.locator(".format-bar");
+    await expect(bar.getByRole("button", { name: "Align left", exact: true })).toBeVisible();
+    await expect(bar.getByRole("button", { name: "Headings", exact: true })).toBeVisible();
+  });
+});

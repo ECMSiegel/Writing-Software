@@ -2,7 +2,7 @@
   "id": "T405",
   "title": "MIY MY54 -- Open Recent, recent projects on the Dock icon, window position",
   "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY54 (wave 2). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY54.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
-  "status": "available",
+  "status": "done",
   "owner": null,
   "priority": 2,
   "depends_on": [
@@ -15,21 +15,84 @@
     "src/actions/menuModel.ts",
     "src/app/overlays/WindowState.tsx",
     "src/app/recent.test.ts",
-    "src/app/recent.ts"
+    "src/app/recent.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY54.md",
+    "src/app/windowState.ts",
+    "src/app/windowState.test.ts",
+    "src/app/overlays/RecentProjects.tsx",
+    "src/actions/menuModel.test.ts",
+    "src/app/overlays/MenuBridge.tsx"
   ],
   "review_required": true,
   "created_by": "agent-2c8c",
   "created_at": "2026-12-01T09:14:52+00:00",
-  "claimed_at": null,
-  "updated_at": "2026-12-01T09:14:52+00:00",
-  "handoff": null,
-  "review": null,
+  "claimed_at": "2026-12-02T20:33:38+00:00",
+  "updated_at": "2026-12-02T20:51:40+00:00",
+  "handoff": {
+    "by": "agent-af93",
+    "at": "2026-12-02T20:28:36+00:00",
+    "text": "REJECT (Opus). Required: (1) src/app/overlays/WindowState.tsx:45 saves outerSize() but setSize() (line 31) sets the INNER size (tauri-runtime-wry 2.12.2 lib.rs:3417 -> tao set_inner_size), so the window grows by the title bar (~28pt) every launch; save win.innerSize() (in core:default), keep outerPosition(); hand test: relaunch 3x, same height. (2) src/actions/menuModel.ts:116 recent labels must double '&' (muda 0.20 strip_mnemonic, macos/ns_menu_item.rs:61 drops a single &); update test menuModel.test.ts:357-359; hand test with a title containing &. Accepted: personal-word.* keys (precedent sessionState.ts/split.ts), Trash pruning (store.list excludes trash; openProjectLink rechecks), extra files, labels in menuModel.ts, capabilities diff (2 perms + rewrap only), menu.rs refactor and its can-fail test; cargo 140 passed. Follow-ups: menu-refresh event from recent.ts + listener in MenuBridge.tsx instead of fake selectionchange; visible:false + show() with Rust fallback for launch jump. Dock: not done is accepted, but it IS possible with locked crates (muda already enables NSMenu/NSMenuItem; quit.rs class_addMethod pattern) -> OWNER QUESTION in notes/MY54.md. Full review: notes/MY54.md 'Opus review, 2026-12-02'."
+  },
+  "review": {
+    "by": "agent-340c",
+    "at": "2026-12-02T20:51:40+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus re-review). Saves innerSize + outerPosition via savedWindowOf (2 tests, fail-first recorded); recent labels double '&' (menuModel.ts:118, test updated); RECENT_CHANGED from recent.ts with one listener + matching cleanup in MenuBridge.tsx, no selectionchange dispatch left, no rebuild loop (refresh only reads the list); hand-test lines added. menu.rs unchanged since the approved cargo run. vitest src/app src/actions src/native passed, tsc clean. Dock/launch jump: T472. Notes in notes/MY54.md."
+  },
   "log": [
     {
       "at": "2026-12-01T09:14:52+00:00",
       "agent": "agent-2c8c",
       "event": "created",
       "note": ""
+    },
+    {
+      "at": "2026-12-02T20:08:08+00:00",
+      "agent": "agent-6da0",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:08:10+00:00",
+      "agent": "agent-6da0",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:15:15+00:00",
+      "agent": "agent-6da0",
+      "event": "review requested",
+      "note": "Open Recent (File submenu, Clear Menu list-only, Trash-safe) and window position done; Dock menu NOT done (needs objc2-app-kit NSMenu feature + lib.rs delegate, coordinator request). vitest src/app src/actions src/native 117 pass, tsc clean, cargo test + debug build status=0. Added capabilities core:window:allow-set-size and allow-set-position only. Notes: notes/MY54.md"
+    },
+    {
+      "at": "2026-12-02T20:28:36+00:00",
+      "agent": "agent-af93",
+      "event": "rejected",
+      "note": "REJECT (Opus). Required: (1) src/app/overlays/WindowState.tsx:45 saves outerSize() but setSize() (line 31) sets the INNER size (tauri-runtime-wry 2.12.2 lib.rs:3417 -> tao set_inner_size), so the window grows by the title bar (~28pt) every launch; save win.innerSize() (in core:default), keep outerPosition(); hand test: relaunch 3x, same height. (2) src/actions/menuModel.ts:116 recent labels must double '&' (muda 0.20 strip_mnemonic, macos/ns_menu_item.rs:61 drops a single &); update test menuModel.test.ts:357-359; hand test with a title containing &. Accepted: personal-word.* keys (precedent sessionState.ts/split.ts), Trash pruning (store.list excludes trash; openProjectLink rechecks), extra files, labels in menuModel.ts, capabilities diff (2 perms + rewrap only), menu.rs refactor and its can-fail test; cargo 140 passed. Follow-ups: menu-refresh event from recent.ts + listener in MenuBridge.tsx instead of fake selectionchange; visible:false + show() with Rust fallback for launch jump. Dock: not done is accepted, but it IS possible with locked crates (muda already enables NSMenu/NSMenuItem; quit.rs class_addMethod pattern) -> OWNER QUESTION in notes/MY54.md. Full review: notes/MY54.md 'Opus review, 2026-12-02'."
+    },
+    {
+      "at": "2026-12-02T20:33:38+00:00",
+      "agent": "agent-7787",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:33:56+00:00",
+      "agent": "agent-7787",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:43:26+00:00",
+      "agent": "agent-7787",
+      "event": "review requested",
+      "note": "Repair 1 (Opus rejection, 2026-12-02): window saves innerSize via new savedWindowOf helper in windowState.ts (outer position kept); recent-row labels double & in menuModel.ts; fake selectionchange replaced by RECENT_CHANGED event exported from recent.ts with one listener in MenuBridge.tsx. Fail-first shown in notes. Checks: npx tsc -b no output; npx vitest run src/app src/actions src/native: 15 files, 119 passed. No browser spec covers these; no cargo (no Rust changed). Hand tests added to MY54.md. Plan differences: helper added for testability."
+    },
+    {
+      "at": "2026-12-02T20:51:40+00:00",
+      "agent": "agent-340c",
+      "event": "approved",
+      "note": "APPROVE (Opus re-review). Saves innerSize + outerPosition via savedWindowOf (2 tests, fail-first recorded); recent labels double '&' (menuModel.ts:118, test updated); RECENT_CHANGED from recent.ts with one listener + matching cleanup in MenuBridge.tsx, no selectionchange dispatch left, no rebuild loop (refresh only reads the list); hand-test lines added. menu.rs unchanged since the approved cargo run. vitest src/app src/actions src/native passed, tsc clean. Dock/launch jump: T472. Notes in notes/MY54.md."
     }
   ]
 }

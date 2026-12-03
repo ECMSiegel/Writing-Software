@@ -1,0 +1,57 @@
+{
+  "id": "T475",
+  "title": "MIY MY53b -- layout-invariants: Prose check rows test follows the tabbed panel",
+  "description": "From the Opus review of T469/T474 (investigation). tests/layout-invariants.spec.ts line 218 fails: 'expectEvenRows needs at least two rows (Expected >= 2, Received 1)'. Cause: T404 MY53 put the Prose check issue list inside Tabs (Checks / Views) in src/components/ProseIssues.tsx (ProsePanel, rendered by src/toolbar/groups/aids.tsx), so the selector at about line 223 (':scope > .row, :scope > .stack > .row') now finds only the 'On' row. Update ONLY that test's selector (and nothing else in this shared file: one small region edit) so it measures the rows of the Checks tab inside the tabbed panel and still proves what it proved before (even row heights in the Prose check panel). Show it failing before and passing after through scripts/test-slot.sh (run tests/layout-invariants.spec.ts alone; every other test in the file must still pass). No source change. Haiku; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "tests/layout-invariants.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY53b.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-7988",
+  "created_at": "2026-12-02T23:07:43+00:00",
+  "claimed_at": "2026-12-02T23:09:28+00:00",
+  "updated_at": "2026-12-02T23:25:05+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-2ee1",
+    "at": "2026-12-02T23:25:05+00:00",
+    "verdict": "approved",
+    "note": "APPROVED. Only line 223 changed (selector). expectEvenRows unchanged (>=2 rows, 1px); fails if the Checks tab rows are not found, so not vacuous. Slot run of the file alone: 39 passed, 6 skipped, 0 failed. Note: comment above the test still says the summary row is in a stack inside the panel (now inside the Checks tab). Notes: MY53b.md Opus review."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T23:07:43+00:00",
+      "agent": "agent-7988",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:09:28+00:00",
+      "agent": "agent-48aa",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:09:29+00:00",
+      "agent": "agent-48aa",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:18:11+00:00",
+      "agent": "agent-48aa",
+      "event": "review requested",
+      "note": "Selector at tests/layout-invariants.spec.ts:223 now also collects the Checks tab summary row (:scope > .tabs-set > .tabs-panel > .stack > .row). Fail-first (T475-failfirst.log): 'expectEvenRows needs at least two rows, Expected >= 2, Received 1'. After (T475-after.log): T3 Prose check test passes; file 39 passed, 6 skipped (existing fixme), 0 failed. No source change. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY53b.md"
+    },
+    {
+      "at": "2026-12-02T23:25:05+00:00",
+      "agent": "agent-2ee1",
+      "event": "approved",
+      "note": "APPROVED. Only line 223 changed (selector). expectEvenRows unchanged (>=2 rows, 1px); fails if the Checks tab rows are not found, so not vacuous. Slot run of the file alone: 39 passed, 6 skipped, 0 failed. Note: comment above the test still says the summary row is in a stack inside the panel (now inside the Checks tab). Notes: MY53b.md Opus review."
+    }
+  ]
+}

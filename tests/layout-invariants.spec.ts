@@ -220,7 +220,7 @@ test.describe("format bar and toolbar popovers (T3)", () => {
     await openProjectWithEntry(page, "Layout invariants");
     await page.getByRole("button", { name: "Prose check", exact: true }).click();
     const panel = page.locator(".panel:visible").last();
-    await expectEvenRows(panel.locator(":scope > .row, :scope > .stack > .row"));
+    await expectEvenRows(panel.locator(":scope > .row, :scope > .tabs-set > .tabs-panel > .stack > .row"));
     const on = panel.getByRole("checkbox", { name: "On", exact: true });
     await expect(panel.locator(":scope > .row").last().locator(":scope > :last-child")).toHaveJSProperty("type", "checkbox");
     const edge = await panel.evaluate((p) => p.getBoundingClientRect().right - parseFloat(getComputedStyle(p).paddingRight) - parseFloat(getComputedStyle(p).borderRightWidth));

@@ -3,14 +3,12 @@ import type { Editor } from "@tiptap/react";
 import type { Transaction } from "@tiptap/pm/state";
 import { invoke } from "@tauri-apps/api/core";
 import {
-  Plus,
   History,
   PanelLeftClose,
   X,
   Check,
   AlertCircle,
   Download,
-  ArrowLeft,
   Trash2,
 } from "lucide-react";
 import {
@@ -114,12 +112,13 @@ import { writingTemplates, type WritingTemplate } from "./templates";
 import { ExportMenu } from "./export/ExportMenu";
 import { CommentsPanel } from "./organization/CommentsPanel";
 import { FragmentLibrary } from "./organization/FragmentLibrary";
-import { RevisionComparison } from "./organization/RevisionComparison";
+import { HistoryAside, HistoryPreview } from "./history/HistoryPanel";
 import type { ManuscriptPreview } from "./import/manuscript";
 import { ImportPreview, ImportBusy, type ImportDraft } from "./import/ImportPreview";
 import { previewWriting } from "./import/docxImport";
 import { ProjectDialogs, type NameDialog, type ChoiceDialog } from "./app/ProjectDialogs";
 import "./organization/organization.css";
+import "./history/history.css";
 import {
   copyFragmentAssets,
   importFragment,
@@ -1276,6 +1275,41 @@ export default function App() {
     if (active === e.id) setActive(survivor || p.order[0] || p.entries[0]?.id || "");
       notifyUndo(`Deleted “${e.title}”`);
   });
+  // Delete a selection of sections: one safety snapshot, one mutation, one Undo.
+  const removeMany = (entries: Entry[]) => void run(async () => {
+    await queue.flush();
+    const starting = current.current;
+    if (!starting) return;
+    const wanted = new Set(entries.map((x) => x.id));
+    const first = starting.entries.filter((x) => wanted.has(x.id));
+    if (!first.length) return;
+    if (first.length === 1) { remove(first[0]); return; }
+    await storage.snapshot(starting.id, `Before deleting ${first.length} sections`);
+    const before = current.current;
+    if (!before || before.id !== starting.id) return;
+    const gone = before.entries.filter((x) => wanted.has(x.id));
+    if (!gone.length) return;
+    if (gone.length === 1) { remove(gone[0]); return; }
+    const ids = new Set(gone.map((x) => x.id));
+    mutate((p) => ({
+      ...p,
+      entries: p.entries.filter((x) => !ids.has(x.id)),
+      order: p.order.filter((x) => !ids.has(x)),
+    }), undefined, { label: `Delete ${ids.size} sections`, undo: true });
+    const p = current.current!;
+    // A split showing a deleted entry closes; a surviving pane stays open.
+    const open = splitRef.current;
+    const pruned = prune(open, p.entries.map((x) => x.id), researchPdfHolderIds(p));
+    const survivor = open && !pruned
+      ? !ids.has(open.left)
+        ? open.left
+        : open.right.kind === "entry" && !ids.has(open.right.id) ? open.right.id : ""
+      : "";
+    splitRef.current = pruned;
+    setSplit(pruned);
+    if (ids.has(activeRef.current)) setActive(survivor || p.order[0] || p.entries[0]?.id || "");
+    notifyUndo(`Deleted ${ids.size} sections`);
+  });
   // One Trash path: save first, snapshot, set aside with its date, and only then tidy up.
   const trashProject = async (id: string) => {
     setError("");
@@ -1540,16 +1574,17 @@ export default function App() {
       setPreview(null);
       setVersions(await storage.versions(current.current!.id, automatic));
     });
-  const restoreVersion = () =>
+  const restoreVersion = (target: Project | null = preview, targetName = previewName) =>
     void run(async () => {
-      if (!preview || !current.current) return;
+      if (!target || !current.current) return;
+      if (target.id !== current.current.id) throw new Error("This version belongs to another project. Nothing was restored.");
       // The safety snapshot must hold exactly what is about to be replaced: if the project moved on
       // while it was being taken, take it again (never restore over writing the snapshot lacks).
       let settled = false;
       for (let attempt = 0; attempt < 3 && !settled; attempt++) {
         await queue.flush();
         const seen = current.current;
-        const safetyId = await storage.snapshot(seen.id, "Before restoring " + previewName);
+        const safetyId = await storage.snapshot(seen.id, "Before restoring " + targetName);
         settled = !!current.current && current.current.id === seen.id && current.current.revision === seen.revision;
         if (!settled) continue;
         // Same check restoreEntry makes: the snapshot must hold exactly the writing about to be replaced.
@@ -1562,8 +1597,9 @@ export default function App() {
       }
       if (!settled || !current.current)
         throw new Error("The project kept changing while the safety snapshot was taken. Nothing was restored.");
+      if (target.id !== current.current.id) throw new Error("This version belongs to another project. Nothing was restored.");
       apply(withCommentRevisions(current.current, {
-        ...preview,
+        ...target,
         id: current.current.id,
         revision: current.current.revision + 1,
         updatedAt: now(),
@@ -1572,7 +1608,7 @@ export default function App() {
       // restore, and a failed save must not leave that editor mounted.
       remountEditors();
       setSplit(null); // a whole-project restore can remove pane entries: close the split
-      setActive(preview.order[0] ?? "");
+      setActive(target.order[0] ?? "");
       setDestination("manuscript");
       setMode("write");
       setPreview(null);
@@ -2055,7 +2091,7 @@ export default function App() {
     const mountEpoch = editorEpoch;
     return project && (
       <Writer
-        key={entry.id + ":" + editorEpoch}
+        key={project.id + ":" + entry.id + ":" + editorEpoch}
         shortcuts={shortcuts}
         focusMode={focusMode}
         proseCheck={proseCheck}
@@ -2079,6 +2115,7 @@ export default function App() {
           }))}
         onFootnoteTextChange={(id, text) => {
           if (mountEpoch !== editorEpochRef.current) return;
+          if (current.current?.id !== project.id) return; // this editor's project is no longer the open one
           mutate((p) => ({
             ...p,
             research: p.research && {
@@ -2091,6 +2128,7 @@ export default function App() {
         }}
         onFootnoteDelete={(id) => {
           if (mountEpoch !== editorEpochRef.current) return;
+          if (current.current?.id !== project.id) return;
           // The marker and the empty record must leave in one
           // revision, so the record removal rides on the content
           // change the Writer dispatches right after this call.
@@ -2133,6 +2171,7 @@ export default function App() {
         layout={project.pageLayout}
         onDocumentSettingsChange={(patch) => {
           if (mountEpoch !== editorEpochRef.current) return;
+          if (current.current?.id !== project.id) return;
           mutate((p) => ({
             ...p,
             documentSettings: { ...p.documentSettings, ...patch },
@@ -2140,6 +2179,7 @@ export default function App() {
         }}
         onLayoutChange={(pageLayout, exported) => {
           if (mountEpoch !== editorEpochRef.current) return;
+          if (current.current?.id !== project.id) return;
           const before = current.current;
           const previous = before?.pageLayout ?? {
             ...defaultPageLayout,
@@ -2204,6 +2244,8 @@ export default function App() {
         onEdit={(content, text, transaction) => {
           // An editor mounted before the latest restore holds old text: its edit must not overwrite it.
           if (mountEpoch !== editorEpochRef.current) return;
+          // A late change from the editor of a project that is no longer open must not land in the open one (a duplicate shares its section ids).
+          if (current.current?.id !== project.id) return;
           const amendment = pendingContentChange.current;
           pendingContentChange.current = null;
           mutate((p) => {
@@ -2376,6 +2418,26 @@ export default function App() {
     setFullResearch(false);
     setCardEpoch((n) => n + 1);
   };
+  const historyProps = {
+    project, versions, history, preview, previewName,
+    onShow: showVersions,
+    onClose: () => { setVersions(null); setPreview(null); },
+    onSnapshot: snapshot,
+    onOpenVersion: (v: Version) =>
+      void run(async () => {
+        const startedIn = project!.id;
+        const loaded = await storage.version(startedIn, v.id, history);
+        if (current.current?.id !== startedIn) return; // another project opened during the read
+        setPreview(loaded);
+        setPreviewName(v.name);
+      }),
+    onClosePreview: () => setPreview(null),
+    onRestoreEntry: restoreEntry,
+    onRestoreVersion: () => restoreVersion(),
+    onRestoreLoaded: (p: Project, name: string) => restoreVersion(p, name),
+    onCompareLoaded: (state: Project, name: string) => { setPreview(state); setPreviewName(name); },
+    loadVersion: (v: Version) => storage.version(project!.id, v.id, true),
+  };
   // Command palette (E3w). A modal that is up (or opens) keeps the palette shut:
   // the palette sits below .modal-backdrop in z-order.
   const modalOpen = !!(nameDialog || choice || importBusy || importPreview || cslImportPreview || preview);
@@ -2543,6 +2605,12 @@ export default function App() {
       mutate={mutate}
       storagePath={path}
       onShowPath={setNotice}
+      onGoToCitation={(i) => {
+        if (!i.footnoteId) return;
+        // goToFootnote never leaves Settings by itself.
+        goToDestination("manuscript");
+        goToFootnote(i.footnoteId);
+      }}
       shortcuts={shortcuts}
       onShortcuts={changeShortcuts}
       onRowHidden={(id) => {
@@ -2705,7 +2773,9 @@ export default function App() {
                 setMode("write");
                 if (group === "history")
                   void run(async () => {
-                    setPreview(await storage.version(project.id, id, history));
+                    const loaded = await storage.version(project.id, id, history);
+                    if (current.current?.id !== project.id) return; // another project opened during the read
+                    setPreview(loaded);
                     setPreviewName(
                       versions?.find((v) => v.id === id)?.name ?? "Snapshot",
                     );
@@ -2773,6 +2843,7 @@ export default function App() {
               }}
               onRename={rename}
               onDelete={remove}
+              onDeleteMany={removeMany}
               onDeleteSource={deleteSource}
               onReorder={reorder}
               onAddGroup={addTopSection}
@@ -2872,6 +2943,7 @@ export default function App() {
                       }));
                     }}
                     onExportComplete={exportCompleteProject}
+                    onGoToCitation={(i) => { if (i.footnoteId) goToFootnote(i.footnoteId); }}
                   />
                 </div>
               </header>
@@ -3043,6 +3115,14 @@ export default function App() {
                         className="read-prose"
                       >
                         <h1>{project.title}</h1>
+                        {project.documentSettings?.toc && (
+                          <ReadDocument
+                            key="contents"
+                            content={{ type: "doc", content: [] }}
+                            numbers={footnoteNumbers}
+                            contents={sections.map((e) => ({ id: e.id, title: e.title }))}
+                          />
+                        )}
                         {sections.flatMap((e) => [
                           <button
                             key={e.id + ":title"}
@@ -3124,6 +3204,18 @@ export default function App() {
                   >
                     Export plain text <Download size={16} />
                   </button>
+                  {project.documentSettings?.toc && (
+                    <section>
+                      <div className="read-prose" style={{ fontFamily: reader.font, fontSize: reader.size, lineHeight: reader.spacing }}>
+                        <ReadDocument
+                          key="contents"
+                          content={{ type: "doc", content: [] }}
+                          numbers={footnoteNumbers}
+                          contents={sections.map((e) => ({ id: e.id, title: e.title }))}
+                        />
+                      </div>
+                    </section>
+                  )}
                   {sections.map((e) => (
                     <section key={e.id} id={"read-" + e.id}>
                       <button
@@ -3335,7 +3427,7 @@ export default function App() {
                   <CitationCard
                     key={cardEpoch}
                     data={project.research ?? { sources: [], notes: [], footnotes: [] }}
-                    onChange={(research) => mutate((p) => ({ ...p, research }))}
+                    onChange={(research) => { if (current.current?.id !== project.id) return; mutate((p) => ({ ...p, research })); }}
                     onInsertFootnote={editorRef.current ? insertFootnote : undefined}
                     footnoteId={cardFootnote}
                     citationContext={citationContext}
@@ -3389,6 +3481,7 @@ export default function App() {
                       const target = current.current;
                       if (!target) return;
                       await copyFragmentAssets(target.id, source.id, fragment, storage);
+                      if (current.current?.id !== target.id) return;
                       mutate((p) => importFragment(p, source, fragment));
                       setNotice("Fragment copied with its source references.");
                     });
@@ -3403,7 +3496,7 @@ export default function App() {
                       : undefined
                   }
                   onEdit={(id, content, text) =>
-                    mutate((p) => ({
+                    current.current?.id !== project.id ? undefined : mutate((p) => ({
                       ...p,
                       entries: p.entries.map((e) =>
                         e.id === id
@@ -3437,6 +3530,8 @@ export default function App() {
                 </header>
                 <ResearchPanel
                   key={researchEpoch}
+                  project={project}
+                  onFlush={() => queue.flush()}
                   onUploadPdf={uploadPdf}
                   initialTab={researchTab}
                   focusFootnoteId={focusFootnote}
@@ -3447,12 +3542,16 @@ export default function App() {
                   bibliography={bibliography}
                   citationContext={citationContext}
                   onInsertNote={insertResearchNote}
-                  onImportCsl={(result) => { if (current.current) setCslImportPreview({ ...result, projectId: current.current.id }); }}
+                  onImportCsl={(result) => { if (current.current?.id !== project.id) return; setCslImportPreview({ ...result, projectId: project.id }); }}
                   onCaptureQuote={(note, insert) => { if (insert) insertResearchNote(note); }}
-                  onAttachPdf={attachPdf}
+                  onAttachPdf={(sourceId, file) => current.current?.id === project.id ? attachPdf(sourceId, file) : Promise.resolve()}
                   onOpenPdf={openPdfBeside}
                   data={project.research}
-                  onChange={(research) => mutate((p) => ({ ...p, research }))}
+                  onChange={(research) => {
+                    // A panel drawn for another project (closed during a lookup or a PDF read) never writes here.
+                    if (current.current?.id !== project.id) return;
+                    mutate((p) => ({ ...p, research }));
+                  }}
                   onReorderSources={(id, to) => reorderResearch("sources", id, to)}
                   onInsertFootnote={
                     editorRef.current ? insertFootnote : undefined
@@ -3460,75 +3559,7 @@ export default function App() {
                 />
               </aside>
             )}
-            {versions && (
-              <aside className="versions stack gap-4">
-                <div className="panel-heading">
-                  <h2>Versions</h2>
-                  <button
-                    aria-label="Close versions"
-                    onClick={() => {
-                      setVersions(null);
-                      setPreview(null);
-                    }}
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-                <div className="version-tabs">
-                  <button
-                    className={!history ? "selected" : ""}
-                    onClick={() => showVersions(false)}
-                  >
-                    Snapshots
-                  </button>
-                  <button
-                    className={history ? "selected" : ""}
-                    onClick={() => showVersions(true)}
-                  >
-                    Recovery history
-                  </button>
-                </div>
-                <p className="panel-help">
-                  {history
-                    ? "Previous saved states, kept automatically."
-                    : "Milestones you chose to keep."}
-                </p>
-                {!history && (
-                  <button className="primary" onClick={snapshot}>
-                    <Plus size={16} /> Create snapshot
-                  </button>
-                )}
-                {versions.length === 0 && (
-                  <p className="empty-hint">
-                    {history
-                      ? "History appears after your next save."
-                      : "Keep a version before taking a new direction."}
-                  </p>
-                )}
-                <div className="stack gap-0">
-                {versions.map((v) => (
-                  <button
-                    className="version-item row"
-                    key={v.id}
-                    onClick={() =>
-                      void run(async () => {
-                        setPreview(
-                          await storage.version(project.id, v.id, history),
-                        );
-                        setPreviewName(v.name);
-                      })
-                    }
-                  >
-                    <History size={16} />
-                    <span className="stack gap-1">
-                      <strong>{v.name}</strong>
-                      <small>{new Date(v.createdAt).toLocaleString()}</small>
-                    </span>
-                  </button>
-                ))}
-                </div>
-              </aside>
-            )}
+            <HistoryAside {...historyProps} />
           </>
         )}
         {(error || status.state === "error" || mirrorError) && (
@@ -3582,46 +3613,7 @@ export default function App() {
             void run(() => confirmSourceImport(selectedSources, updates)).finally(() => setBusy(false));
           }}
         />}
-        {preview && (
-          <div className="modal-backdrop">
-            <div className="preview-dialog stack gap-4">
-              <div className="panel-heading">
-                <button onClick={() => setPreview(null)}>
-                  <ArrowLeft size={16} /> Back
-                </button>
-                <span>READ-ONLY VERSION</span>
-              </div>
-              <h2>{previewName}</h2>
-              <p>Restoring keeps a safety snapshot of your current writing.</p>
-              <div className="preview-content">
-                {project && (
-                  <RevisionComparison
-                    before={preview}
-                    current={project}
-                    onRestore={restoreEntry}
-                  />
-                )}
-                {[
-                  ...preview.order.map((id) =>
-                    preview.entries.find((e) => e.id === id)!,
-                  ),
-                  ...preview.entries.filter((e) => e.kind === "fragment"),
-                ].map((e) => (
-                  <section key={e.id} id={"read-" + e.id}>
-                    <h3>
-                      {e.title}{" "}
-                      {e.kind === "fragment" && <small>-- Fragment</small>}
-                    </h3>
-                    <div className="read-prose">{e.text}</div>
-                  </section>
-                ))}
-              </div>
-              <button className="primary" onClick={restoreVersion}>
-                Restore this version
-              </button>
-            </div>
-          </div>
-        )}
+        <HistoryPreview {...historyProps} />
       </div>
     </div>
     </AppContextProvider>

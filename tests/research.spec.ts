@@ -50,6 +50,7 @@ test("research panel has Sources and Notes tabs in the app font", async ({
   await expect(page.locator(".research-tabs button")).toHaveText([
     "Sources",
     "Notes",
+    "From this folder",
   ]);
   await expect(page.locator(".research-panel select")).toHaveCount(0);
   const family = await page
@@ -172,7 +173,7 @@ test("imports sources from a Zotero CSL JSON file", async ({ page }) => {
   await page.goto("/");
   await create(page, "Zotero import");
   await openResearch(page);
-  const importButton = page.getByRole("button", { name: "Import from Zotero…" });
+  const importButton = page.getByRole("button", { name: "Import file", exact: true });
   await expect(importButton).toBeVisible({ timeout: 5000 });
   await importButton.click();
   await page.locator('input[aria-label^="Zotero"]').setInputFiles("tests/fixtures/zotero-sample.json");
@@ -219,7 +220,7 @@ test("Sources tab: rules split Zotero, sources and text-only notes; helper texts
   expect(g.ruleA!.top).toBeLessThan(g.subhead!.top);
 
   // Several sources: each rule stays between its own neighbours.
-  await page.getByRole("button", { name: "Import from Zotero…" }).click();
+  await page.getByRole("button", { name: "Import file", exact: true }).click();
   await page.locator('input[aria-label^="Zotero"]').setInputFiles("tests/fixtures/zotero-sample.json");
   await expect(page.getByText("3 sources to add")).toBeVisible();
   await page.getByRole("button", { name: "Add sources" }).click();
@@ -275,6 +276,9 @@ test("captured quote inserts with its citation and one undo removes both", async
   await page.getByRole("tab", { name: "Page", exact: true }).click();
   const previewPdf = page.getByRole("button", { name: "Preview PDF", exact: true });
   await previewPdf.click();
+  const citationCheck = page.getByRole("dialog", { name: "Check citations before export" });
+  await expect(citationCheck).toBeVisible();
+  await citationCheck.getByRole("button", { name: "Export anyway", exact: true }).click();
   await expect(previewPdf).toBeEnabled({ timeout: 30_000 });
   await expect(page.getByTitle("PDF export preview")).toBeVisible();
 });
@@ -508,8 +512,11 @@ test("Research sidebar lists Bibliography and sources; the Bibliography page ord
 
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
   await page.getByRole("tab", { name: "Page", exact: true }).click();
-  const downloaded = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export Markdown", exact: true }).click();
+  const citationCheck = page.getByRole("dialog", { name: "Check citations before export" });
+  await expect(citationCheck).toBeVisible();
+  const downloaded = page.waitForEvent("download");
+  await citationCheck.getByRole("button", { name: "Export anyway", exact: true }).click();
   const stream = await (await downloaded).createReadStream();
   const chunks: Buffer[] = [];
   for await (const chunk of stream!) chunks.push(Buffer.from(chunk));

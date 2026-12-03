@@ -2,7 +2,7 @@
   "id": "T463",
   "title": "MIY MY21d -- Duplicate: a missing page copy is skipped and named, like a missing PDF",
   "description": "From the Opus review of T380. In src/organization/duplicate.ts (about lines 168-173) one page copy that is missing from the original's store makes the whole project duplicate fail, while missing PDFs are skipped, kept as references and named in the notice (isNotStored helper). Treat page copies the same way: only a genuine 'not stored' error counts as missing; any other read error still stops the copy and creates nothing. Unit tests seen failing first; the notice names missing attachments of both kinds; tests/my-duplicate.spec.ts still passes. Haiku; Opus review.",
-  "status": "available",
+  "status": "done",
   "owner": null,
   "priority": 3,
   "depends_on": [],
@@ -14,16 +14,45 @@
   "review_required": true,
   "created_by": "agent-9ea2",
   "created_at": "2026-12-02T13:57:59+00:00",
-  "claimed_at": null,
-  "updated_at": "2026-12-02T13:57:59+00:00",
+  "claimed_at": "2026-12-02T20:07:09+00:00",
+  "updated_at": "2026-12-02T20:20:57+00:00",
   "handoff": null,
-  "review": null,
+  "review": {
+    "by": "agent-adc4",
+    "at": "2026-12-02T20:20:57+00:00",
+    "verdict": "approved",
+    "note": "APPROVED (Opus review 2026-12-02). Native check: on the desktop, storage.readPageCopy (src/storage.ts:240) calls the Rust read_asset command, whose missing-row error is \"This image is not stored in the project.\" (src-tauri/src/store.rs:457); Tauri rejects with that plain string and isNotStored uses String(error), so it already matched NOT_STORED_MESSAGES before this change. The new entry covers the browser preview wording (src/storage.ts:253). So the fix works in both stores. Native create with a missing page copy is safe: Rust commit only demands entry images (store.rs:547-556), write_attachments skips missing rows (store.rs:412-421), and requireSourcePageCopies (src/storage.ts:57-71) only checks assets that are present. Other read errors still rethrow, so createProjectWithAssets is never called (test c guards it). Tests a and b were seen failing (notes) and fail if the list entry or the catch is removed; tsc clean in these paths (only error is src/organization/selection.test.ts, another task); vitest duplicate 12/12. Naming by source title is right (a page copy has no file name). Notes, not required: (1) no unit test feeds the native shape (a rejected plain string \"This image is not stored in the project.\") through readPageCopy; one more case would pin it. (2) A source with an empty title would add \"\" to the notice; a fallback such as the URL could be a later polish."
+  },
   "log": [
     {
       "at": "2026-12-02T13:57:59+00:00",
       "agent": "agent-9ea2",
       "event": "created",
       "note": ""
+    },
+    {
+      "at": "2026-12-02T20:07:09+00:00",
+      "agent": "agent-a010",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:07:12+00:00",
+      "agent": "agent-a010",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:09:37+00:00",
+      "agent": "agent-a010",
+      "event": "review requested",
+      "note": "Page copy missing from the original's store is now skipped and named (source title), like a missing PDF; other read errors still stop the copy. Added browser message 'This source page copy is not stored in the project.' to NOT_STORED_MESSAGES. Tests: vitest duplicate 12/12 (3 new; 2 failed before fix); vitest organization+actions 106/106; tsc -b exit 0; slot run tests/my-duplicate.spec.ts 5 passed, slot 2 released status=0. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY21d.md"
+    },
+    {
+      "at": "2026-12-02T20:20:57+00:00",
+      "agent": "agent-adc4",
+      "event": "approved",
+      "note": "APPROVED (Opus review 2026-12-02). Native check: on the desktop, storage.readPageCopy (src/storage.ts:240) calls the Rust read_asset command, whose missing-row error is \"This image is not stored in the project.\" (src-tauri/src/store.rs:457); Tauri rejects with that plain string and isNotStored uses String(error), so it already matched NOT_STORED_MESSAGES before this change. The new entry covers the browser preview wording (src/storage.ts:253). So the fix works in both stores. Native create with a missing page copy is safe: Rust commit only demands entry images (store.rs:547-556), write_attachments skips missing rows (store.rs:412-421), and requireSourcePageCopies (src/storage.ts:57-71) only checks assets that are present. Other read errors still rethrow, so createProjectWithAssets is never called (test c guards it). Tests a and b were seen failing (notes) and fail if the list entry or the catch is removed; tsc clean in these paths (only error is src/organization/selection.test.ts, another task); vitest duplicate 12/12. Naming by source title is right (a page copy has no file name). Notes, not required: (1) no unit test feeds the native shape (a rejected plain string \"This image is not stored in the project.\") through readPageCopy; one more case would pin it. (2) A source with an empty title would add \"\" to the notice; a fallback such as the URL could be a later polish."
     }
   ]
 }

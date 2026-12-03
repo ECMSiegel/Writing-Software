@@ -344,6 +344,29 @@ describe("images and tables in text exports", () => {
     expect(txt).toContain("[Image: A red pixel]");
     expect(txt).toContain("Name\tA|B\none[2] two\tx y");
   });
+  it("keeps image captions and repeats merged cells in Markdown and plain text", () => {
+    const p = media();
+    p.entries[0].content = {
+      type: "doc",
+      content: [
+        image(PNG_ID, { caption: "Figure caption" }),
+        table(
+          [{ type: "tableHeader", attrs: { colspan: 2, rowspan: 1 }, content: [para(text("Merged"))] }, { type: "tableHeader", content: [para(text("Last"))] }],
+          [{ type: "tableCell", attrs: { colspan: 1, rowspan: 2 }, content: [para(text("Tall"))] }, { type: "tableCell", content: [para(text("Next"))] }, { type: "tableCell", content: [para(text("Last row"))] }],
+          [{ type: "tableCell", content: [para(text("Bottom middle"))] }, { type: "tableCell", content: [para(text("Bottom right"))] }],
+        ),
+      ],
+    };
+    const md = projectMarkdown(p, imageAssets());
+    const txt = projectPlainText(p, imageAssets());
+    expect(md).toContain("Figure: Figure caption");
+    expect(md).toContain("| Merged | Merged | Last |");
+    expect(md).toContain("| Tall | Next | Last row |");
+    expect(md).toContain("| Tall | Bottom middle | Bottom right |");
+    expect(txt).toContain("Caption: Figure caption");
+    expect(txt).toContain("Merged\tMerged\tLast");
+    expect(txt).toContain("Tall\tBottom middle\tBottom right");
+  });
   it("numbers notes in table cells like the document export", () => {
     const p = media();
     const numbers = documentBlocks(p, imageAssets()).notes.map((n) => n.id);

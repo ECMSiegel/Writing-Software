@@ -1,0 +1,59 @@
+{
+  "id": "T479",
+  "title": "MIY MY21f -- Save queue: an edit pending at a project switch is saved to its own project",
+  "description": "Owner answer 2026-12-02 (34): fix before the wave 2 gate. From the Opus review of T478 (read 'Opus review, 2026-12-02', section 'SaveQueue and unmount order', in docs/agent-work/2026-12-01-make-it-yours/notes/MY21e.md; probe R6 in node_modules/.cache/personal-word-beta/T478-review/review.spec.mjs, log probe6.log). The gap (older code): SaveQueue keeps ONE pending slot across projects. An edit that lands after App's open() has flushed but before queue.open(next project) is still pending when the next project opens; the next project's first save replaces that slot, so the edit never reaches disk on its own (it survives only in the original project's recovery journal and comes back on reopen). Inferred, not tested: natively drain() could send that edit with the OTHER project's baseRevision and raise a false 'older than this editor expected' error. Required, in src/save-queue.ts ONLY (core persistence: smallest possible change; read the whole file and its tests first): a pending save always belongs to the project it was queued for and is written to THAT project, never dropped and never sent under another project's id or base revision. Preferred shape: queue.open(project) first drains (awaits) any pending or in-flight save that belongs to a different project, using that project's own id and base revision, and only then switches; if draining fails, the failure is surfaced the way a normal save failure is and the pending edit is kept (journal intact), never discarded. Do NOT edit src/App.tsx (another task holds it): if the fix truly needs an App.tsx line, write the exact line in the notes for the coordinator instead. Unit tests FIRST in the save queue's test file, seen failing: an edit queued for project A just before open(B) is saved to A with A's base revision; B's first save is unaffected; nothing is lost when A's save fails (stays pending/journalled, error surfaced); rapid A-B-A switching; the normal single-project debounce behaviour is unchanged (all existing tests pass untouched). Then a new browser spec tests/my-save-switch.spec.ts with the R6 scenario for two ordinary projects: type in A, switch within the save delay, reload: A holds the edit without needing journal recovery. Checks: unit tests; tests/my-save-switch.spec.ts tests/writing.spec.ts tests/revisions.spec.ts and any recovery spec through scripts/test-slot.sh; no Rust change. Sonnet; Opus review reads the saving code line by line.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "src/save-queue.ts",
+    "src/save-queue.test.ts",
+    "tests/my-save-switch.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY21f.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-7988",
+  "created_at": "2026-12-03T02:11:11+00:00",
+  "claimed_at": "2026-12-03T02:12:01+00:00",
+  "updated_at": "2026-12-03T02:34:06+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-46cf",
+    "at": "2026-12-03T02:34:06+00:00",
+    "verdict": "approved",
+    "note": "APPROVED, no required changes. Restructure justified (per-project saved is needed once A's save can run while B is open). Single-project behaviour proved unchanged by an old-vs-new differential over 700 random seeds (edits/flush/timers/slow+failed writes/throwing journal/leftover journal/reopen/create path): identical persist calls incl. base revisions, journal, flush results, statuses except a repeated identical 'error' (save-queue.ts:283,:290); doctored copy fails. Unit 160 pass, tsc clean, 9 specs 50 pass, R6 now saves MID to disk with no journal/recovery notice. Notes: (1) save-queue.ts:188-192 open() replaces a pending/in-flight project's slot; drain updates the captured slot (:259,:270) so the next base is the older disk revision -- harmless natively (store.rs:517-518), unreachable via App.open; optional follow-up. (2) two new tests assert ids not bases. (3) my-save-switch spec never seen failing; inferred from probe6.log. (4) limitations line owed: a left project that keeps failing blocks every flush (switch, close tab, deletes, snapshot, quit) and its error shows in the current project. Full review in notes/MY21f.md."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T02:11:11+00:00",
+      "agent": "agent-7988",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T02:12:01+00:00",
+      "agent": "agent-22fd",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T02:12:02+00:00",
+      "agent": "agent-22fd",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T02:19:35+00:00",
+      "agent": "agent-22fd",
+      "event": "review requested",
+      "note": "SaveQueue state made per project (pending Map, slots), open() starts A's late save at once; 7 new unit tests failed first (7 failed/27 passed), now 34 pass; my-save-switch+writing+revisions+my-history+housekeeping pass; tsc clean. Spec not seen failing pre-fix. Notes MY21f.md"
+    },
+    {
+      "at": "2026-12-03T02:34:06+00:00",
+      "agent": "agent-46cf",
+      "event": "approved",
+      "note": "APPROVED, no required changes. Restructure justified (per-project saved is needed once A's save can run while B is open). Single-project behaviour proved unchanged by an old-vs-new differential over 700 random seeds (edits/flush/timers/slow+failed writes/throwing journal/leftover journal/reopen/create path): identical persist calls incl. base revisions, journal, flush results, statuses except a repeated identical 'error' (save-queue.ts:283,:290); doctored copy fails. Unit 160 pass, tsc clean, 9 specs 50 pass, R6 now saves MID to disk with no journal/recovery notice. Notes: (1) save-queue.ts:188-192 open() replaces a pending/in-flight project's slot; drain updates the captured slot (:259,:270) so the next base is the older disk revision -- harmless natively (store.rs:517-518), unreachable via App.open; optional follow-up. (2) two new tests assert ids not bases. (3) my-save-switch spec never seen failing; inferred from probe6.log. (4) limitations line owed: a left project that keeps failing blocks every flush (switch, close tab, deletes, snapshot, quit) and its error shows in the current project. Full review in notes/MY21f.md."
+    }
+  ]
+}

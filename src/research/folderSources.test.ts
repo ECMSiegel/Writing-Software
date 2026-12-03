@@ -2,12 +2,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptyLibrary, type LibraryState } from "../library/folders";
 import type { Summary, Project } from "../model";
 import { setDesktopForTesting } from "../storage";
-import { folderSources } from "../native/sources";
+import {
+  folderSources,
+  folderSourcesResult,
+  readFolderSourcesResult,
+} from "../native/sources";
 import type { Source } from "./types";
 import {
   copyFolderSource,
   folderSourceCandidates,
   siblingProjectIds,
+  skippedLine,
 } from "./folderSources";
 
 const summary = (id: string): Summary => ({
@@ -49,6 +54,59 @@ it("reads sibling source records from browser-preview project storage", async ()
       sources: [source("preview-source")],
     },
   ]);
+});
+
+it("names a preview sibling it cannot read and still lists the others", async () => {
+  const good = { id: "good", title: "Good", research: { sources: [] } };
+  const bad = { id: "bad", title: "Bad one", research: { sources: "oops" } };
+  const stored: Record<string, string> = {
+    "folio.preview.project.good": JSON.stringify(good),
+    "folio.preview.project.bad": JSON.stringify(bad),
+    "folio.preview.project.broken": "{not json",
+  };
+  setDesktopForTesting(false);
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => stored[key] ?? null,
+  });
+
+  const result = await folderSourcesResult(["good", "bad", "broken"]);
+  expect(result.projects.map((p) => p.projectId)).toEqual(["good"]);
+  expect(result.skipped).toEqual([
+    { projectId: "bad", title: "Bad one" },
+    { projectId: "broken", title: "broken" },
+  ]);
+});
+
+describe("readFolderSourcesResult", () => {
+  it("reads the object answer and an older plain list", () => {
+    const item = { projectId: "a", projectTitle: "A", sources: [] };
+    expect(
+      readFolderSourcesResult({
+        projects: [item],
+        skipped: [{ projectId: "b", title: "B" }],
+      }),
+    ).toEqual({ projects: [item], skipped: [{ projectId: "b", title: "B" }] });
+    expect(readFolderSourcesResult([item])).toEqual({
+      projects: [item],
+      skipped: [],
+    });
+    expect(readFolderSourcesResult(null)).toEqual({
+      projects: [],
+      skipped: [],
+    });
+  });
+});
+
+describe("skippedLine", () => {
+  it("is null when nothing was skipped and names each project otherwise", () => {
+    expect(skippedLine([])).toBeNull();
+    expect(
+      skippedLine([
+        { projectId: "x", title: "Essay" },
+        { projectId: "y", title: "" },
+      ]),
+    ).toBe("Could not read: Essay, y");
+  });
 });
 
 describe("siblingProjectIds", () => {

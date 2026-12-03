@@ -508,3 +508,35 @@ describe("the Shortcuts list", () => {
     expect(ids).toContain("bold");
   });
 });
+
+describe("saved keys beat the Find defaults (T397 repair)", () => {
+  const mine = [
+    { key: "g", meta: true },
+    { key: "g", meta: true, shift: true },
+    { key: "f", meta: true },
+    { key: "f", meta: true, alt: true },
+  ];
+  for (const chord of mine) {
+    it(`keeps a saved ${formatChord(chord)} for another action`, () => {
+      const s = memory(JSON.stringify({ focusMode: chord }));
+      const read = readShortcuts(s);
+      expect(read).toEqual({ focusMode: chord });
+      expect(
+        resolveChord(
+          ev({ key: chord.key, metaKey: true, shiftKey: !!chord.shift, altKey: !!chord.alt }),
+          read,
+        ),
+      ).toBe("focusMode");
+      const displaced = allActions().filter(
+        (a) => a.yieldsKey && a.defaultChord && sameChord(a.defaultChord, chord),
+      );
+      expect(displaced).toHaveLength(1);
+      expect(chordFor(displaced[0].id, read)).toBeUndefined();
+      expect(hintFor(displaced[0].id, read)).toBe("");
+    });
+  }
+  it("lets a new key be recorded over an unused Find default, not over Save", () => {
+    expect(chordProblem("focusMode", { key: "g", meta: true, shift: true }, {})).toBeNull();
+    expect(chordProblem("focusMode", { key: "s", meta: true }, {})).toMatch(/taken by Save/);
+  });
+});

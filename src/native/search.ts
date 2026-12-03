@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { desktop } from "../storage";
+import { desktop, storage } from "../storage";
+import type { Entry } from "../model";
 
 export type Hit = {
   projectId: string;
@@ -24,11 +25,33 @@ export async function searchProjects(query: string, limit: number): Promise<Hit[
   const needle = query.trim().toLowerCase();
   if (!needle || maxHits === 0) return [];
   const hits: Hit[] = [];
-  for (const { text, ...rest } of preview) {
-    const match = findPhrase(text, needle);
-    if (!match) continue;
-    hits.push({ ...rest, snippet: snippet(text, match.start, match.end), offset: match.start });
-    if (hits.length >= maxHits) break;
+  if (preview.length > 0) {
+    for (const { text, ...rest } of preview) {
+      const match = findPhrase(text, needle);
+      if (!match) continue;
+      hits.push({ ...rest, snippet: snippet(text, match.start, match.end), offset: match.start });
+      if (hits.length >= maxHits) break;
+    }
+    return hits;
+  }
+  // Browser preview has no Rust index, so search its isolated project store on demand.
+  const { projects } = await storage.list();
+  for (const summary of projects) {
+    const project = await storage.load(summary.id);
+    for (const entry of project.entries as Entry[]) {
+      if (entry.kind !== "section") continue;
+      const match = findPhrase(entry.text, needle);
+      if (!match) continue;
+      hits.push({
+        projectId: project.id,
+        projectTitle: project.title,
+        entryId: entry.id,
+        entryTitle: entry.title,
+        snippet: snippet(entry.text, match.start, match.end),
+        offset: match.start,
+      });
+      if (hits.length >= maxHits) return hits;
+    }
   }
   return hits;
 }

@@ -134,4 +134,34 @@ describe("ReadDocument node rendering", () => {
     const html = render(imageDoc);
     expect(html).toContain('<span class="doc-image-alt">Image</span>');
   });
+
+  it("renders text swatches, justified paragraphs, captions, and column widths", () => {
+    const html = render({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          attrs: { textAlign: "justify" },
+          content: [{ type: "text", text: "Marked", marks: [{ type: "textFormat", attrs: { color: "blue", highlight: "yellow" } }] }],
+        },
+        { type: "image", attrs: { assetId: ID, alt: "Chart", caption: "Figure 1" } },
+        { type: "table", content: [{ type: "tableRow", content: [cell("tableCell", "Wide", { colwidth: [180] })] }] },
+      ],
+    });
+    expect(html).toContain('style="text-align:justify"');
+    expect(html).toContain("light-dark(#1555b8, #8db8ff)");
+    expect(html).toContain("light-dark(#fff0a0, #5c4d00)");
+    expect(html).toContain("<figcaption>Figure 1</figcaption>");
+    expect(html).toContain('style="width:180px"');
+  });
+
+  it("renders an optional contents list with links to Read sections", () => {
+    const html = renderToStaticMarkup(React.createElement(ReadDocument, {
+      content: { type: "doc", content: [p("Body")] },
+      numbers: {},
+      contents: [{ id: "chapter-1", title: "Chapter One" }],
+    }));
+    expect(html).toContain('<nav aria-label="Contents">');
+    expect(html).toContain('<a href="#read-chapter-1">Chapter One</a>');
+  });
 });

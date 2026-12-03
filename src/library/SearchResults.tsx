@@ -19,6 +19,11 @@ export function groupSearchResults(hits: Hit[]): SearchGroup[] {
 
 const SEARCH_LIMIT = 100;
 
+// `loading` is true only while the search for `normalized` is running.
+export function searchPending(query: string, normalized: string, loading: boolean) {
+  return loading || query.trim() !== normalized;
+}
+
 export function SearchResults({
   query,
   onOpen,
@@ -27,21 +32,34 @@ export function SearchResults({
   onOpen: (projectId: string, entryId: string, offset: number) => void;
 }) {
   const [hits, setHits] = useState<Hit[]>([]);
+  const [normalized, setNormalized] = useState(query.trim());
   const [loading, setLoading] = useState(() => Boolean(query.trim()));
+  const [truncated, setTruncated] = useState(false);
   const [error, setError] = useState("");
-  const normalized = query.trim();
+
+  useEffect(() => {
+    if (query.trim() === normalized) return;
+    const timer = window.setTimeout(() => setNormalized(query.trim()), 150);
+    return () => window.clearTimeout(timer);
+  }, [query, normalized]);
 
   useEffect(() => {
     let current = true;
     setHits([]);
+    setTruncated(false);
     setError("");
     if (!normalized) {
       setLoading(false);
       return () => { current = false; };
     }
     setLoading(true);
-    void searchProjects(normalized, SEARCH_LIMIT)
-      .then((next) => { if (current) setHits(next); })
+    void searchProjects(normalized, SEARCH_LIMIT + 1)
+      .then((next) => {
+        if (current) {
+          setHits(next.slice(0, SEARCH_LIMIT));
+          setTruncated(next.length > SEARCH_LIMIT);
+        }
+      })
       .catch((reason: unknown) => {
         if (current) setError(reason instanceof Error ? reason.message : "Search could not be completed.");
       })
@@ -50,14 +68,16 @@ export function SearchResults({
   }, [normalized]);
 
   const groups = groupSearchResults(hits);
+  const pending = searchPending(query, normalized, loading);
   return (
     <section className="search-results" aria-label={`Search results for ${normalized}`}>
-      {loading && <div role="status">Searching…</div>}
+      {pending && <div role="status">Searching…</div>}
       {error && <div className="search-results-error" role="alert">{error}</div>}
-      {!loading && !error && normalized && groups.length === 0 && (
+      {truncated && <div className="search-results-more" role="status">Showing the first 100 results.</div>}
+      {!pending && !error && normalized && groups.length === 0 && (
         <div className="search-results-empty">No results found.</div>
       )}
-      {groups.length > 0 && (
+      {!pending && groups.length > 0 && (
         <div className="search-result-projects stack gap-4">
           {groups.map((group) => (
             <section className="search-result-project" key={group.projectId} aria-labelledby={`search-project-${group.projectId}`}>

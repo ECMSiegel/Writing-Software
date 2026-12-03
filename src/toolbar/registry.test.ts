@@ -9,7 +9,7 @@ const WAS_TOOLBAR_ORDER = [
 // T423: the Text colour and Alignment groups fold into More before every older group;
 // the Page view toggle (owner decision 2026-12-01 (9)) folds third, before Prose check.
 const WAS_OVERFLOW_ORDER = [
-  "outline", "align", "colour", "view", "aids", "setup", "spacing", "indent", "insert", "lists", "link",
+  "outline", "colour", "align", "view", "aids", "setup", "spacing", "indent", "insert", "lists", "link",
   "marks", "size", "font", "paragraph", "zoom",
 ];
 
@@ -17,7 +17,7 @@ describe("toolbar groups", () => {
   it("sit in the order the bar had, with More before the right-hand group", () => {
     expect(toolbarOrder()).toEqual(WAS_TOOLBAR_ORDER);
   });
-  it("move into More least important first: align, colour, then Page view before the rest (T423); the Headings group, new in MY25, folds before all of them", () => {
+  it("move into More least important first: colour, align, then Page view before the rest (T423, T469); the Headings group, new in MY25, folds before all of them", () => {
     expect(overflowOrder()).toEqual(WAS_OVERFLOW_ORDER);
   });
   it("keep history and the right-hand group on the bar", () => {

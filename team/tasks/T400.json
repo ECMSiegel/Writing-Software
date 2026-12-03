@@ -2,7 +2,7 @@
   "id": "T400",
   "title": "MIY MY49 -- Put the research additions in the research panel",
   "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY49 (wave 2). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY49.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
-  "status": "available",
+  "status": "done",
   "owner": null,
   "priority": 2,
   "depends_on": [
@@ -17,21 +17,91 @@
     "src/import/dropImport.ts",
     "src/research/ResearchPanel.tsx",
     "src/research/SourceForm.tsx",
-    "tests/my-research.spec.ts"
+    "tests/my-research.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY49.md",
+    "src/export/ExportMenu.tsx",
+    "src/export/ExportPanel.tsx",
+    "src/import/dropImport.test.ts",
+    "src-tauri/src/dropped.rs",
+    "src/research/CslImportPreview.tsx",
+    "src/research/CitationCheckPanel.tsx",
+    "src/settings/SettingsPage.tsx",
+    "src/research/useLookup.ts",
+    "tests/research.spec.ts",
+    "src/research/enwImport.ts",
+    "src/research/enwImport.test.ts",
+    "src/research/endnoteImport.ts"
   ],
   "review_required": true,
   "created_by": "agent-2c8c",
   "created_at": "2026-12-01T09:14:51+00:00",
-  "claimed_at": null,
-  "updated_at": "2026-12-01T09:14:51+00:00",
-  "handoff": null,
-  "review": null,
+  "claimed_at": "2026-12-02T23:27:31+00:00",
+  "updated_at": "2026-12-02T23:37:59+00:00",
+  "handoff": {
+    "by": "agent-087d",
+    "at": "2026-12-02T23:26:10+00:00",
+    "text": "Opus review 2026-12-02: REJECTED. Full text in notes/MY49.md 'Opus review, 2026-12-02'. Evidence: tsc 0; vite build OK; 7 specs 41 passed 2 skipped (T470 fixmes); cargo 146 passed; no App.tsx hunk; budget not raised. REQUIRED: (1) src/import/dropImport.test.ts was rewritten and lost all nine wave 1 tests (dropProblem cases, native drop routing read_dropped_pdf vs read_dropped_file): restore them from 61b1c1f, update the seven-extension test to WRITING_DROP_EXTENSIONS, add DROP_EXTENSIONS equals the Rust ten and dropProblem(['notes.xml']) refused. (2) ResearchPanel.tsx:577,586: real .enw is %-tagged text that parseEndnoteXml always refuses; add src/research/enwImport.ts + enwImport.test.ts (tagged -> CSL via parseCslJson, same caps), route .enw not starting with '<' to it; my-research.spec.ts:39-47 must feed a real tagged .enw plus a separate .xml. (3) ResearchPanel.tsx:251,258: the DOI offer puts the DOI in the top Look up box, which creates a SECOND source; instead offer a 'Look up DOI' button in the status that patches only still-empty fields of the SAME source; extend the PDF test (one .source-item). (4) ExportMenu.tsx:190 and ExportPanel.tsx:375: wrap onGo so it clears the pending export and issues before calling onGoToCitation. (5) ResearchPanel.tsx:658 drop the aria-label alias; rename tests/research.spec.ts:175,:222 locators to {name:'Import file', exact:true}; hidden input :565 aria-label 'Zotero CSL JSON file, BibTeX, RIS or EndNote file'. Accepted: ./FolderSources.tsx import (precedent ProjectLibrary.tsx:44-46; add a comment), research.spec edits :278/:514 (add assertions only), Preview PDF gated, dropped.rs (a dropped .xml is refused by dropProblem before any read), useLookup registration. T470 App lines corrected in notes. Blocking T470, not T400: sources.rs:21-29 damaged sibling (MY36 precondition 1) and FolderSources.tsx:71 '--' separator."
+  },
+  "review": {
+    "by": "agent-2f63",
+    "at": "2026-12-02T23:37:59+00:00",
+    "verdict": "approved",
+    "note": "Opus re-review 2026-12-02: APPROVED. All five required changes done. tsc 0; vitest 26 files 351 passed; slot 8 specs 51 passed 4 skipped (T470 fixmes) 0 failed (my-multiselect-sidebar :134/:168 were T398's in-progress work, now passing; not T400's rename). Own .enw cases (CRLF, BOM, empty values, multi-line, non-Latin, 4000 records, cap, xml text) never throw and pass validateProject. Rulings: (a) HTML sniff accepted; (b) 3 MB reading wrong but not blocking: lookup.rs truncates at 3 MB, never fails for size, so drop '(pages over about 3 MB cannot be read)' from useLookup.ts ~:41 copy-failed text (follow-up for the next owner, suggest T470). T470: un-fixme Go to citation and the two research cases. Full text in notes/MY49.md 'Opus re-review, 2026-12-02'."
+  },
   "log": [
     {
       "at": "2026-12-01T09:14:51+00:00",
       "agent": "agent-2c8c",
       "event": "created",
       "note": ""
+    },
+    {
+      "at": "2026-12-02T20:11:44+00:00",
+      "agent": "agent-5651",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:11:51+00:00",
+      "agent": "agent-5651",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:39:11+00:00",
+      "agent": "agent-5651",
+      "event": "review requested",
+      "note": "Implemented MY49 research imports, PDF metadata prefill, saved-copy lookup integration, citation-check gates, and native research import allowlists. Vite build passed; npx tsc -b passed; dropped-file Vitest 4/4; Rust dropped tests 13/13; MY49 browser tests 3 passed with 2 T470-dependent skips; research-library 8/8; Research spec remaining gate cases passed 2/2 after updating for Export anyway. Research spec otherwise 18 passed. Research-pdf and export-menu checks passed in the initial focused acceptance run. Two App-wiring cases remain deliberately skipped for T470. Light/dark screenshots captured and reviewed. See notes/MY49.md. Full combined batch had transient UI-label and citation-gate failures; those paths were restored/updated and rerun individually."
+    },
+    {
+      "at": "2026-12-02T23:26:10+00:00",
+      "agent": "agent-087d",
+      "event": "rejected",
+      "note": "Opus review 2026-12-02: REJECTED. Full text in notes/MY49.md 'Opus review, 2026-12-02'. Evidence: tsc 0; vite build OK; 7 specs 41 passed 2 skipped (T470 fixmes); cargo 146 passed; no App.tsx hunk; budget not raised. REQUIRED: (1) src/import/dropImport.test.ts was rewritten and lost all nine wave 1 tests (dropProblem cases, native drop routing read_dropped_pdf vs read_dropped_file): restore them from 61b1c1f, update the seven-extension test to WRITING_DROP_EXTENSIONS, add DROP_EXTENSIONS equals the Rust ten and dropProblem(['notes.xml']) refused. (2) ResearchPanel.tsx:577,586: real .enw is %-tagged text that parseEndnoteXml always refuses; add src/research/enwImport.ts + enwImport.test.ts (tagged -> CSL via parseCslJson, same caps), route .enw not starting with '<' to it; my-research.spec.ts:39-47 must feed a real tagged .enw plus a separate .xml. (3) ResearchPanel.tsx:251,258: the DOI offer puts the DOI in the top Look up box, which creates a SECOND source; instead offer a 'Look up DOI' button in the status that patches only still-empty fields of the SAME source; extend the PDF test (one .source-item). (4) ExportMenu.tsx:190 and ExportPanel.tsx:375: wrap onGo so it clears the pending export and issues before calling onGoToCitation. (5) ResearchPanel.tsx:658 drop the aria-label alias; rename tests/research.spec.ts:175,:222 locators to {name:'Import file', exact:true}; hidden input :565 aria-label 'Zotero CSL JSON file, BibTeX, RIS or EndNote file'. Accepted: ./FolderSources.tsx import (precedent ProjectLibrary.tsx:44-46; add a comment), research.spec edits :278/:514 (add assertions only), Preview PDF gated, dropped.rs (a dropped .xml is refused by dropProblem before any read), useLookup registration. T470 App lines corrected in notes. Blocking T470, not T400: sources.rs:21-29 damaged sibling (MY36 precondition 1) and FolderSources.tsx:71 '--' separator."
+    },
+    {
+      "at": "2026-12-02T23:27:31+00:00",
+      "agent": "agent-4967",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:27:33+00:00",
+      "agent": "agent-4967",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:33:52+00:00",
+      "agent": "agent-4967",
+      "event": "review requested",
+      "note": "Repair 1: nine dropImport tests restored; real .enw reader (enwImport.ts) + tests; Look up DOI button patches same source's empty fields; Go to citation clears pending export (browser test fixme until T470 wires App); alias label removed, locators renamed; useLookup HTML check + failed-copy notice. tsc clean; vitest 351 pass; slot 49 pass 4 skipped 2 failed (my-multiselect-sidebar :134 :168, not T400 files). Plan diff: HTML check is a markup sniff, not content type."
+    },
+    {
+      "at": "2026-12-02T23:37:59+00:00",
+      "agent": "agent-2f63",
+      "event": "approved",
+      "note": "Opus re-review 2026-12-02: APPROVED. All five required changes done. tsc 0; vitest 26 files 351 passed; slot 8 specs 51 passed 4 skipped (T470 fixmes) 0 failed (my-multiselect-sidebar :134/:168 were T398's in-progress work, now passing; not T400's rename). Own .enw cases (CRLF, BOM, empty values, multi-line, non-Latin, 4000 records, cap, xml text) never throw and pass validateProject. Rulings: (a) HTML sniff accepted; (b) 3 MB reading wrong but not blocking: lookup.rs truncates at 3 MB, never fails for size, so drop '(pages over about 3 MB cannot be read)' from useLookup.ts ~:41 copy-failed text (follow-up for the next owner, suggest T470). T470: un-fixme Go to citation and the two research cases. Full text in notes/MY49.md 'Opus re-review, 2026-12-02'."
     }
   ]
 }

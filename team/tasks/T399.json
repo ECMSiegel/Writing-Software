@@ -2,7 +2,7 @@
   "id": "T399",
   "title": "MIY MY48 -- Put Trash, search results and peek on the Projects page",
   "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY48 (wave 2). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY48.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
-  "status": "available",
+  "status": "done",
   "owner": null,
   "priority": 2,
   "depends_on": [
@@ -16,21 +16,109 @@
     "src/components/ProjectLibrary.tsx",
     "src/library/Outline.tsx",
     "tests/housekeeping.spec.ts",
-    "tests/my-projects-extras.spec.ts"
+    "tests/my-projects-extras.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY48.md",
+    "src/native/search.ts",
+    "src/library/SearchResults.tsx",
+    "src/library/searchResults.test.ts",
+    "src/library/Trash.tsx",
+    "src/library/peek.css",
+    "src/library/Peek.tsx"
   ],
   "review_required": true,
   "created_by": "agent-2c8c",
   "created_at": "2026-12-01T09:14:50+00:00",
-  "claimed_at": null,
-  "updated_at": "2026-12-01T09:14:50+00:00",
-  "handoff": null,
-  "review": null,
+  "claimed_at": "2026-12-02T23:18:52+00:00",
+  "updated_at": "2026-12-02T23:27:58+00:00",
+  "handoff": {
+    "by": "agent-a4f7",
+    "at": "2026-12-02T23:17:41+00:00",
+    "text": "Opus re-review 2026-12-02 (repair 1): REJECT. Done: (1) one Trash window, row runs projects.showTrash, real recount via Trash.tsx:32 event + projects dep; (3) Peek padded by .panel, square outline, re-taken shots fine, peek.css budget 0; (4) row only when count known >0; Space ignores repeat; requestFind correct. tsc 0; slot 34 passed 1 skipped + dark 1 passed. Required: 1. src/library/SearchResults.tsx:22-27/42-48: 'Searching...' still sticks in the reachable case. SearchResults mounts only with a non-empty filter, so the fixed '' branch never runs. Search 'needle', results shown, type 's' then Backspace within 150 ms: searchDebounceUpdate('needle','needle',true) keeps loading true, normalized unchanged so no search re-runs; results hidden forever by !loading (line 83). The unit test asserts this wrong result. Fix: loading from an in-flight ref when query returns to normalized, or show Searching/hide results while loading || query.trim() !== normalized; add a spec step in tests/my-projects-extras.spec.ts (type a letter + Backspace, no delay; expect results visible, no Searching) that fails first; fix the wrong unit assertion. Notes: TrashSweep.tsx:22 startup sweep sends no trash-changed (stale count possible, follow-up); dead 'trashCount === null' branch at ProjectLibrary.tsx:1030. Details notes/MY48.md."
+  },
+  "review": {
+    "by": "agent-4cc5",
+    "at": "2026-12-02T23:27:58+00:00",
+    "verdict": "approved",
+    "note": "Opus re-review 2: APPROVED. SearchResults.tsx: pending = loading || query.trim() !== normalized; loading set only by the search effect, newest request wins; all orderings traced (retype, delete-back before/after debounce, clear, throw, unmount): nothing sticks. ProjectLibrary nit removed dead code only; Trash row still needs count known and >0. tsc 0; vitest 6/6; slot my-projects-extras+housekeeping+w9: 15 passed. Note (non-blocking): one frame of old hits may paint when the debounce fires; optional setLoading(true) beside setNormalized. Details in notes/MY48.md."
+  },
   "log": [
     {
       "at": "2026-12-01T09:14:50+00:00",
       "agent": "agent-2c8c",
       "event": "created",
       "note": ""
+    },
+    {
+      "at": "2026-12-02T20:11:23+00:00",
+      "agent": "agent-fd82",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:11:28+00:00",
+      "agent": "agent-fd82",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:53:51+00:00",
+      "agent": "agent-fd82",
+      "event": "review requested",
+      "note": "Projects page now shows Trash, browser body-text results with requestFind handoff, 150 ms debounce, a 100-hit notice, and Space-triggered Peek. Existing direct Move to Trash/Undo flow was retained. Validation: final npx tsc -b exit 0; vitest searchResults 5/5 and layoutPrimitives 3/3; final slot build succeeded; E2E acceptance 31 passed, 1 skipped, then dark MY48 spec 1 passed; six screenshots saved in notes/MY48. CLAIMED pending Opus review. No WebKit/native verification."
+    },
+    {
+      "at": "2026-12-02T21:24:42+00:00",
+      "agent": "agent-f993",
+      "event": "rejected",
+      "note": "Opus review 2026-12-02: REJECT. tsc 0, unit 8/8, browser 31 passed 1 skipped; diff additive, no wave 1 loss; requestFind call already matches the new (entryId, query) signature. Required: 1. Two Trash modals: TrashSweep.tsx:18 and ProjectLibrary.tsx:165-169 both open a Trash on personal-word:open-trash; drop ProjectLibrary's listener and own <Trash>, have the row run projects.showTrash, and recount when Trash changes (Delete now leaves 'Trash (1)' on an empty Trash). 2. SearchResults.tsx:37-44: typing a letter and deleting it within 150 ms leaves 'Searching...' forever and hides results; fix and add a failing case. 3. Peek (my48-peek-light.png) has no padding and a rounded focus ring; pad via a layout primitive, square outline, new light/dark shots. 4. Show the Trash row only when the count is known and >0 (now shows while loading and on error; ruling: hide on error). Notes in notes/MY48.md."
+    },
+    {
+      "at": "2026-12-02T21:28:48+00:00",
+      "agent": "agent-fd82",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:28:52+00:00",
+      "agent": "agent-fd82",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:51:36+00:00",
+      "agent": "agent-fd82",
+      "event": "review requested",
+      "note": "Repair 1 complete. Removed duplicate Trash modal, wired row to projects.showTrash, recount event, hide until count known >0; fixed debounce revert with fail-first unit case; added panel spacing/square Peek outline; ignored repeated Space; added dialog uniqueness and recount regression. tsc -b clean; searchResults unit 6/6; repair acceptance 31 passed, 1 screenshot-only skipped; updated Projects spec 1/1 in light and dark, including simulated preview recount after browser Delete now correctly refuses Mac Trash. Refreshed and visually checked my48-peek-v2-light/dark.png. Native WebKit and actual native Trash deletion unverified."
+    },
+    {
+      "at": "2026-12-02T23:17:41+00:00",
+      "agent": "agent-a4f7",
+      "event": "rejected",
+      "note": "Opus re-review 2026-12-02 (repair 1): REJECT. Done: (1) one Trash window, row runs projects.showTrash, real recount via Trash.tsx:32 event + projects dep; (3) Peek padded by .panel, square outline, re-taken shots fine, peek.css budget 0; (4) row only when count known >0; Space ignores repeat; requestFind correct. tsc 0; slot 34 passed 1 skipped + dark 1 passed. Required: 1. src/library/SearchResults.tsx:22-27/42-48: 'Searching...' still sticks in the reachable case. SearchResults mounts only with a non-empty filter, so the fixed '' branch never runs. Search 'needle', results shown, type 's' then Backspace within 150 ms: searchDebounceUpdate('needle','needle',true) keeps loading true, normalized unchanged so no search re-runs; results hidden forever by !loading (line 83). The unit test asserts this wrong result. Fix: loading from an in-flight ref when query returns to normalized, or show Searching/hide results while loading || query.trim() !== normalized; add a spec step in tests/my-projects-extras.spec.ts (type a letter + Backspace, no delay; expect results visible, no Searching) that fails first; fix the wrong unit assertion. Notes: TrashSweep.tsx:22 startup sweep sends no trash-changed (stale count possible, follow-up); dead 'trashCount === null' branch at ProjectLibrary.tsx:1030. Details notes/MY48.md."
+    },
+    {
+      "at": "2026-12-02T23:18:52+00:00",
+      "agent": "agent-3d50",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:18:54+00:00",
+      "agent": "agent-3d50",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:25:11+00:00",
+      "agent": "agent-3d50",
+      "event": "review requested",
+      "note": "Repair 2 (Opus): SearchResults 'Searching…' now = loading || query.trim() !== normalized (searchPending); debounce effect no longer sets loading, so letter+Backspace within 150 ms shows the results again. Wrong unit assertion replaced; spec step added (fail-first: Searching… count 1, 1 failed). Removed dead trashCount===null check. Unit 6/6; slot my-projects-extras+housekeeping+ob-outline+w9-projects-page 31 passed 1 skipped; tsc -b exit 0. Follow-up: TrashSweep.tsx ~22 dispatch trash-changed after sweep. Notes: notes/MY48.md Repair 2."
+    },
+    {
+      "at": "2026-12-02T23:27:58+00:00",
+      "agent": "agent-4cc5",
+      "event": "approved",
+      "note": "Opus re-review 2: APPROVED. SearchResults.tsx: pending = loading || query.trim() !== normalized; loading set only by the search effect, newest request wins; all orderings traced (retype, delete-back before/after debounce, clear, throw, unmount): nothing sticks. ProjectLibrary nit removed dead code only; Trash row still needs count known and >0. tsc 0; vitest 6/6; slot my-projects-extras+housekeeping+w9: 15 passed. Note (non-blocking): one frame of old hits may paint when the debounce fires; optional setLoading(true) beside setNormalized. Details in notes/MY48.md."
     }
   ]
 }

@@ -3,7 +3,8 @@ import { create } from "./pages-helpers";
 
 // MY24: alignment buttons, highlighter and text colour. A justified paragraph and a highlighted
 // word survive a reload; every swatch is readable on the page in both themes.
-test.use({ viewport: { width: 1600, height: 900 } });
+// 1700px, not 1600: from about 1614px every bar button fits, so "Text colour and highlight" stays on the bar.
+test.use({ viewport: { width: 1700, height: 900 } });
 
 const SHOTS = process.env.MY_SHOTS ? "node_modules/.cache/personal-word-beta/t371-shots" : "";
 const TEXT = "The quick brown fox jumps over the lazy dog and keeps running across the open field.";
@@ -35,8 +36,8 @@ async function start(page: Page, scheme: "light" | "dark") {
   return editor;
 }
 
-// The alignment buttons sit on the bar when it is wide enough; at 1600 px the Headings group folds
-// first and can push Alignment into "More formatting". Returns the button wherever it is, opening More first.
+// The alignment buttons sit on the bar when it is wide enough; on a narrower bar the Headings group
+// and Text colour fold first and can push Alignment into "More formatting". Returns the button wherever it is, opening More first.
 async function alignButton(page: Page, name: string) {
   const onBar = page.locator(".format-bar").getByRole("button", { name, exact: true });
   if (await onBar.isVisible()) return onBar;

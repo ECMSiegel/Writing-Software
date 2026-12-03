@@ -2,7 +2,7 @@
   "id": "T401",
   "title": "MIY MY50 -- Bring Read, Markdown, plain text and Word import up to date",
   "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY50 (wave 2). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY50.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
-  "status": "available",
+  "status": "done",
   "owner": null,
   "priority": 2,
   "depends_on": [
@@ -17,21 +17,110 @@
     "src/components/ReadDocument.tsx",
     "src/export/markdownBundle.ts",
     "src/export/textExport.ts",
-    "src/import/docxImport.ts"
+    "src/import/docxImport.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY50.md",
+    "src/components/ReadDocument.test.ts",
+    "src/export/textExport.test.ts",
+    "src/export/markdownBundle.test.ts",
+    "src/import/docxImport.test.ts",
+    "tests/markdown-roundtrip.spec.ts",
+    "tests/import.spec.ts",
+    "src/import/richImport.test.ts"
   ],
   "review_required": true,
   "created_by": "agent-2c8c",
   "created_at": "2026-12-01T09:14:51+00:00",
-  "claimed_at": null,
-  "updated_at": "2026-12-01T09:14:51+00:00",
-  "handoff": null,
-  "review": null,
+  "claimed_at": "2026-12-02T21:45:46+00:00",
+  "updated_at": "2026-12-02T23:17:40+00:00",
+  "handoff": {
+    "by": "agent-0d7c",
+    "at": "2026-12-02T21:45:06+00:00",
+    "text": "Opus re-review 2026-12-02: REJECT. Repairs 2 (merged tables) and 3 (continuation text) are good: 14 hand cases + 400-table fuzz, no throw, no word lost, fallback never reached; tsc clean; vitest 67 passed; import/rich-import/markdown-roundtrip specs pass. Required, all src/import/docxImport.ts with failing tests in richImport.test.ts: (1) lines 63-78 nearestSwatch text: plain RGB distance gives wrong hues (Word Green 00B050->teal, Dark Blue 002060->teal, 5B9BD5->purple, 70AD47->yellow). Choose by hue sector, keep neutral rule and 180 cutoff to the chosen swatch; prototype and expected values in notes/MY50.md and node_modules/.cache/my50-rereview/proto.mjs. (2) lines 80-88 and 458: highlight red/darkRed->orange, darkBlue->green, darkCyan->green, darkMagenta->red; replace with a direct name->swatch table (listed in notes). (3) lines 832-835/912-914: a table with no rows (<w:tbl/> or rows only inside w:sdt/w:sdtContent) throws the whole import (already true in 61b1c1f; flatten fallback does not catch it): read tr/tc inside sdtContent, skip a table still empty. T470 App.tsx lines confirmed with owner condition documentSettings.toc; continuous placement is immediately before sections.map (after the Export button). Details in notes/MY50.md 'Opus re-review, 2026-12-02'."
+  },
+  "review": {
+    "by": "agent-a4f7",
+    "at": "2026-12-02T23:17:40+00:00",
+    "verdict": "approved",
+    "note": "Opus re-review 2026-12-02 (repair 2): APPROVE. All 5 changes made, nothing else touched. tsc -b 0; vitest src/import+ReadDocument 133 passed; slot import/rich-import/markdown-roundtrip/import-cancel 26 passed (no PW_DIST_DIR). Reviewer fuzz node_modules/.cache/T401-rereview2: old 14 cases + 400 tables 0 lost; 10 content-control cases + 400-table control fuzz 0 lost. Rulings: FFC000/BF9000/7F6000 -> yellow ACCEPTED (app has orange a34a00 at hue 27; these are amber at hue 45 = yellow swatch; Word's real oranges ED7D31/C55A11 land on orange). 44546A -> none ACCEPTED. Follow-up task (not a gate blocker, pre-existing at 61b1c1f, priority high): w:sdt at body level (docxImport.ts:920-960) and inline in w:p (parseParagraph loop 628-680; also smartTag/customXml/fldSimple) drop text silently (probes: TOC line, table in control, inline 'inlineword' lost). Fix ~30-40 lines + ~6 tests in docxImport.ts/richImport.test.ts, Sonnet <1h. Details in notes/MY50.md."
+  },
   "log": [
     {
       "at": "2026-12-01T09:14:51+00:00",
       "agent": "agent-2c8c",
       "event": "created",
       "note": ""
+    },
+    {
+      "at": "2026-12-02T20:12:04+00:00",
+      "agent": "agent-e511",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:12:08+00:00",
+      "agent": "agent-e511",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:46:31+00:00",
+      "agent": "agent-e511",
+      "event": "review requested",
+      "note": "Implemented Read styling, image captions, optional contents list, Markdown/plain-text caption and merged-cell flattening, and Word run colour/highlight/caption/table span/width import. Verification: npx tsc --noEmit --pretty false passed; focused final unit set passed 4 files / 63 tests; broad export/import unit set passed 30 files / 338 tests. Slot-controlled build failed before specs on T400's ResearchPanel FolderSources case/export collision (messages #1742-1743); coordinator/T400 are repairing the shared compile issue. Retry E2E: tests/markdown-roundtrip.spec.ts, tests/import.spec.ts, tests/assets.spec.ts, tests/rich-import.spec.ts."
+    },
+    {
+      "at": "2026-12-02T21:23:32+00:00",
+      "agent": "agent-bd12",
+      "event": "rejected",
+      "note": "Opus review 2026-12-02: REJECT. Read, Markdown and plain text are good: no text lost in the reviewer's round trips; the 4 specs pass (30); light and dark screenshots are fine. Required changes, all in src/import/docxImport.ts, each with a failing test in richImport.test.ts: (1) lines 61-73 and 448-452: nearestSwatch has no cutoff, so black 000000 imports as green, grey as teal and white as purple. Drop neutral and far colours, and the black/white/gray highlight names. (2) lines 741-818: some merged tables now make the import fail with RangeError, where before they imported flattened: (a) a row of only vMerge continuations becomes an empty row; (b) a vertical merge over 50 rows; (c) a ragged row next to a continuation. Lay cells on the real grid, never emit an empty row, split merges past 50, pad to the grid width, and fall back to flattening with the old warning if tableIsValid still fails. (3) lines 745-752: text inside a vMerge continuation cell is dropped; append it to the merged cell. Details, the T470 App.tsx correction and an OWNER QUESTION (when Read shows Contents) are in notes/MY50.md."
+    },
+    {
+      "at": "2026-12-02T21:28:05+00:00",
+      "agent": "agent-963d",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:28:09+00:00",
+      "agent": "agent-963d",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:34:56+00:00",
+      "agent": "agent-963d",
+      "event": "review requested",
+      "note": "Repair 1: docxImport.ts colour cutoff (neutral spread <40 dropped; distance text 180, highlight 340), merged tables laid on real grid (no empty row, split at 50, padded, validateProject check, flatten fallback with old warning), continuation text appended. 9 new tests in richImport.test.ts failed first, now pass. vitest src/import + ReadDocument/textExport/markdownBundle: 102 passed. Slot: import, rich-import, markdown-roundtrip specs 21 passed. tsc -b clean. MY50.md App.tsx section corrected, Repair 1 appended. Flatten fallback unreachable in tests."
+    },
+    {
+      "at": "2026-12-02T21:45:06+00:00",
+      "agent": "agent-0d7c",
+      "event": "rejected",
+      "note": "Opus re-review 2026-12-02: REJECT. Repairs 2 (merged tables) and 3 (continuation text) are good: 14 hand cases + 400-table fuzz, no throw, no word lost, fallback never reached; tsc clean; vitest 67 passed; import/rich-import/markdown-roundtrip specs pass. Required, all src/import/docxImport.ts with failing tests in richImport.test.ts: (1) lines 63-78 nearestSwatch text: plain RGB distance gives wrong hues (Word Green 00B050->teal, Dark Blue 002060->teal, 5B9BD5->purple, 70AD47->yellow). Choose by hue sector, keep neutral rule and 180 cutoff to the chosen swatch; prototype and expected values in notes/MY50.md and node_modules/.cache/my50-rereview/proto.mjs. (2) lines 80-88 and 458: highlight red/darkRed->orange, darkBlue->green, darkCyan->green, darkMagenta->red; replace with a direct name->swatch table (listed in notes). (3) lines 832-835/912-914: a table with no rows (<w:tbl/> or rows only inside w:sdt/w:sdtContent) throws the whole import (already true in 61b1c1f; flatten fallback does not catch it): read tr/tc inside sdtContent, skip a table still empty. T470 App.tsx lines confirmed with owner condition documentSettings.toc; continuous placement is immediately before sections.map (after the Export button). Details in notes/MY50.md 'Opus re-review, 2026-12-02'."
+    },
+    {
+      "at": "2026-12-02T21:45:46+00:00",
+      "agent": "agent-bf22",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:45:48+00:00",
+      "agent": "agent-bf22",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:51:39+00:00",
+      "agent": "agent-bf22",
+      "event": "review requested",
+      "note": "Repair 2 (Opus): docxImport.ts text colour chosen by hue sector (neutral rule and 180 cutoff to the chosen swatch kept); highlight names via fixed WORD_HIGHLIGHTS table (neutrals/unknown -> none); tr/tc/p read through w:sdt/w:sdtContent; table with no rows skipped; nested table text kept as paragraphs in the cell with warning. markdown-roundtrip.spec uses PW_DIST_DIR ?? (PW_OUTDIR || 'dist') like playwright.config. 20 new tests in richImport.test.ts failed first (output in notes). vitest richImport 91 passed; src/import + ReadDocument 127 passed; src/export + adversarial-wp5 414 passed; re-reviewer scratch 17 passed, fuzz flattened 0 lost 0; slot 2 import/rich-import/markdown-roundtrip 21 passed, import-cancel 5 passed; tsc -b exit 0. Reviewer calls: FFC000/BF9000/7F6000 -> yellow (hue 45 = yellow swatch hue); 44546A -> none (spread 38); '||' for PW_OUTDIR. Follow-up: body-level w:sdt (Word TOC, cover blocks) still skipped by body loop docxImport.ts:920."
+    },
+    {
+      "at": "2026-12-02T23:17:40+00:00",
+      "agent": "agent-a4f7",
+      "event": "approved",
+      "note": "Opus re-review 2026-12-02 (repair 2): APPROVE. All 5 changes made, nothing else touched. tsc -b 0; vitest src/import+ReadDocument 133 passed; slot import/rich-import/markdown-roundtrip/import-cancel 26 passed (no PW_DIST_DIR). Reviewer fuzz node_modules/.cache/T401-rereview2: old 14 cases + 400 tables 0 lost; 10 content-control cases + 400-table control fuzz 0 lost. Rulings: FFC000/BF9000/7F6000 -> yellow ACCEPTED (app has orange a34a00 at hue 27; these are amber at hue 45 = yellow swatch; Word's real oranges ED7D31/C55A11 land on orange). 44546A -> none ACCEPTED. Follow-up task (not a gate blocker, pre-existing at 61b1c1f, priority high): w:sdt at body level (docxImport.ts:920-960) and inline in w:p (parseParagraph loop 628-680; also smartTag/customXml/fldSimple) drop text silently (probes: TOC line, table in control, inline 'inlineword' lost). Fix ~30-40 lines + ~6 tests in docxImport.ts/richImport.test.ts, Sonnet <1h. Details in notes/MY50.md."
     }
   ]
 }

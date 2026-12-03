@@ -2,7 +2,7 @@
   "id": "T397",
   "title": "MIY MY46 -- Find and replace in a section",
   "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY46 (wave 2). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY46.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
-  "status": "available",
+  "status": "done",
   "owner": null,
   "priority": 2,
   "depends_on": [
@@ -16,21 +16,113 @@
     "src/editor/find.css",
     "src/editor/find.test.ts",
     "src/editor/find.ts",
-    "tests/my-find.spec.ts"
+    "tests/my-find.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY46.md",
+    "src/settings/setupFile.test.ts",
+    "src/actions/keyset.test.ts",
+    "src/actions/registry.test.ts",
+    "src/shortcuts/shortcuts.test.ts",
+    "src/shortcuts/updateSet.test.ts",
+    "src/shortcuts/store.ts",
+    "tests/shortcuts.spec.ts",
+    "src/actions/core.ts",
+    "src/actions/menuModel.ts",
+    "src/actions/menuModel.test.ts"
   ],
   "review_required": true,
   "created_by": "agent-2c8c",
   "created_at": "2026-12-01T09:14:50+00:00",
-  "claimed_at": null,
-  "updated_at": "2026-12-01T09:14:50+00:00",
-  "handoff": null,
-  "review": null,
+  "claimed_at": "2026-12-02T23:09:34+00:00",
+  "updated_at": "2026-12-02T23:25:05+00:00",
+  "handoff": {
+    "by": "agent-69d3",
+    "at": "2026-12-02T21:45:34+00:00",
+    "text": "REJECTED (Opus re-review; 3 one-line-ish fixes). 1) src/actions/menuModel.ts:90 uses overrides[id] ?? defaultChord, bypassing yieldsKey: reproduced, with focusMode saved on Cmd+G the menu gives Cmd+G to both edit.findNext and focusMode (native menu likely takes the key first: inferred). Use store chordFor(action.id, getShortcutOverrides()); add menuModel.test.ts case. Coordinator must register menuModel.ts + menuModel.test.ts (also fixes the same pre-existing Format gap). 2) src/actions/defs/find.ts bar() lines 31-33: edit.replaceOne/replaceAll enabled whenever the bar is open; reproduced runAction(edit.replaceAll) with the replace row hidden deletes every match, and a stale hidden replacement is used after close/reopen. Enable only when getFind(e).replace && matches.length>0; add a find.test.ts case that fails today. 3) src/editor/FindBar.tsx:28 buttons have no hover/focus response (all toolbar-icon hover rules are scoped to .format-bar; shared rule excludes .toolbar-icon): add class icon-grow. Good: saved overrides on the 4 keys survive read, key-set and setup import; Cmd+S refused; five test files and shortcuts.spec.ts identical to 61b1c1f; 760/1440 light/dark shots fit; find.css 0 budget; requestFind per entry; Writer focus counts unchanged; tsc clean; vitest 154 passed; e2e my-find+shortcuts+writing+hover-emphasis 17 passed. yieldsKey ACCEPTED. OWNER QUESTION (menu rows for the six bar actions) in notes/MY46.md."
+  },
+  "review": {
+    "by": "agent-2ee1",
+    "at": "2026-12-02T23:25:05+00:00",
+    "verdict": "approved",
+    "note": "APPROVED (Opus re-review 2). 1) menuModel item() uses store chordFor for registered actions; fallback only reachable for non-registry test fixtures (MenuBridge passes allActions(), same objects). 2) Replace one/all enabled+run only with replace row shown and matches; hidden leftover replacement is shown in the box when the row reopens (value bound), never used invisibly. 3) icon-grow, transform only; hover shots show no neighbour shift. 4) FIND_BAR_ONLY skip list per decision 33, accepted. tsc: only searchResults.test.ts (other task), no TS6053. vitest 111 passed; slot my-find+shortcuts+writing+hover-emphasis 18 passed; Rust shape unchanged, cargo not re-run. Notes: MY46.md."
+  },
   "log": [
     {
       "at": "2026-12-01T09:14:50+00:00",
       "agent": "agent-2c8c",
       "event": "created",
       "note": ""
+    },
+    {
+      "at": "2026-12-02T20:07:17+00:00",
+      "agent": "agent-61d6",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:07:20+00:00",
+      "agent": "agent-61d6",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:23:54+00:00",
+      "agent": "agent-61d6",
+      "event": "review requested",
+      "note": "MY46 find/replace: plugin+actions+bar done. find.test.ts 9/9 (fail-first: doctored replaceAll failed undo test). vitest src/editor src/actions src/layoutPrimitives: 373 passed. E2E my-find+writing+hover-emphasis: 9 passed. tsc clean. Writer focus counts unchanged (e.detail>0 1, editor.view.focus() 1, view.focus() 2). Plan differences in notes/MY46.md. find.css needs layoutBudget line at 0 (requested)."
+    },
+    {
+      "at": "2026-12-02T20:47:47+00:00",
+      "agent": "agent-a414",
+      "event": "rejected",
+      "note": "REJECTED. No saved-writing loss path (find/replace text-only, atoms are separators, one-step undo, marks kept). Required: 1) new default keys silently drop users' saved overrides on Cmd+G/Shift+Cmd+G/Cmd+F/Option+Cmd+F (readShortcuts returns {} -- reproduced); revert the five g->y test edits and fix src/shortcuts/store.ts checkOverrides (94-111) so a stored override beats another action's default; add a test; register store.ts. 2) tests/shortcuts.spec.ts fails at lines 26 and 72 (Shift+Cmd+G recording refused); make it pass. 3) at 760 px the bar overflows (inputs collapse, labels wrap, Replace and Close off-window); see T397-review/find-760-*.png; fix in FindBar.tsx/find.css without component spacing. 4) FindBar.tsx types labels Previous/Next/Match case/Whole word/Replace/Replace one/Replace all/Close; route through actions in src/actions/defs/find.ts. 5) requestFind (find.ts 156-168) must carry entry id; Writer.tsx ~1060 takes it only for that item. Rulings and notes in notes/MY46.md."
+    },
+    {
+      "at": "2026-12-02T20:48:47+00:00",
+      "agent": "agent-c0dd",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:48:55+00:00",
+      "agent": "agent-c0dd",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:33:16+00:00",
+      "agent": "agent-c0dd",
+      "event": "review requested",
+      "note": "Repair 1: yieldsKey keeps saved keys over Find defaults (tests reverted to g, shortcuts.spec passes), two-row icon find bar fits 760px (spec added), labels via actions, requestFind(entryId,query) per-section. tsc clean; vitest pass; slot run 17 passed. See notes MY46 Repair 1."
+    },
+    {
+      "at": "2026-12-02T21:45:34+00:00",
+      "agent": "agent-69d3",
+      "event": "rejected",
+      "note": "REJECTED (Opus re-review; 3 one-line-ish fixes). 1) src/actions/menuModel.ts:90 uses overrides[id] ?? defaultChord, bypassing yieldsKey: reproduced, with focusMode saved on Cmd+G the menu gives Cmd+G to both edit.findNext and focusMode (native menu likely takes the key first: inferred). Use store chordFor(action.id, getShortcutOverrides()); add menuModel.test.ts case. Coordinator must register menuModel.ts + menuModel.test.ts (also fixes the same pre-existing Format gap). 2) src/actions/defs/find.ts bar() lines 31-33: edit.replaceOne/replaceAll enabled whenever the bar is open; reproduced runAction(edit.replaceAll) with the replace row hidden deletes every match, and a stale hidden replacement is used after close/reopen. Enable only when getFind(e).replace && matches.length>0; add a find.test.ts case that fails today. 3) src/editor/FindBar.tsx:28 buttons have no hover/focus response (all toolbar-icon hover rules are scoped to .format-bar; shared rule excludes .toolbar-icon): add class icon-grow. Good: saved overrides on the 4 keys survive read, key-set and setup import; Cmd+S refused; five test files and shortcuts.spec.ts identical to 61b1c1f; 760/1440 light/dark shots fit; find.css 0 budget; requestFind per entry; Writer focus counts unchanged; tsc clean; vitest 154 passed; e2e my-find+shortcuts+writing+hover-emphasis 17 passed. yieldsKey ACCEPTED. OWNER QUESTION (menu rows for the six bar actions) in notes/MY46.md."
+    },
+    {
+      "at": "2026-12-02T23:09:34+00:00",
+      "agent": "agent-0865",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:09:35+00:00",
+      "agent": "agent-0865",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:20:03+00:00",
+      "agent": "agent-0865",
+      "event": "review requested",
+      "note": "Repair 2 (Opus): menuModel item() uses store chordFor (focusMode on Cmd+G -> only focusMode has Cmd+G); Replace one/all enabled and run only when replace row shown and matches>0 (palette/menu/keys via runAction); FindBar icons get icon-grow; six find-bar actions skipped from menu bar via existing skip list (Edit: Find, Find next, Find previous, Find and replace). Fail-first: find.test 3 failed, menuModel.test 2 failed; after: vitest 14 files 166 passed; slot e2e my-find+shortcuts+writing+hover-emphasis 18 passed (new hover/focus case); cargo 146 passed; tsc clean in task paths (TS6053 for another agent's deleted zz-rereview-perf.test.ts). Plan diffs: skip list not a new ActionDef field; menu falls back to own defaultChord for unregistered test actions. Shots T397-shots/find-hover-{light,dark}.png. Notes: MY46.md Repair 2."
+    },
+    {
+      "at": "2026-12-02T23:25:05+00:00",
+      "agent": "agent-2ee1",
+      "event": "approved",
+      "note": "APPROVED (Opus re-review 2). 1) menuModel item() uses store chordFor for registered actions; fallback only reachable for non-registry test fixtures (MenuBridge passes allActions(), same objects). 2) Replace one/all enabled+run only with replace row shown and matches; hidden leftover replacement is shown in the box when the row reopens (value bound), never used invisibly. 3) icon-grow, transform only; hover shots show no neighbour shift. 4) FIND_BAR_ONLY skip list per decision 33, accepted. tsc: only searchResults.test.ts (other task), no TS6053. vitest 111 passed; slot my-find+shortcuts+writing+hover-emphasis 18 passed; Rust shape unchanged, cargo not re-run. Notes: MY46.md."
     }
   ]
 }

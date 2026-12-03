@@ -2,7 +2,7 @@
   "id": "T404",
   "title": "MIY MY53 -- Language views",
   "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY53 (wave 2). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY53.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
-  "status": "available",
+  "status": "done",
   "owner": null,
   "priority": 2,
   "depends_on": [
@@ -15,21 +15,83 @@
     "src/editor/languageViews.test.ts",
     "src/editor/languageViews.ts",
     "src/toolbar/groups/aids.tsx",
-    "tests/my-language-views.spec.ts"
+    "tests/my-language-views.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY53.md",
+    "src/components/ProseIssues.tsx",
+    "src/components/prose-issues.css",
+    "tests/fixtures/popover-baseline-rects.json",
+    "tests/popover-bounds.spec.ts"
   ],
   "review_required": true,
   "created_by": "agent-2c8c",
   "created_at": "2026-12-01T09:14:52+00:00",
-  "claimed_at": null,
-  "updated_at": "2026-12-01T09:14:52+00:00",
-  "handoff": null,
-  "review": null,
+  "claimed_at": "2026-12-02T21:38:01+00:00",
+  "updated_at": "2026-12-02T23:21:32+00:00",
+  "handoff": {
+    "by": "agent-2bf2",
+    "at": "2026-12-02T21:36:57+00:00",
+    "text": "Opus review 2026-12-02: REJECTED. Full text in notes/MY53.md 'Opus review, 2026-12-02'. 1) Views tab: popover runs off the window on the main toolbar (2255 px tall at 1440x900 and 1440x600; editor.css:257 overflow visible so Popover.tsx:221 sets no max height): make the Views region its own capped scroll container; add a 300-sentence 1440x600 light/dark test. 2) sentenceSpans quadratic (languageViews.ts:73 regex over text.slice(0,i)): 56k words >180 s, Views stuck on Counting: bounded look-back; unit test 50k words <1 s; also repeatedPhrases kept filter (118-120) not O(R^2). 3) LanguageViews.tsx:42-61 makes a new Worker per edit (8 pauses = 8 workers): one worker per open Views tab, increasing requestId, drop stale answers; test a section switch while open. 4) Footnote marker offsets: last bar selected ' Zeta eta theta' not 'Zeta eta theta.': build block text with textBetween and one char per leaf (\\n for hardBreak, \\uFFFC otherwise, as writingAids.ts:238-242) and let sentenceSpans pass \\uFFFC after . ! ?; spec cases for footnote and hard break. 5) Strip: drop role=listitem (LanguageViews.tsx:88), one tab stop with roving tabindex + Left/Right/Home/End, role=group. 6) Each bar button full strip height (48 px) with the bar as a child span. Rulings: plan diffs 1, 2 (one worker per open tab), 3 accepted. OWNER QUESTION: 6 px wide bars vs 24 px hit areas, recommend written exception."
+  },
+  "review": {
+    "by": "agent-79d7",
+    "at": "2026-12-02T23:21:32+00:00",
+    "verdict": "approved",
+    "note": "Opus re-review 2026-12-02: APPROVED. All six changes made: capped Views scroll region (viewport units accepted; 1440x600 and 900x700-from-More stay in the window, last bar reachable); 12-char look-back (54k words 1.8 s in Node, linear, in worker); one worker per tab with requestId, live refresh confirmed by typing with Views open (no new worker); textBetween one char per leaf with exact footnote/hard-break specs; one tab stop with roving tabindex; 48 px buttons, BAR_WIDTH 6 per owner answer 32. 35 slot tests pass; all six shots current and correct. Notes in notes/MY53.md."
+  },
   "log": [
     {
       "at": "2026-12-01T09:14:52+00:00",
       "agent": "agent-2c8c",
       "event": "created",
       "note": ""
+    },
+    {
+      "at": "2026-12-02T20:25:54+00:00",
+      "agent": "agent-9faa",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:26:03+00:00",
+      "agent": "agent-9faa",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:54:20+00:00",
+      "agent": "agent-9faa",
+      "event": "review requested",
+      "note": "Language views: pure fns + 16 unit tests, worker views message, Checks/Views tabs, sentence strip. 29 e2e passed (my spec, w9-prose-menu, writing-aids, popover-bounds); layoutPrimitives passed. Plan diff: Prose check popover +56px, baseline fixture 113->169."
+    },
+    {
+      "at": "2026-12-02T21:36:57+00:00",
+      "agent": "agent-2bf2",
+      "event": "rejected",
+      "note": "Opus review 2026-12-02: REJECTED. Full text in notes/MY53.md 'Opus review, 2026-12-02'. 1) Views tab: popover runs off the window on the main toolbar (2255 px tall at 1440x900 and 1440x600; editor.css:257 overflow visible so Popover.tsx:221 sets no max height): make the Views region its own capped scroll container; add a 300-sentence 1440x600 light/dark test. 2) sentenceSpans quadratic (languageViews.ts:73 regex over text.slice(0,i)): 56k words >180 s, Views stuck on Counting: bounded look-back; unit test 50k words <1 s; also repeatedPhrases kept filter (118-120) not O(R^2). 3) LanguageViews.tsx:42-61 makes a new Worker per edit (8 pauses = 8 workers): one worker per open Views tab, increasing requestId, drop stale answers; test a section switch while open. 4) Footnote marker offsets: last bar selected ' Zeta eta theta' not 'Zeta eta theta.': build block text with textBetween and one char per leaf (\\n for hardBreak, \\uFFFC otherwise, as writingAids.ts:238-242) and let sentenceSpans pass \\uFFFC after . ! ?; spec cases for footnote and hard break. 5) Strip: drop role=listitem (LanguageViews.tsx:88), one tab stop with roving tabindex + Left/Right/Home/End, role=group. 6) Each bar button full strip height (48 px) with the bar as a child span. Rulings: plan diffs 1, 2 (one worker per open tab), 3 accepted. OWNER QUESTION: 6 px wide bars vs 24 px hit areas, recommend written exception."
+    },
+    {
+      "at": "2026-12-02T21:38:01+00:00",
+      "agent": "agent-4a78",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:38:03+00:00",
+      "agent": "agent-4a78",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:57:29+00:00",
+      "agent": "agent-4a78",
+      "event": "review requested",
+      "note": "Repair 1: all six reviewer changes done (scroll cap, bounded sentence look-back + O(R) kept filter + ignore list, one worker with requestId, textBetween offsets + footnote/hard-break specs, one-tab-stop strip, 48px buttons). tsc clean; vitest 23 passed; slot 35 passed. Bar width still 6px (BAR_WIDTH constant) pending owner."
+    },
+    {
+      "at": "2026-12-02T23:21:32+00:00",
+      "agent": "agent-79d7",
+      "event": "approved",
+      "note": "Opus re-review 2026-12-02: APPROVED. All six changes made: capped Views scroll region (viewport units accepted; 1440x600 and 900x700-from-More stay in the window, last bar reachable); 12-char look-back (54k words 1.8 s in Node, linear, in worker); one worker per tab with requestId, live refresh confirmed by typing with Views open (no new worker); textBetween one char per leaf with exact footnote/hard-break specs; one tab stop with roving tabindex; 48 px buttons, BAR_WIDTH 6 per owner answer 32. 35 slot tests pass; all six shots current and correct. Notes in notes/MY53.md."
     }
   ]
 }

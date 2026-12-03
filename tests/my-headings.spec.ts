@@ -125,19 +125,23 @@ for (const width of [1440, 1280]) {
   }
 }
 
-// At 1600px (sidebar pinned, as my-format uses) the Alignment group is the only one allowed to fold into More.
+// At 1600px (sidebar pinned, as my-format uses) Headings and Text colour fold into More formatting
+// (owner answer 2026-12-02 (26)); the Alignment buttons and Page view stay on the bar.
 const ALIGN_BUTTONS = ["Align left", "Align center", "Align right", "Justify"];
-test("at 1600px only the Alignment buttons may fold into More, and the Alignment buttons stay reachable there", async ({ page, browser }) => {
+const MOVES_TO_MORE = ["Headings", "Text colour and highlight"];
+test("at 1600px Headings and Text colour fold into More, and Alignment and Page view stay on the bar", async ({ page, browser }) => {
   const other = await browser.newPage();
   const before = await barButtons(other, 1600, false, true);
   await other.close();
   const now = await barButtons(page, 1600, false, false);
   expect(before).not.toContain("Headings");
   const folded = before.filter((name) => !now.includes(name));
-  expect(folded.every((name) => ALIGN_BUTTONS.includes(name)), `folded: ${folded.join(", ")}`).toBe(true);
-  const kept = (names: string[]) => names.filter((name) => before.includes(name) && !ALIGN_BUTTONS.includes(name));
+  expect(folded, `folded: ${folded.join(", ")}`).toEqual(["Text colour and highlight"]);
+  for (const name of MOVES_TO_MORE) expect(now, name).not.toContain(name);
+  for (const name of [...ALIGN_BUTTONS, "Page view"]) expect(now, name).toContain(name);
+  const kept = (names: string[]) => names.filter((name) => before.includes(name) && !MOVES_TO_MORE.includes(name));
   expect(kept(now)).toEqual(kept(before));
-  if (folded.length) expect(now).toContain("More formatting");
+  expect(now).toContain("More formatting");
 
   const openMore = async () => {
     const menu = page.getByRole("dialog", { name: "More formatting" });
@@ -147,7 +151,7 @@ test("at 1600px only the Alignment buttons may fold into More, and the Alignment
     }
     return menu;
   };
-  for (const name of folded) {
+  for (const name of MOVES_TO_MORE) {
     await (await openMore()).getByRole("button", { name, exact: true }).click(); // by mouse
     const item = (await openMore()).getByRole("button", { name, exact: true });
     await item.focus(); // by keyboard

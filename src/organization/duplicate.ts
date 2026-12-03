@@ -112,10 +112,11 @@ export function duplicateProject(
   };
 }
 
-/** The browser store and the native store each say this when a PDF is not in the project's store. */
+/** The browser store and the native store each say this when a PDF or page copy is not in the project's store. */
 const NOT_STORED_MESSAGES = [
   "This PDF is not stored in this project.",
   "This image is not stored in the project.",
+  "This source page copy is not stored in the project.",
 ];
 
 /** True only for a genuine "not stored" error; any other read failure must stop the copy. */
@@ -165,13 +166,23 @@ export async function duplicateProjectWithAssets(
       ),
     )
   ).flatMap((pdf) => (pdf ? [pdf] : []));
-  const pageCopies = await Promise.all(
-    sources.flatMap((source) =>
-      source.snapshot?.assetId
-        ? [api.readPageCopy(project.id, source.id, source.snapshot.assetId)]
-        : [],
-    ),
-  );
+  const pageCopies = (
+    await Promise.all(
+      sources.flatMap((source) =>
+        source.snapshot?.assetId
+          ? [
+              api
+                .readPageCopy(project.id, source.id, source.snapshot.assetId)
+                .catch((error: unknown) => {
+                  if (!isNotStored(error)) throw error;
+                  missing.push(source.title);
+                  return null;
+                }),
+            ]
+          : [],
+      ),
+    )
+  ).flatMap((copy) => (copy ? [copy] : []));
 
   await api.createProjectWithAssets(copy.project, [
     ...copy.assets,

@@ -12,7 +12,7 @@ const asStyle = (css: string) => {
 defineToolbarGroup({
   id: "colour",
   order: 62,
-  overflowRank: 0.4,
+  overflowRank: 0.15,
   render: (t) => {
     const { editor, ctx, panel } = t;
     const marked = editor.getAttributes("textFormat") as { color?: string | null; highlight?: string | null };

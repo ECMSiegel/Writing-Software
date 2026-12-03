@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DROP_EXTENSIONS, dropProblem, readDroppedPath, readDroppedPdf } from "./dropImport";
+import {
+  DROP_EXTENSIONS,
+  WRITING_DROP_EXTENSIONS,
+  dropProblem,
+  readDroppedPath,
+  readDroppedPdf,
+  researchDropProblem,
+} from "./dropImport";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -26,9 +33,27 @@ describe("dropped file check", () => {
   it("accepts .htm", () => {
     expect(dropProblem(["page.htm"])).toBeNull();
   });
-  it("lists exactly the importer's seven extensions", () => {
-    expect(DROP_EXTENSIONS).toEqual([".txt", ".md", ".markdown", ".docx", ".html", ".htm", ".zip"]);
+  it("lists exactly the importer's seven writing extensions", () => {
+    expect(WRITING_DROP_EXTENSIONS).toEqual([".txt", ".md", ".markdown", ".docx", ".html", ".htm", ".zip"]);
   });
+  it("lists the ten native read extensions, in the same order as src-tauri/src/dropped.rs", () => {
+    expect(DROP_EXTENSIONS).toEqual([
+      ".txt", ".md", ".markdown", ".docx", ".html", ".htm", ".zip", ".ris", ".enw", ".xml",
+    ]);
+  });
+  it("refuses a dropped notes.xml as writing", () => {
+    expect(dropProblem(["notes.xml"])).toBe(WRONG_TYPE);
+  });
+});
+
+describe("research file drops", () => {
+  it.each(["references.ris", "references.enw", "references.xml"])(
+    "accepts %s for research import only",
+    (name) => {
+      expect(researchDropProblem([name])).toBeNull();
+      expect(dropProblem([name])).toBe(WRONG_TYPE);
+    },
+  );
 });
 
 describe("native drop routing", () => {

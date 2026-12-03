@@ -22,6 +22,8 @@ export type ActionDef = {
   defaultChord?: Chord;
   /** The key is bound elsewhere (the editor library) and cannot be changed here. */
   fixedChord?: boolean;
+  /** Its default key gives way to a key the person chose for another action (it then has no key until given one). */
+  yieldsKey?: boolean;
   /** List it in Settings > Shortcuts as a read-only row although its key is fixed (page break was always shown there). */
   listFixed?: boolean;
   run: (ctx: AppContext, target?: { id: string }) => void | Promise<void>;

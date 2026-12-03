@@ -1,3 +1,4 @@
+import { repeatedPhrases, sentenceSpans, wordFrequency, type PhraseCount, type SentenceSpan, type WordCount } from "../editor/languageViews";
 import { DEFAULT_PROSE_ANALYSIS, findProseIssues, type ProseAnalysisOptions, type ProseIssue } from "../editor/proseCheck";
 
 export type ProseBlockDescriptor = { id: string; from: number; text: string };
@@ -16,6 +17,19 @@ export type ProseWorkerResponse = {
   issues: ProseIssue[];
   total: number;
 };
+
+/** The Prose check "Views" tab: computed for the open section's text only, never stored. */
+export type LanguageViewsRequest = { kind: "views"; requestId: number; text: string; ignore: string[] };
+export type LanguageViewsResponse = { kind: "views"; requestId: number; words: WordCount[]; phrases: PhraseCount[]; sentences: SentenceSpan[] };
+export function computeLanguageViews(request: LanguageViewsRequest): LanguageViewsResponse {
+  return {
+    kind: "views",
+    requestId: request.requestId,
+    words: wordFrequency(request.text, request.ignore),
+    phrases: repeatedPhrases(request.text, request.ignore),
+    sentences: sentenceSpans(request.text),
+  };
+}
 
 type CachedBlock = { text: string; issues: ProseIssue[]; generation: number };
 
@@ -82,10 +96,12 @@ export function createProseWorkerHandler(
 
 const workerScope = globalThis as typeof globalThis & {
   document?: unknown;
-  addEventListener?: (type: string, listener: (event: MessageEvent<ProseWorkerRequest>) => void) => void;
-  postMessage?: (message: ProseWorkerResponse) => void;
+  addEventListener?: (type: string, listener: (event: MessageEvent<ProseWorkerRequest | LanguageViewsRequest>) => void) => void;
+  postMessage?: (message: ProseWorkerResponse | LanguageViewsResponse) => void;
 };
 if (typeof workerScope.document === "undefined" && workerScope.addEventListener && workerScope.postMessage) {
   const handle = createProseWorkerHandler();
-  workerScope.addEventListener("message", (event) => workerScope.postMessage!(handle(event.data)));
+  workerScope.addEventListener("message", (event) =>
+    workerScope.postMessage!("kind" in event.data && event.data.kind === "views" ? computeLanguageViews(event.data) : handle(event.data as ProseWorkerRequest)),
+  );
 }

@@ -3,6 +3,8 @@ import { projectMarkdown, projectPlainText } from "./textExport";
 import { storage } from "../storage";
 import { collectAssetIds } from "../assets/assets";
 import type { AssetId, PendingAsset } from "../assets/types";
+import { citationCheck } from "../research/citationCheck";
+import type { CitationCheckIssue } from "../research/citationCheck";
 
 export type ExportFormat =
   | "docx"
@@ -10,6 +12,11 @@ export type ExportFormat =
   | "markdown"
   | "markdown-bundle"
   | "plain";
+
+/** Issues to review before an export starts. Kept separate so UI callers can offer Export anyway. */
+export function citationIssuesForExport(project: ExportProject): CitationCheckIssue[] {
+  return citationCheck(project);
+}
 
 /** Short name used in "<name> exported." messages. */
 export const exportFormatLabel: Record<ExportFormat, string> = {

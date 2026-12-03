@@ -6,6 +6,7 @@ import { buildMenuModel, createMenuSender, observeMenuEditor } from "../../actio
 import { defineOverlay } from "../overlays";
 import { onMenuClick, setAppMenu } from "../../native/menu";
 import { useShortcutOverrides } from "../../shortcuts/store";
+import { RECENT_CHANGED } from "../recent";
 
 function MenuBridge({ ctx }: { ctx: AppContext }) {
   const shortcuts = useShortcutOverrides();
@@ -56,11 +57,13 @@ function MenuBridge({ ctx }: { ctx: AppContext }) {
     };
     document.addEventListener("focusin", editorStateChanged);
     document.addEventListener("selectionchange", editorStateChanged);
+    document.addEventListener(RECENT_CHANGED, scheduleRefresh);
     findEditor();
 
     return () => {
       document.removeEventListener("focusin", editorStateChanged);
       document.removeEventListener("selectionchange", editorStateChanged);
+      document.removeEventListener(RECENT_CHANGED, scheduleRefresh);
       if (poll !== undefined) window.clearTimeout(poll);
       if (frame !== null) cancelAnimationFrame(frame);
       detachEditor?.();

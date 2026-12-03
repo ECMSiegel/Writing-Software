@@ -1,11 +1,16 @@
 {
   "identifier": "default",
   "description": "Main writing window",
-  "windows": ["main"],
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     "dialog:allow-save",
     "dialog:allow-open",
-    "core:window:allow-set-theme"
+    "core:window:allow-set-theme",
+    "core:window:allow-set-size",
+    "core:window:allow-set-position",
+    "core:window:allow-show"
   ]
 }

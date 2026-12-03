@@ -1,0 +1,104 @@
+{
+  "id": "T478",
+  "title": "MIY MY21e -- A project and its duplicate must never share an editor (writing overwritten)",
+  "description": "GATE-BLOCKING, destroys saved writing. Found by the Opus re-review 3 of T470 (read 'Opus re-review 3, 2026-12-02', section NEW FINDING, in docs/agent-work/2026-12-01-make-it-yours/notes/MY45w.md; probe P8 in node_modules/.cache/personal-word-beta/T470-rr2-probe/probe3.spec.mjs, its log lines 212-215). Cause (wave 1): a duplicated project keeps its original's section ids (src/organization/duplicate.ts about lines 93-112); the Writer's React key is entry.id + ':' + editorEpoch (src/App.tsx about line 2094) and the editor is created once, so switching tabs between a project and its copy while both are on the same section keeps the SAME editor still holding the other project's text; the next keystroke saves that text over the open project's section. Reproduced: the copy held 'Alpha base COPYEDIT'; after one key it was 'Alpha baseZ'. Required: (1) src/App.tsx about line 2094: key={project.id + ':' + entry.id + ':' + editorEpoch} (and the same for the second split pane's Writer and any other component keyed by entry id alone that holds document state: check every key= in App.tsx that uses an entry id). (2) A browser spec built from probe P8, seen FAILING first: duplicate a project, open the same section in both, edit the copy, switch tabs back and forth, type one key in each: each project keeps exactly its own text; also with split view on. (3) Sweep, read-only first, for any OTHER state keyed by entry id alone that could carry one project's content or position into the other after a switch: editor undo history, the undo stack (src/undo), pending SaveQueue entries, recovery journal keys, derived caches and workers (src/derived), find state and requestFind, comment anchors, scroll or caret memory, split state, image-insert and paste handlers that resolve after an await. For each: is it scoped by project id or reset on project switch? Fix the ones that can WRITE or SAVE wrong content with the smallest change; list the display-only ones in the notes. Do NOT change src/organization/duplicate.ts to mint new section ids in this task (that would need comments, footnotes, fragments and research links remapped: write it up as a possible follow-up with its risks). Unit and browser checks: tests/my-duplicate.spec.ts, tests/split-view.spec.ts, tests/writing.spec.ts, tests/revisions.spec.ts, tests/my-find.spec.ts through scripts/test-slot.sh; tsc. Sonnet; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [],
+  "files": [
+    "src/App.tsx",
+    "tests/my-duplicate-editor.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY21e.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-7988",
+  "created_at": "2026-12-03T01:45:13+00:00",
+  "claimed_at": "2026-12-03T02:12:01+00:00",
+  "updated_at": "2026-12-03T02:36:34+00:00",
+  "handoff": {
+    "by": "agent-7988",
+    "at": "2026-12-03T02:11:12+00:00",
+    "text": "Released from agent-fb10 by agent-7988. Registered paths may hold uncommitted edits; check them before continuing."
+  },
+  "review": {
+    "by": "agent-49eb",
+    "at": "2026-12-03T02:36:34+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus re-review). Key unchanged (App.tsx 2094); the project-id guard sits before any mutate in onFootnoteTextChange 2118, onFootnoteDelete 2131, onDocumentSettingsChange 2174, onLayoutChange 2182, onEdit 2248, and FragmentLibrary onEdit 3499. current.current and project are always set together, so a mounted Writer's project.id equals the open one except for an outgoing editor. Probes, exact after reload: typing at once after open, across saves, after Undo, after restore: abc0123456789RS. First key straight after a tab switch, 6 rounds plus right split pane: both projects exact. R1-R5 pass (R5 copy 'base COPY', Alpha 'base ALPHA'); 93 specs passed; tsc clean. Notes: (a) extract (App.tsx 1430) is the one unguarded write, reachable only in the enter()-to-commit window: add a guard later. (b) spec case 3 (my-duplicate-editor.spec.ts 207-209) should also assert Alpha's exact text. Details: notes/MY21e.md 'Opus re-review, 2026-12-02'."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T01:45:13+00:00",
+      "agent": "agent-7988",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T01:45:43+00:00",
+      "agent": "agent-5892",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T01:45:43+00:00",
+      "agent": "agent-5892",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T01:50:35+00:00",
+      "agent": "agent-5892",
+      "event": "review requested",
+      "note": "Writer key now project.id:entry.id:epoch (App.tsx ~2094, covers both split panes). New tests/my-duplicate-editor.spec.ts failed first (copy showed 'Alpha base' not COPYEDIT), now passes; 77 passed across the 8 specs, tsc clean. Sweep: no other write path found; notes in MY21e.md. Q5: archive import (App.tsx:1568) shares section ids in 2814f80."
+    },
+    {
+      "at": "2026-12-03T02:02:55+00:00",
+      "agent": "agent-b8d7",
+      "event": "rejected",
+      "note": "REJECT. Key fix (App.tsx 2094) correct; renderWriter is the only Writer; specs 51 passed; tsc clean; probes R1-R4 (P8, 4 projects sharing ids incl. imported archive, switching inside the debounce, split) pass exactly. But probe R5 FAILS: a change dispatched in the outgoing editor after the switch commits (before Tiptap's 1 ms deferred destroy) saved Alpha's section over the copy ('base ALPHALATE' over 'base COPY'): onEdit mutates current.current by shared entry id, and a project switch does not bump editorEpoch. Real triggers: Writer.handleCommitImage (Writer.tsx 457-476) inserts after await onInsertImage; keystrokes between enter() (App.tsx 775) and commit. Required: (1) src/App.tsx renderWriter: add 'if (current.current?.id !== project.id) return;' next to the mountEpoch check in onEdit (2242), onFootnoteTextChange (2117), onFootnoteDelete (2129), onDocumentSettingsChange (2171), onLayoutChange (2178); a late change from a closed project's editor is dropped. (2) tests/my-duplicate-editor.spec.ts: add probe R5 as a third case (node_modules/.cache/personal-word-beta/T478-review/review.spec.mjs R5), failing now, passing after (1). Recommended: same guard on FragmentLibrary onEdit (App.tsx ~3492). Follow-ups in notes/MY21e.md (SaveQueue single pending across queue.open: R6 edit kept only in journal; new section ids next wave)."
+    },
+    {
+      "at": "2026-12-03T02:03:48+00:00",
+      "agent": "agent-fb10",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T02:03:49+00:00",
+      "agent": "agent-fb10",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T02:11:12+00:00",
+      "agent": "agent-7988",
+      "event": "released from agent-fb10",
+      "note": "Released from agent-fb10 by agent-7988. Registered paths may hold uncommitted edits; check them before continuing."
+    },
+    {
+      "at": "2026-12-03T02:12:01+00:00",
+      "agent": "agent-2eb2",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T02:12:02+00:00",
+      "agent": "agent-2eb2",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T02:23:26+00:00",
+      "agent": "agent-2eb2",
+      "event": "review requested",
+      "note": "R5 guards added (current.current?.id !== project.id) in onEdit, onFootnoteTextChange, onFootnoteDelete, onDocumentSettingsChange, onLayoutChange + FragmentLibrary onEdit in App.tsx (3615->3621 lines); R5 spec case failed first (copy saved 'base ALPHALATE'), now passes; 10-spec run 97 passed; probes R1-R6 pass; tsc clean"
+    },
+    {
+      "at": "2026-12-03T02:36:34+00:00",
+      "agent": "agent-49eb",
+      "event": "approved",
+      "note": "APPROVE (Opus re-review). Key unchanged (App.tsx 2094); the project-id guard sits before any mutate in onFootnoteTextChange 2118, onFootnoteDelete 2131, onDocumentSettingsChange 2174, onLayoutChange 2182, onEdit 2248, and FragmentLibrary onEdit 3499. current.current and project are always set together, so a mounted Writer's project.id equals the open one except for an outgoing editor. Probes, exact after reload: typing at once after open, across saves, after Undo, after restore: abc0123456789RS. First key straight after a tab switch, 6 rounds plus right split pane: both projects exact. R1-R5 pass (R5 copy 'base COPY', Alpha 'base ALPHA'); 93 specs passed; tsc clean. Notes: (a) extract (App.tsx 1430) is the one unguarded write, reachable only in the enter()-to-commit window: add a guard later. (b) spec case 3 (my-duplicate-editor.spec.ts 207-209) should also assert Alpha's exact text. Details: notes/MY21e.md 'Opus re-review, 2026-12-02'."
+    }
+  ]
+}

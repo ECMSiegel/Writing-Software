@@ -1,0 +1,40 @@
+     71|     expect(pageLabel(on, "chicago", 0, n)).toBeNull();
+     72|     expect(pageLabel(on, "chicago", 1, n)).toBe("ii");
+       |                                            ^
+     73|     expect(pageLabel(on, "chicago", 2, n)).toBe("1");
+     74|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  src/export/pageLabel.test.ts > MY51: footer text, page X of Y, roman numerals > roman numerals
+AssertionError: expected [ 'x', 'iv', 'ix', 'xiv', 'xl', …(1) ] to deeply equal [ 'i', 'iv', 'ix', 'xiv', 'xl', …(1) ]
+
+- Expected
++ Received
+
+@@ -1,7 +1,7 @@
+  [
+-   "i",
++   "x",
+    "iv",
+    "ix",
+    "xiv",
+    "xl",
+    "mcmxciv",
+
+ ❯ src/export/pageLabel.test.ts:76:55
+     74|   });
+     75|   it("roman numerals", () => {
+     76|     expect([1, 4, 9, 14, 40, 1994].map(romanNumeral)).toEqual(["i", "i…
+       |                                                       ^
+     77|     expect(romanNumeral(0)).toBe("0");
+     78|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  5 failed | 12 passed (17)
+   Start at  15:20:59
+   Duration  838ms (transform 112ms, setup 0ms, import 147ms, tests 134ms, environment 0ms)
+

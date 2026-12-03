@@ -134,7 +134,7 @@ export function chordFor(
   // A formatting default that another action's saved key now holds: no key until given a new one.
   if (
     chord &&
-    action.group === "Format" &&
+    (action.group === "Format" || action.yieldsKey) &&
     Object.entries(overrides).some(
       ([other, c]) => other !== id && sameChord(folded(c), folded(chord)),
     )
@@ -210,8 +210,9 @@ export function chordProblem(
   }
   const other = allActions().find((a) => {
     const skip =
-      rebindableOnly &&
-      (a.fixedChord || (a.group === "Format" && !overrides[a.id]));
+      (a.yieldsKey && !overrides[a.id]) ||
+      (rebindableOnly &&
+        (a.fixedChord || (a.group === "Format" && !overrides[a.id])));
     const chord = a.id !== id && !skip ? chordFor(a.id, overrides) : undefined;
     return !!chord && sameChord(folded(chord), f);
   });

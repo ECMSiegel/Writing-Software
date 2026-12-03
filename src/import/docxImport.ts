@@ -17,6 +17,7 @@ import {
 } from "./importLimits";
 import { previewManuscript } from "./manuscript";
 import { previewHtml } from "./htmlImport";
+import { COLOURS, type ColourName } from "../editor/colours";
 
 export function docxTitle(filename: string): string {
   return filename.replace(/\.docx$/i, "").trim() || "Imported writing";
@@ -41,6 +42,46 @@ function getChildrenByLocalName(parent: Element | Document | null, name: string)
   return result;
 }
 
+/** What a content control (w:sdt) or custom XML wrapper holds, or null: not a wrapper, or a control still showing Word's prompt ("Click or tap here to enter text."), which is not writing. */
+function wrapperContent(child: Element): Element | null {
+  if (child.localName === "customXml") return child;
+  if (child.localName !== "sdt") return null;
+  const placeholder = findChildByLocalName(findChildByLocalName(child, "sdtPr"), "showingPlcHdr");
+  if (placeholder && isBooleanPropTrue(placeholder)) return null;
+  return findChildByLocalName(child, "sdtContent");
+}
+
+/** Children named `name`, including those Word wraps in content controls (w:sdt / w:sdtContent) or custom XML, in document order. */
+function childrenThroughControls(parent: Element, name: string): Element[] {
+  const result: Element[] = [];
+  for (const child of Array.from(parent.children)) {
+    if (child.localName === name) result.push(child);
+    else {
+      const content = wrapperContent(child);
+      if (content) result.push(...childrenThroughControls(content, name));
+    }
+  }
+  return result;
+}
+
+/** The text of a footnote paragraph, through the wrappers Word puts around runs (controls, links, tags, insertions). */
+function noteInlineText(parent: Element, depth: number): string {
+  assertTreeDepth(depth);
+  let text = "";
+  for (const child of Array.from(parent.children)) {
+    const name = child.localName;
+    if (name === "r") {
+      for (const t of getChildrenByLocalName(child, "t")) text += t.textContent ?? "";
+    } else if (name === "sdt" || name === "customXml") {
+      const content = wrapperContent(child);
+      if (content) text += noteInlineText(content, depth + 1);
+    } else if (name === "smartTag" || name === "fldSimple" || name === "hyperlink" || name === "ins") {
+      text += noteInlineText(child, depth + 1);
+    }
+  }
+  return text;
+}
+
 function getValAttr(elem: Element | null): string | null {
   if (!elem) return null;
   return (
@@ -56,6 +97,33 @@ function isBooleanPropTrue(elem: Element | null): boolean {
   if (val === null) return true;
   return val !== "0" && val !== "false" && val !== "off";
 }
+
+/** Word text colours: the swatch is chosen by hue, then dropped if the colour is still far from it. Black, white and greys carry no colour. */
+const NEUTRAL_SPREAD = 40; // channels within 40 of each other: black, white, grey
+const MAX_SWATCH_DISTANCE = 180; // RGB distance to the chosen swatch (bright FFFF00 is about 210 from yellow: dropped)
+const HUE_SECTORS: [number, ColourName][] = [
+  [15, "red"], [38, "orange"], [75, "yellow"], [160, "green"], [195, "teal"], [250, "blue"], [290, "purple"], [345, "pink"], [360, "red"],
+];
+
+function textSwatch(hex: string | null): ColourName | null {
+  if (!hex || !/^[0-9a-f]{6}$/i.test(hex)) return null;
+  const [r, g, b] = [0, 2, 4].map((offset) => parseInt(hex.slice(offset, offset + 2), 16));
+  const max = Math.max(r, g, b);
+  const spread = max - Math.min(r, g, b);
+  if (spread < NEUTRAL_SPREAD) return null;
+  const sector = max === r ? ((g - b) / spread + 6) % 6 : max === g ? (b - r) / spread + 2 : (r - g) / spread + 4;
+  const hue = sector * 60;
+  const name = HUE_SECTORS.find(([end]) => hue < end)![1];
+  const swatch = [1, 3, 5].map((offset) => parseInt(COLOURS[name].text.light.slice(offset, offset + 2), 16));
+  return Math.hypot(r - swatch[0], g - swatch[1], b - swatch[2]) <= MAX_SWATCH_DISTANCE ? name : null;
+}
+
+/** Word's sixteen highlight names; black, white and the greys (and unknown names) import with no highlight. */
+const WORD_HIGHLIGHTS: Record<string, ColourName> = {
+  yellow: "yellow", darkYellow: "yellow", green: "green", darkGreen: "green",
+  cyan: "teal", darkCyan: "teal", blue: "blue", darkBlue: "blue",
+  magenta: "pink", darkMagenta: "purple", red: "red", darkRed: "red",
+};
 
 type ListItemAcc = {
   kind: "ordered" | "bullet";
@@ -262,18 +330,10 @@ export async function previewDocx(
         continue;
       }
 
-      const pElems = getChildrenByLocalName(fnEl, "p");
+      const pElems = childrenThroughControls(fnEl, "p");
       const pTexts: string[] = [];
       for (const p of pElems) {
-        const textParts: string[] = [];
-        const rElems = getChildrenByLocalName(p, "r");
-        for (const r of rElems) {
-          const tElems = getChildrenByLocalName(r, "t");
-          for (const t of tElems) {
-            textParts.push(t.textContent ?? "");
-          }
-        }
-        const combined = textParts.join("").trim();
+        const combined = noteInlineText(p, 1).trim();
         if (combined) pTexts.push(combined);
       }
 
@@ -399,8 +459,11 @@ export async function previewDocx(
     }
   }
 
-  let hasMergedCells = false;
   let hasTrackedChanges = false;
+  let tablesFlattened = false;
+  /** The spaces parseRun made from w:tab / w:ptab, so a paragraph's leading ones can be dropped. */
+  const tabGaps = new WeakSet<JSONContent>();
+  let nestedTablesFlattened = false;
   let hasUnsupportedElements = false;
 
   function parseRun(r: Element, depth: number): JSONContent[] {
@@ -421,18 +484,25 @@ export async function previewDocx(
       findChildByLocalName(rPr, "strike") ?? findChildByLocalName(rPr, "dstrike");
     if (isBooleanPropTrue(strikeElem)) marks.push({ type: "strike" });
 
+    const colorValue = getValAttr(findChildByLocalName(rPr, "color"));
+    const highlightValue = getValAttr(findChildByLocalName(rPr, "highlight"));
+    const color = textSwatch(colorValue && colorValue.toLowerCase() !== "auto" ? colorValue.replace(/^#/, "") : null);
+    const highlight = highlightValue && Object.hasOwn(WORD_HIGHLIGHTS, highlightValue) ? WORD_HIGHLIGHTS[highlightValue] : null;
+
     const rFonts = findChildByLocalName(rPr, "rFonts");
     const fontName = rFonts ? (rFonts.getAttribute("w:ascii") ?? rFonts.getAttribute("ascii")) : null;
     const szElem = findChildByLocalName(rPr, "sz");
     const szVal = getValAttr(szElem);
     const fontSize = szVal ? `${Number(szVal) / 2}pt` : null;
 
-    if (fontName || fontSize) {
+    if (fontName || fontSize || color || highlight) {
       marks.push({
         type: "textFormat",
         attrs: {
           ...(fontName ? { fontFamily: fontName } : {}),
           ...(fontSize ? { fontSize } : {}),
+          ...(color ? { color } : {}),
+          ...(highlight ? { highlight } : {}),
         },
       });
     }
@@ -452,6 +522,11 @@ export async function previewDocx(
             ...(marks.length > 0 ? { marks } : {}),
           });
         }
+      } else if (name === "tab" || name === "ptab") {
+        // A tab is a gap between words (Word's table of contents: title, tab, page number).
+        const gap: JSONContent = { type: "text", text: " ", ...(marks.length > 0 ? { marks } : {}) };
+        tabGaps.add(gap);
+        inlines.push(gap);
       } else if (name === "br") {
         const typeAttr = child.getAttribute("w:type") ?? child.getAttribute("type");
         if (typeAttr === "page") {
@@ -577,11 +652,18 @@ export async function previewDocx(
     const inlines: JSONContent[] = [];
     const imageBlocks: JSONContent[] = [];
 
-    for (let i = 0; i < p.children.length; i++) {
-      const child = p.children[i];
+    // Runs of this paragraph, through wrappers Word puts around them (content controls, smart tags, custom XML, simple fields).
+    const walkInline = (parent: Element, wrapDepth: number, out: JSONContent[]): void => {
+    assertTreeDepth(depth + wrapDepth);
+    for (const child of Array.from(parent.children)) {
       const name = child.localName;
 
-      if (name === "r") {
+      if (name === "sdt" || name === "customXml") {
+        const content = wrapperContent(child);
+        if (content) walkInline(content, wrapDepth + 1, out);
+      } else if (name === "smartTag" || name === "fldSimple") {
+        walkInline(child, wrapDepth + 1, out);
+      } else if (name === "r") {
         // Check for drawing inside run
         const drawings = getChildrenByLocalName(child, "drawing");
         for (const drawing of drawings) {
@@ -589,7 +671,7 @@ export async function previewDocx(
           if (imgBlock) imageBlocks.push(imgBlock);
         }
         // Run inlines
-        inlines.push(...parseRun(child, depth + 1));
+        out.push(...parseRun(child, depth + 1));
       } else if (name === "hyperlink") {
         const rId =
           child.getAttribute("r:id") ??
@@ -609,23 +691,17 @@ export async function previewDocx(
         }
 
         const linkInlines: JSONContent[] = [];
-        const rChildren = getChildrenByLocalName(child, "r");
-        for (const r of rChildren) {
-          linkInlines.push(...parseRun(r, depth + 1));
-        }
+        walkInline(child, wrapDepth + 1, linkInlines);
 
         if (isValidLink) {
           for (const item of linkInlines) {
             item.marks = [...(item.marks ?? []), { type: "link", attrs: { href } }];
           }
         }
-        inlines.push(...linkInlines);
+        out.push(...linkInlines);
       } else if (name === "ins") {
         hasTrackedChanges = true;
-        const rChildren = getChildrenByLocalName(child, "r");
-        for (const r of rChildren) {
-          inlines.push(...parseRun(r, depth + 1));
-        }
+        walkInline(child, wrapDepth + 1, out);
       } else if (name === "del") {
         hasTrackedChanges = true;
         // Omitted in accepted state
@@ -633,6 +709,10 @@ export async function previewDocx(
         hasUnsupportedElements = true;
       }
     }
+    };
+    walkInline(p, 1, inlines);
+    // A tab before any text is a first-line indent, not a gap between words.
+    while (inlines.length > 0 && tabGaps.has(inlines[0])) inlines.shift();
 
     const blocks: JSONContent[] = [];
     if (hasPageBreakBefore) {
@@ -647,6 +727,7 @@ export async function previewDocx(
           attrs: {
             ...(headingLevel ? { level: headingLevel } : {}),
             ...(textAlign ? { textAlign } : {}),
+            ...(styleVal && /^caption$/i.test(styleVal) ? { paragraphStyle: "caption" } : {}),
           },
           content: inlines,
         });
@@ -660,6 +741,7 @@ export async function previewDocx(
         attrs: {
           ...(headingLevel ? { level: headingLevel } : {}),
           ...(textAlign ? { textAlign } : {}),
+          ...(styleVal && /^caption$/i.test(styleVal) ? { paragraphStyle: "caption" } : {}),
         },
         content: inlines.length > 0 ? inlines : undefined,
       };
@@ -681,80 +763,178 @@ export async function previewDocx(
     return { blocks };
   }
 
-  function parseTable(tbl: Element, depth: number): JSONContent {
+  type TableRowInfo = { header: boolean; cells: TableCellInfo[] };
+  type TableCellInfo = { colspan: number; merge: "restart" | "continue" | null; width: number | null; blocks: JSONContent[] };
+
+  const isEmptyParagraph = (block: JSONContent) =>
+    block.type === "paragraph" && (block.content ?? []).length === 0;
+
+  /** Lays Word cells on the real grid: continuation cells extend the cell above (text kept), merges stop at 50 rows,
+   *  no row is ever empty, and every row is padded to the grid width. Returns null when no grid fits. */
+  function layTableOnGrid(rowInfos: TableRowInfo[]): JSONContent | null {
+    type Placed = { node: JSONContent; colspan: number; rows: number };
+    let open = new Map<number, Placed>(); // grid column -> merged cell that may continue into this row
+    const rowNodes: { fresh: Placed[] }[] = [];
+
+    for (const info of rowInfos) {
+      const attempt = (allowContinue: boolean) => {
+        const fresh: Placed[] = [];
+        const continued: { placed: Placed; extra: JSONContent[] }[] = [];
+        const nextOpen = new Map<number, Placed>();
+        let column = 0;
+        for (const cell of info.cells) {
+          const above = open.get(column);
+          if (allowContinue && cell.merge === "continue" && above && above.colspan === cell.colspan && above.rows < 50) {
+            continued.push({ placed: above, extra: cell.blocks.filter((block) => !isEmptyParagraph(block)) });
+            nextOpen.set(column, above);
+          } else {
+            const node: JSONContent = {
+              type: info.header ? "tableHeader" : "tableCell",
+              attrs: {
+                colspan: cell.colspan,
+                rowspan: 1,
+                ...(cell.width ? { colwidth: Array.from({ length: cell.colspan }, () => cell.width! / cell.colspan) } : {}),
+              },
+              content: cell.blocks,
+            };
+            const placed = { node, colspan: cell.colspan, rows: 1 };
+            fresh.push(placed);
+            if (cell.merge) nextOpen.set(column, placed);
+          }
+          column += cell.colspan;
+        }
+        return { fresh, continued, nextOpen };
+      };
+      let result = attempt(true);
+      // A row of only continuations would be an empty row: start those cells afresh instead (their text stays).
+      if (result.fresh.length === 0) result = attempt(false);
+      for (const { placed, extra } of result.continued) {
+        placed.rows += 1;
+        if (extra.length > 0) placed.node.content = [...(placed.node.content ?? []), ...extra];
+      }
+      open = result.nextOpen;
+      rowNodes.push({ fresh: result.fresh });
+    }
+
+    for (const row of rowNodes) for (const placed of row.fresh) placed.node.attrs = { ...placed.node.attrs, rowspan: placed.rows };
+
+    // Simulate the grid the way the table checks do, to find the width and the padding each row needs.
+    const taken: boolean[][] = rowNodes.map(() => []);
+    const rowEnd: number[] = [];
+    let width = 0;
+    rowNodes.forEach((row, r) => {
+      let column = 0;
+      for (const placed of row.fresh) {
+        while (taken[r][column]) column++;
+        const down = Number(placed.node.attrs?.rowspan ?? 1);
+        for (let rr = r; rr < Math.min(rowNodes.length, r + down); rr++)
+          for (let cc = column; cc < column + placed.colspan; cc++) taken[rr][cc] = true;
+        column += placed.colspan;
+      }
+      rowEnd.push(column);
+      width = Math.max(width, column, taken[r].length);
+    });
+    const padded = rowNodes.map((row, r) => {
+      const cells = row.fresh.map((placed) => placed.node);
+      for (let c = rowEnd[r]; c < width; c++) {
+        if (!taken[r][c]) cells.push({ type: "tableCell", attrs: { colspan: 1, rowspan: 1 }, content: [{ type: "paragraph" }] });
+      }
+      return cells;
+    });
+    if (padded.some((cells) => cells.length === 0)) return null;
+    return { type: "table", content: padded.map((cells) => ({ type: "tableRow", content: cells })) };
+  }
+
+  /** The old, always-valid shape: every Word cell becomes one plain cell. */
+  function flattenTable(rowInfos: TableRowInfo[]): JSONContent {
+    const rows = rowInfos.map((info) =>
+      info.cells.map((cell): JSONContent => ({
+        type: info.header ? "tableHeader" : "tableCell",
+        attrs: { colspan: 1, rowspan: 1 },
+        content: cell.blocks,
+      })),
+    );
+    const maxCols = Math.max(1, ...rows.map((cells) => cells.length));
+    for (const cells of rows)
+      while (cells.length < maxCols) cells.push({ type: "tableCell", attrs: { colspan: 1, rowspan: 1 }, content: [{ type: "paragraph" }] });
+    return { type: "table", content: rows.map((cells) => ({ type: "tableRow", content: cells })) };
+  }
+
+  function tableIsAccepted(table: JSONContent): boolean {
+    try {
+      const probe = newProject("probe");
+      probe.entries[0].content = { type: "doc", content: [table] };
+      validateProject(probe);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** A cell's paragraphs, in order, through content controls; a table nested in the cell keeps its text as paragraphs. */
+  function cellBlocks(parent: Element, depth: number): JSONContent[] {
     assertTreeDepth(depth);
-    const rows: JSONContent[][] = [];
-    const trElems = getChildrenByLocalName(tbl, "tr");
+    const blocks: JSONContent[] = [];
+    for (const child of Array.from(parent.children)) {
+      if (child.localName === "p") {
+        const parsed = parseParagraph(child, depth + 1);
+        blocks.push(...parsed.blocks);
+        if (parsed.listItem) blocks.push(parsed.listItem.paragraph);
+      } else if (child.localName === "sdt" || child.localName === "customXml") {
+        const content = wrapperContent(child);
+        if (content) blocks.push(...cellBlocks(content, depth + 1));
+      } else if (child.localName === "tbl") {
+        nestedTablesFlattened = true;
+        for (const row of childrenThroughControls(child, "tr"))
+          for (const cell of childrenThroughControls(row, "tc")) blocks.push(...cellBlocks(cell, depth + 1));
+      }
+    }
+    return blocks;
+  }
+
+  function parseTable(tbl: Element, depth: number): JSONContent | null {
+    assertTreeDepth(depth);
+    const rowInfos: TableRowInfo[] = [];
+    const trElems = childrenThroughControls(tbl, "tr");
 
     for (let rIdx = 0; rIdx < trElems.length; rIdx++) {
       const tr = trElems[rIdx];
       const trPr = findChildByLocalName(tr, "trPr");
-      const isHeaderRow =
+      const header =
         rIdx === 0 &&
         (findChildByLocalName(trPr, "tblHeader") !== null ||
           isBooleanPropTrue(findChildByLocalName(trPr, "tblHeader")));
 
-      const cells: JSONContent[] = [];
-      const tcElems = getChildrenByLocalName(tr, "tc");
-
-      for (const tc of tcElems) {
+      const cells: TableCellInfo[] = [];
+      for (const tc of childrenThroughControls(tr, "tc")) {
         const tcPr = findChildByLocalName(tc, "tcPr");
-        if (
-          findChildByLocalName(tcPr, "gridSpan") ||
-          findChildByLocalName(tcPr, "vMerge")
-        ) {
-          hasMergedCells = true;
-        }
+        const parsedSpan = Number(getValAttr(findChildByLocalName(tcPr, "gridSpan")) ?? "1");
+        const colspan = Number.isInteger(parsedSpan) ? Math.max(1, Math.min(50, parsedSpan)) : 1;
+        const vMerge = findChildByLocalName(tcPr, "vMerge");
+        const mergeKind = vMerge ? (getValAttr(vMerge) ?? "continue") : null;
 
-        const cellBlocks: JSONContent[] = [];
-        const pElems = getChildrenByLocalName(tc, "p");
-        for (const p of pElems) {
-          const parsed = parseParagraph(p, depth + 1);
-          cellBlocks.push(...parsed.blocks);
-          if (parsed.listItem) {
-            cellBlocks.push(parsed.listItem.paragraph);
-          }
-        }
+        const widthNode = findChildByLocalName(tcPr, "tcW");
+        const widthType = widthNode?.getAttribute("w:type") ?? widthNode?.getAttribute("type") ?? "dxa";
+        const widthValue = Number(widthNode?.getAttribute("w:w") ?? widthNode?.getAttribute("w") ?? widthNode?.getAttributeNS("http://schemas.openxmlformats.org/wordprocessingml/2006/main", "w"));
+        const width = widthType === "dxa" && Number.isFinite(widthValue) && widthValue > 0
+          ? Math.min(100000, widthValue / 15)
+          : null;
 
+        const blocks = cellBlocks(tc, depth);
         // Guaranteed at least one block element
-        if (cellBlocks.length === 0) {
-          cellBlocks.push({ type: "paragraph" });
-        }
+        if (blocks.length === 0) blocks.push({ type: "paragraph" });
 
-        cells.push({
-          type: isHeaderRow ? "tableHeader" : "tableCell",
-          attrs: { colspan: 1, rowspan: 1 },
-          content: cellBlocks,
-        });
+        cells.push({ colspan, merge: mergeKind === null ? null : mergeKind === "restart" ? "restart" : "continue", width, blocks });
       }
-
-      rows.push(cells);
+      rowInfos.push({ header, cells });
     }
+    if (rowInfos.length === 0) return null; // a table with no rows has nothing to import
 
-    // Equalize columns across rows (rectangular grid)
-    let maxCols = 0;
-    for (const r of rows) {
-      if (r.length > maxCols) maxCols = r.length;
-    }
-    if (maxCols === 0) maxCols = 1;
-
-    for (const r of rows) {
-      while (r.length < maxCols) {
-        r.push({
-          type: "tableCell",
-          attrs: { colspan: 1, rowspan: 1 },
-          content: [{ type: "paragraph" }],
-        });
-      }
-    }
-
-    return {
-      type: "table",
-      content: rows.map((cells) => ({
-        type: "tableRow",
-        content: cells,
-      })),
-    };
+    const laid = layTableOnGrid(rowInfos);
+    if (laid && tableIsAccepted(laid)) return laid;
+    // Safety net: never refuse the whole file over one table.
+    if (rowInfos.some((info) => info.cells.some((cell) => cell.merge || cell.colspan > 1))) tablesFlattened = true;
+    return flattenTable(rowInfos);
   }
 
   // Iterate body children
@@ -768,9 +948,24 @@ export async function previewDocx(
     }
   }
 
-  for (let i = 0; i < body.children.length; i++) {
+  /** Body blocks in order, through content controls and custom XML wrappers. */
+  function bodyBlocks(parent: Element, depth: number): Element[] {
+    assertTreeDepth(depth);
+    const out: Element[] = [];
+    for (const child of Array.from(parent.children)) {
+      if (child.localName === "ins") {
+        hasTrackedChanges = true;
+        out.push(...bodyBlocks(child, depth + 1));
+      } else if (child.localName === "sdt" || child.localName === "customXml") {
+        const content = wrapperContent(child);
+        if (content) out.push(...bodyBlocks(content, depth + 1));
+      } else out.push(child);
+    }
+    return out;
+  }
+
+  for (const child of bodyBlocks(body, 1)) {
     checkAbortSignal(signal);
-    const child = body.children[i];
     const name = child.localName;
 
     if (name === "p") {
@@ -779,24 +974,19 @@ export async function previewDocx(
         pendingListItems.push(parsed.listItem);
       } else {
         flushListItems();
-        documentBlocks.push(...parsed.blocks);
-      }
-    } else if (name === "tbl") {
-      flushListItems();
-      documentBlocks.push(parseTable(child, 1));
-    } else if (name === "ins") {
-      hasTrackedChanges = true;
-      // Unwrap inserted paragraphs
-      const pElems = getChildrenByLocalName(child, "p");
-      for (const p of pElems) {
-        const parsed = parseParagraph(p, 1);
-        if (parsed.listItem) {
-          pendingListItems.push(parsed.listItem);
+        const captionBlock = parsed.blocks.length === 1 && parsed.blocks[0].type === "paragraph" && parsed.blocks[0].attrs?.paragraphStyle === "caption";
+        const previous = documentBlocks[documentBlocks.length - 1];
+        if (captionBlock && previous?.type === "image") {
+          const caption = textOf({ type: "doc", content: parsed.blocks[0].content ?? [] }).trim();
+          if (caption) previous.attrs = { ...(previous.attrs ?? {}), caption };
         } else {
-          flushListItems();
           documentBlocks.push(...parsed.blocks);
         }
       }
+    } else if (name === "tbl") {
+      flushListItems();
+      const table = parseTable(child, 1);
+      if (table) documentBlocks.push(table);
     } else if (name === "del") {
       hasTrackedChanges = true;
     }
@@ -804,8 +994,12 @@ export async function previewDocx(
 
   flushListItems();
 
-  if (hasMergedCells) {
+  // The model keeps Word gridSpan and vMerge as native cell spans; only a table that fits no grid is flattened.
+  if (tablesFlattened) {
     warnings.push("Merged table cells were flattened to standard cells.");
+  }
+  if (nestedTablesFlattened) {
+    warnings.push("Tables inside table cells were imported as plain paragraphs in the cell.");
   }
   if (hasTrackedChanges) {
     warnings.push(

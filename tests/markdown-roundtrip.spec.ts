@@ -17,7 +17,8 @@ import JSZip from "jszip";
 // input (previewWriting -> importMarkdownBundle -> ImportPreview). No /src
 // dev-server URL is used anywhere, so this runs on `vite preview` of the
 // built bundle.
-const DIST_ASSETS = path.resolve(process.env.PW_DIST_DIR ?? "dist", "assets");
+// Slot 2 builds into $PW_OUTDIR (read the same way as playwright.config.ts: unset or empty means dist).
+const DIST_ASSETS = path.resolve(process.env.PW_DIST_DIR ?? (process.env.PW_OUTDIR || "dist"), "assets");
 function bundleChunkUrl(): string {
   const file = fs
     .readdirSync(DIST_ASSETS)

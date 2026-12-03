@@ -28,3 +28,37 @@
 .prose-check-panel .prose-issue-dismiss:focus-visible {
   outline-offset: -3px;
 }
+/* The Views region scrolls inside the popover: the main toolbar's popover does not cap its own height, so a long
+   section would run off the window. The cap leaves room for the toolbar above and the tabs. */
+.prose-check-panel .language-views {
+  max-block-size: max(10rem, calc(100dvh - 20rem));
+  overflow-y: auto;
+}
+/* The sentence strip is data, not a control. Each button is the full strip height (set inline with its width, from
+   one constant each in LanguageViews.tsx); the bar is the child span, in the muted token, no fill change on hover
+   or focus beyond the shared ring. */
+.prose-check-panel .sentence-strip {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.prose-check-panel .sentence-bar {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.prose-check-panel .sentence-fill {
+  display: block;
+  width: 100%;
+  background: var(--muted);
+}
+.prose-check-panel .language-views-count {
+  color: var(--muted);
+}
+.prose-check-panel .language-views-row {
+  justify-content: space-between;
+}

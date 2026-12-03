@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import type { Project } from "../model";
 import { parseLibrary } from "../library/folders";
 import { storage } from "../storage";
-import { folderSources as loadFolderSources } from "../native/sources";
+import { folderSourcesResult, type SkippedProject } from "../native/sources";
 import {
   copyFolderSource,
   folderSourceCandidates,
   siblingProjectIds,
+  skippedLine,
 } from "./folderSources";
 import { sourceSummary } from "./citationActions";
 import type { Source } from "./types";
@@ -19,8 +20,9 @@ export function FolderSources({
   onAdd: (source: Source) => void;
 }) {
   const [items, setItems] = useState<
-    Awaited<ReturnType<typeof loadFolderSources>>
+    Awaited<ReturnType<typeof folderSourcesResult>>["projects"]
   >([]);
+  const [skipped, setSkipped] = useState<SkippedProject[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
@@ -38,8 +40,13 @@ export function FolderSources({
           { state: parseLibrary(rawLibrary), projects: listing.projects },
           project.id,
         );
-        const sources = ids.length ? await loadFolderSources(ids) : [];
-        if (current) setItems(sources);
+        const result = ids.length
+          ? await folderSourcesResult(ids)
+          : { projects: [], skipped: [] };
+        if (current) {
+          setItems(result.projects);
+          setSkipped(result.skipped);
+        }
       } catch {
         if (current) setError(true);
       } finally {
@@ -52,6 +59,7 @@ export function FolderSources({
   }, [project.id]);
 
   const choices = folderSourceCandidates(project, items);
+  const unreadable = skippedLine(skipped);
 
   return (
     <section className="stack" aria-label="Sources from this folder">
@@ -60,15 +68,18 @@ export function FolderSources({
       {error ? (
         <p role="status">Sources from this folder could not be loaded.</p>
       ) : null}
+      {!loading && !error && unreadable ? (
+        <p role="status">{unreadable}</p>
+      ) : null}
       {!loading && !error && choices.length === 0 ? (
         <p>No new sources to add from this folder.</p>
       ) : null}
       {!loading && !error && choices.length > 0 ? (
-        <ul className="stack">
+        <ul className="source-list stack">
           {choices.map(({ projectId, projectTitle, source }) => (
             <li className="row" key={`${projectId}:${source.id}`}>
               <span className="row-label">
-                {sourceSummary(source)} <span>{projectTitle}</span>
+                {sourceSummary(source)} -- <span>{projectTitle}</span>
               </span>
               <button
                 className="button-primary"

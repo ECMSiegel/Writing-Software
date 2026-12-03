@@ -1,0 +1,57 @@
+{
+  "id": "T481",
+  "title": "MIY GATE2b -- Make the language-views footnote test's setup reliable",
+  "description": "From the wave 2 gate and T480's diagnosis (docs/agent-work/2026-12-01-make-it-yours/notes/GATE2a.md, section on my-language-views.spec.ts:85). tests/my-language-views.spec.ts line 85 'a footnote marker does not shift the selected sentence, and selecting never edits the text' fails under load: its setup places the caret with Home plus 17 ArrowRight presses before inserting the footnote; under load the caret does not land after 'gamma.' so the footnote marker ends up at the END of the text and the last sentence then correctly includes it ('Zeta eta theta.1'). Fix the TEST only (no source change): place the footnote deterministically (set the selection directly through the editor, or click at a computed position, or seed the document with the footnote already in place using the helpers other specs use), and assert the marker's position (right after 'gamma.') BEFORE opening Views, so a bad setup fails with a clear message. Keep every existing assertion. Prove it: run the spec file five times in a row through scripts/test-slot.sh, once of them alongside another heavy spec with --workers 3, all green. Haiku; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "tests/my-language-views.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/GATE2b.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-7988",
+  "created_at": "2026-12-03T03:08:03+00:00",
+  "claimed_at": "2026-12-03T03:08:19+00:00",
+  "updated_at": "2026-12-03T03:26:21+00:00",
+  "handoff": null,
+  "review": {
+    "by": "agent-3ffc",
+    "at": "2026-12-03T03:26:21+00:00",
+    "verdict": "approved",
+    "note": "Opus review 2026-12-02: APPROVED. Test-only change: select(editor,18) from pages-helpers (built-app safe, no /src import) + pre-Views marker assertion with clear message (fail-first verified at pos 17). All prior assertions kept. Reviewer: spec alone x2 via test-slot = 11 passed each, status=0. Plan difference (select helper vs raw setTextSelection) accepted. No required changes."
+  },
+  "log": [
+    {
+      "at": "2026-12-03T03:08:03+00:00",
+      "agent": "agent-7988",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T03:08:19+00:00",
+      "agent": "agent-5412",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T03:08:19+00:00",
+      "agent": "agent-5412",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T03:23:27+00:00",
+      "agent": "agent-5412",
+      "event": "review requested",
+      "note": "Replaced Home+17 ArrowRight caret placement with select(editor, 18) from tests/pages-helpers.ts; added pre-Views assertion that text before the footnote marker is 'Alpha beta gamma.'. Fail-first: position 17 fails the new assertion with the clear message (Received 'Alpha beta gamma'). Proof: spec alone x4 = 11 passed each (47.3s, 49.9s, 37.4s, 32.8s); combined run with layout-invariants and writing-aids at --workers 3 = 65 passed (2.7m); slot released status=0. npx tsc -b exit 0. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/GATE2b.md. Plan differences: none to the code; task text says MIY GATE task, claimed on coordinator's explicit instruction."
+    },
+    {
+      "at": "2026-12-03T03:26:21+00:00",
+      "agent": "agent-3ffc",
+      "event": "approved",
+      "note": "Opus review 2026-12-02: APPROVED. Test-only change: select(editor,18) from pages-helpers (built-app safe, no /src import) + pre-Views marker assertion with clear message (fail-first verified at pos 17). All prior assertions kept. Reviewer: spec alone x2 via test-slot = 11 passed each, status=0. Plan difference (select helper vs raw setTextSelection) accepted. No required changes."
+    }
+  ]
+}

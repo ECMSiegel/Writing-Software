@@ -38,6 +38,8 @@ import "./editor/editor.css";
 import "./editor/toolbar-motion.css";
 import { useDock } from "./components/dock";
 import { documentExtensions } from "./editor/extensions";
+import { Find, OPEN_FIND_EVENT, openFind, takePendingFind } from "./editor/find";
+import { FindBar } from "./editor/FindBar";
 import { exportMarginsFromScreen, marginsLinked, withEdge } from "./page/margins";
 import { paragraphRange } from "./editor/paragraphTarget";
 import { Pagination, menuPositionInCell, paginate, paginationKey } from "./editor/pagination";
@@ -569,6 +571,7 @@ export function Writer({
       ...documentExtensions({ smart: smartTyping }),
       KeyCaretInView,
       Pagination,
+      Find,
       FocusMode.configure({ enabled: () => focusModeRef.current }),
       ProseCheck.configure({
         enabled: () => proseCheckRef.current,
@@ -1053,6 +1056,14 @@ export function Writer({
     observer.observe(barEl);
     return () => observer.disconnect();
   }, [editor, barEl, savedToolbarOrder, hiddenToolbarGroups, toolbarDisplayMode]);
+  // A find asked for from the Projects page (src/editor/find.ts requestFind): take it now or when it arrives.
+  useEffect(() => {
+    if (!editor) return;
+    const take = () => { const query = takePendingFind(item.id); if (query !== null) openFind(editor, query); };
+    take();
+    window.addEventListener(OPEN_FIND_EVENT, take);
+    return () => window.removeEventListener(OPEN_FIND_EVENT, take);
+  }, [editor, item.id]);
   if (!editor) return null;
   // What actions can reach in this writer: the app's context plus this editor and its chrome.
   const actionCtx: AppContext = {
@@ -1384,6 +1395,7 @@ export function Writer({
         ? bar
         : toolbarTarget && bar && createPortal(bar, toolbarTarget)}
       {showToolbar && toolbarDisplayMode === "selection" && editor && <SelectionBar editor={editor} ctx={actionCtx} />}
+      <FindBar editor={editor} />
       <div className="writer-scroll">
         {header && <div className="writer-slot">{header}</div>}
         {layout.mode === "pages" && hasOverlongFootnote && (

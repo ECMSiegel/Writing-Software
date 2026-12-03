@@ -148,16 +148,28 @@ export function recover(
 export class SaveQueue {
   /** Healthy queues attempt a write within this interval from the first edit. */
   static readonly MAX_WAIT_MS = 2_000;
-  private pending: Project | null = null;
+  /** Newest unsaved state per project: an edit is always written to its own project. */
+  private pending = new Map<string, Project>();
   private running: Promise<void> | null = null;
+  /** The project whose save is being written right now. */
+  private inflight: string | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private maxWaitTimer: ReturnType<typeof setTimeout> | undefined;
-  /** Last state written to the journal; per-keystroke diffs are against it. */
-  private journaledState: Project | null = null;
-  /** Last state confirmed on disk; save deltas are against it. Null means send everything. */
-  private saved: Project | null = null;
-  /** Entry ids with journal keys that have not been cleared yet. */
-  private dirty = new Set<string>();
+  /**
+   * Per project: `journaled` is the last state written to the journal (per-keystroke
+   * diffs are against it); `saved` is the last state confirmed on disk (save deltas
+   * are against it; null sends everything); `dirty` holds entry ids whose journal
+   * keys have not been cleared yet.
+   */
+  private slots = new Map<
+    string,
+    { journaled: Project | null; saved: Project | null; dirty: Set<string> }
+  >();
+  private slot(id: string) {
+    let s = this.slots.get(id);
+    if (!s) this.slots.set(id, (s = { journaled: null, saved: null, dirty: new Set() }));
+    return s;
+  }
   constructor(
     private persist: (change: Change) => Promise<void>,
     private journal: Journal,
@@ -166,29 +178,37 @@ export class SaveQueue {
   /** Starts a project from its on-disk copy (or null) and returns what to show, journal included. */
   open(id: string, saved: Project | null): Project | null {
     const project = recover(saved, this.journal, id);
-    this.saved = saved;
-    this.journaledState = saved;
-    this.dirty = new Set(journaled(id, saved, this.journal)?.ids);
+    // A late edit of the project being left starts saving now, to its own project.
+    if ([...this.pending.keys()].some((k) => k !== id))
+      void this.flush().catch(() => {});
+    // Other projects are forgotten unless they still have a save to make.
+    for (const k of [...this.slots.keys()])
+      if (k !== id && k !== this.inflight && !this.pending.has(k))
+        this.slots.delete(k);
+    this.slots.set(id, {
+      saved,
+      journaled: saved,
+      dirty: new Set(journaled(id, saved, this.journal)?.ids),
+    });
     return project;
   }
   enqueue(p: Project) {
     let journalFailed = false;
-    const previous =
-      this.journaledState?.id === p.id ? this.journaledState : null;
-    if (!previous) this.dirty = new Set();
-    if (this.saved?.id !== p.id) this.saved = null;
-    this.pending = p;
-    this.journaledState = p;
+    const slot = this.slot(p.id);
+    const previous = slot.journaled;
+    if (!previous) slot.dirty = new Set();
+    this.pending.set(p.id, p);
+    slot.journaled = p;
     try {
       const before = new Map(previous?.entries.map((e) => [e.id, e]));
       for (const e of p.entries)
         if (before.get(e.id) !== e) {
           this.journal.setItem(entryKey(p.id, e.id), JSON.stringify(e));
-          this.dirty.add(e.id);
+          slot.dirty.add(e.id);
         }
       const header: JournalHeader = {
         ...headerOf(p),
-        journaled: [...this.dirty],
+        journaled: [...slot.dirty],
       };
       this.journal.setItem(journalKey(p.id), JSON.stringify(header));
       this.status({ state: "pending" });
@@ -218,7 +238,7 @@ export class SaveQueue {
     this.maxWaitTimer = undefined;
     if (this.running) {
       await this.running;
-      if (this.pending) return this.flush();
+      if (this.pending.size) return this.flush();
       return;
     }
     this.running = this.drain();
@@ -229,33 +249,46 @@ export class SaveQueue {
     }
   }
   private async drain() {
-    while (this.pending) {
-      const p = this.pending;
-      this.pending = null;
-      const base = new Map(this.saved?.entries.map((e) => [e.id, e]));
+    // A project whose save failed stays pending but does not block the others.
+    const failed = new Map<string, unknown>();
+    for (;;) {
+      const next = [...this.pending].find(([id]) => !failed.has(id));
+      if (!next) break;
+      const [id, p] = next;
+      this.pending.delete(id);
+      const slot = this.slot(id);
+      const base = new Map(slot.saved?.entries.map((e) => [e.id, e]));
       const change: Change = {
         header: headerOf(p),
         entries: p.entries.filter((e) => base.get(e.id) !== e),
-        baseRevision: this.saved?.revision ?? null,
+        baseRevision: slot.saved?.revision ?? null,
       };
       this.status({ state: "saving" });
+      this.inflight = id;
       try {
         await this.persist(change);
-        this.saved = p;
+        slot.saved = p;
         const raw = this.journal.getItem(journalKey(p.id));
         if (raw && (JSON.parse(raw) as Header).revision === p.revision) {
-          for (const entryId of this.dirty)
+          for (const entryId of slot.dirty)
             this.journal.removeItem(entryKey(p.id, entryId));
-          this.dirty.clear();
+          slot.dirty.clear();
           this.journal.removeItem(journalKey(p.id));
         }
       } catch (error) {
         // Unknown disk state: the next attempt sends every entry.
-        this.saved = null;
-        if (!this.pending) this.pending = p;
+        slot.saved = null;
+        if (!this.pending.has(id)) this.pending.set(id, p);
+        failed.set(id, error);
         this.status({ state: "error", message: String(error) });
-        throw error;
+      } finally {
+        this.inflight = null;
       }
+    }
+    if (failed.size) {
+      const [error] = failed.values();
+      this.status({ state: "error", message: String(error) });
+      throw error;
     }
     this.status({ state: "saved" });
   }

@@ -8,7 +8,7 @@ export function CitationCheckPanel({
   onCancel,
 }: {
   issues: CitationCheckIssue[];
-  onGo: (issue: CitationCheckIssue) => void;
+  onGo?: (issue: CitationCheckIssue) => void;
   onExportAnyway: () => void;
   onCancel: () => void;
 }) {
@@ -24,7 +24,7 @@ export function CitationCheckPanel({
             key={`${issue.kind}-${issue.entryId ?? ""}-${issue.footnoteId ?? issue.sourceId ?? index}`}
           >
             <span>{issue.text}</span>
-            {issue.entryId && issue.footnoteId && (
+            {onGo && issue.entryId && issue.footnoteId && (
               <button type="button" onClick={() => onGo(issue)}>
                 Go to citation
               </button>

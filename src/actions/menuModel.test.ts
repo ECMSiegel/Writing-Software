@@ -302,6 +302,30 @@ describe("buildMenuModel", () => {
   });
 });
 
+describe("Find in the Mac menu (T397)", () => {
+  it("gives a key saved for another action to that action only, never also to a Find default", () => {
+    const previous = getShortcutOverrides();
+    setShortcutOverrides({ focusMode: { key: "g", meta: true } });
+    try {
+      const items = buildMenuModel(allActions(), ctx).flatMap((group) => group.items);
+      expect(items.find((i) => i.id === "focusMode")!.accelerator).toBe("Cmd+G");
+      expect(items.find((i) => i.id === "edit.findNext")).not.toHaveProperty("accelerator");
+      expect(items.filter((i) => i.accelerator === "Cmd+G").map((i) => i.id)).toEqual(["focusMode"]);
+    } finally {
+      setShortcutOverrides(previous);
+    }
+  });
+
+  it("lists only Find, Find next, Find previous and Find and replace in Edit (owner, 33)", () => {
+    const edit = buildMenuModel(allActions(), ctx).find((group) => group.title === "Edit")!.items;
+    const ids = edit.map((i) => i.id).filter((id) => id.startsWith("edit.find") || id.startsWith("edit.replace"));
+    expect(ids).toEqual(["edit.find", "edit.findNext", "edit.findPrevious", "edit.replace"]);
+    const all = buildMenuModel(allActions(), ctx).flatMap((group) => group.items.map((i) => i.id));
+    for (const id of ["edit.findMatchCase", "edit.findWholeWord", "edit.findShowReplace", "edit.replaceOne", "edit.replaceAll", "edit.findClose"])
+      expect(all).not.toContain(id);
+  });
+});
+
 describe("createMenuSender", () => {
   it("sends the menu once when two refreshes build the same model", () => {
     const send = vi.fn(() => Promise.resolve());
@@ -322,5 +346,40 @@ describe("createMenuSender", () => {
     await Promise.resolve();
     push(model);
     expect(send).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("File > Open Recent", () => {
+  const withApp = { ...ctx, app: { openProjectLink: async () => {} } } as unknown as AppContext;
+  const recentOf = (model: ReturnType<typeof buildMenuModel>) =>
+    model.find((g) => g.title === "File")!.items.find((i) => i.id === "recent")!;
+
+  it("lists the recent projects, then a separator and Clear Menu", () => {
+    const model = buildMenuModel([action({ id: "save", label: "Save" })], withApp, [
+      { id: "b", title: "Beta" },
+      { id: "a", title: "Alpha" },
+    ]);
+    const open = recentOf(model);
+    expect(open.label).toBe("Open Recent");
+    expect(open.children!.map((c) => [c.id, c.label, c.enabled])).toEqual([
+      ["recent:b", "Beta", true],
+      ["recent:a", "Alpha", true],
+      ["recent.separator", "", true],
+      ["recent.clear", "Clear Menu", true],
+    ]);
+  });
+
+  it("with nothing recent shows a dimmed line and a dimmed Clear Menu", () => {
+    const open = recentOf(buildMenuModel([], withApp, []));
+    expect(open.children!.map((c) => [c.label, c.enabled])).toEqual([
+      ["No Recent Projects", false],
+      ["", true],
+      ["Clear Menu", false],
+    ]);
+  });
+
+  it("dims the project rows while the app cannot open a link yet, and doubles & so the Mac menu shows it", () => {
+    const open = recentOf(buildMenuModel([], ctx, [{ id: "a", title: "A  &  B" }]));
+    expect(open.children![0]).toMatchObject({ id: "recent:a", label: "A  &&  B", enabled: false });
   });
 });

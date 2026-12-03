@@ -174,6 +174,46 @@ describe("Markdown Bundle Export and Import (WP7)", () => {
     expect(contentStr).toContain(jpeg.id);
   });
 
+  it("preserves caption text and flattens merged cells to a complete Markdown grid", async () => {
+    const { png, assetsMap } = await createTestAssets();
+    const project = newProject("Merged cells");
+    project.entries[0].content = {
+      type: "doc",
+      content: [
+        { type: "image", attrs: { assetId: png.id, alt: "Chart", title: null, width: null, height: null, caption: "Figure caption" } },
+        {
+          type: "table",
+          content: [
+            { type: "tableRow", content: [
+              { type: "tableHeader", attrs: { colspan: 2, rowspan: 1 }, content: [para(text("Merged heading"))] },
+              { type: "tableHeader", attrs: { colspan: 1, rowspan: 1 }, content: [para(text("Other heading"))] },
+            ] },
+            { type: "tableRow", content: [
+              { type: "tableCell", attrs: { colspan: 1, rowspan: 2 }, content: [para(text("Tall cell"))] },
+              { type: "tableCell", attrs: { colspan: 1, rowspan: 1 }, content: [para(text("Middle"))] },
+              { type: "tableCell", attrs: { colspan: 1, rowspan: 1 }, content: [para(text("Right"))] },
+            ] },
+            { type: "tableRow", content: [
+              { type: "tableCell", attrs: { colspan: 1, rowspan: 1 }, content: [para(text("Middle below"))] },
+              { type: "tableCell", attrs: { colspan: 1, rowspan: 1 }, content: [para(text("Right below"))] },
+            ] },
+          ],
+        },
+      ],
+    };
+    const blob = await exportMarkdownBundle(project, assetsMap);
+    const draft = await importMarkdownBundle(blob, "merged.zip");
+    const markdown = await JSZip.loadAsync(await blob.arrayBuffer());
+    const body = await markdown.file("manuscript.md")!.async("string");
+    const imported = draft.project.entries[0].content.content ?? [];
+    expect(body).toContain("Figure: Figure caption");
+    expect(body).toContain("| Merged heading | Merged heading | Other heading |");
+    expect(body).toContain("| Tall cell | Middle below | Right below |");
+    expect(imported.some((node) => node.type === "table")).toBe(true);
+    expect(draft.project.entries[0].text).toContain("Figure: Figure caption");
+    expect(draft.project.entries[0].text).toContain("Tall cell");
+  });
+
   describe("Security and Pre-Inflation Defenses", () => {
     it("rejects zip archives missing manuscript.md with a clear message", async () => {
       const zip = new JSZip();

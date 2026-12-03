@@ -959,7 +959,7 @@ p {
   padding-left: 23px;
   color: var(--text);
 }
-.writing-surface a {
+.writing-surface a, .read-prose a {
   color: var(--text);
   text-decoration-color: var(--muted);
 }

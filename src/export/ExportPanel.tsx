@@ -5,8 +5,11 @@ import {
   type DocumentSettings,
 } from "../research/types";
 import type { ExportProject } from "./document";
+import { CitationCheckPanel } from "../research/CitationCheckPanel";
+import type { CitationCheckIssue } from "../research/citationCheck";
 import {
   collectAndResolveAssets,
+  citationIssuesForExport,
   exportProject,
   exportFormatLabel,
   type ExportFormat,
@@ -28,9 +31,11 @@ import "../research/research.css";
 export function ExportPanel({
   project,
   onSettingsChange,
+  onGoToCitation,
 }: {
   project: ExportProject;
   onSettingsChange?: (s: DocumentSettings) => void;
+  onGoToCitation?: (issue: CitationCheckIssue) => void;
 }) {
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
@@ -41,6 +46,10 @@ export function ExportPanel({
         equalMargins(project.documentSettings.margins)),
   );
   const [preview, setPreview] = useState("");
+  const [citationIssues, setCitationIssues] = useState<CitationCheckIssue[]>([]);
+  const [pendingExport, setPendingExport] = useState<
+    { kind: "preview" } | { kind: "format"; format: ExportFormat } | null
+  >(null);
   useEffect(
     () => () => {
       if (preview) URL.revokeObjectURL(preview);
@@ -69,21 +78,39 @@ export function ExportPanel({
       live = false;
     };
   }, [chosen]);
-  async function save(format: ExportFormat) {
+  async function runExport(action: { kind: "preview" } | { kind: "format"; format: ExportFormat }) {
     setBusy(true);
     setMessage("");
     try {
-      const result = await exportProject(project, format);
-      setMessage(
-        result === "saved"
-          ? `${exportFormatLabel[format]} exported.`
-          : "Export canceled.",
-      );
+      if (action.kind === "preview") {
+        const assets = await collectAndResolveAssets(project);
+        const blob = await (await import("./pdf")).exportPdf(project, undefined, assets);
+        setPreview(URL.createObjectURL(blob));
+      } else {
+        const result = await exportProject(project, action.format);
+        setMessage(result === "saved" ? `${exportFormatLabel[action.format]} exported.` : "Export canceled.");
+      }
     } catch (e) {
       setMessage(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
+  }
+  function requestExport(action: { kind: "preview" } | { kind: "format"; format: ExportFormat }) {
+    const issues = citationIssuesForExport(project);
+    if (issues.length) {
+      setPendingExport(action);
+      setCitationIssues(issues);
+      return;
+    }
+    void runExport(action);
+  }
+  function exportAnyway() {
+    if (!pendingExport) return;
+    const action = pendingExport;
+    setPendingExport(null);
+    setCitationIssues([]);
+    void runExport(action);
   }
   return (
     <section
@@ -286,56 +313,42 @@ export function ExportPanel({
         <button
           className="settings-button"
           disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            setMessage("");
-            try {
-              const assets = await collectAndResolveAssets(project);
-              const blob = await (
-                await import("./pdf")
-              ).exportPdf(project, undefined, assets);
-              setPreview(URL.createObjectURL(blob));
-            } catch (e) {
-              setMessage(e instanceof Error ? e.message : String(e));
-            } finally {
-              setBusy(false);
-            }
-          }}
+          onClick={() => requestExport({ kind: "preview" })}
         >
           Preview PDF
         </button>
         <button
           className="settings-button button-primary"
           disabled={busy}
-          onClick={() => save("docx")}
+          onClick={() => requestExport({ kind: "format", format: "docx" })}
         >
           Export DOCX
         </button>
         <button
           className="settings-button"
           disabled={busy}
-          onClick={() => save("markdown")}
+          onClick={() => requestExport({ kind: "format", format: "markdown" })}
         >
           Export Markdown
         </button>
         <button
           className="settings-button"
           disabled={busy}
-          onClick={() => save("markdown-bundle")}
+          onClick={() => requestExport({ kind: "format", format: "markdown-bundle" })}
         >
           Markdown with images (.zip)
         </button>
         <button
           className="settings-button"
           disabled={busy}
-          onClick={() => save("plain")}
+          onClick={() => requestExport({ kind: "format", format: "plain" })}
         >
           Export plain text
         </button>
         <button
           className="settings-button"
           disabled={busy}
-          onClick={() => save("pdf")}
+          onClick={() => requestExport({ kind: "format", format: "pdf" })}
         >
           Export PDF
         </button>
@@ -358,6 +371,21 @@ export function ExportPanel({
       <p className="settings-status" role="status">
         {busy ? "Preparing export…" : message}
       </p>
+      {citationIssues.length > 0 && pendingExport && (
+        <CitationCheckPanel
+          issues={citationIssues}
+          onGo={onGoToCitation ? (issue) => {
+            setPendingExport(null);
+            setCitationIssues([]);
+            onGoToCitation(issue);
+          } : undefined}
+          onExportAnyway={exportAnyway}
+          onCancel={() => {
+            setPendingExport(null);
+            setCitationIssues([]);
+          }}
+        />
+      )}
     </section>
   );
 }

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 pub const MAX_DROPPED_BYTES: u64 = 20 * 1024 * 1024;
 pub const MAX_DROPPED_PDF_BYTES: u64 = 25 * 1024 * 1024;
-pub const DROPPED_EXTENSIONS: [&str; 7] = ["txt", "md", "markdown", "docx", "html", "htm", "zip"];
+pub const DROPPED_EXTENSIONS: [&str; 10] = ["txt", "md", "markdown", "docx", "html", "htm", "zip", "ris", "enw", "xml"];
 
 /// The paths of the most recent drop onto the main window.
 #[derive(Default)]
@@ -19,7 +19,7 @@ pub fn read_capped(path: &Path, allowed: &[PathBuf]) -> Result<Vec<u8>, String> 
         allowed,
         &DROPPED_EXTENSIONS,
         MAX_DROPPED_BYTES,
-        "Personal Word can import .txt, .md, .docx, .html or .zip files.",
+        "Personal Word can import .txt, .md, .docx, .html, .zip, .ris, .enw or .xml files.",
         "Files must be 20 MB or smaller.",
     )
 }
@@ -113,6 +113,16 @@ mod tests {
         let path = listed(&dir, "Draft.md");
         std::fs::write(&path, b"# Dropped\n\nBody").unwrap();
         assert_eq!(read_capped(&path, &[path.clone()]).unwrap(), b"# Dropped\n\nBody");
+    }
+
+    #[test]
+    fn reads_listed_research_import_formats() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["references.ris", "references.enw", "references.xml"] {
+            let path = listed(&dir, name);
+            std::fs::write(&path, b"reference data").unwrap();
+            assert_eq!(read_capped(&path, &[path.clone()]).unwrap(), b"reference data");
+        }
     }
 
     #[test]

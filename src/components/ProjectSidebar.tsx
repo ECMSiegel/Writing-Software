@@ -31,6 +31,7 @@ import { SWATCHES, type SectionColours, type Swatch } from "../appearance";
 import { keyboardMove } from "./dragReorder";
 import { useDragReorder } from "./useDragReorder";
 import { bottomRows, groupOf, groupTitle, isManuscriptGroup, manuscriptGroupOrder, topGroupOrder } from "../organization/groups";
+import { prune as pruneSelection, range as selectionRange, reorderSelection, toggle as toggleSelection } from "../organization/selection";
 import { useSpyDock } from "./scrollspy";
 import { SpyRail, type RailItem } from "./SpyRail";
 import { watchScrollFade } from "./scrollFade";
@@ -82,6 +83,8 @@ type Props = {
   onRename: (e: Entry) => void;
   /** The row menu's Delete: App's confirm and safety snapshot. */
   onDelete?: (e: Entry) => void;
+  /** Deletes selected sections in one snapshot and one Undo step. */
+  onDeleteMany?: (entries: Entry[]) => void;
   /** Deletes an unlinked research source after confirmation and a safety snapshot. */
   onDeleteSource?: (id: string) => void;
   onReorder: (id: string, to: number) => void;
@@ -311,6 +314,8 @@ export function ProjectSidebar(props: Props) {
     }
   });
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const selectionAnchor = useRef<string | null>(null);
   useEffect(() => {
     localStorage.setItem(
       "personal-word.views." + project.id,
@@ -318,7 +323,20 @@ export function ProjectSidebar(props: Props) {
     );
   }, [views, project.id]);
   useEffect(() => setCollapsed({}), [project.id]);
+  useEffect(() => {
+    setSelectedIds([]);
+    selectionAnchor.current = null;
+  }, [project.id]);
   const [localOrder, setLocalOrder] = useState(workspaceGroups);
+  // Move and Delete act on the selection, so it never holds rows that are hidden by the
+  // search or a collapsed header.
+  useEffect(() => {
+    const shown = project.order.filter((entryId) => {
+      const entry = project.entries.find((x) => x.id === entryId);
+      return !!entry && !collapsed[groupOf(project, entry)] && matches(entry);
+    });
+    setSelectedIds((current) => pruneSelection(current, shown) as string[]);
+  }, [query, collapsed]); // eslint-disable-line react-hooks/exhaustive-deps
   const [localBottomOrder, setLocalBottomOrder] = useState(() => bottomRows(project));
   const aside = useRef<HTMLElement>(null);
   useNewFragmentRow(aside, props.newFragmentId);
@@ -374,6 +392,51 @@ export function ProjectSidebar(props: Props) {
     props.onDestination?.(id);
     if (id === "read") onRead();
     if (id === "history") onVersions();
+  };
+  /** Shift+Enter picks a range from the anchor and Shift+Cmd+Enter toggles one row, on the
+   *  row's own key handler (WebKit does not copy modifiers onto the click Enter makes). */
+  const keyPick = (
+    event: React.KeyboardEvent,
+    id: string,
+    groupIds: readonly string[],
+    canMultiSelect: boolean,
+  ) => {
+    if (event.key !== "Enter" || !event.shiftKey || !canMultiSelect || mode !== "write") return false;
+    event.preventDefault();
+    pick(event.metaKey || event.ctrlKey, id, groupIds);
+    return true;
+  };
+  const pick = (command: boolean, id: string, groupIds: readonly string[]) => {
+    if (command) {
+      setSelectedIds((current) => toggleSelection(current, id));
+      selectionAnchor.current ??= id;
+      return;
+    }
+    const from = selectionAnchor.current ?? active;
+    setSelectedIds((current) => selectionRange(current, groupIds, from, id));
+    selectionAnchor.current = groupIds.includes(from) ? from : id;
+  };
+  const clickEntry = (
+    event: React.MouseEvent<HTMLButtonElement>,
+    id: string,
+    groupIds: readonly string[],
+    canMultiSelect: boolean,
+  ) => {
+    const command = event.metaKey || event.ctrlKey;
+    if (canMultiSelect && mode === "write" && event.shiftKey) {
+      event.preventDefault();
+      pick(command, id, groupIds);
+      return;
+    }
+    if (command) {
+      setSelectedIds([]);
+      selectionAnchor.current = null;
+      onSelect(id, true);
+      return;
+    }
+    setSelectedIds([]);
+    selectionAnchor.current = id;
+    onSelect(id);
   };
   const startResize = (event: React.PointerEvent) => {
     const handle = event.currentTarget;
@@ -816,15 +879,59 @@ export function ProjectSidebar(props: Props) {
         ? [{ label: "Delete", danger: true, run: () => props.onDelete?.(e) }]
         : []),
     ];
+    const selectedSections = sections.filter((entry) => selectedIds.includes(entry.id));
+    /** The menu for a picked range; [] when the row is not in one or nothing applies to it. */
+    const selectedMenuItems = (e: Entry): ContextMenuItem[] => {
+      const chosen = selectedIds.includes(e.id) && selectedSections.length > 1
+        ? selectedSections
+        : [];
+      if (!chosen.length) return [];
+      const alreadyIn = (groupId: string) => chosen.every((entry) => groupOf(project, entry) === groupId);
+      return [
+        ...(props.onMoveToGroup ? msGroups : [])
+          .filter((groupId) => !alreadyIn(groupId))
+          .map((groupId) => ({
+            label: "Move to " + groupTitle(project, groupId),
+            run: () => {
+              for (const entry of chosen) props.onMoveToGroup?.(entry.id, groupId);
+              setSelectedIds([]);
+              selectionAnchor.current = null;
+            },
+          })),
+        ...(props.onDeleteMany
+          ? [{
+              label: `Delete ${chosen.length} sections`,
+              danger: true,
+              run: () => {
+                props.onDeleteMany?.(chosen);
+                setSelectedIds([]);
+                selectionAnchor.current = null;
+              },
+            }]
+          : []),
+      ];
+    };
     const entryRow = (e: Entry, i: number, drag: { rowProps: typeof fragmentDrag.rowProps }) => {
       const rowItems = rowItemsFor(e);
+      // A picked range with nothing to offer never opens an empty menu: the clicked row's own
+      // menu opens instead, and the picks give way so the highlight matches what it acts on.
+      const multiItems = selectedMenuItems(e);
+      const multi = multiItems.length > 0;
+      const menuItems = () => {
+        if (multi) return multiItems;
+        if (selectedIds.includes(e.id) && selectedSections.length > 1) {
+          setSelectedIds([]);
+          selectionAnchor.current = null;
+        }
+        return rowItems();
+      };
+      const menuTarget = multi ? undefined : { kind: ms ? "section" as const : "fragment" as const, id: e.id };
       return (
               <div
                 key={e.id}
                 className={
                   "entry-row " +
-                  (active === e.id &&
-                  mode === "write" &&
+                  (active === e.id && mode === "write" &&
                   (!props.openIds || props.openIds.has(e.id))
                     ? "selected"
                     : "")
@@ -840,16 +947,24 @@ export function ProjectSidebar(props: Props) {
                 <button
                   className="entry-main row"
                   data-row-id={e.id}
-                  onClick={(event) =>
-                    onSelect(e.id, event.metaKey || event.ctrlKey)
-                  }
+                  aria-selected={selectedIds.includes(e.id)}
+                  style={selectedIds.includes(e.id) ? {
+                    color: "var(--tint, var(--accent))",
+                  } : undefined}
+                  onMouseDown={(event) => {
+                    // A pick leaves focus where it is, so no card expands and no row moves.
+                    if (ms && mode === "write" && event.shiftKey) event.preventDefault();
+                  }}
+                  onClick={(event) => clickEntry(event, e.id, entries.map((item) => item.id), ms)}
                   onDoubleClick={() => onRename(e)}
                   {...menuProps(
                     e.id,
                     e.title,
-                    rowItems,
+                    menuItems,
                     (event) =>
-                      ms
+                      keyPick(event, e.id, entries.map((x) => x.id), ms)
+                        ? undefined
+                      : ms
                         ? chord(event, e.id, e.title, entries.map((x) => x.id), groupAll, onReorder)
                         : chord(
                             event,
@@ -859,7 +974,7 @@ export function ProjectSidebar(props: Props) {
                             allFragments.map((x) => x.id),
                             props.onReorderFragment,
                           ),
-                    { kind: ms ? "section" : "fragment", id: e.id },
+                    menuTarget,
                   )}
                 >
                   <FileText size={16} />
@@ -878,7 +993,7 @@ export function ProjectSidebar(props: Props) {
                     title="More actions"
                     onClick={(event) => {
                       const r = event.currentTarget.getBoundingClientRect();
-                      setMenu({ x: r.left, y: r.bottom, rowId: e.id, label: `${e.title} actions`, items: rowItems(), target: { kind: ms ? "section" : "fragment", id: e.id }, viaKeyboard: event.detail === 0 });
+                      setMenu({ x: r.left, y: r.bottom, rowId: e.id, label: `${e.title} actions`, items: menuItems(), target: menuTarget, viaKeyboard: event.detail === 0 });
                     }}
                   >
                     <MoreHorizontal size={16} />
@@ -1154,7 +1269,21 @@ export function ProjectSidebar(props: Props) {
               <DragScope
                 key={"drag:" + id}
                 items={entries}
-                onReorder={(from, to) => onReorder(entries[from].id, groupAll.indexOf(entries[to].id))}
+                onReorder={(from, to) => {
+                  const visibleIds = entries.map((entry) => entry.id);
+                  const selected = selectedSections.map((entry) => entry.id);
+                  if (selected.length < 2 || !selected.includes(visibleIds[from])) {
+                    onReorder(visibleIds[from], groupAll.indexOf(visibleIds[to]));
+                    return;
+                  }
+                  const crossHeader = selectedSections.filter((entry) => groupOf(project, entry) !== id);
+                  const before = [...groupAll, ...crossHeader.map((entry) => entry.id)];
+                  const next = reorderSelection(before, selected, visibleIds, from, to);
+                  for (const entry of crossHeader) props.onMoveToGroup?.(entry.id, id);
+                  next.forEach((entryId, index) => {
+                    if (before[index] !== entryId) onReorder(entryId, index);
+                  });
+                }}
               >
                 {(drag) => entries.map((e, i) => entryRow(e, i, drag))}
               </DragScope>
@@ -1202,13 +1331,19 @@ export function ProjectSidebar(props: Props) {
         aria-label="Project sidebar"
         inert={!expanded}
         onKeyDown={(e) => {
-          if (e.key === "Escape" && !prefs.pinned) {
-            setRevealed(false);
-            (
-              e.currentTarget.parentElement?.querySelector(
-                ".sidebar-edge",
-              ) as HTMLButtonElement
-            )?.focus();
+          if (e.key === "Escape") {
+            if (selectedIds.length) {
+              e.preventDefault();
+              setSelectedIds([]);
+              selectionAnchor.current = null;
+            } else if (!prefs.pinned) {
+              setRevealed(false);
+              (
+                e.currentTarget.parentElement?.querySelector(
+                  ".sidebar-edge",
+                ) as HTMLButtonElement
+              )?.focus();
+            }
           }
         }}
       >

@@ -1,0 +1,31 @@
+/* Find and replace (MY46). No spacing of its own: the bar is .bar .bar-compact and gaps come from the primitives.
+   The match colours are on text in the document (data, like a highlighter), not a fill on a control. */
+.writer .find-match {
+  background: var(--selection);
+  color: inherit;
+}
+.writer .find-match.find-current {
+  background: var(--accent);
+  color: var(--paper);
+}
+.find-bar {
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.find-bar .find-input {
+  flex: 1 1 0;
+  min-width: 8ch;
+  max-height: 100%;
+}
+.find-bar .find-count {
+  flex: none;
+  color: var(--muted);
+}
+.find-bar button[aria-pressed="true"] {
+  color: var(--accent);
+}
+.find-bar .find-input {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: inherit;
+}

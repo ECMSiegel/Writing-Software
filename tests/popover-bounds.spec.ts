@@ -185,7 +185,7 @@ test("toolbar popovers keep their recorded untouched-tree placement", async ({
       process.cwd(),
       "tests/fixtures/popover-baseline-rects.json",
     );
-  // owner decision 2026-12-01 (9): Page view folds into More at 1440; Prose check and Page setup x moved left 37 px (fixture x only). Prose check height 257 -> 113: owner answers 2026-12-01 (2) item 1 moved the prose options to Settings, so the popover is shorter (MY75). Page setup height 291 -> 471 (x, y, width unchanged; panel ends at y 584.5 of 900): MY26 four margin fields, Link margins box and presets dropdown.
+  // owner decision 2026-12-01 (9): Page view folds into More at 1440; Prose check and Page setup x moved left 37 px (fixture x only). Prose check height 257 -> 113: owner answers 2026-12-01 (2) item 1 moved the prose options to Settings, so the popover is shorter (MY75). Prose check height 113 -> 169: the Checks and Views tab strip (MY53, 56 px; nothing else moved). Page setup height 291 -> 471 (x, y, width unchanged; panel ends at y 584.5 of 900): MY26 four margin fields, Link margins box and presets dropdown.
   const baseline = JSON.parse(readFileSync(baselinePath, "utf8")) as Record<
     string,
     { x: number; y: number; width: number; height: number }

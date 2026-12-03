@@ -1,0 +1,88 @@
+{
+  "id": "T473",
+  "title": "MIY MY52b -- Long footnotes: two guards in expandLines",
+  "description": "Follow-up from the Opus review of T403 MY52 (read 'Opus review, 2026-12-02' in docs/agent-work/2026-12-01-make-it-yours/notes/MY52.md). In src/export/pdf/notes.ts expandLines: (1) piece 1 of a split note is sized as if its note were the only note cited on that line, so a line that cites a short note AND a 900-word note still throws 'A footnote is too long to fit on one PDF page': size the first piece with the other notes on the same line taken into account; (2) add a guard so that when the first piece would hold fewer than two lines (first < 2) the note is left whole (never a one-line orphan). Unit tests first in src/export/pdf/notes.split.test.ts, seen failing: a line citing a short note and a 900-word note lays out with all text of both notes once and in order; the first<2 case. Notes that fit stay untouched: npx vitest run src/export all pass, no snapshot changes. Do not edit geometry.ts or index.ts. Haiku; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T403"
+  ],
+  "files": [
+    "src/export/pdf/notes.ts",
+    "src/export/pdf/notes.split.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY52b.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-7988",
+  "created_at": "2026-12-02T20:52:32+00:00",
+  "claimed_at": "2026-12-02T21:28:01+00:00",
+  "updated_at": "2026-12-02T21:39:38+00:00",
+  "handoff": {
+    "by": "agent-f993",
+    "at": "2026-12-02T21:24:41+00:00",
+    "text": "Opus review 2026-12-02: REJECT, one required change. 1. src/export/pdf/notes.ts:107-110: a note already kept whole on the line is counted twice (in ids and again in others), so the fix depends on order: a 330-word note then a 900-word note on one line still throws 'too long' (first = 1); the reverse order lays out on 2 pages (checked with a scratch script). Add '&& !ids.includes(m)' to the others filter and a fail-first test in notes.split.test.ts for 330 then 900 words. Otherwise correct: formula and first<2 guard verified; npx vitest run src/export 27 files / 303 tests all passed in one run; tsc exit 0. Note: the first<2 check runs before the last-piece borrow (3-line note on a page-tall line can give [1,2]); narrow. Details in notes/MY52b.md."
+  },
+  "review": {
+    "by": "agent-69d3",
+    "at": "2026-12-02T21:39:38+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus re-review). src/export/pdf/notes.ts others filter now has !ids.includes(m) (line ~107); new tests in notes.split.test.ts: 330-word then 900-word note on one line (exact text, once, in order; fail-first recorded) and the reverse order (token count 1230, w899 once). npx vitest run src/export/pdf: 4 files, 25 passed. npx vitest run src/export: 27 files, 308 tests, all passed in one run (the earlier pageLabel.test.ts:90 failure, T402, is gone; no second failing file now). tsc -b clean. Open note from the first review (first<2 check before the last-piece borrow) stays a note only."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T20:52:32+00:00",
+      "agent": "agent-7988",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:53:19+00:00",
+      "agent": "agent-43ce",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:53:22+00:00",
+      "agent": "agent-43ce",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:08:52+00:00",
+      "agent": "agent-43ce",
+      "event": "review requested",
+      "note": "MY52b: expandLines sizes piece 1 with the other notes on the line (noteHeight of kept ids plus other fitting unseen notes), and leaves a note whole when first < 2. Tests added to notes.split.test.ts (2 new): both failed first (too long error; one-line orphan length 3), now 10/10 pass. tsc: one error outside my paths (ProjectLibrary.tsx:1021). Full src/export: 3 runs under load avg ~850, timeouts only; the 5 failing files pass alone (74/74). Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY52b.md"
+    },
+    {
+      "at": "2026-12-02T21:24:41+00:00",
+      "agent": "agent-f993",
+      "event": "rejected",
+      "note": "Opus review 2026-12-02: REJECT, one required change. 1. src/export/pdf/notes.ts:107-110: a note already kept whole on the line is counted twice (in ids and again in others), so the fix depends on order: a 330-word note then a 900-word note on one line still throws 'too long' (first = 1); the reverse order lays out on 2 pages (checked with a scratch script). Add '&& !ids.includes(m)' to the others filter and a fail-first test in notes.split.test.ts for 330 then 900 words. Otherwise correct: formula and first<2 guard verified; npx vitest run src/export 27 files / 303 tests all passed in one run; tsc exit 0. Note: the first<2 check runs before the last-piece borrow (3-line note on a page-tall line can give [1,2]); narrow. Details in notes/MY52b.md."
+    },
+    {
+      "at": "2026-12-02T21:28:01+00:00",
+      "agent": "agent-1963",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:28:07+00:00",
+      "agent": "agent-1963",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:29:24+00:00",
+      "agent": "agent-1963",
+      "event": "review requested",
+      "note": "Repair 1: added '!ids.includes(m)' to the others filter in src/export/pdf/notes.ts expandLines. Added 2 tests to notes.split.test.ts (330 then 900 words; reverse order). Fail first: the 330-then-900 case threw 'too long' before the fix. After: notes.split.test.ts 12/12 pass. Full npx vitest run src/export (one run): 27 files, 305 tests, 25 files pass, 2 fail (2 tests). src/export/pageLabel.test.ts:90 fails (expected n-of-total, got n): not my paths; pageLabel.ts is another task's uncommitted work. The second failing file was NOT identified (a follow-up grep was denied). Plan differences: none. See notes Repair 1 section."
+    },
+    {
+      "at": "2026-12-02T21:39:38+00:00",
+      "agent": "agent-69d3",
+      "event": "approved",
+      "note": "APPROVE (Opus re-review). src/export/pdf/notes.ts others filter now has !ids.includes(m) (line ~107); new tests in notes.split.test.ts: 330-word then 900-word note on one line (exact text, once, in order; fail-first recorded) and the reverse order (token count 1230, w899 once). npx vitest run src/export/pdf: 4 files, 25 passed. npx vitest run src/export: 27 files, 308 tests, all passed in one run (the earlier pageLabel.test.ts:90 failure, T402, is gone; no second failing file now). tsc -b clean. Open note from the first review (first<2 check before the last-piece borrow) stays a note only."
+    }
+  ]
+}

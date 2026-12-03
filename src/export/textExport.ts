@@ -74,14 +74,36 @@ function imageAsset(node: JSONContent, assets: Assets): PendingAsset {
   return asset;
 }
 
+function expandedTableRows(node: JSONContent, cellText: (cell: JSONContent) => string): string[][] {
+  const grid: (string | undefined)[][] = Array.from({ length: (node.content ?? []).length }, () => []);
+  (node.content ?? []).forEach((row, rowIndex) => {
+    let column = 0;
+    for (const cell of row.content ?? []) {
+      while (grid[rowIndex][column] !== undefined) column++;
+      const colspan = Math.max(1, Math.min(50, Number(cell.attrs?.colspan) || 1));
+      const rowspan = Math.max(1, Math.min(50, Number(cell.attrs?.rowspan) || 1));
+      const value = cellText(cell);
+      for (let down = 0; down < rowspan; down++) {
+        const targetRow = rowIndex + down;
+        grid[targetRow] ??= [];
+        for (let across = 0; across < colspan; across++) {
+          if (grid[targetRow][column + across] === undefined) grid[targetRow][column + across] = value;
+        }
+      }
+      column += colspan;
+    }
+  });
+  const columns = Math.max(1, ...grid.map((row) => row.length));
+  return grid.map((row) => Array.from({ length: columns }, (_, index) => row[index] ?? ""));
+}
+
 /**
  * Markdown table cells hold one line: blocks are joined with <br>, hard breaks
  * become <br>, and pipes are escaped. The first row is always the pipe-table
  * header row (GFM requires one), whether or not it uses tableHeader cells.
  */
 function markdownTable(node: JSONContent, numbers: Map<string, number>, research: ExportProject["research"], assets: Assets): string {
-  const rows = (node.content ?? []).map((row) =>
-    (row.content ?? []).map((cell) =>
+  const rows = expandedTableRows(node, (cell) =>
       (cell.content ?? [])
         .flatMap((n) => markdownBlocks(n, numbers, research, "", assets))
         .flatMap((part) => part.split("\n"))
@@ -89,7 +111,6 @@ function markdownTable(node: JSONContent, numbers: Map<string, number>, research
         .filter(Boolean)
         .join("<br>")
         .replace(/\|/g, "\\|"),
-    ),
   );
   const columns = Math.max(1, ...rows.map((r) => r.length));
   const line = (cells: string[]) => `| ${Array.from({ length: columns }, (_, i) => cells[i] ?? "").join(" | ")} |`;
@@ -103,7 +124,8 @@ function markdownBlocks(node: JSONContent, numbers: Map<string, number>, researc
     case "image": {
       const asset = imageAsset(node, assets);
       const title = node.attrs?.title ? ` "${String(node.attrs.title).replace(/["\\]/g, "\\$&")}"` : "";
-      return [`![${escapeMarkdown(String(node.attrs?.alt ?? ""))}](assets/${asset.id}.${asset.meta.mime === "image/png" ? "png" : "jpg"}${title})`];
+      const caption = typeof node.attrs?.caption === "string" && node.attrs.caption.trim() ? [`Figure: ${escapeMarkdown(node.attrs.caption)}`] : [];
+      return [`![${escapeMarkdown(String(node.attrs?.alt ?? ""))}](assets/${asset.id}.${asset.meta.mime === "image/png" ? "png" : "jpg"}${title})`, ...caption];
     }
     case "table":
       return [markdownTable(node, numbers, research, assets)];
@@ -219,20 +241,19 @@ function plainBlocks(node: JSONContent, numbers: Map<string, number>, research: 
   if (node.type === "image") {
     imageAsset(node, assets);
     const alt = String(node.attrs?.alt ?? "").trim();
-    return [alt ? `[Image: ${alt}]` : "[Image]"];
+    const caption = typeof node.attrs?.caption === "string" && node.attrs.caption.trim() ? [`Caption: ${node.attrs.caption}`] : [];
+    return [alt ? `[Image: ${alt}]` : "[Image]", ...caption];
   }
-  if (node.type === "table")
-    return [(node.content ?? []).map((row) =>
-      (row.content ?? [])
-        .map((cell) =>
-          (cell.content ?? [])
-            .flatMap((n) => plainBlocks(n, numbers, research, "", assets))
-            .join(" ")
-            .replace(/\s+/g, " ")
-            .trim(),
-        )
-        .join("\t"),
-    ).join("\n")];
+  if (node.type === "table") {
+    const rows = expandedTableRows(node, (cell) =>
+      (cell.content ?? [])
+        .flatMap((n) => plainBlocks(n, numbers, research, "", assets))
+        .join(" ")
+        .replace(/\s+/g, " ")
+        .trim(),
+    );
+    return [rows.map((row) => row.join("\t")).join("\n")];
+  }
   if (node.type === "paragraph" || node.type === "heading" || node.type === "codeBlock") return [plainInline(node, numbers, research)];
   if (node.type === "pageBreak") return ["[Page break]"];
   if (node.type === "horizontalRule") return ["[Horizontal rule]"];

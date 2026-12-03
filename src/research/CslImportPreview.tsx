@@ -25,6 +25,8 @@ export function CslImportPreview({ result, busy = false, onCancel, onAdd }: {
     (result as { format?: string }).format === "bibtex" ||
     (result.sources.length > 0 &&
       result.sources.every((s) => s.lookupNote === "Imported from BibTeX"));
+  const sourceFormat = (result as { format?: string }).format;
+  const isFileImport = ["ris", "endnote"].includes(sourceFormat ?? "");
 
   const getFieldLabel = (field: SourceImportField) =>
     field === "cslData" && isBibtex
@@ -56,7 +58,7 @@ export function CslImportPreview({ result, busy = false, onCancel, onAdd }: {
   const count = selected.filter(Boolean).length;
   const chosenUpdates: SourceFieldUpdate[] = Object.entries(updates).flatMap(([index, choice]) => choice.existingSourceId && choice.fields.length ? [{ candidateIndex: Number(index), ...choice }] : []);
   const pages = Math.max(1, Math.ceil(result.sources.length / 50));
-  return <ModalFrame title={isBibtex ? "Import sources" : "Import Zotero sources"} busy={busy} onCancel={onCancel}>
+  return <ModalFrame title={isBibtex ? "Import sources" : isFileImport ? "Import research sources" : "Import Zotero sources"} busy={busy} onCancel={onCancel}>
     <p>{count} sources to add</p>
     <p>Review each record before adding. Identifier matches start unchecked; select one to keep both records. Field updates change only the fields you choose and keep existing notes linked to the same source.</p>
     {Object.keys(updates).length > 0 && <p>{chosenUpdates.length} existing sources to update. Manual citation text and unselected fields stay unchanged. A checked safety snapshot is kept first.</p>}

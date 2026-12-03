@@ -2,7 +2,7 @@
   "id": "T402",
   "title": "MIY MY51 -- Page footer text, \"page X of Y\", roman numerals",
   "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY51 (wave 2). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY51.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
-  "status": "available",
+  "status": "done",
   "owner": null,
   "priority": 2,
   "depends_on": [
@@ -19,21 +19,85 @@
     "src/export/pdf/index.ts",
     "src/export/pdf/labels.ts",
     "src/settings/defs/pageNumbers.ts",
-    "tests/my-page-footer.spec.ts"
+    "tests/my-page-footer.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY51.md",
+    "src/export/docx/index.ts",
+    "src/editor/PageLabels.tsx",
+    "src/export/frontMatter.ts",
+    "src/export/frontMatter.test.ts",
+    "src/export/pageFooterExport.test.ts",
+    "src/export/tocFixture.ts"
   ],
   "review_required": true,
   "created_by": "agent-2c8c",
   "created_at": "2026-12-01T09:14:51+00:00",
-  "claimed_at": null,
-  "updated_at": "2026-12-01T09:14:51+00:00",
-  "handoff": null,
-  "review": null,
+  "claimed_at": "2026-12-02T21:28:03+00:00",
+  "updated_at": "2026-12-02T21:41:36+00:00",
+  "handoff": {
+    "by": "agent-cf25",
+    "at": "2026-12-02T21:13:32+00:00",
+    "text": "Opus review 2026-12-02: REJECT, 3 required changes (full text in notes/MY51.md). 1) Store the settings in the wave-0 DocumentSettings fields pageFooterText / pageNumberStyle ('n'|'n-of-total') / frontMatterEnd (model.ts:199-201, templateFile.ts:54, round-trip tested in save-queue.test.ts:542, projectArchive.test.ts:181), not new Project.settings 'page.*' keys: pageNumbers.ts read/write project.documentSettings like defs/toc.ts; pageNumberingOf reads documentSettings; update pageFooterExport.test.ts. 2) Word: roman front sections show 'page ii of 6' (one footer for all sections, docx/index.ts:137-138) while PDF shows 'ii': give role 'front' a plain-number footer/header; add a test. 3) Word 'of Y' with native endnotes undercounts (pw_last paragraph sits before Word's endnotes, docx/index.ts:174-182): use PageNumber.TOTAL_PAGES when no front matter and not Chicago, keep PAGEREF otherwise and write the limitation in notes. Rulings: all plan differences ACCEPTED (see notes). T403 wiring in pdf/index.ts:179-192 CORRECT (900-word note exported through exportPdf, text once in order, labels/contents counted after expansion). Owner question: footer text placement."
+  },
+  "review": {
+    "by": "agent-2763",
+    "at": "2026-12-02T21:41:36+00:00",
+    "verdict": "approved",
+    "note": "Opus re-review 2026-12-02: APPROVED. All 3 required changes done: (1) settings in documentSettings pageFooterText/pageNumberStyle n|n-of-total/frontMatterEnd via defs/pageNumbers.ts, no page.* stored keys left, wave-0 validation model.ts:199-201 + templateFile.ts:54 used, round-trip and template tests can fail; (2) Word front sections plain number, Y = body page count in both Word (PAGEREF) and PDF; (3) NUMPAGES when no front matter and not Chicago, PAGEREF otherwise, limitation in notes. Defaults byte-identical (document.test.ts unchanged vs 61b1c1f). tsc clean; vitest 34 files/423 passed; slot 11 passed; long-note scratch test passes; T403 wiring untouched. Non-blocking notes in notes/MY51.md."
+  },
   "log": [
     {
       "at": "2026-12-01T09:14:51+00:00",
       "agent": "agent-2c8c",
       "event": "created",
       "note": ""
+    },
+    {
+      "at": "2026-12-02T20:17:49+00:00",
+      "agent": "agent-e4c5",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:17:58+00:00",
+      "agent": "agent-e4c5",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:49:03+00:00",
+      "agent": "agent-e4c5",
+      "event": "review requested",
+      "note": "MY51 CLAIMED. 3 settings (Project.settings), pageLabel/pageFooter/roman, PDF+Word front matter, page view footer+of. tsc clean in my files; vitest src/export src/settings src/editor/PageLabels 379 passed, no snapshot changed; slot e2e hs8+sb-page-header+my-page-footer all pass. See notes/MY51.md plan differences (footer placement, Word PAGEREF unverified in Word)."
+    },
+    {
+      "at": "2026-12-02T21:13:32+00:00",
+      "agent": "agent-cf25",
+      "event": "rejected",
+      "note": "Opus review 2026-12-02: REJECT, 3 required changes (full text in notes/MY51.md). 1) Store the settings in the wave-0 DocumentSettings fields pageFooterText / pageNumberStyle ('n'|'n-of-total') / frontMatterEnd (model.ts:199-201, templateFile.ts:54, round-trip tested in save-queue.test.ts:542, projectArchive.test.ts:181), not new Project.settings 'page.*' keys: pageNumbers.ts read/write project.documentSettings like defs/toc.ts; pageNumberingOf reads documentSettings; update pageFooterExport.test.ts. 2) Word: roman front sections show 'page ii of 6' (one footer for all sections, docx/index.ts:137-138) while PDF shows 'ii': give role 'front' a plain-number footer/header; add a test. 3) Word 'of Y' with native endnotes undercounts (pw_last paragraph sits before Word's endnotes, docx/index.ts:174-182): use PageNumber.TOTAL_PAGES when no front matter and not Chicago, keep PAGEREF otherwise and write the limitation in notes. Rulings: all plan differences ACCEPTED (see notes). T403 wiring in pdf/index.ts:179-192 CORRECT (900-word note exported through exportPdf, text once in order, labels/contents counted after expansion). Owner question: footer text placement."
+    },
+    {
+      "at": "2026-12-02T21:28:03+00:00",
+      "agent": "agent-34f3",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:28:06+00:00",
+      "agent": "agent-34f3",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:36:51+00:00",
+      "agent": "agent-34f3",
+      "event": "review requested",
+      "note": "Repair 1: settings moved to documentSettings (pageFooterText/pageNumberStyle n|n-of-total/frontMatterEnd), page.* keys removed; Word front sections get plain-number footer (test fails first); Word 'of Y' uses NUMPAGES when no front matter and not Chicago, else PAGEREF (limitation in notes); PageLabels footer capped at 40 percent. vitest 34 files/423 passed, slot 11 passed, tsc clean. T403 wiring untouched."
+    },
+    {
+      "at": "2026-12-02T21:41:36+00:00",
+      "agent": "agent-2763",
+      "event": "approved",
+      "note": "Opus re-review 2026-12-02: APPROVED. All 3 required changes done: (1) settings in documentSettings pageFooterText/pageNumberStyle n|n-of-total/frontMatterEnd via defs/pageNumbers.ts, no page.* stored keys left, wave-0 validation model.ts:199-201 + templateFile.ts:54 used, round-trip and template tests can fail; (2) Word front sections plain number, Y = body page count in both Word (PAGEREF) and PDF; (3) NUMPAGES when no front matter and not Chicago, PAGEREF otherwise, limitation in notes. Defaults byte-identical (document.test.ts unchanged vs 61b1c1f). tsc clean; vitest 34 files/423 passed; slot 11 passed; long-note scratch test passes; T403 wiring untouched. Non-blocking notes in notes/MY51.md."
     }
   ]
 }

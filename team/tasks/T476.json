@@ -1,0 +1,112 @@
+{
+  "id": "T476",
+  "title": "MIY MY50b -- Word import: keep text inside content controls and other wrappers",
+  "description": "From the Opus re-review of T401 MY50 (read 'Opus re-review, 2026-12-02', second one, in docs/agent-work/2026-12-01-make-it-yours/notes/MY50.md; probes in node_modules/.cache/T401-rereview2/). Imported text is silently lost today (already so at 61b1c1f): (1) a content control at the document body level (w:sdt / w:sdtContent) is dropped whole in the body loop at src/import/docxImport.ts about lines 920-960: Word's own table of contents, cover blocks, a whole table inside a control; (2) content controls INSIDE a paragraph are dropped in the parseParagraph loop at about lines 628-680 (Word's citations and template fields); w:smartTag, w:customXml and w:fldSimple are dropped the same way. Fix: unwrap these wrappers and recurse into their content at body level and inside paragraphs (and inside table cells if not already), so every run of text imports once, in order, with its marks; a wrapper whose content cannot be represented imports as plain paragraphs with a warning, never nothing. About 30-40 lines. Tests first in src/import/richImport.test.ts, seen failing: body-level control with paragraphs; body-level control holding a table; Word TOC control; inline control inside a paragraph ('inlineword' kept); smartTag; customXml; fldSimple; nested controls. Words in must equal words out (run the fuzz in node_modules/.cache/T401-rereview2/ if usable). The result must pass validateProject. Checks: npx vitest run src/import; tests/import.spec.ts tests/rich-import.spec.ts tests/import-cancel.spec.ts through scripts/test-slot.sh; tsc. Sonnet; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 1,
+  "depends_on": [
+    "T401"
+  ],
+  "files": [
+    "src/import/docxImport.ts",
+    "src/import/richImport.test.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY50b.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-7988",
+  "created_at": "2026-12-02T23:18:32+00:00",
+  "claimed_at": "2026-12-02T23:44:10+00:00",
+  "updated_at": "2026-12-02T23:50:16+00:00",
+  "handoff": {
+    "by": "agent-e641",
+    "at": "2026-12-02T23:43:24+00:00",
+    "text": "Opus re-review 2026-12-02 REJECT, one change (details: notes/MY50b.md 'Opus re-review'). Repair 1 items 1-3, 5 and footnotes all verified by probes (node_modules/.cache/T476-rereview/): link marks kept, deletions stay out everywhere, placeholders skipped on every path, fuzz lost 0, vitest src/import 147 ok, slot 15 ok, tsc clean. Required: (1) docxImport.ts:523 makes every w:tab a space, so a paragraph indented with a tab imports with a visible leading space. A tab/ptab with no text before it in the paragraph imports as nothing (as before); interior tabs stay one space; a typed leading space in w:t must survive (no plain trim). Fix after walkInline(p,1,inlines) :709 or by marking tab spaces in parseRun. Test seen failing: separate tab run, tab+text in one run, heading and list item starting with a tab; TOC test still 'Introduction 1'."
+  },
+  "review": {
+    "by": "agent-ef94",
+    "at": "2026-12-02T23:50:16+00:00",
+    "verdict": "approved",
+    "note": "Opus re-review 2: APPROVED. Leading tab/ptab now imports as nothing in every shape probed (own run, same run, several, hyperlink/control/ins start, heading, list, cells, before image/footnote ref; marks kept; tabs-only paragraph -> empty paragraph). Typed leading space kept (correct); interior tab one space; TOC 'Introduction 1'. Previous probes unchanged except the intended line. vitest src/import 157 passed; fuzz lost 0 / CFUZZ 400 lost 0; slot 15 passed status=0; tsc clean. Note: a tab right after a w:br still imports as a space (optional). Details in notes/MY50b.md."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T23:18:32+00:00",
+      "agent": "agent-7988",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:18:57+00:00",
+      "agent": "agent-6398",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:18:59+00:00",
+      "agent": "agent-6398",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:22:45+00:00",
+      "agent": "agent-6398",
+      "event": "review requested",
+      "note": "docxImport.ts: bodyBlocks() unwraps body-level sdt/customXml; parseParagraph loop is now walkInline recursing sdt/smartTag/customXml/fldSimple (complex fields untouched). 8 new tests in richImport.test.ts; fail-first 7 failed|92 passed with wrappers doctored; after: vitest src/import 129 passed; fuzz T401-rereview2 30 passed, lost 0; slot specs 15 passed; tsc: only error is src/library/searchResults.test.ts searchPending (not mine). Plan differences: none."
+    },
+    {
+      "at": "2026-12-02T23:33:04+00:00",
+      "agent": "agent-6b3d",
+      "event": "rejected",
+      "note": "Opus review 2026-12-02 REJECT (details: notes/MY50b.md). Works: body/inline controls, tables, lists, fields, footnote refs, images, deep limit; vitest src/import 139 ok, fuzz lost 0, slot 15 ok, tsc clean. Required: (1) docxImport.ts:649 hyperlink and :679 inline ins read only direct w:r: smartTag/sdt inside a hyperlink or ins loses text; walk them with walkInline's wrapper rules, keep link marks. (2) cellBlocks :853 and childrenThroughControls :46 unwrap customXml too (cell/row customXml imports nothing); body w:ins :964 through bodyBlocks. (3) Ruling: skip content of a control with w:showingPlcHdr (placeholder prompt is not writing) on body, inline and cell paths. (4) w:tab/w:ptab in a run import as one space (parseRun ~:490) so Word's TOC gives 'Introduction 1' not 'Introduction1'; TOC test uses the real hyperlink+tab+PAGEREF shape. Each with a test seen failing. Note: add a test for complex-field result inside a control. Follow-up task: footnotes.xml text in wrappers lost (:306-314)."
+    },
+    {
+      "at": "2026-12-02T23:33:45+00:00",
+      "agent": "agent-273c",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:33:46+00:00",
+      "agent": "agent-273c",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:36:33+00:00",
+      "agent": "agent-273c",
+      "event": "review requested",
+      "note": "Repair 1: hyperlink/ins walk wrappers with link marks; customXml unwrapped in cells/rows/body; body ins via bodyBlocks; showingPlcHdr skipped; tab/ptab = one space; complex-field-in-control pin; footnote wrappers. vitest src/import 147 passed (7 new failed first); fuzz 30 passed; slot 15 passed; tsc clean. Side effect: drawings in hyperlink runs now import."
+    },
+    {
+      "at": "2026-12-02T23:43:24+00:00",
+      "agent": "agent-e641",
+      "event": "rejected",
+      "note": "Opus re-review 2026-12-02 REJECT, one change (details: notes/MY50b.md 'Opus re-review'). Repair 1 items 1-3, 5 and footnotes all verified by probes (node_modules/.cache/T476-rereview/): link marks kept, deletions stay out everywhere, placeholders skipped on every path, fuzz lost 0, vitest src/import 147 ok, slot 15 ok, tsc clean. Required: (1) docxImport.ts:523 makes every w:tab a space, so a paragraph indented with a tab imports with a visible leading space. A tab/ptab with no text before it in the paragraph imports as nothing (as before); interior tabs stay one space; a typed leading space in w:t must survive (no plain trim). Fix after walkInline(p,1,inlines) :709 or by marking tab spaces in parseRun. Test seen failing: separate tab run, tab+text in one run, heading and list item starting with a tab; TOC test still 'Introduction 1'."
+    },
+    {
+      "at": "2026-12-02T23:44:10+00:00",
+      "agent": "agent-8048",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:44:12+00:00",
+      "agent": "agent-8048",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:46:33+00:00",
+      "agent": "agent-8048",
+      "event": "review requested",
+      "note": "Repair 2 (Opus): leading w:tab/w:ptab before any text now imports as nothing (tabGaps WeakSet marked in parseRun, leading gaps shifted off after walkInline in parseParagraph); interior tabs one space; typed leading space kept; footnote text ignores tabs (noteInlineText), left. 10 new tests in richImport.test.ts (6 failed first, 4 pins incl. TOC 'Introduction 1' and w:del body/inline). vitest src/import 157 passed; fuzz 30 passed, FUZZ lost 0, CFUZZ 400 lost 0; slot import/rich-import/import-cancel 15 passed, slot 2 released status=0; tsc -b clean. Plan differences: none."
+    },
+    {
+      "at": "2026-12-02T23:50:16+00:00",
+      "agent": "agent-ef94",
+      "event": "approved",
+      "note": "Opus re-review 2: APPROVED. Leading tab/ptab now imports as nothing in every shape probed (own run, same run, several, hyperlink/control/ins start, heading, list, cells, before image/footnote ref; marks kept; tabs-only paragraph -> empty paragraph). Typed leading space kept (correct); interior tab one space; TOC 'Introduction 1'. Previous probes unchanged except the intended line. vitest src/import 157 passed; fuzz lost 0 / CFUZZ 400 lost 0; slot 15 passed status=0; tsc clean. Note: a tab right after a w:br still imports as a space (optional). Details in notes/MY50b.md."
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { parseEnw } from "./enwImport";
+
+const fixture = `%0 Journal Article
+%A Smith, Jane
+%A Doe, John Q.
+%T A Study of Things
+%J Testing Journal
+%V 8
+%N 2
+%P 4-9
+%D 2023
+%R 10.5555/example.1
+%U https://example.com/paper
+%Z a tag we do not read
+
+%0 Book Section
+%A Lee, Ann
+%E Ray, Sam
+%T A Chapter
+%B The Big Book
+%I Press House
+%C Boston
+%D 2019
+`;
+
+describe("EndNote tagged (.enw) import", () => {
+  it("reads several records with repeated authors and the usual tags", () => {
+    const result = parseEnw(fixture, []);
+    expect(result.sources).toHaveLength(2);
+    expect(result.sources[0]).toMatchObject({
+      kind: "journal", title: "A Study of Things", authors: ["Jane Smith", "John Q. Doe"], journal: "Testing Journal",
+      volume: "8", issue: "2", pages: "4–9", year: "2023", doi: "10.5555/example.1", url: "https://example.com/paper",
+      lookupNote: "Imported from EndNote",
+    });
+    expect(result.sources[1]).toMatchObject({ title: "A Chapter", authors: ["Ann Lee"], publisher: "Press House", year: "2019" });
+    expect(result.review.newSources).toHaveLength(2);
+  });
+
+  it("starts a new record at each %0 line and skips records without a title", () => {
+    const result = parseEnw("%0 Book\n%A Ng, Li\n%0 Book\n%T Kept\n%A Ng, Li\n", []);
+    expect(result.sources).toHaveLength(1);
+    expect(result.skipped.invalid).toBe(1);
+    expect(result.warnings.join(" ")).toMatch(/skipped/i);
+  });
+
+  it("refuses a file with no %0 line, politely", () => {
+    expect(() => parseEnw("hello\nworld", [])).toThrow(/does not contain any EndNote records/i);
+    expect(() => parseEnw("%T Orphan\n%A Someone", [])).toThrow(/%0/);
+  });
+
+  it("refuses a file over 5 MB", () => {
+    expect(() => parseEnw("x".repeat(5 * 1024 * 1024 + 1), [])).toThrow(/larger than 5 MB/i);
+  });
+});

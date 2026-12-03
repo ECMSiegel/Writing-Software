@@ -556,3 +556,151 @@ it("keeps every MY02 field identical through the recovery journal", () => {
   new SaveQueue(() => new Promise(() => {}), j, () => {}).enqueue(full);
   expect(recover(null, j, full.id)).toEqual(full);
 });
+
+// MY21f: a pending or in-flight save belongs to the project it was queued for.
+describe("project switch with an edit pending", () => {
+  const two = () => {
+    const a = twoSections();
+    const b = { ...twoSections(), revision: 7 };
+    return { a, b };
+  };
+  const recorder = (fail?: () => boolean) => {
+    const sent: Change[] = [];
+    const persist = vi.fn(async (c: Change) => {
+      sent.push(c);
+      if (fail?.()) throw Error("disk full");
+    });
+    return { sent, persist };
+  };
+  it("saves an edit queued just before open(B) to A, with A's own base revision", async () => {
+    const { a, b } = two();
+    const { sent, persist } = recorder();
+    const q = new SaveQueue(persist, journal(), () => {});
+    q.open(a.id, a);
+    const typed = edit(a, 0, "late edit");
+    q.enqueue(typed);
+    q.open(b.id, b);
+    await q.flush();
+    expect(sent).toHaveLength(1);
+    expect(sent[0].header.id).toBe(a.id);
+    expect(sent[0].baseRevision).toBe(a.revision);
+    expect(sent[0].entries.map((e) => e.text)).toEqual(["late edit"]);
+  });
+  it("leaves B's first save alone: B's id and B's base revision", async () => {
+    const { a, b } = two();
+    const { sent, persist } = recorder();
+    const q = new SaveQueue(persist, journal(), () => {});
+    q.open(a.id, a);
+    q.enqueue(edit(a, 0, "late edit"));
+    q.open(b.id, b);
+    q.enqueue(edit(b, 1, "in B"));
+    await q.flush();
+    expect(sent.map((c) => c.header.id)).toEqual([a.id, b.id]);
+    expect(sent.map((c) => c.baseRevision)).toEqual([a.revision, b.revision]);
+    expect(sent[1].entries.map((e) => e.text)).toEqual(["in B"]);
+  });
+  it("starts A's save at once when B opens, without waiting for the timer", () => {
+    const { a, b } = two();
+    const { persist } = recorder();
+    const q = new SaveQueue(persist, journal(), () => {});
+    q.open(a.id, a);
+    q.enqueue(edit(a, 0, "late edit"));
+    q.open(b.id, b);
+    expect(persist).toHaveBeenCalledTimes(1);
+    expect(persist.mock.calls[0][0].header.id).toBe(a.id);
+  });
+  it("keeps A's edit, journal and error when A's late save fails", async () => {
+    const { a, b } = two();
+    let fail = true;
+    const { sent, persist } = recorder(() => fail);
+    const j = journal();
+    const status = vi.fn();
+    const q = new SaveQueue(persist, j, status);
+    q.open(a.id, a);
+    q.enqueue(edit(a, 0, "late edit"));
+    q.open(b.id, b);
+    await expect(q.flush()).rejects.toThrow("disk full");
+    expect(status).toHaveBeenLastCalledWith({
+      state: "error",
+      message: "Error: disk full",
+    });
+    expect(j.getItem(journalKey(a.id))).not.toBeNull();
+    fail = false;
+    await q.flush();
+    expect(sent.at(-1)!.header.id).toBe(a.id);
+    expect(sent.at(-1)!.entries.map((e) => e.text)).toContain("late edit");
+    expect(j.map.size).toBe(0);
+  });
+  it("still saves B when A's save is failing", async () => {
+    const { a, b } = two();
+    const { sent, persist } = recorder(
+      () => persist.mock.calls.at(-1)![0].header.id === a.id,
+    );
+    const q = new SaveQueue(persist, journal(), () => {});
+    q.open(a.id, a);
+    q.enqueue(edit(a, 0, "late edit"));
+    q.open(b.id, b);
+    q.enqueue(edit(b, 1, "in B"));
+    await expect(q.flush()).rejects.toThrow("disk full");
+    expect(sent.some((c) => c.header.id === b.id)).toBe(true);
+  });
+  it("handles rapid A-B-A switching: every edit goes to its own project", async () => {
+    const { a, b } = two();
+    const { sent, persist } = recorder();
+    const j = journal();
+    const q = new SaveQueue(persist, j, () => {});
+    q.open(a.id, a);
+    const a1 = edit(a, 0, "a1");
+    q.enqueue(a1);
+    q.open(b.id, b);
+    const b1 = edit(b, 1, "b1");
+    q.enqueue(b1);
+    q.open(a.id, a1);
+    const a2 = edit(a1, 1, "a2");
+    q.enqueue(a2);
+    await q.flush();
+    const byProject = (id: string) => sent.filter((c) => c.header.id === id);
+    expect(byProject(a.id).map((c) => c.header.revision)).toEqual([
+      a1.revision,
+      a2.revision,
+    ]);
+    expect(byProject(a.id).map((c) => c.baseRevision)).toEqual([
+      a.revision,
+      a1.revision,
+    ]);
+    expect(byProject(b.id).map((c) => c.baseRevision)).toEqual([b.revision]);
+    expect(j.map.size).toBe(0);
+  });
+  it("finishes an in-flight save for A when open(B) is called, then the newer A edit", async () => {
+    const { a, b } = two();
+    let release: () => void = () => {};
+    const barrier = new Promise<void>((r) => (release = r));
+    const sent: Change[] = [];
+    const q = new SaveQueue(
+      async (c) => {
+        sent.push(c);
+        if (c.header.revision === a.revision + 1) await barrier;
+      },
+      journal(),
+      () => {},
+    );
+    q.open(a.id, a);
+    const a1 = edit(a, 0, "a1");
+    q.enqueue(a1);
+    const flush = q.flush();
+    const a2 = edit(a1, 0, "a2");
+    q.enqueue(a2);
+    q.open(b.id, b);
+    q.enqueue(edit(b, 1, "in B"));
+    release();
+    await flush;
+    await q.flush();
+    expect(sent.map((c) => [c.header.id, c.header.revision])).toEqual([
+      [a.id, a1.revision],
+      [a.id, a2.revision],
+      [b.id, b.revision + 1],
+    ]);
+    expect(sent[1].baseRevision).toBe(a1.revision);
+    expect(sent[2].baseRevision).toBe(b.revision);
+  });
+});

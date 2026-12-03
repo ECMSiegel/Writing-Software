@@ -1,0 +1,147 @@
+{
+  "id": "T470",
+  "title": "MIY MY45w -- App.tsx wiring for wave 2 (multi-delete, Read contents list, research panel)",
+  "description": "src/App.tsx is held by T396 MY45 this wave, so three wave 2 tasks could not make their small App.tsx edits. After T396 is approved, ONE worker makes them all, as small region edits with the Edit tool (never rewrite the file). Each requesting task leaves the exact lines in its notes file under the heading 'App.tsx lines for the wiring task' (docs/agent-work/2026-12-01-make-it-yours/notes/MY47.md, MY50.md, MY49.md, and MY48.md if it has one): (1) T398 MY47: a bulk delete callback for ProjectSidebar (optional prop onDeleteMany) that takes ONE safety snapshot and gives ONE Undo for the whole selection, through ctx.mutate with undo:true; (2) T401 MY50: pass the project-wide contents list to the Read pane in both paged and continuous layouts; (3) T400 MY49: pass the Project (or what FolderSources needs) to ResearchPanel where it is mounted. Read each requesting task's review notes first and wire only what its reviewer approved. Add no state to App.tsx that an overlay could hold (Decision 4). Checks: tsc; the unit tests and browser specs each requesting task names for the wired behaviour (tests/my-multiselect-sidebar.spec.ts, tests/my-research.spec.ts, the Read specs), through scripts/test-slot.sh; App.tsx line count recorded before and after. Sonnet; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T396"
+  ],
+  "files": [
+    "src/App.tsx",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY45w.md",
+    "src/settings/defs/toc.ts",
+    "tests/my-research.spec.ts",
+    "src/research/useLookup.ts",
+    "tests/my-read-contents.spec.ts",
+    "tests/my-multi-delete.spec.ts",
+    "tests/my-multiselect-sidebar.spec.ts",
+    "tests/research.spec.ts",
+    "src/styles.css",
+    "src/research/FolderSources.tsx",
+    "src/research/ResearchPanel.tsx",
+    "src/research/lookupFlow.ts",
+    "src/research/lookupFlow.test.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-7988",
+  "created_at": "2026-12-02T20:16:20+00:00",
+  "claimed_at": "2026-12-03T01:26:00+00:00",
+  "updated_at": "2026-12-03T01:44:39+00:00",
+  "handoff": {
+    "by": "agent-880e",
+    "at": "2026-12-03T01:25:11+00:00",
+    "text": "Opus re-review 2 2026-12-02: REJECTED, one small required change. Repair 2 works for the lookup: tsc 0; vitest src/research 343 passed; 7 specs 45 passed; probes (T470-rr2-probe, logs T470-rereview2-probe*.log) R3/Projects switch, tab switch with the panel still mounted (stopped), away-and-back via tabs (kept in Alpha, saved copy opens) and via Projects (dropped), close panel + second lookup: no project ever gets another's research, nothing lost. App guard compares the right ids (closure = start project, current = live; rename/revision/split safe). mounted ref ok under StrictMode (reasoned). removeMany, Read wrapper, styles selector unchanged. REQUIRED 1: attachPdfWithDetails (ResearchPanel.tsx, new this wave) awaits pdfDetails and then calls App attachPdf, which reads current.current at call time (App.tsx:714), so the :718 check passes for the wrong project. Probe P7 (log T470-rereview2-probe4.log): Alpha duplicated to 'Alpha copy' (shared source ids), PDF attached in Alpha with the worker delayed, tab to the copy: the copy's source got second.pdf, Alpha none. Fix: src/App.tsx:3533 onAttachPdf={(sourceId, file) => current.current?.id === project.id ? attachPdf(sourceId, file) : Promise.resolve()}; spec in tests/my-research.spec.ts copied from probe2.spec.mjs P7 (copy research unchanged; Alpha has no pdf or second.pdf). Older holes (CitationCard 3417 reproduced as additive leak P4, history preview 2418/2765 + restoreVersion sink, onImportCsl 3531) go to a follow-up task. Full text notes/MY45w.md 'Opus re-review 2, 2026-12-02'."
+  },
+  "review": {
+    "by": "agent-dd93",
+    "at": "2026-12-03T01:44:39+00:00",
+    "verdict": "approved",
+    "note": "Opus re-review 3: APPROVED. A-E correct; P4 and P7 fixed on the repaired build; new specs failed before (T470-repair3-fail.log). restoreVersion id checks cannot refuse a legitimate restore (a version always carries its folder's project id; duplicate/import get new ids and no history). tsc 0; vitest research+history 350 passed; 10 specs 126 passed 0 failed. Rulings: setVersions after await fine (display only, no delete/rename); onInsertImage fine once the follow-up lands. FOLLOW-UP (wave 1, gate-blocking, saved writing): duplicated projects share entry ids and the Writer key is entry.id+epoch (App.tsx:2094), so a tab switch between a project and its copy on the same section reuses the editor with the other project's text; the next key overwrites the section (probe P8, T470-rr2-probe/probe3.spec.mjs). Fix: key={project.id + ':' + entry.id + ':' + editorEpoch}. Details in notes MY45w.md."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T20:16:20+00:00",
+      "agent": "agent-7988",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:38:48+00:00",
+      "agent": "agent-e37e",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:38:48+00:00",
+      "agent": "agent-e37e",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:59:58+00:00",
+      "agent": "agent-e37e",
+      "event": "review requested",
+      "note": "Wired A (Read contents, toc gated), B (project on ResearchPanel, onGoToCitation on ExportMenu and Settings), C (removeMany/onDeleteMany). Slot run: 124 passed, 5 skipped, 0 failed; tsc clean. Saved-copy test left fixme: storage.stagePageCopy requires the source already saved (msg #1838). Continuous Read contents links are default blue. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY45w.md"
+    },
+    {
+      "at": "2026-12-03T00:11:44+00:00",
+      "agent": "agent-f7ce",
+      "event": "rejected",
+      "note": "Opus review 2026-12-02: REJECTED. C multi-delete and B research/export wiring are correct (tsc 0; vitest settings+research 412 passed; 13 specs 103 passed 5 skipped 0 failed; own probes: one snapshot holding unsaved typing, one Undo restores both sections text+order, split both-deleted/left-deleted, Undo refused after a later edit, delete-all, folder tab at 260 px with bare UUID, Settings Go to citation selects the marker). 60 App.tsx lines, region edits only. REQUIRED: (1) Continuous Read Contents (src/App.tsx ~3194-3201): wrap like a section body: <section><div className=\"read-prose\" style={{fontFamily: reader.font, fontSize: reader.size, lineHeight: reader.spacing}}>...ReadDocument contents...</div></section> (existing .manuscript-read section margin gives the space under Export). Plus src/styles.css:962 extend selector to `.writing-surface a, .read-prose a` (text colour, muted underline; no hover rule: .manuscript-read a is deliberately outside the shared hover); coordinator adds src/styles.css to T470 paths. Today: 13 px UI text, browser-default blue underlined links. Also fixes pre-existing default-blue links in continuous section text. (2) tests/my-read-contents.spec.ts: assert link colour equals section text colour (not rgb(0,0,238)) in both layouts and continuous link font-size 18px; shots light/dark at 1440 and 900, plus one captioned image (figcaption unchecked). (3) tests/my-research.spec.ts:235-270 narrows \"Sidebar width\" (left sidebar) instead of \"Resize side panel\": narrow that to 260 and make the damaged sibling blank-titled with a UUID id. Saved-copy bug verified (introduced this wave by T400 order of operations, dormant until T470 passed project): own task, gate-blocking. Full text notes/MY45w.md \"Opus review, 2026-12-02\"."
+    },
+    {
+      "at": "2026-12-03T00:12:42+00:00",
+      "agent": "agent-c6a2",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T00:12:42+00:00",
+      "agent": "agent-c6a2",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T00:44:11+00:00",
+      "agent": "agent-c6a2",
+      "event": "review requested",
+      "note": "Repair 1: continuous Read contents wrapped as section body + .read-prose a selector; my-read-contents asserts link colour/18px with captioned image, shots 1440/900 light/dark; my-research narrows Resize side panel to 260 with blank-titled UUID sibling; FolderSources source-list; saved-copy fix via lookupFlow (add, flush, keep, patch, flush) + onFlush, unit test failed first then 4 passed; saved-copy spec un-fixme'd and passing. tsc clean; vitest research+settings+layoutPrimitives 419 passed; 12 specs 74 passed 1 flake (multiselect:214, passes alone 11/11)."
+    },
+    {
+      "at": "2026-12-03T00:56:29+00:00",
+      "agent": "agent-ef59",
+      "event": "rejected",
+      "note": "Opus re-review 2026-12-02: REJECTED, one required change. Accepted: (1) continuous Read Contents wrapper + selector only (editor link unchanged, probe R2; layoutBudget untouched; shots 1440/900 light/dark right); (2) colour/18px check fails on the old markup (reasoned); caption \"--\" is display only (spec asserts DOM text \"--\"; Futura look), no rewrite; (3) side panel 260 + UUID sibling, source-list indent gone; (5) multiselect:214 not reproduced in 4 runs: flake. tsc 0; vitest 419 passed; 11 specs 73 passed. removeMany untouched (3603 = 3598+5). Saved-copy order is right (no reference before bytes; keep failure keeps source; no flush = no copy); worker lookupFlow-failing.txt is missing (Playwright wiped the output folder), reasoned instead. REQUIRED 1: a stale Research panel writes into the open project. After the panel unmounts, latest.current is frozen, stillThere() is true, and onChange->mutate writes onto current.current. Probe R3: Other [Other book] became [Alpha article] after a slow lookup in Alpha plus a switch to Other (whole research replaced). Fix: src/App.tsx ResearchPanel onChange (~3536) add \"if (current.current?.id !== project.id) return;\" before mutate (as uploadPdf:734); useLookup.ts mounted ref, checked in stillThere and before addSource; spec in tests/my-research.spec.ts from node_modules/.cache/personal-word-beta/T470-rereview-probe/probe2.spec.mjs (fail-first: T470-rereview-probe2.log). addSource half is wave 1 (61b1c1f); patch half is this repair. Full text notes/MY45w.md \"Opus re-review, 2026-12-02\"."
+    },
+    {
+      "at": "2026-12-03T00:57:21+00:00",
+      "agent": "agent-61a4",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T00:57:21+00:00",
+      "agent": "agent-61a4",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T01:08:57+00:00",
+      "agent": "agent-61a4",
+      "event": "review requested",
+      "note": "Repair 2 (Opus): App ResearchPanel onChange returns when current.current?.id !== project.id; lookupFlow alive() step + sameRun, outcomes removed/stopped, second-flush failure stays kept; useLookup mounted ref + project-id binding; ResearchPanel DOI/PDF-detail patches skip when unmounted. Fail-first: new my-research switch spec failed before (Other became ['Alpha article'], note lost), 6 unit tests failed on old flow. Checks: tsc 0; vitest src/research 343 passed; slot e2e 88 passed (9 specs) + rerun 32 passed. Older build 2814f80: same hole (useLookup.ts:18, App.tsx:3312/3195), details in MY45w.md Repair 2. Older unguarded paths listed, not changed: App.tsx:3417, 3531, 2418."
+    },
+    {
+      "at": "2026-12-03T01:25:11+00:00",
+      "agent": "agent-880e",
+      "event": "rejected",
+      "note": "Opus re-review 2 2026-12-02: REJECTED, one small required change. Repair 2 works for the lookup: tsc 0; vitest src/research 343 passed; 7 specs 45 passed; probes (T470-rr2-probe, logs T470-rereview2-probe*.log) R3/Projects switch, tab switch with the panel still mounted (stopped), away-and-back via tabs (kept in Alpha, saved copy opens) and via Projects (dropped), close panel + second lookup: no project ever gets another's research, nothing lost. App guard compares the right ids (closure = start project, current = live; rename/revision/split safe). mounted ref ok under StrictMode (reasoned). removeMany, Read wrapper, styles selector unchanged. REQUIRED 1: attachPdfWithDetails (ResearchPanel.tsx, new this wave) awaits pdfDetails and then calls App attachPdf, which reads current.current at call time (App.tsx:714), so the :718 check passes for the wrong project. Probe P7 (log T470-rereview2-probe4.log): Alpha duplicated to 'Alpha copy' (shared source ids), PDF attached in Alpha with the worker delayed, tab to the copy: the copy's source got second.pdf, Alpha none. Fix: src/App.tsx:3533 onAttachPdf={(sourceId, file) => current.current?.id === project.id ? attachPdf(sourceId, file) : Promise.resolve()}; spec in tests/my-research.spec.ts copied from probe2.spec.mjs P7 (copy research unchanged; Alpha has no pdf or second.pdf). Older holes (CitationCard 3417 reproduced as additive leak P4, history preview 2418/2765 + restoreVersion sink, onImportCsl 3531) go to a follow-up task. Full text notes/MY45w.md 'Opus re-review 2, 2026-12-02'."
+    },
+    {
+      "at": "2026-12-03T01:26:00+00:00",
+      "agent": "agent-1b6a",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T01:26:01+00:00",
+      "agent": "agent-1b6a",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-03T01:35:41+00:00",
+      "agent": "agent-1b6a",
+      "event": "review requested",
+      "note": "Repair 3 (Opus): A onAttachPdf guarded (App.tsx:3541); B CitationCard onChange guarded (:3424); C onOpenVersion (:2421) and sidebar History (:2770) drop late loads, restoreVersion refuses target.id != open id at top (:1580) and before apply (:1600) (version ids match folder by construction: commit writes to dir(h.id), read-only check); D onImportCsl guarded, tagged project.id (:3539); E FragmentLibrary onCopy guarded (:3478); onInsertImage and showVersions/snapshot setVersions listed, not changed. App.tsx 3607->3615. Fail-first: 2 new specs in tests/my-research.spec.ts failed on old code (copy got second.pdf; Other gained Card article), log T470-repair3-fail.log. vitest src/research src/history 350 passed; tsc -b exit 0; slot 16 specs 157 passed 6 skipped 0 failed (T470-repair3.e2e.log). No unit test for the id check (would need moving code); no Zotero/file-import spec (not timeable in preview). Notes: MY45w.md 'Repair 3 (Opus), 2026-12-02'."
+    },
+    {
+      "at": "2026-12-03T01:44:39+00:00",
+      "agent": "agent-dd93",
+      "event": "approved",
+      "note": "Opus re-review 3: APPROVED. A-E correct; P4 and P7 fixed on the repaired build; new specs failed before (T470-repair3-fail.log). restoreVersion id checks cannot refuse a legitimate restore (a version always carries its folder's project id; duplicate/import get new ids and no history). tsc 0; vitest research+history 350 passed; 10 specs 126 passed 0 failed. Rulings: setVersions after await fine (display only, no delete/rename); onInsertImage fine once the follow-up lands. FOLLOW-UP (wave 1, gate-blocking, saved writing): duplicated projects share entry ids and the Writer key is entry.id+epoch (App.tsx:2094), so a tab switch between a project and its copy on the same section reuses the editor with the other project's text; the next key overwrites the section (probe P8, T470-rr2-probe/probe3.spec.mjs). Fix: key={project.id + ':' + entry.id + ':' + editorEpoch}. Details in notes MY45w.md."
+    }
+  ]
+}

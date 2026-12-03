@@ -1,0 +1,46 @@
+/* A custom slider (square, flat, no fill), built like the ruler markers: role=slider on the
+   strip, a 1 px rule for the track, a square thumb. Sizes come from tokens; no spacing rules. */
+.time-slider-control {
+  --edge: var(--space-3);
+  position: relative;
+  inline-size: 100%;
+  touch-action: none;
+  cursor: pointer;
+}
+.time-slider-control[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.5;
+}
+.time-slider-control:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+.time-slider-rail {
+  position: relative;
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+.time-slider-tick {
+  position: absolute;
+  top: 0;
+  inline-size: 0;
+  block-size: var(--space-2);
+  border-left: 1px solid var(--line);
+  transform: translate(-50%, -50%);
+}
+.time-slider-thumb {
+  position: absolute;
+  top: 0;
+  inline-size: var(--space-3);
+  block-size: var(--space-3);
+  background: var(--text);
+  transform: translate(-50%, -50%);
+}
+.time-slider-when {
+  color: var(--muted);
+}
+.time-slider-preview {
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}

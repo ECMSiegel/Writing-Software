@@ -3,7 +3,10 @@ import { Download } from "lucide-react";
 import { Popover, PopoverItem } from "../components/Popover";
 import "./export-menu.css";
 import type { ExportProject } from "./document";
+import { CitationCheckPanel } from "../research/CitationCheckPanel";
+import type { CitationCheckIssue } from "../research/citationCheck";
 import {
+  citationIssuesForExport,
   exportProject,
   exportFormatLabel,
   type ExportFormat,
@@ -27,6 +30,7 @@ export function ExportMenu({
   onError,
   onExportSettings,
   onExportComplete,
+  onGoToCitation,
 }: {
   project: ExportProject;
   open: boolean;
@@ -35,10 +39,13 @@ export function ExportMenu({
   onError: (message: string) => void;
   onExportSettings: () => void;
   onExportComplete: () => Promise<void>;
+  onGoToCitation?: (issue: CitationCheckIssue) => void;
 }) {
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
+  const [citationIssues, setCitationIssues] = useState<CitationCheckIssue[]>([]);
+  const [pendingFormat, setPendingFormat] = useState<ExportFormat | null>(null);
 
   const items = () =>
     [...(menu.current?.querySelectorAll<HTMLElement>("[data-popover-item]") ?? [])];
@@ -61,6 +68,40 @@ export function ExportMenu({
     setBusy(true);
     try {
       await run();
+    } catch (e) {
+      onError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runExport = async (format: ExportFormat) => {
+    const result = await exportProject(project, format);
+    onNotice(
+      result === "saved"
+        ? `${exportFormatLabel[format]} exported.`
+        : "Export canceled.",
+    );
+  };
+
+  const chooseExport = async (format: ExportFormat) => {
+    const issues = citationIssuesForExport(project);
+    if (issues.length) {
+      setPendingFormat(format);
+      setCitationIssues(issues);
+      return;
+    }
+    await runExport(format);
+  };
+
+  const exportAnyway = async () => {
+    if (!pendingFormat) return;
+    const format = pendingFormat;
+    setPendingFormat(null);
+    setCitationIssues([]);
+    setBusy(true);
+    try {
+      await runExport(format);
     } catch (e) {
       onError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -121,12 +162,7 @@ export function ExportMenu({
               role="menuitem"
               onClick={() =>
                 void choose(async () => {
-                  const result = await exportProject(project, format);
-                  onNotice(
-                    result === "saved"
-                      ? `${exportFormatLabel[format]} exported.`
-                      : "Export canceled.",
-                  );
+                  await chooseExport(format);
                 })
               }
             >
@@ -150,6 +186,21 @@ export function ExportMenu({
             Complete project (.json)
           </PopoverItem>
       </Popover>
+      {citationIssues.length > 0 && pendingFormat && (
+        <CitationCheckPanel
+          issues={citationIssues}
+          onGo={onGoToCitation ? (issue) => {
+            setPendingFormat(null);
+            setCitationIssues([]);
+            onGoToCitation(issue);
+          } : undefined}
+          onExportAnyway={() => void exportAnyway()}
+          onCancel={() => {
+            setPendingFormat(null);
+            setCitationIssues([]);
+          }}
+        />
+      )}
     </span>
   );
 }

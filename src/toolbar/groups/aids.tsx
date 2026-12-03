@@ -1,5 +1,5 @@
 import { Focus, SpellCheck } from "lucide-react";
-import { ProseIssues } from "../../components/ProseIssues";
+import { ProsePanel } from "../../components/ProseIssues";
 import { defineToolbarGroup } from "../core";
 
 defineToolbarGroup({
@@ -32,7 +32,8 @@ defineToolbarGroup({
                 onChange={() => onToggleProseCheck?.()}
               />
             </label>
-            <ProseIssues
+            <ProsePanel
+              editor={editor}
               issues={proseIssues.filter(
                 (issue) => !dismissedIssues.has(issue.id ?? ""),
               )}

@@ -13,12 +13,13 @@ import { createEndnoteBlocks } from "../document/notes";
 import { tocEntries } from "../document/toc";
 import type { PdfFontFamily } from "../fonts";
 import { defaultFontSource, type ExportFontSource } from "../fontSource";
-import { pageLabel } from "../pageLabel";
+import { pageFooter, pageLabel, pageNumberingOf, romanNumeral } from "../pageLabel";
+import { frontMatterBlockCount } from "../frontMatter";
 import { loadFonts, pdfTypefaceVerdict, withDocumentFont, type PdfFontBytes } from "./fonts";
 import { customTypeface } from "../../editor/documentFont";
 import { paginate, type Line } from "./geometry";
 import { embedImages } from "./images";
-import { drawPageLabel } from "./labels";
+import { drawFooterText, drawPageLabel } from "./labels";
 import { createNotes, noteParagraphs } from "./notes";
 import { createBlockLines } from "./tables";
 import { createText } from "./text";
@@ -105,10 +106,14 @@ export async function exportPdf(
     ...(entries.length ? contentsRuns(entries, segment) : []),
   ];
   const headerText = (s.pageHeaderText ?? "").trim();
+  // Footer text, "page 3 of 12" and roman numerals (settings off: none of this changes).
+  const numbering = pageNumberingOf(project);
+  const frontBlocks = frontMatterBlockCount(project, assets);
+  const rich = !!headerText || !!numbering.footerText || numbering.style === "n-of-total" || frontBlocks > 0;
   // Header text goes through the same shard selection as body text; its glyphs
   // (plus digits, space and "...") are embedded up front. Number-only labels skip this.
-  const headerRuns = headerText
-    ? segment({ text: headerText + " 0123456789..." }, false)
+  const headerRuns = rich
+    ? segment({ text: [headerText, numbering.footerText, "page of ivxlcdm 0123456789..."].filter(Boolean).join(" ") }, false)
     : [];
   await embedUsed([...allRuns, ...headerRuns]);
   const { width: paperWidth, height: paperHeight } = paperPt(
@@ -132,12 +137,18 @@ export async function exportPdf(
     marker,
     segment,
   );
-  const lines: (Line | "break")[] = [];
+  let lines: (Line | "break")[] = [];
   // The first line of each heading that the contents lists, and where the contents go: after the Chicago title page, or after the title line.
   const headLines: Line[] = [];
   let insertAt = 0;
+  // The first line of the section where the body starts: front pages are the pages before it.
+  let bodyHead: Line | undefined;
   blocks.forEach((b, i) => {
     const made = blockLines(b);
+    if (frontBlocks > 0 && i === frontBlocks) {
+      lines.push("break");
+      bodyHead = made.find((l): l is Line => l !== "break");
+    }
     if (entries.length && tocEntries([b]).length) headLines.push(made[0] as Line);
     lines.push(...made);
     if (b.kind === "pageBreak" && project.templateId === "chicago" && !insertAt) insertAt = lines.length;
@@ -165,13 +176,29 @@ export async function exportPdf(
       }
     }
   }
-  const { noteHeight, drawNotes } = createNotes(d.notes, wrap, segment, font, leftMargin, bottomMargin);
+  const { noteHeight, drawNotes, expandLines } = createNotes(d.notes, wrap, segment, font, leftMargin, bottomMargin);
+  // A note taller than a page is cut into pieces (MY52); the lines are expanded once, before every paginate call.
+  // A line with such a note is copied, so the contents point and the heading lines are found again by their runs.
+  const sameLine = (a: Line, b: Line) => a === b || a.runs === b.runs;
+  const insertMark: Line = { runs: [], height: 0, notes: [] };
+  if (entries.length) lines.splice(insertAt, 0, insertMark);
+  lines = expandLines(lines, height) as typeof lines;
+  if (entries.length) {
+    insertAt = lines.indexOf(insertMark);
+    lines = lines.filter((l) => l !== insertMark);
+  }
   let pages = paginate(lines, noteHeight, height);
+  const frontPagesIn = (laid: { lines: Line[] }[]) =>
+    bodyHead ? Math.max(0, laid.findIndex((p) => p.lines.some((l) => sameLine(l, bodyHead!)))) : 0;
   if (entries.length) {
     // The contents sit in front of later pages, so their numbers come from the final layout: lay out with the
     // numbers known so far, read where each heading landed, and repeat (three passes at most; the contents
     // always take the same room whatever the numbers, so the second pass already agrees).
-    const label = (page: number) => (project.templateId === "chicago" ? (page ? String(page) : "") : String(page + 1));
+    const label = (page: number, laidOut: { lines: Line[] }[]) => {
+      const front = frontPagesIn(laidOut);
+      if (front) return page < front ? romanNumeral(page + 1) : String(page - front + 1);
+      return project.templateId === "chicago" ? (page ? String(page) : "") : String(page + 1);
+    };
     const place = (numbers: string[]) =>
       paginate(
         [
@@ -186,13 +213,14 @@ export async function exportPdf(
     let numbers = headLines.map(() => "0");
     pages = place(numbers);
     for (let pass = 0; pass < 3; pass++) {
-      const next = headLines.map((h) => label(pages.findIndex((p) => p.lines.includes(h))));
+      const next = headLines.map((h) => label(pages.findIndex((p) => p.lines.some((l) => sameLine(l, h))), pages));
       if (next.join("|") === numbers.join("|")) break;
       numbers = next;
       pages = place(numbers);
     }
   }
   const drawImage = await embedImages(pdf, blocks);
+  const frontPages = frontPagesIn(pages);
   pages.forEach((p, index) => {
     const page = pdf.addPage([paperWidth, paperHeight]);
     let y = paperHeight - topMargin - size;
@@ -231,9 +259,17 @@ export async function exportPdf(
       y -= line.height;
     }
     if (p.notes.length) drawNotes(page, p.notes);
-    const pageText = pageLabel(s, project.templateId, index);
+    const pageText = pageLabel(s, project.templateId, index, { style: numbering.style, frontPages, total: pages.length });
+    const footerText = pageFooter(s, project.templateId, index, numbering.footerText);
+    if (footerText !== null)
+      drawFooterText(page, footerText, s, paperWidth, {
+        top: topMargin,
+        right: rightMargin,
+        bottom: bottomMargin,
+        left: leftMargin,
+      }, segment, font);
     if (pageText !== null)
-      drawPageLabel(page, pageText, s, headerText, paperWidth, paperHeight, {
+      drawPageLabel(page, pageText, s, rich, paperWidth, paperHeight, {
         top: topMargin,
         right: rightMargin,
         bottom: bottomMargin,

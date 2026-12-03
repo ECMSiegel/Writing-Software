@@ -1,12 +1,58 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { setDesktopForTesting } from "../storage";
+import { newProject } from "../model";
 import { searchProjects, seedPreviewSearch } from "../native/search";
-import { groupSearchResults } from "./SearchResults";
+import { groupSearchResults, searchPending } from "./SearchResults";
+
+const localStorageDescriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
 
 describe("project search preview", () => {
+  it("is pending only while the typed query differs from the searched one or its search is running", () => {
+    // Typed a letter: pending until the debounce catches up.
+    expect(searchPending("needles", "needle", false)).toBe(true);
+    // Deleted it again before the debounce fired and the search for "needle" had finished: results show.
+    expect(searchPending("needle", "needle", false)).toBe(false);
+    expect(searchPending(" needle ", "needle", false)).toBe(false);
+    // Back on a query whose search is still running: still pending.
+    expect(searchPending("needle", "needle", true)).toBe(true);
+  });
+
   afterEach(() => {
     seedPreviewSearch([]);
     setDesktopForTesting(false);
+    if (localStorageDescriptor) Object.defineProperty(globalThis, "localStorage", localStorageDescriptor);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  });
+
+  it("searches section text in the isolated browser project store", async () => {
+    setDesktopForTesting(false);
+    seedPreviewSearch([]);
+    const values = new Map<string, string>();
+    const fake: Record<string, unknown> = {};
+    Object.assign(fake, {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        values.set(key, String(value));
+        Object.defineProperty(fake, key, { value: String(value), configurable: true, enumerable: true });
+      },
+      removeItem: (key: string) => values.delete(key),
+      clear: () => values.clear(),
+      key: (index: number) => [...values.keys()][index] ?? null,
+      get length() { return values.size; },
+    });
+    const browserStorage = fake as unknown as Storage;
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: browserStorage });
+    const project = newProject("Title without the query");
+    project.entries[0].text = "needle in the manuscript";
+    project.entries[0].content = {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: project.entries[0].text }] }],
+    };
+    browserStorage.setItem(`folio.preview.project.${project.id}`, JSON.stringify(project));
+
+    await expect(searchProjects("needle", 10)).resolves.toMatchObject([
+      { projectTitle: project.title, entryTitle: "Opening", offset: 0, snippet: "needle in the manuscript" },
+    ]);
   });
 
   it("matches a whole phrase without case sensitivity and uses UTF-16 offsets", async () => {

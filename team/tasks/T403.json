@@ -2,7 +2,7 @@
   "id": "T403",
   "title": "MIY MY52 -- Long footnotes continue onto the next PDF page",
   "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY52 (wave 2). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY52.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
-  "status": "available",
+  "status": "done",
   "owner": null,
   "priority": 2,
   "depends_on": [
@@ -11,21 +11,51 @@
   ],
   "files": [
     "src/export/pdf/notes.split.test.ts",
-    "src/export/pdf/notes.ts"
+    "src/export/pdf/notes.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY52.md"
   ],
   "review_required": true,
   "created_by": "agent-2c8c",
   "created_at": "2026-12-01T09:14:51+00:00",
-  "claimed_at": null,
-  "updated_at": "2026-12-01T09:14:51+00:00",
+  "claimed_at": "2026-12-02T20:25:49+00:00",
+  "updated_at": "2026-12-02T20:51:44+00:00",
   "handoff": null,
-  "review": null,
+  "review": {
+    "by": "agent-340c",
+    "at": "2026-12-02T20:51:44+00:00",
+    "verdict": "approved",
+    "note": "APPROVE (Opus). Split keeps every note line once and in order; later citations of a split note dropped; one-pass expansion, paginate unchanged, no layout loop; carrier-only pages are real pages so page X of Y is right. vitest src/export 301 passed, tsc clean; notes that fit unchanged (existing too-long tests still pass, >3 pages). Rulings: split only notes that cannot fit on a page ACCEPT (keeps today's output); previous page may end early ACCEPT for this wave (follow-up: split inside paginate in geometry.ts); error in geometry.ts ACCEPT. Wiring already in src/export/pdf/index.ts:179-190 by T402 (handles insertAt + heading lookup); verify in T402's review and add an exportPdf test with a 900-word note (document.test.ts near 355). Follow-ups: notes.ts expandLines piece 1 ignores other notes on the same line (still throws); guard first<2. Notes in notes/MY52.md."
+  },
   "log": [
     {
       "at": "2026-12-01T09:14:51+00:00",
       "agent": "agent-2c8c",
       "event": "created",
       "note": ""
+    },
+    {
+      "at": "2026-12-02T20:25:49+00:00",
+      "agent": "agent-3364",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:25:57+00:00",
+      "agent": "agent-3364",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:42:27+00:00",
+      "agent": "agent-3364",
+      "event": "review requested",
+      "note": "notes.ts: createNotes now returns expandLines(lines,height): a note taller than a page is split into pieces (>=2 lines each, max 3 pages) on carrier lines; notes that fit are untouched. notes.split.test.ts 8 tests pass (fail-first: paginate alone throws 'too long' on 900-word note); src/export/pdf/notes* 9 pass; full src/export: 298 pass, 3 fail all in pageFooterExport.test.ts (T402). Not reachable from export until index.ts lines (see MY52.md) land. tsc errors only in other tasks' files. Plan differences in notes."
+    },
+    {
+      "at": "2026-12-02T20:51:44+00:00",
+      "agent": "agent-340c",
+      "event": "approved",
+      "note": "APPROVE (Opus). Split keeps every note line once and in order; later citations of a split note dropped; one-pass expansion, paginate unchanged, no layout loop; carrier-only pages are real pages so page X of Y is right. vitest src/export 301 passed, tsc clean; notes that fit unchanged (existing too-long tests still pass, >3 pages). Rulings: split only notes that cannot fit on a page ACCEPT (keeps today's output); previous page may end early ACCEPT for this wave (follow-up: split inside paginate in geometry.ts); error in geometry.ts ACCEPT. Wiring already in src/export/pdf/index.ts:179-190 by T402 (handles insertAt + heading lookup); verify in T402's review and add an exportPdf test with a 900-word note (document.test.ts near 355). Follow-ups: notes.ts expandLines piece 1 ignores other notes on the same line (still throws); guard first<2. Notes in notes/MY52.md."
     }
   ]
 }

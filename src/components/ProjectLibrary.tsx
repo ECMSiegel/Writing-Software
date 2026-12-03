@@ -8,8 +8,9 @@ import { ModalFrame } from "../app/ProjectDialogs";
 import { DropTarget, type DropItem } from "./DropTarget";
 import { Popover, PopoverItem } from "./Popover";
 import { play } from "../motion";
-import { getAction } from "../actions/registry";
+import { getAction, runAction } from "../actions/registry";
 import Notice from "./Notice";
+import { useOptionalAppContext } from "../actions/context";
 import {
   LIBRARY_SORTS,
   liveView,
@@ -49,6 +50,10 @@ import { columnMenuItems, toggleColumn } from "../library/columnMenu";
 import { moveColumn } from "../library/columnOrder";
 import { addProperty, removeProperty, setValue, type PropertyDef } from "../library/properties";
 import { PropertyEditor } from "../library/PropertyEditor";
+import { SearchResults } from "../library/SearchResults";
+import { Peek } from "../library/Peek";
+import { listTrash } from "../native/trash";
+import { requestFind } from "../editor/find";
 import { dropPins, stalePins } from "../library/pins";
 import { useLibrary } from "../library/useLibrary";
 import { useLibraryDrag, type DragRowInfo } from "../library/useLibraryDrag";
@@ -104,6 +109,7 @@ export function ProjectLibrary({
   /** Raised each time Settings is asked for while no project is open (Cmd+comma, the palette). */
   settingsRequest?: number;
 }) {
+  const appContext = useOptionalAppContext();
   const [prefs, setPrefs] = useState<LibraryPreferences>(() =>
     readLibraryPreferences(window.localStorage),
   );
@@ -128,6 +134,8 @@ export function ProjectLibrary({
     seenSettingsRequest.current = settingsRequest;
   }, [settingsRequest]);
   const [query, setQuery] = useState("");
+  const [trashCount, setTrashCount] = useState<number | null>(null);
+  const [peek, setPeek] = useState<{ projectId: string; anchor: DOMRect } | null>(null);
   const createButton = useRef<HTMLButtonElement>(null);
   const createPanel = useRef<HTMLDivElement>(null);
   const writingInput = useRef<HTMLInputElement>(null);
@@ -142,6 +150,23 @@ export function ProjectLibrary({
     ["screenplay", "Screenplay"],
   ];
   const needle = query.trim().toLocaleLowerCase();
+
+  useEffect(() => {
+    let current = true;
+    const refresh = () => {
+      void listTrash().then((items) => {
+        if (current) setTrashCount(items.length);
+      }).catch(() => {
+        if (current) setTrashCount(null);
+      });
+    };
+    refresh();
+    window.addEventListener("personal-word:trash-changed", refresh);
+    return () => {
+      current = false;
+      window.removeEventListener("personal-word:trash-changed", refresh);
+    };
+  }, [projects]);
 
   // Folders (FB4). Until the library has been read, and for good if the read failed, every
   // project shows at the top level and nothing about folders can be changed.
@@ -199,6 +224,14 @@ export function ProjectLibrary({
     },
     onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
       if (e.target instanceof HTMLInputElement) return;
+      if (e.key === " " && !e.repeat && e.target instanceof HTMLElement && e.target.closest(".outline-open")) {
+        e.preventDefault();
+        e.stopPropagation();
+        const row = e.currentTarget.closest<HTMLElement>("[data-project-id]");
+        const projectId = row?.dataset.projectId;
+        if (projectId) setPeek({ projectId, anchor: e.target.closest(".outline-open")!.getBoundingClientRect() });
+        return;
+      }
       const dir = keyboardMove(e);
       if (dir) {
         e.preventDefault();
@@ -976,6 +1009,38 @@ export function ProjectLibrary({
         )}
       </Outline>
       </DropTarget>
+      {needle && (
+        <section className="library-text-search stack gap-3" aria-label="In the text">
+          <h2 className="eyebrow">In the text</h2>
+          <SearchResults
+            query={query}
+            onOpen={(resultProjectId, entryId) => {
+              const open = appContext?.app.openProjectLink;
+              if (open) {
+                void open(resultProjectId, entryId).then(() => {
+                  requestFind(entryId, query);
+                });
+              } else onOpen(resultProjectId);
+            }}
+          />
+        </section>
+      )}
+      {trashCount !== null && trashCount > 0 && (
+        <div className="library-trash-row row">
+          <button type="button" className="text-action" onClick={() => { if (appContext) runAction("projects.showTrash", appContext); }}>
+            Trash ({trashCount})
+          </button>
+        </div>
+      )}
+      {peek && <Peek
+        projectId={peek.projectId}
+        anchor={peek.anchor}
+        onClose={() => {
+          const id = peek.projectId;
+          setPeek(null);
+          requestAnimationFrame(() => tree.current?.querySelector<HTMLElement>(projectFocus(id))?.focus({ preventScroll: true }));
+        }}
+      />}
       <div className="visually-hidden" role="status" aria-live="polite">
         {announcement}
       </div>

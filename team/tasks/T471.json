@@ -1,0 +1,114 @@
+{
+  "id": "T471",
+  "title": "MIY MY45b -- History time slider: custom-built, square and flat",
+  "description": "Owner answer 2026-12-02 (27), by button. Replace the built-in <input type=range> in src/history/TimeSlider.tsx with a custom slider built like the ruler markers (read how src/editor ruler and side-ruler markers do pointer drag and keyboard): an element with role=slider, aria-valuemin/max/now and aria-valuetext naming the save's date and time, the same accessible name the spec uses; a thin square track drawn as a 1 px --line rule, NO fill left of the thumb, a square thumb in the text colour, 24 by 24 px hit area; Left/Right (and Up/Down) step one save, Home/End go to oldest/newest, PageUp/PageDown step five; pointer drag and click on the track snap to the nearest save (use nearestVersion or index maths, unit-tested); focus-visible shows the shared focus ring and is not clipped; no hover fill or scale of its own (interface checklist, Decision 11); Reduce Motion respected (no transitions needed). Behaviour unchanged: loading stays debounced 150 ms with newest-request-wins, sliding only reads and never changes the open project, Restore this is untouched. Sizing must come from layout primitives and tokens (.slot, existing ruler or track tokens): src/history/history.css stays at 0 in src/layoutBudget.json; if that is impossible, stop and message the coordinator with the exact declaration needed (a budget exception is the owner's call). Tests first, seen failing: unit tests for value/keyboard/snap maths; tests/my-history.spec.ts updated to drive the custom slider by keyboard and by pointer and to assert the editor text is unchanged while sliding; tests/revisions.spec.ts green. Light and dark screenshots at two widths. Chromium only: list what the owner should look at in the Mac app. Sonnet; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T396"
+  ],
+  "files": [
+    "src/history/TimeSlider.tsx",
+    "src/history/history.css",
+    "src/history/timeSlider.test.ts",
+    "tests/my-history.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY45b.md"
+  ],
+  "review_required": true,
+  "created_by": "agent-7988",
+  "created_at": "2026-12-02T20:29:39+00:00",
+  "claimed_at": "2026-12-02T23:22:20+00:00",
+  "updated_at": "2026-12-02T23:28:15+00:00",
+  "handoff": {
+    "by": "agent-79d7",
+    "at": "2026-12-02T23:17:33+00:00",
+    "text": "Opus re-review 2026-12-02: REJECTED, one change. Repair done as asked (row primitive, in-flow rail, block-size/inset/top deleted, budget 0, aria-labelledby, lostpointercapture); 32 px strip ACCEPTED. But .versions sets --edge: 0px (src/styles.css:1194) so .row adds no inline padding: at the first/last save the 12 px thumb is centred on the strip edge, half outside the strip and covering the focus ring (t471-shots history-focus-light right end, history-dark left end). Required: 1. src/history/history.css .time-slider-control add '--edge: var(--space-3);' (token read by .row, as command-palette.css:9; not counted), retake the five shots, confirm the thumb sits wholly inside the ring at both ends in light and dark; change nothing else. Details in notes/MY45b.md."
+  },
+  "review": {
+    "by": "agent-2554",
+    "at": "2026-12-02T23:28:15+00:00",
+    "verdict": "approved",
+    "note": "Re-review 2: approved. Only change is --edge: var(--space-3) on .time-slider-control; budget 0; vitest 10 passed; tsc 0; slot run my-history+revisions 6 passed; new thumb-inside check shown to fail first; five shots: thumb inside focus ring at both ends, ticks aligned; padding click clamps to end save."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T20:29:39+00:00",
+      "agent": "agent-7988",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:55:48+00:00",
+      "agent": "agent-be14",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:55:51+00:00",
+      "agent": "agent-be14",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:25:40+00:00",
+      "agent": "agent-be14",
+      "event": "review requested",
+      "note": "Custom role=slider replaces native range input; 1px --line rule, 12px square --text thumb, ticks, focus ring, keys+pointer with capture; failedId cleared on new load. vitest src/history+layoutPrimitives 10 passed; slot run 6 passed (15.1s); history.css stays 0. No plan differences."
+    },
+    {
+      "at": "2026-12-02T21:40:14+00:00",
+      "agent": "agent-a24e",
+      "event": "rejected",
+      "note": "Opus review 2026-12-02. Behaviour, keys, pointer, aria, one/zero saves, debounce/newest-wins, read-only sliding, Restore snapshot all good; tsc clean, vitest pass, slot run my-history+revisions 6 passed; shots square/flat/no fill, focus ring unclipped. Ruling: thumb/tick sizes are mark sizes (ok); block-size on .time-slider-control and inset on .time-slider-rail are layout height/inset dodging the spacing rule. Required: 1) src/history/TimeSlider.tsx + history.css: put the .row primitive on the strip, make the rail an in-flow flex:1 child with the 1px border-top, delete block-size from .time-slider-control and inset/top from .time-slider-rail; keep history.css at 0; retake shots; if .row cannot do it, message the coordinator with the exact declaration for the owner. Notes: unused id time-slider-caption; no lostpointercapture handler. Full review in notes/MY45b.md."
+    },
+    {
+      "at": "2026-12-02T21:41:45+00:00",
+      "agent": "agent-15f9",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:41:48+00:00",
+      "agent": "agent-15f9",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:44:51+00:00",
+      "agent": "agent-15f9",
+      "event": "review requested",
+      "note": "Repair 1 (Opus review 2026-12-02) done: .row on the strip, rail is flex:1 in-flow with border-top, block-size and inset/top deleted, caption id used via aria-labelledby, lostpointercapture handler added. history.css stays 0. tsc -b exit 0; vitest history+layoutPrimitives 10 passed; slot 1 my-history+revisions 6 passed (log T471-repair.log). Shots retaken in t471-shots/ and looked at. Plan difference: strip min-height is --row-height (32px) not 24px. Not checked: WebKit focus ring on mouse click."
+    },
+    {
+      "at": "2026-12-02T23:17:33+00:00",
+      "agent": "agent-79d7",
+      "event": "rejected",
+      "note": "Opus re-review 2026-12-02: REJECTED, one change. Repair done as asked (row primitive, in-flow rail, block-size/inset/top deleted, budget 0, aria-labelledby, lostpointercapture); 32 px strip ACCEPTED. But .versions sets --edge: 0px (src/styles.css:1194) so .row adds no inline padding: at the first/last save the 12 px thumb is centred on the strip edge, half outside the strip and covering the focus ring (t471-shots history-focus-light right end, history-dark left end). Required: 1. src/history/history.css .time-slider-control add '--edge: var(--space-3);' (token read by .row, as command-palette.css:9; not counted), retake the five shots, confirm the thumb sits wholly inside the ring at both ends in light and dark; change nothing else. Details in notes/MY45b.md."
+    },
+    {
+      "at": "2026-12-02T23:22:20+00:00",
+      "agent": "agent-aca8",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:22:21+00:00",
+      "agent": "agent-aca8",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:25:47+00:00",
+      "agent": "agent-aca8",
+      "event": "review requested",
+      "note": "Repair 2: history.css .time-slider-control gets --edge: var(--space-3) (only CSS change; budget 0, layoutPrimitives+history vitest 10 passed). indexFromPointer uses the rail's own rect, so inset ends still map to first/last save: no code change. my-history.spec.ts asserts the thumb box is inside the strip box at Home and End: failed before the line (line 53 Received false, T471-repair2-fail.log), passes after: slot my-history+revisions 6 passed (T471-repair2.log). tsc -b exit 0. Five shots retaken and looked at: thumb wholly inside the ring at both ends, light and dark. Wrong sentence in notes corrected."
+    },
+    {
+      "at": "2026-12-02T23:28:15+00:00",
+      "agent": "agent-2554",
+      "event": "approved",
+      "note": "Re-review 2: approved. Only change is --edge: var(--space-3) on .time-slider-control; budget 0; vitest 10 passed; tsc 0; slot run my-history+revisions 6 passed; new thumb-inside check shown to fail first; five shots: thumb inside focus ring at both ends, ticks aligned; padding click clamps to end save."
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import type { Project } from "../model";
 import { useLookup } from "./useLookup";
 import { Cite, Field, Preview } from "./Cite";
 import { firstWords, kindLabels, sourceSummary, addCitation, addManualSource, patchResearchNote, patchSource as patchSourceData, patchFootnote as patchFootnoteData, removeSource } from "./citationActions";
@@ -17,6 +18,14 @@ import type { BibliographyItem } from "./bibliography";
 import { SourceForm, acceptPdf } from "./SourceForm";
 import { parseCslJson, type CslImportResult } from "./cslImport";
 import { parseBibtex } from "./bibtexImport";
+import { parseRis } from "./risImport";
+import { parseEndnoteXml } from "./endnoteImport";
+import { parseEnw } from "./enwImport";
+import { lookupIdentifier } from "./lookup";
+import { pdfDetails } from "./pdfDetails";
+// The explicit .tsx keeps this from resolving to the lower-case helper folderSources.ts beside it (same as Outline.tsx in ProjectLibrary.tsx).
+import { FolderSources } from "./FolderSources.tsx";
+import { PageCopyView } from "./PageCopyView";
 import { fetchAllZoteroItems, previewZoteroChanges } from "./zotero";
 import { CaptureQuote } from "./CaptureQuote";
 import { MAX_MANUSCRIPT_BYTES } from "../import/manuscript";
@@ -34,7 +43,7 @@ import "../components/scroll-fade.css";
 import { watchScrollFade } from "../components/scrollFade";
 import { readCollapsed, writeCollapsed, type ResearchCollapseState } from "./collapsePreferences";
 
-export type ResearchTab = "sources" | "notes";
+export type ResearchTab = "sources" | "notes" | "folder";
 const emptyResearchData: ResearchData = { sources: [], notes: [], footnotes: [] };
 const ZOTERO_HINT = "In Zotero, enable the local API in Settings > Advanced before refreshing.";
 
@@ -65,8 +74,10 @@ export function ResearchPanel({
   onOpenPdf,
   footnoteLocations,
   onGoToFootnote,
+  onFlush,
   onDeleteTextOnlyFootnote,
   onReorderSources,
+  project,
 }: {
   data?: ResearchData;
   onChange: (data: ResearchData) => void;
@@ -87,9 +98,13 @@ export function ResearchPanel({
   onOpenPdf?: (sourceId: string) => void;
   footnoteLocations?: ReadonlyMap<string, { entryId: string; title: string }>;
   onGoToFootnote?: (footnoteId: string) => void;
+  /** Waits until the project is saved (the save queue's flush); a website's page copy is only kept after that. */
+  onFlush?: () => Promise<void>;
   /** Asks, then deletes a text-only footnote with its marker in the document. */
   onDeleteTextOnlyFootnote?: (footnoteId: string) => void;
   onReorderSources?: (id: string, toIndex: number) => void;
+  /** Supplied by the app when this panel can show read-only sibling sources and saved page copies. */
+  project?: Project;
 }) {
   const [tab, setTab] = useState<ResearchTab>(
     initialTab === "notes" ? "notes" : "sources",
@@ -102,6 +117,8 @@ export function ResearchPanel({
     }
   });
   const [openId, setOpenId] = useState<string | null>(null);
+  const [savedCopySourceId, setSavedCopySourceId] = useState<string | null>(null);
+  const [doiOffer, setDoiOffer] = useState<{ sourceId: string; doi: string; text: string } | null>(null);
   const [pendingFocus, setPendingFocus] = useState<string | null>(null);
   const [captureSourceId, setCaptureSourceId] = useState<string | undefined>();
   const [capturingQuote, setCapturingQuote] = useState(false);
@@ -133,7 +150,7 @@ export function ResearchPanel({
       if (source) onReorderSources?.(source.id, to);
     },
   });
-  const lookup = useLookup(latest, onChange);
+  const lookup = useLookup(latest, onChange, project?.id, onFlush);
   const { input, setInput, busy, status, notify, run: runLookup } = lookup;
 
   useEffect(() => {
@@ -218,6 +235,60 @@ export function ResearchPanel({
   const lookupSource = async () => {
     const id = await runLookup();
     if (id) setOpenId(id);
+  };
+
+  const attachPdfWithDetails = async (sourceId: string, file: File) => {
+    let details: Awaited<ReturnType<typeof pdfDetails>> = {};
+    try {
+      details = await pdfDetails(new Uint8Array(await file.arrayBuffer()));
+    } catch {
+      // Attaching a readable PDF does not depend on optional metadata being readable.
+    }
+    const source = latest.current.sources.find((item) => item.id === sourceId);
+    if (!source) {
+      await onAttachPdf?.(sourceId, file);
+      return;
+    }
+    const patch: Partial<Source> = {};
+    if (!source.title.trim() && details.title) patch.title = details.title;
+    if (!source.authors.some((author) => author.trim()) && details.authors?.length)
+      patch.authors = details.authors;
+    if (!source.doi && details.doi) {
+      patch.doi = details.doi;
+    }
+    // pdfDetails deliberately reads a publication date, never the file creation date.
+    if (!source.year && details.year) patch.year = details.year;
+    // A panel that closed while the PDF was read holds an old copy of the research: it writes nothing.
+    if (Object.keys(patch).length && lookup.mounted.current) {
+      onChange(patchSourceData(latest.current, sourceId, patch));
+      const text = details.doi
+        ? "PDF details added. Review them or look up the DOI to fill empty fields."
+        : "PDF details added. Review them before citing.";
+      notify(text);
+      setDoiOffer(details.doi ? { sourceId, doi: details.doi, text } : null);
+    }
+    // Apply source metadata first so the app's async attachment mutation builds on it.
+    await onAttachPdf?.(sourceId, file);
+  };
+
+  const lookupDoiForSource = async (offer: { sourceId: string; doi: string }) => {
+    setDoiOffer(null);
+    notify("Looking up...");
+    try {
+      const found = (await lookupIdentifier(offer.doi)).source;
+      const source = latest.current.sources.find((item) => item.id === offer.sourceId);
+      if (!source || !lookup.mounted.current) return;
+      // Only fields that are still empty: whatever the user typed or the PDF supplied stays.
+      const patch: Partial<Source> = {};
+      for (const key of ["title", "publisher", "year", "journal", "volume", "issue", "pages", "url", "container", "publishedDate", "lookupNote"] as const) {
+        if (!source[key]?.toString().trim() && found[key]) patch[key] = found[key];
+      }
+      if (!source.authors.some((author) => author.trim()) && found.authors.length) patch.authors = found.authors;
+      if (Object.keys(patch).length) onChange(patchSourceData(latest.current, offer.sourceId, patch));
+      notify(Object.keys(patch).length ? "Filled the empty fields -- review the details" : "Nothing new to fill -- every field already has a value");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Lookup failed", true);
+    }
   };
 
   const addManual = () => {
@@ -373,7 +444,7 @@ export function ResearchPanel({
     const quotes = data.notes.filter((n) => n.sourceId === source.id);
     return (
       <div className="source-body stack gap-4" id={`${source.id}-panel`}>
-        <SourceForm source={source} patch={patch} idPrefix={source.id} onError={notify} onAttachPdf={onAttachPdf} onOpenPdf={onOpenPdf}>
+        <SourceForm source={source} patch={patch} idPrefix={source.id} onError={notify} onAttachPdf={attachPdfWithDetails} onOpenPdf={onOpenPdf}>
           <section className="citation-zone stack gap-3" aria-label="Citation">
             <h4 className="research-subhead">Citation</h4>
             <div className="citation-previews stack gap-3">
@@ -418,6 +489,23 @@ export function ResearchPanel({
             </div>
           </section>
         </SourceForm>
+        {source.snapshot && project && (
+          <section className="stack gap-2" aria-label="Saved copy">
+            <p className="research-hint">
+              Saved copy -- {new Date(source.snapshot.fetchedAt).toLocaleString()}
+            </p>
+            <button
+              type="button"
+              aria-expanded={savedCopySourceId === source.id}
+              onClick={() => setSavedCopySourceId((current) => current === source.id ? null : source.id)}
+            >
+              {savedCopySourceId === source.id ? "Close saved copy" : "Open saved copy"}
+            </button>
+            {savedCopySourceId === source.id && (
+              <PageCopyView projectId={project.id} source={source} />
+            )}
+          </section>
+        )}
         <section className="used-in stack gap-3" aria-label="Used in">
           <h4 className="research-subhead">
             <button
@@ -474,6 +562,7 @@ export function ResearchPanel({
           [
             ["sources", "Sources"],
             ["notes", "Notes"],
+            ...(project ? [["folder", "From this folder"] as const] : []),
           ] as const
         ).map(([value, label]) => (
           <button
@@ -486,14 +575,23 @@ export function ResearchPanel({
           </button>
         ))}
       </nav>
-      {tab === "sources" ? (
+      {tab === "folder" && project ? (
+        <FolderSources
+          project={project}
+          onAdd={(source) => {
+            onChange({ ...latest.current, sources: [...latest.current.sources, source] });
+            setTab("sources");
+            setOpenId(source.id);
+          }}
+        />
+      ) : tab === "sources" ? (
         <>
           <input
             ref={importFile}
             type="file"
-            accept=".json,application/json,.bib,.bibtex,text/x-bibtex"
+            accept=".json,application/json,.bib,.bibtex,text/x-bibtex,.ris,.enw,.xml,application/xml,text/xml"
             hidden
-            aria-label="Zotero CSL JSON file or BibTeX"
+            aria-label="Zotero CSL JSON file, BibTeX, RIS or EndNote file"
             onChange={async (event) => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = "";
@@ -504,16 +602,27 @@ export function ResearchPanel({
                 const lowerName = file.name.toLowerCase();
                 const isBib = lowerName.endsWith(".bib") || lowerName.endsWith(".bibtex");
                 const isJson = lowerName.endsWith(".json");
+                const isRis = lowerName.endsWith(".ris");
+                const isEndnote = lowerName.endsWith(".enw") || lowerName.endsWith(".xml");
+                const isTagged = lowerName.endsWith(".enw") && !text.replace(/^\uFEFF/, "").trimStart().startsWith("<");
                 if (isBib) {
                   const result = parseBibtex(text, latest.current.sources);
                   Object.assign(result, { format: "bibtex" });
+                  if (onImportCsl) onImportCsl(result);
+                } else if (isRis) {
+                  const result = parseRis(text, latest.current.sources);
+                  Object.assign(result, { format: "ris" });
+                  if (onImportCsl) onImportCsl(result);
+                } else if (isEndnote) {
+                  const result = isTagged ? parseEnw(text, latest.current.sources) : parseEndnoteXml(text, latest.current.sources);
+                  Object.assign(result, { format: "endnote" });
                   if (onImportCsl) onImportCsl(result);
                 } else if (isJson) {
                   const result = parseCslJson(text, latest.current.sources);
                   Object.assign(result, { format: "csl" });
                   if (onImportCsl) onImportCsl(result);
                 } else {
-                  notify("Choose a .json, .bib, or .bibtex file.", true);
+                  notify("Choose a .json, .bib, .bibtex, .ris, .enw or .xml file.", true);
                 }
               } catch (error) {
                 const lowerName = file.name.toLowerCase();
@@ -577,7 +686,7 @@ export function ResearchPanel({
                 Upload PDF
               </button>
               <button type="button" onClick={() => importFile.current?.click()}>
-                Import from Zotero…
+                Import file
               </button>
             </div>
             <input
@@ -679,6 +788,14 @@ export function ResearchPanel({
             className={"research-status" + (status.error ? " is-error" : "")}
           >
             {status.text}
+            {doiOffer && doiOffer.text === status.text && (
+              <>
+                {" "}
+                <button type="button" onClick={() => void lookupDoiForSource(doiOffer)}>
+                  Look up DOI
+                </button>
+              </>
+            )}
           </p>
           {(data.pdfs ?? []).length > 0 && (
             <section className="research-pdfs stack gap-2">

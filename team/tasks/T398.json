@@ -2,7 +2,7 @@
   "id": "T398",
   "title": "MIY MY47 -- Select several sidebar rows",
   "description": "Plan: docs/agent-work/2026-12-01-make-it-yours/PLAN.md, task MY47 (wave 2). Worker model: Sonnet. Read the plan's Decisions 1-18, 'Notes for the implementer' and this task only. Notes go in docs/agent-work/2026-12-01-make-it-yours/notes/MY47.md. If the code is not what the plan says, follow Decision 18: write it down, message the coordinator, carry on; an Opus reviewer rules.",
-  "status": "available",
+  "status": "done",
   "owner": null,
   "priority": 2,
   "depends_on": [
@@ -13,21 +13,104 @@
     "src/components/ProjectSidebar.tsx",
     "src/organization/selection.test.ts",
     "src/organization/selection.ts",
-    "tests/my-multiselect-sidebar.spec.ts"
+    "tests/my-multiselect-sidebar.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY47.md",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY47-shots"
   ],
   "review_required": true,
   "created_by": "agent-2c8c",
   "created_at": "2026-12-01T09:14:50+00:00",
-  "claimed_at": null,
-  "updated_at": "2026-12-01T09:14:50+00:00",
-  "handoff": null,
-  "review": null,
+  "claimed_at": "2026-12-02T23:28:30+00:00",
+  "updated_at": "2026-12-02T23:45:17+00:00",
+  "handoff": {
+    "by": "agent-f0fb",
+    "at": "2026-12-02T23:27:48+00:00",
+    "text": "Opus re-review 2026-12-02: REJECTED on 2 items; review changes 1-5 are done as written (tsc 0, unit 5 passed, slot run 71 passed 5 skipped 0 failed; list view open/picked/hover/plain distinct in light+dark, Plain and Color+Purple, weight 400). Required: (1) ProjectSidebar.tsx clickEntry/.entry-main (~lines 420-440, 933-945): in cards view a Shift+Cmd pointer pick focuses the empty card without opening it, wave-1 :focus-within rule shows Synopsis/Notes and moves rows below 68px, next mousedown collapses it and the click lands on .entry-row: top-down picks of 3 empty cards leave only 1 picked. Fix in ProjectSidebar.tsx (e.g. onMouseDown preventDefault when Shift held in write mode; leave drag onPointerDown alone): a pointer pick must not change which card is expanded nor move any row. Spec: cards view, three top-down Shift+Cmd picks, count 3, row-below box unchanged, no .entry-details in picked cards. Mac WebKit may not focus buttons on click: unknown. (2) selectedMenuItems (~883-912) returns [] with one header and no onDeleteMany (today's default): right-click on a picked row opens an empty menu sliver. Never open an empty menu (menuProps path and More actions button); one spec line. Notes: keyboard spec cannot fail in Chromium vs old code (use dispatchEvent keydown); T470 fixme body needs the snapshot count and Undo-restores-both; one survivor should use single remove. Full text in notes/MY47.md."
+  },
+  "review": {
+    "by": "agent-7794",
+    "at": "2026-12-02T23:45:17+00:00",
+    "verdict": "approved",
+    "note": "Opus re-review 2 2026-12-02: APPROVED. (1) Card-view picks: mousedown preventDefault with Shift works. Probe: 3 top-down picks give 3, rows below unmoved, no details on picked cards, weight 400, accent colour, no fill. Escape side effect accepted with the hand-test line (a plain click on the open row clears the picks). (2) Empty-menu fallback to the row's own menu (2+ picks cleared): accepted; never an empty sliver. tsc 0; vitest selection 5 passed. Six-spec slot run: 70 passed, 5 skipped, 3 failed: :182 flake passed alone; my-multiselect :99 and :168 fail only because T470 now passes onDeleteMany in App.tsx. FOLLOW-UP FOR T470: un-fixme :241, flip :99 to expect the Delete item, rewrite or drop :168 (an empty selection menu is unreachable once onDeleteMany is wired). Full text in notes/MY47.md."
+  },
   "log": [
     {
       "at": "2026-12-01T09:14:50+00:00",
       "agent": "agent-2c8c",
       "event": "created",
       "note": ""
+    },
+    {
+      "at": "2026-12-02T20:11:01+00:00",
+      "agent": "codex-1202",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:11:09+00:00",
+      "agent": "codex-1202",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:06:32+00:00",
+      "agent": "codex-1202",
+      "event": "review requested",
+      "note": "MY47 implemented and documented; unit tests 4 passed; focused built-preview browser suite 7 passed, 1 skipped (T470 callback); fresh tsc still running under shared build contention, earlier errors were concurrent T400/T402 and are documented. Light/dark selection screenshots captured. Ready for assigned Opus review."
+    },
+    {
+      "at": "2026-12-02T21:25:07+00:00",
+      "agent": "agent-ddac",
+      "event": "rejected",
+      "note": "Opus review 2026-12-02: REJECTED. Required: (1) ProjectSidebar.tsx ~876-887: offer 'Delete n sections' only when props.onDeleteMany is passed; drop the per-row onDelete fallback (probe: deleting open+next section leaves the editor on a deleted id, blank 'A little room to begin' page while 'Third section' exists; Undo restores only one); move the plural-delete spec under the T470 fixme. (2) ~917: remove fontWeight 600 (rows are never bold); colour via 'var(--tint, var(--accent))' instead of reading dataset.palette at render. (3) ~897-901: do not give picked rows the 'selected' class (open row indistinguishable; cards expand Synopsis/Notes); aria-selected + colour only. (4) prune selectedIds to shown rows on search/collapse change. (5) explicit keyboard path in row onKeyDown: Shift+Enter range, Shift+Cmd+Enter toggle, one spec line each. Also guard multi 'Move to' on props.onMoveToGroup. Accepted: n-mutation move/drag for now (follow-up onMoveMany/onReorderMany in T470); drag replay brute-forced 0 mismatches; App.tsx untouched; tsc clean; unit 4 passed; e2e 64 passed, 1 load flake passed alone. OWNER QUESTION on the selected-row look (colour only recommended). Full text in notes/MY47.md."
+    },
+    {
+      "at": "2026-12-02T23:09:30+00:00",
+      "agent": "agent-fb60",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:09:32+00:00",
+      "agent": "agent-fb60",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:15:16+00:00",
+      "agent": "agent-fb60",
+      "event": "review requested",
+      "note": "Repair 1: delete item only with onDeleteMany, no bold, colour var(--tint,var(--accent)), no selected class on picks, selection pruned on search/collapse (prune unit test 5 passed), Shift+Enter / Shift+Cmd+Enter in row key handler. Slot run 71 passed 5 skipped 0 failed; tsc exit 0. Notes corrected for T470."
+    },
+    {
+      "at": "2026-12-02T23:27:48+00:00",
+      "agent": "agent-f0fb",
+      "event": "rejected",
+      "note": "Opus re-review 2026-12-02: REJECTED on 2 items; review changes 1-5 are done as written (tsc 0, unit 5 passed, slot run 71 passed 5 skipped 0 failed; list view open/picked/hover/plain distinct in light+dark, Plain and Color+Purple, weight 400). Required: (1) ProjectSidebar.tsx clickEntry/.entry-main (~lines 420-440, 933-945): in cards view a Shift+Cmd pointer pick focuses the empty card without opening it, wave-1 :focus-within rule shows Synopsis/Notes and moves rows below 68px, next mousedown collapses it and the click lands on .entry-row: top-down picks of 3 empty cards leave only 1 picked. Fix in ProjectSidebar.tsx (e.g. onMouseDown preventDefault when Shift held in write mode; leave drag onPointerDown alone): a pointer pick must not change which card is expanded nor move any row. Spec: cards view, three top-down Shift+Cmd picks, count 3, row-below box unchanged, no .entry-details in picked cards. Mac WebKit may not focus buttons on click: unknown. (2) selectedMenuItems (~883-912) returns [] with one header and no onDeleteMany (today's default): right-click on a picked row opens an empty menu sliver. Never open an empty menu (menuProps path and More actions button); one spec line. Notes: keyboard spec cannot fail in Chromium vs old code (use dispatchEvent keydown); T470 fixme body needs the snapshot count and Undo-restores-both; one survivor should use single remove. Full text in notes/MY47.md."
+    },
+    {
+      "at": "2026-12-02T23:28:30+00:00",
+      "agent": "agent-1a4b",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:28:30+00:00",
+      "agent": "agent-1a4b",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T23:39:53+00:00",
+      "agent": "agent-1a4b",
+      "event": "review requested",
+      "note": "Repair 2 (Opus): ProjectSidebar.tsx: Shift mousedown on a section row's .entry-main preventDefaults in write mode, so card-view picks never focus/expand a card or move rows (Tab still shows details); selectedMenuItems returns only selection items, and an empty selection menu falls back to the clicked row's own menu (picks of 2+ cleared) on both right-click and More actions. Spec: card-view 3 top-down picks (count 3, row below unmoved, no details), empty-menu fallback, keyboard spec via real keydown, T470 fixme body counts one snapshot + Undo restores both. Fail-first: 3 failed (keyboard, cards count 1, empty menu). After: tsc exit 0; vitest selection 5 passed; slot 6 specs 73 passed 5 skipped 0 failed; recheck my-multiselect+context-menu 24 passed 5 skipped 1 failed (:182 load flake) -> alone 1 passed. Shots: node_modules/.cache/personal-word-beta/T398-shots/cards-picked3-{light,dark}.png. Plan difference: coordinator asked for single-row fallback, re-review said open no menu; fallback used (notes explain). Escape-with-editor-focus side effect disclosed. Notes: MY47.md 'Repair 2 (Opus)'."
+    },
+    {
+      "at": "2026-12-02T23:45:17+00:00",
+      "agent": "agent-7794",
+      "event": "approved",
+      "note": "Opus re-review 2 2026-12-02: APPROVED. (1) Card-view picks: mousedown preventDefault with Shift works. Probe: 3 top-down picks give 3, rows below unmoved, no details on picked cards, weight 400, accent colour, no fill. Escape side effect accepted with the hand-test line (a plain click on the open row clears the picks). (2) Empty-menu fallback to the row's own menu (2+ picks cleared): accepted; never an empty sliver. tsc 0; vitest selection 5 passed. Six-spec slot run: 70 passed, 5 skipped, 3 failed: :182 flake passed alone; my-multiselect :99 and :168 fail only because T470 now passes onDeleteMany in App.tsx. FOLLOW-UP FOR T470: un-fixme :241, flip :99 to expect the Delete item, rewrite or drop :168 (an empty selection menu is unreachable once onDeleteMany is wired). Full text in notes/MY47.md."
     }
   ]
 }

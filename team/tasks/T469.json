@@ -1,0 +1,112 @@
+{
+  "id": "T469",
+  "title": "MIY MY25c -- Toolbar: Headings folds into More before Alignment",
+  "description": "Owner answer 2026-12-02 (25), by button. At about 1600 px wide with the sidebar pinned the new Headings button (src/toolbar/groups/outline.tsx, from T372 MY25) makes More formatting appear and Alignment folds into it. The owner chose: Headings folds into More formatting FIRST, before Alignment, so Alignment stays visible at that width. New fold order: Headings, Alignment, Text colour, Page view, then the older groups exactly as today (see team/DECISIONS.md owner answers 2026-12-01 (5) and (9) and 2026-12-02 (25)). Change only the fold rank of the Headings group (find how ranks are declared in src/toolbar/registry.ts and the group files; do NOT edit src/toolbar/core.ts or any other group file). Add a browser test to tests/my-toolbar-more.spec.ts, seen failing first: at 1600x900 with the sidebar pinned Alignment is on the bar and Headings is inside More formatting; at a width where everything fits both are on the bar; the existing 1440 px expectations do not change. Run tests/my-toolbar-more.spec.ts and every other spec in tests/ that mentions Headings or 'More formatting' through scripts/test-slot.sh. Light and dark screenshots at 1600 px. Haiku; Opus review.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [],
+  "files": [
+    "src/toolbar/groups/outline.tsx",
+    "tests/my-toolbar-more.spec.ts",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY25c.md",
+    "src/toolbar/groups/colour.tsx",
+    "src/toolbar/registry.test.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-7988",
+  "created_at": "2026-12-02T20:07:57+00:00",
+  "claimed_at": "2026-12-02T21:34:15+00:00",
+  "updated_at": "2026-12-02T21:47:32+00:00",
+  "handoff": {
+    "by": "agent-442c",
+    "at": "2026-12-02T20:37:12+00:00",
+    "text": "Stopped before the colour.tsx change and before any browser run. State: (1) registry.test.ts pinned order updated and FAILS as expected (vitest output in notes). (2) my-toolbar-more.spec.ts 1600 test rewritten (Alignment and Page view on bar; Headings and Text colour in More); its fail-first e2e run never ran because the slot build is broken by src/research (FolderSources.tsx vs folderSources.ts case clash, ResearchPanel.tsx:24), not my paths. Coordinator messaged. (3) Next steps for whoever resumes: once the build is green, run scripts/test-slot.sh fail-first with my-toolbar-more spec (save log), then change colour.tsx overflowRank 0.4 to 0.15, then run the registry test, tsc, my-toolbar-more and the grep list in the notes, screenshots. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY25c.md. Ends with registered paths: src/toolbar/groups/outline.tsx: clean; src/toolbar/groups/colour.tsx: clean; src/toolbar/registry.test.ts: uncommitted edits; tests/my-toolbar-more.spec.ts: uncommitted edits; docs/agent-work/2026-12-01-make-it-yours/notes/MY25c.md: uncommitted edits"
+  },
+  "review": {
+    "by": "agent-2af2",
+    "at": "2026-12-02T21:47:32+00:00",
+    "verdict": "approved",
+    "note": "Opus review 2026-12-02: approved. See notes (T469). tsc clean, vitest src/toolbar 7 passed, slot run 5 specs 56 passed. Non-blocking: my-toolbar-more.spec.ts:74-75 comment/describe title still cite answer (25); screenshots written without MY_SHOTS gate."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T20:07:57+00:00",
+      "agent": "agent-7988",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:08:44+00:00",
+      "agent": "agent-df67",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:08:46+00:00",
+      "agent": "agent-df67",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:13:46+00:00",
+      "agent": "agent-df67",
+      "event": "handoff",
+      "note": "Stopped after fail-first. Headings overflowRank already 0.1 (before Alignment 0.2), so no rank edit made. Test tests/my-toolbar-more.spec.ts (new 1600 and 2400 tests) fails at 1600: Alignment is folded too. Cause: fitToolbar in src/Writer.tsx hides a suffix of OVERFLOW_ORDER; bar does not fit with Headings alone folded. Needs a coordinator decision (width/fit rule), outside registered paths. Not done: tsc re-run, other specs, screenshots. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY25c.md. Check output: slot 2 run, 7 passed, 1 failed (test 7). src/toolbar/groups/outline.tsx: clean. tests/my-toolbar-more.spec.ts: uncommitted edits. docs/agent-work/2026-12-01-make-it-yours/notes/MY25c.md: uncommitted edits."
+    },
+    {
+      "at": "2026-12-02T20:24:24+00:00",
+      "agent": "agent-442c",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:24:37+00:00",
+      "agent": "agent-442c",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:37:12+00:00",
+      "agent": "agent-442c",
+      "event": "handoff",
+      "note": "Stopped before the colour.tsx change and before any browser run. State: (1) registry.test.ts pinned order updated and FAILS as expected (vitest output in notes). (2) my-toolbar-more.spec.ts 1600 test rewritten (Alignment and Page view on bar; Headings and Text colour in More); its fail-first e2e run never ran because the slot build is broken by src/research (FolderSources.tsx vs folderSources.ts case clash, ResearchPanel.tsx:24), not my paths. Coordinator messaged. (3) Next steps for whoever resumes: once the build is green, run scripts/test-slot.sh fail-first with my-toolbar-more spec (save log), then change colour.tsx overflowRank 0.4 to 0.15, then run the registry test, tsc, my-toolbar-more and the grep list in the notes, screenshots. Notes: docs/agent-work/2026-12-01-make-it-yours/notes/MY25c.md. Ends with registered paths: src/toolbar/groups/outline.tsx: clean; src/toolbar/groups/colour.tsx: clean; src/toolbar/registry.test.ts: uncommitted edits; tests/my-toolbar-more.spec.ts: uncommitted edits; docs/agent-work/2026-12-01-make-it-yours/notes/MY25c.md: uncommitted edits"
+    },
+    {
+      "at": "2026-12-02T20:49:20+00:00",
+      "agent": "agent-547f",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:49:24+00:00",
+      "agent": "agent-547f",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:34:15+00:00",
+      "agent": "agent-5697",
+      "event": "reclaimed from agent-547f",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:34:18+00:00",
+      "agent": "agent-5697",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:38:53+00:00",
+      "agent": "agent-5697",
+      "event": "review requested",
+      "note": "colour.tsx overflowRank 0.4->0.15 (only source change). vitest src/toolbar 7 passed; slot out4 my-toolbar-more+my-headings 17 passed 1 failed (my-headings:130 stale). my-format.spec 5 tests + my-headings:130 fail from new fold order (stale Text colour/Alignment expectations, not edited). Shots in T469-shots. tsc clean. See notes MY25c.md"
+    },
+    {
+      "at": "2026-12-02T21:47:32+00:00",
+      "agent": "agent-2af2",
+      "event": "approved",
+      "note": "Opus review 2026-12-02: approved. See notes (T469). tsc clean, vitest src/toolbar 7 passed, slot run 5 specs 56 passed. Non-blocking: my-toolbar-more.spec.ts:74-75 comment/describe title still cite answer (25); screenshots written without MY_SHOTS gate."
+    }
+  ]
+}

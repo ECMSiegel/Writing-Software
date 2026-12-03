@@ -1,0 +1,4 @@
+     × front matter with page X of Y: the roman section's footer is the plain number, the body's reads page X of Y 35ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected '<?xml version="1.0" encoding="UTF-8"?…' not to be '<?xml version="1.0" encoding="UTF-8"?…' // Object.is equality
+      Tests  1 failed | 13 passed (14)

@@ -112,7 +112,7 @@ export function Peek({
         role="dialog"
         label={data ? `Peek at ${data.title}` : "Peek at project"}
         tabIndex={-1}
-        className="project-peek-popover"
+        className="project-peek-popover panel"
         ref={popup}
         onKeyDown={keyDown}
       >

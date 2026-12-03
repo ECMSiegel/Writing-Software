@@ -284,6 +284,97 @@ describe("duplicateProject", () => {
     expect(createProjectWithAssets).not.toHaveBeenCalled();
   });
 
+  it("skips a saved page copy that is not stored and names it", async () => {
+    const project = newProject("Old import");
+    project.research!.sources = [
+      {
+        id: "web-1",
+        kind: "website",
+        title: "A saved page",
+        authors: [],
+        url: "https://example.test/",
+        snapshot: { assetId: "c".repeat(64), fetchedAt: "2026-01-02T03:04:05.000Z" },
+      },
+    ];
+    const createProjectWithAssets = vi.fn(async () => {});
+
+    const { project: copy, missing } = await duplicateProjectWithAssets(project, [], {
+      readPdf: vi.fn(),
+      readPageCopy: vi.fn(async () => {
+        throw new Error("This source page copy is not stored in the project.");
+      }),
+      createProjectWithAssets,
+    });
+
+    expect(createProjectWithAssets).toHaveBeenCalledTimes(1);
+    expect(createProjectWithAssets).toHaveBeenCalledWith(copy, []);
+    expect(copy.research!.sources[0].snapshot).toEqual(
+      project.research!.sources[0].snapshot,
+    );
+    expect(missing).toEqual(["A saved page"]);
+  });
+
+  it("names a missing PDF and a missing page copy together", async () => {
+    const project = newProject("Old import");
+    project.research!.sources = [
+      {
+        id: "book-1",
+        kind: "book",
+        title: "A book",
+        authors: [],
+        pdf: { assetId: "b".repeat(64), name: "book.pdf", byteLength: 8 },
+      },
+      {
+        id: "web-1",
+        kind: "website",
+        title: "A saved page",
+        authors: [],
+        url: "https://example.test/",
+        snapshot: { assetId: "c".repeat(64), fetchedAt: "2026-01-02T03:04:05.000Z" },
+      },
+    ];
+    const createProjectWithAssets = vi.fn(async () => {});
+
+    const { missing } = await duplicateProjectWithAssets(project, [], {
+      readPdf: vi.fn(async () => {
+        throw new Error("This PDF is not stored in this project.");
+      }),
+      readPageCopy: vi.fn(async () => {
+        throw new Error("This source page copy is not stored in the project.");
+      }),
+      createProjectWithAssets,
+    });
+
+    expect(createProjectWithAssets).toHaveBeenCalledTimes(1);
+    expect(missing).toEqual(["book.pdf", "A saved page"]);
+  });
+
+  it("stops the copy when a page copy cannot be read for another reason", async () => {
+    const project = newProject("Old import");
+    project.research!.sources = [
+      {
+        id: "web-1",
+        kind: "website",
+        title: "A saved page",
+        authors: [],
+        url: "https://example.test/",
+        snapshot: { assetId: "c".repeat(64), fetchedAt: "2026-01-02T03:04:05.000Z" },
+      },
+    ];
+    const createProjectWithAssets = vi.fn(async () => {});
+
+    await expect(
+      duplicateProjectWithAssets(project, [], {
+        readPdf: vi.fn(),
+        readPageCopy: vi.fn(async () => {
+          throw new Error("disk I/O error");
+        }),
+        createProjectWithAssets,
+      }),
+    ).rejects.toThrow("disk I/O error");
+    expect(createProjectWithAssets).not.toHaveBeenCalled();
+  });
+
   it("leaves no copy when the create step fails", async () => {
     const project = newProject("Draft");
     const createProjectWithAssets = vi.fn(async () => {

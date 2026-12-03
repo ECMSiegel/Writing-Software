@@ -6,7 +6,7 @@ import { scanXml, xmlAttribute, xmlUnescape } from "./xmlScan";
 export const ENDNOTE_MAX_CHARS = 5 * 1024 * 1024;
 export const ENDNOTE_MAX_ENTRIES = 5000;
 
-const TYPE: Record<string, string> = {
+export const TYPE: Record<string, string> = {
   "journal article": "article-journal", "electronic article": "article-journal", "book": "book",
   "edited book": "book", "book section": "chapter", "book chapter": "chapter",
   "thesis": "thesis", "report": "report", "conference paper": "paper-conference",
@@ -72,7 +72,7 @@ function readRecords(xml: string): Rec[] {
   });
   return records;
 }
-function creator(value: string): Record<string, string> {
+export function creator(value: string): Record<string, string> {
   const text = clean(value) ?? "";
   const comma = text.indexOf(",");
   if (comma >= 0) return { family: text.slice(0, comma).trim(), given: text.slice(comma + 1).trim() };

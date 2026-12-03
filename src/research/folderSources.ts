@@ -1,6 +1,9 @@
 import { containerOf, type LibraryState } from "../library/folders";
 import type { Project, Summary } from "../model";
-import type { FolderSources as FolderSourceProject } from "../native/sources";
+import type {
+  FolderSources as FolderSourceProject,
+  SkippedProject,
+} from "../native/sources";
 import { reviewSourceImport } from "./sourceMerge";
 import type { SourceDraft } from "./lookup";
 import type { Source } from "./types";
@@ -75,4 +78,10 @@ export function copyFolderSource(
     ),
   ) as Omit<Source, "id" | "pdf" | "snapshot">;
   return { ...copy, id: newId() };
+}
+
+/** The one status line for projects that could not be read; null when none. */
+export function skippedLine(skipped: SkippedProject[]): string | null {
+  const names = skipped.map(({ title, projectId }) => title || projectId);
+  return names.length ? `Could not read: ${names.join(", ")}` : null;
 }

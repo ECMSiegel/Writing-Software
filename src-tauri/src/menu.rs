@@ -51,6 +51,8 @@ enum Role {
 enum Plan {
     Separator,
     Role(Role),
+    /// A submenu (File > Open Recent): its rows are planned the same way.
+    Submenu { id: String, label: String, enabled: bool },
     Check { id: String, label: String, enabled: bool, checked: bool, accelerator: Option<String> },
     Plain { id: String, label: String, enabled: bool, accelerator: Option<String> },
 }
@@ -88,6 +90,9 @@ fn plan_item(item: &MenuItem) -> Plan {
     if let Some(role) = role_for(&item.id) {
         return Plan::Role(role);
     }
+    if item.children.is_some() {
+        return Plan::Submenu { id: item.id.clone(), label: item.label.clone(), enabled: item.enabled };
+    }
     match item.checked {
         Some(checked) => Plan::Check {
             id: item.id.clone(),
@@ -107,11 +112,64 @@ fn plan_item(item: &MenuItem) -> Plan {
 
 /// Ids whose clicks go to the page as `folio:menu` (not system items, and not Quit).
 fn action_ids(model: &MenuModel) -> HashSet<String> {
-    model.iter().flat_map(|group| group.items.iter())
-        .filter(|item| !item.separator.unwrap_or(false))
-        .filter(|item| role_for(&item.id).is_none() && item.id != QUIT_ID)
-        .map(|item| item.id.clone())
-        .collect()
+    fn collect(items: &[MenuItem], ids: &mut HashSet<String>) {
+        for item in items {
+            if item.separator.unwrap_or(false) {
+                continue;
+            }
+            if let Some(children) = &item.children {
+                collect(children, ids);
+            } else if role_for(&item.id).is_none() && item.id != QUIT_ID {
+                ids.insert(item.id.clone());
+            }
+        }
+    }
+    let mut ids = HashSet::new();
+    for group in model {
+        collect(&group.items, &mut ids);
+    }
+    ids
+}
+
+/// Adds the planned rows (and, recursively, a submenu's rows) to a submenu builder.
+fn add_items<'a>(
+    app: &AppHandle,
+    mut submenu: SubmenuBuilder<'a, tauri::Wry, AppHandle>,
+    items: &[MenuItem],
+) -> Result<SubmenuBuilder<'a, tauri::Wry, AppHandle>, String> {
+    for item in items {
+        match plan_item(item) {
+            Plan::Separator => submenu = submenu.separator(),
+            Plan::Role(role) => {
+                let value = role_item(app, role).map_err(|error| error.to_string())?;
+                submenu = submenu.item(&value);
+            }
+            Plan::Submenu { id, label, enabled } => {
+                let inner = SubmenuBuilder::with_id(app, &id, &label).enabled(enabled);
+                let inner = add_items(app, inner, item.children.as_deref().unwrap_or(&[]))?
+                    .build()
+                    .map_err(|error| error.to_string())?;
+                submenu = submenu.item(&inner);
+            }
+            Plan::Check { id, label, enabled, checked, accelerator } => {
+                let mut builder = CheckMenuItemBuilder::with_id(&id, &label).enabled(enabled).checked(checked);
+                if let Some(key) = accelerator {
+                    builder = builder.accelerator(key);
+                }
+                let value = builder.build(app).map_err(|error| error.to_string())?;
+                submenu = submenu.item(&value);
+            }
+            Plan::Plain { id, label, enabled, accelerator } => {
+                let mut builder = MenuItemBuilder::with_id(&id, &label).enabled(enabled);
+                if let Some(key) = accelerator {
+                    builder = builder.accelerator(key);
+                }
+                let value = builder.build(app).map_err(|error| error.to_string())?;
+                submenu = submenu.item(&value);
+            }
+        }
+    }
+    Ok(submenu)
 }
 
 fn role_item(app: &AppHandle, role: Role) -> tauri::Result<PredefinedMenuItem<tauri::Wry>> {
@@ -141,32 +199,7 @@ pub fn set_app_menu(app: AppHandle, model: MenuModel) -> Result<(), String> {
     for group in model {
         let is_help = group.title == "Help";
         let is_window = group.title == "Window";
-        let mut submenu = SubmenuBuilder::new(&app, group.title);
-        for item in &group.items {
-            match plan_item(item) {
-                Plan::Separator => submenu = submenu.separator(),
-                Plan::Role(role) => {
-                    let value = role_item(&app, role).map_err(|error| error.to_string())?;
-                    submenu = submenu.item(&value);
-                }
-                Plan::Check { id, label, enabled, checked, accelerator } => {
-                    let mut builder = CheckMenuItemBuilder::with_id(&id, &label).enabled(enabled).checked(checked);
-                    if let Some(key) = accelerator {
-                        builder = builder.accelerator(key);
-                    }
-                    let value = builder.build(&app).map_err(|error| error.to_string())?;
-                    submenu = submenu.item(&value);
-                }
-                Plan::Plain { id, label, enabled, accelerator } => {
-                    let mut builder = MenuItemBuilder::with_id(&id, &label).enabled(enabled);
-                    if let Some(key) = accelerator {
-                        builder = builder.accelerator(key);
-                    }
-                    let value = builder.build(&app).map_err(|error| error.to_string())?;
-                    submenu = submenu.item(&value);
-                }
-            }
-        }
+        let submenu = add_items(&app, SubmenuBuilder::new(&app, group.title), &group.items)?;
         let submenu = submenu.build().map_err(|error| error.to_string())?;
         if is_help {
             submenu.set_as_help_menu_for_nsapp().map_err(|error| error.to_string())?;
@@ -268,6 +301,32 @@ mod tests {
         });
         assert_eq!(plans[1][3], Plan::Plain {
             id: "find".into(), label: "Find".into(), enabled: true, accelerator: None,
+        });
+    }
+
+    #[test]
+    fn open_recent_is_a_submenu_whose_rows_reach_the_page() {
+        let model: MenuModel = serde_json::from_str(r#"[
+          {"title":"File","items":[
+            {"id":"recent","label":"Open Recent","enabled":true,"children":[
+              {"id":"recent:abc","label":"Alpha","enabled":true},
+              {"id":"recent.separator","label":"","enabled":true,"separator":true},
+              {"id":"recent.clear","label":"Clear Menu","enabled":false}
+            ]},
+            {"id":"save","label":"Save","accelerator":"Cmd+S","enabled":true}
+          ]}
+        ]"#).unwrap();
+        assert_eq!(
+            plan_item(&model[0].items[0]),
+            Plan::Submenu { id: "recent".into(), label: "Open Recent".into(), enabled: true }
+        );
+        let ids = action_ids(&model);
+        assert!(ids.contains("recent:abc") && ids.contains("recent.clear") && ids.contains("save"));
+        assert!(!ids.contains("recent") && !ids.contains("recent.separator"));
+        let children = model[0].items[0].children.as_ref().unwrap();
+        assert_eq!(plan_item(&children[1]), Plan::Separator);
+        assert_eq!(plan_item(&children[2]), Plan::Plain {
+            id: "recent.clear".into(), label: "Clear Menu".into(), enabled: false, accelerator: None,
         });
     }
 

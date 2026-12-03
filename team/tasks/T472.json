@@ -1,0 +1,97 @@
+{
+  "id": "T472",
+  "title": "MIY MY54b -- Recent projects on the Dock icon's menu; window placed before it shows",
+  "description": "Follow-up from the Opus review of T405 MY54 (read 'Opus review, 2026-12-02' in docs/agent-work/2026-12-01-make-it-yours/notes/MY54.md) and owner answer 2026-12-02 (28). Part 1, Dock menu: add the feature flags NSMenu and NSMenuItem to the existing objc2-app-kit entry in src-tauri/Cargo.toml (no new crate; Cargo.lock must NOT change: check with git diff --stat after the build); provide applicationDockMenu: on the app delegate the way src-tauri/src/quit.rs already adds a delegate method at run time with class_addMethod; the menu lists the same recent projects as File > Open Recent (src/app/recent.ts, pruned, never a trashed project) and a click opens that project through the same path as the File menu row; one new Rust file for the feature, one registration line in src-tauri/src/lib.rs (allowed for this task only), the list sent from the page through an existing or one new command following Decision 10 with a browser-preview branch. Part 2, launch jump: the window is visible at launch so the saved size and position apply after the page loads. Set visible:false in src-tauri/tauri.conf.json, call win.show() after placement (needs core:window:allow-show in src-tauri/capabilities/default.json), and add a Rust fallback that shows the window after a short timeout so a page that never loads can never leave the app with no window (unit-test the fallback decision). Checks: unit tests; cargo and a debug compile through scripts/test-slot.sh --slot1; NEVER launch the app. Nothing here can be proven without the Mac app: write plain hand-test lines (Dock menu shows and opens recents, Clear Menu empties it, a trashed project is absent; launch shows no jump; the window appears even if the page fails). Sonnet; Opus review reads the Rust line by line.",
+  "status": "done",
+  "owner": null,
+  "priority": 2,
+  "depends_on": [
+    "T405"
+  ],
+  "files": [
+    "src-tauri/Cargo.toml",
+    "src-tauri/src/dock.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tauri.conf.json",
+    "src-tauri/capabilities/default.json",
+    "src/native/dock.ts",
+    "src/app/overlays/WindowState.tsx",
+    "src/app/overlays/RecentProjects.tsx",
+    "docs/agent-work/2026-12-01-make-it-yours/notes/MY54b.md",
+    "src/app/recent.ts",
+    "src/native/index.ts",
+    "src/native/dock.test.ts"
+  ],
+  "review_required": true,
+  "created_by": "agent-7988",
+  "created_at": "2026-12-02T20:44:50+00:00",
+  "claimed_at": "2026-12-02T21:41:27+00:00",
+  "updated_at": "2026-12-02T23:17:21+00:00",
+  "handoff": {
+    "by": "agent-a24e",
+    "at": "2026-12-02T21:40:07+00:00",
+    "text": "Opus review 2026-12-02. Rust read line by line and sound (encodings, catch_unwind, autorelease, lock, quiet refusals); reviewer compiled current dock.rs: cargo test 145 ok, debug build ok, no dock.rs warning, Cargo.lock unchanged. Default-build install accepted (fallback must stay unconditional). Required: 1) src-tauri/src/dock.rs recent_clicked (~line 181): after emitting, unminimize(), show(), set_focus() the main window (errors ignored) so a Dock pick brings the window forward; today nothing does and hand test 6 would fail. 2) notes/MY54b.md: make hand test 6 match change 1, and reword hand test 3 -- trashing does not prune the list until the next Projects-page visit or a click (RecentProjects.tsx:39). Notes: dock.rs:175 indentation; optional cap on the fallback loop. Full review in notes/MY54b.md."
+  },
+  "review": {
+    "by": "agent-79d7",
+    "at": "2026-12-02T23:17:21+00:00",
+    "verdict": "approved",
+    "note": "Opus re-review 2026-12-02: APPROVED. recent_clicked unminimizes/shows/focuses after the emit (errors ignored, inside catch_unwind, no new unsafe); fallback gives up at 30 s only when show keeps failing (cannot strand a window the page could show); new test can fail; indentation and hand tests 3/6 fixed; only dock.rs changed; cargo test 146 pass, debug build ok, Cargo.lock unchanged. Details in notes/MY54b.md."
+  },
+  "log": [
+    {
+      "at": "2026-12-02T20:44:50+00:00",
+      "agent": "agent-7988",
+      "event": "created",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:53:17+00:00",
+      "agent": "agent-1309",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T20:53:20+00:00",
+      "agent": "agent-1309",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:16:26+00:00",
+      "agent": "agent-1309",
+      "event": "review requested",
+      "note": "MY54b: Dock recent menu (dock.rs, applicationDockMenu: + dockRecentClicked: added to tao delegate via class_addMethod; NSMenu/NSMenuItem flags only, Cargo.lock diff empty), setDockRecent wrapper + preview branch, RecentProjects sends list on RECENT_CHANGED; launch jump: visible:false, win.show() after placement, allow-show, Rust 1.5s fallback (retries until shown). Checks: vitest src/app src/native src/actions 16 files/120 tests pass; cargo test 145 passed 0 failed, dock tests 5 ok; debug build status=0; tsc: only ProjectLibrary.tsx(1021) TS2554 (not mine). Last edit (removed unneeded unsafe) not recompiled. Nothing launched; hand tests in notes MY54b.md. Plan differences in notes. Paths: all registered paths edited; src/app/recent.ts, src/native/index.ts: unchanged/not created."
+    },
+    {
+      "at": "2026-12-02T21:40:07+00:00",
+      "agent": "agent-a24e",
+      "event": "rejected",
+      "note": "Opus review 2026-12-02. Rust read line by line and sound (encodings, catch_unwind, autorelease, lock, quiet refusals); reviewer compiled current dock.rs: cargo test 145 ok, debug build ok, no dock.rs warning, Cargo.lock unchanged. Default-build install accepted (fallback must stay unconditional). Required: 1) src-tauri/src/dock.rs recent_clicked (~line 181): after emitting, unminimize(), show(), set_focus() the main window (errors ignored) so a Dock pick brings the window forward; today nothing does and hand test 6 would fail. 2) notes/MY54b.md: make hand test 6 match change 1, and reword hand test 3 -- trashing does not prune the list until the next Projects-page visit or a click (RecentProjects.tsx:39). Notes: dock.rs:175 indentation; optional cap on the fallback loop. Full review in notes/MY54b.md."
+    },
+    {
+      "at": "2026-12-02T21:41:27+00:00",
+      "agent": "agent-b378",
+      "event": "claimed",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:41:31+00:00",
+      "agent": "agent-b378",
+      "event": "started",
+      "note": ""
+    },
+    {
+      "at": "2026-12-02T21:47:44+00:00",
+      "agent": "agent-b378",
+      "event": "review requested",
+      "note": "Repair 1: recent_clicked now unminimize/show/set_focus main window; indentation fixed; show fallback gives up after 30 s (GiveUp, unit-tested); hand tests 3 and 6 reworded. cargo test 146 passed 0 failed, debug build status=0, no dock.rs warning, Cargo.lock unchanged."
+    },
+    {
+      "at": "2026-12-02T23:17:21+00:00",
+      "agent": "agent-79d7",
+      "event": "approved",
+      "note": "Opus re-review 2026-12-02: APPROVED. recent_clicked unminimizes/shows/focuses after the emit (errors ignored, inside catch_unwind, no new unsafe); fallback gives up at 30 s only when show keeps failing (cannot strand a window the page could show); new test can fail; indentation and hand tests 3/6 fixed; only dock.rs changed; cargo test 146 pass, debug build ok, Cargo.lock unchanged. Details in notes/MY54b.md."
+    }
+  ]
+}

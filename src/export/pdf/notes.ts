@@ -33,7 +33,11 @@ export function createNotes(
   leftMargin: number,
   bottomMargin: number,
 ) {
-  const noteLines = (referenceId: number) => {
+  // A note taller than a page is cut into page-sized pieces. Each piece gets its own id above this
+  // range, so the page-filling code in geometry.ts needs no change (see expandLines below).
+  const pieceBase = 1_000_000;
+  const pieces: { reference: number; from: number; to: number }[] = [];
+  const fullLines = (referenceId: number) => {
     const note = notes.find((item) => (item.referenceId ?? item.number) === referenceId);
     return noteParagraphs(note?.parts ?? []).flatMap(
       (para, index) =>
@@ -47,6 +51,11 @@ export function createNotes(
           index === 0 ? 0 : 12,
         ),
     );
+  };
+  const noteLines = (id: number) => {
+    if (id < pieceBase) return fullLines(id);
+    const piece = pieces[id - pieceBase];
+    return fullLines(piece.reference).slice(piece.from, piece.to);
   };
   const noteHeight = (ids: number[]) =>
     ids.reduce(
@@ -74,5 +83,67 @@ export function createNotes(
         }
       }
   };
-  return { noteLines, noteHeight, drawNotes };
+  // Lets a note taller than one page continue at the foot of the next pages. For the first line that
+  // cites such a note, the note is replaced by pieces: the first piece (at least two lines) fills the
+  // page with that line, and each later piece (at least two lines) rides on an empty zero-height line
+  // placed right after it, which paginate moves to the next page where the piece comes first, ahead of
+  // the body text. Notes that fit are left alone, so their output is byte-identical. A note of more than
+  // three pages is left whole, so paginate still raises its "too long" error.
+  const expandLines = (lines: (Line | "break")[], height: number) => {
+    const seen = new Set<number>();
+    const out: (Line | "break")[] = [];
+    for (const line of lines) {
+      if (line === "break" || !line.notes.length) {
+        out.push(line);
+        continue;
+      }
+      const carriers: Line[] = [];
+      const ids: number[] = [];
+      for (const n of new Set(line.notes)) {
+        if (seen.has(n)) continue;
+        const count = fullLines(n).length;
+        const room = (spare: number) => Math.floor((spare - 20) / 12);
+        // Piece 1 shares the page with the notes already kept on this line and the other notes it cites.
+        const others = [...new Set(line.notes)].filter(
+          (m) => m !== n && !seen.has(m) && !ids.includes(m) && line.height + noteHeight([m]) <= height,
+        );
+        const taken = [...ids, ...others];
+        const first = Math.floor((height - line.height - noteHeight(taken) - (taken.length ? 4 : 20)) / 12);
+        const rest = room(height);
+        if (line.height + noteHeight([n]) <= height || rest < 4) {
+          ids.push(n);
+          continue;
+        }
+        // Fewer than two lines on the first piece would be an orphan: leave the note whole.
+        if (first < 2) {
+          ids.push(n);
+          continue;
+        }
+        const sizes = [first];
+        while (sizes.reduce((a, b) => a + b, 0) < count) sizes.push(rest);
+        const over = sizes.reduce((a, b) => a + b, 0) - count;
+        sizes[sizes.length - 1] -= over;
+        if (sizes.at(-1)! < 2) {
+          sizes[sizes.length - 1] += 1;
+          sizes[sizes.length - 2] -= 1;
+        }
+        if (sizes.length > 3) {
+          ids.push(n);
+          continue;
+        }
+        seen.add(n);
+        let from = 0;
+        sizes.forEach((size, k) => {
+          pieces.push({ reference: n, from, to: from + size });
+          const id = pieceBase + pieces.length - 1;
+          from += size;
+          if (k === 0) ids.push(id);
+          else carriers.push({ runs: [], height: 0, notes: [id] });
+        });
+      }
+      out.push(ids.length === line.notes.length && !carriers.length ? line : { ...line, notes: ids }, ...carriers);
+    }
+    return out;
+  };
+  return { noteLines, noteHeight, drawNotes, expandLines };
 }

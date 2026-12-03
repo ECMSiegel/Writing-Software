@@ -1,5 +1,6 @@
 import {
   AlignmentType,
+  Bookmark,
   Document,
   LevelFormat,
   Packer,
@@ -20,11 +21,14 @@ import {
 } from "./notes";
 import { createEndnoteBlocks } from "../document/notes";
 import { tocEntries } from "../document/toc";
-import { createPageLabels, hyphenationOptions, sectionPage } from "./page";
+import { createPageLabels, hyphenationOptions, LAST_PAGE_BOOKMARK, sectionPage, type SectionRole } from "./page";
+import { frontMatterBlockCount } from "../frontMatter";
+import { pageNumberingOf } from "../pageLabel";
 import { createParagraph, embeddedFonts } from "./runs";
 import { createBlockToDocx, tableWidth } from "./tables";
 import { exportMargins } from "../../page/margins";
 import { customTypeface } from "../../editor/documentFont";
+import { paperPt } from "../../page/paper";
 
 export async function exportDocx(
   project: ExportProject,
@@ -44,7 +48,14 @@ export async function exportDocx(
   const paragraph = createParagraph(s);
   const tableWidthTwips = tableWidth(project.pageLayout?.paper, exportMargins(s).left, exportMargins(s).right);
   const blockToDocx = createBlockToDocx(paragraph, tableWidthTwips);
-  const { showLabel, numberAtTop, numberFooter, numberHeader } = createPageLabels(s);
+  const numbering = pageNumberingOf(project);
+  // "of Y": Word's own page count (NUMPAGES) is right with native endnotes, but it counts the roman front pages and
+  // Chicago's unnumbered title page too, so those cases keep a bookmark on the last paragraph (PAGEREF).
+  const totalPages = !numbering.frontMatterEnd && project.templateId !== "chicago";
+  const labelWidth = Math.round((paperPt(project.pageLayout?.paper).width - (exportMargins(s).left + exportMargins(s).right) * 72) * 20);
+  const { footer, header } = createPageLabels(s, { ...numbering, totalPages }, labelWidth);
+  // Roman front pages read "ii", never "page ii of 6": the PDF does the same.
+  const front = createPageLabels(s, { ...numbering, style: "n" }, labelWidth);
   const endnoteTitles = Object.fromEntries(
     project.entries
       .filter((entry) => entry.kind === "section")
@@ -90,26 +101,43 @@ export async function exportDocx(
         : project.title.trim() ? 1 : 0;
     return [...children.slice(0, at), ...contents, ...children.slice(at)];
   };
-  const wordSections = documentSections.map((section, index) => {
-    const last = index === documentSections.length - 1;
+  // "Body starts at": cut the sections where the body begins so the front pages get roman numerals in a section
+  // of their own and the body restarts at 1 (setting unset: nothing is cut and no role is set).
+  const frontBlocks = frontMatterBlockCount(project, assets);
+  let counted = 0;
+  const roled: { id: string; title: string; blocks: typeof d.blocks; role?: SectionRole }[] = frontBlocks
+    ? documentSections.flatMap((section) => {
+        const start = counted;
+        counted += section.blocks.length;
+        if (frontBlocks > start && frontBlocks < counted)
+          return [
+            { ...section, blocks: section.blocks.slice(0, frontBlocks - start), role: "front" as const },
+            { ...section, blocks: section.blocks.slice(frontBlocks - start), role: "body-start" as const },
+          ];
+        return [{ ...section, role: counted <= frontBlocks ? ("front" as const) : start === frontBlocks ? ("body-start" as const) : ("body" as const) }];
+      })
+    : documentSections;
+  const wordSections = roled.map((section, index) => {
+    const last = index === roled.length - 1;
+    const role = "role" in section ? section.role : undefined;
     return {
       properties: {
-        ...(documentSections.length > 1 && index > 0
+        ...(roled.length > 1 && index > 0 && role !== "body-start"
           ? { type: SectionType.CONTINUOUS }
           : {}),
         titlePage:
           index === 0 &&
           (project.templateId === "chicago" || !!s.pageFirstDifferent),
         // Page numbers start once, in the first Word section; the others carry on.
-        page: index === 0 ? sectionPage(project, s) : (({ pageNumbers: _p, ...rest }) => rest)(sectionPage(project, s)),
+        page: sectionPage(project, s, { first: index === 0, role }),
         ...(s.notes === "end" && !gathered
           ? { endnoteProperties: endnoteProperties(s.noteNumbering ?? "continuous") }
           : footnoteProperties(s.noteNumbering ?? "continuous")
             ? { footnoteProperties: footnoteProperties(s.noteNumbering ?? "continuous") }
             : {}),
       },
-      footers: showLabel && !numberAtTop ? { default: numberFooter } : undefined,
-      headers: showLabel && numberAtTop ? { default: numberHeader } : undefined,
+      footers: (role === "front" ? front.footer : footer) ? { default: (role === "front" ? front.footer : footer)! } : undefined,
+      headers: (role === "front" ? front.header : header) ? { default: (role === "front" ? front.header : header)! } : undefined,
       children: [
         ...bodyChildren(section.blocks, index === 0),
         ...(last && gathered ? gatheredNotes.map((block) => blockToDocx(block, false)) : []),
@@ -142,6 +170,15 @@ export async function exportDocx(
                 text: "Notes",
                 pageBreakBefore: true,
                 alignment: AlignmentType.CENTER,
+              }),
+            ]
+          : []),
+        // "page 3 of 12": an empty one-point line at the very end carries the bookmark the footer asks about.
+        ...(last && s.pageNumbers && numbering.style === "n-of-total" && !totalPages
+          ? [
+              new Paragraph({
+                spacing: { before: 0, after: 0, line: 20 },
+                children: [new Bookmark({ id: LAST_PAGE_BOOKMARK, children: [new TextRun({ text: "", size: 2 })] })],
               }),
             ]
           : []),

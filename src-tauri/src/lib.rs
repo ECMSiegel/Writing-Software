@@ -10,6 +10,7 @@ mod sysfonts;
 // MY06 native seams: one file per later feature.
 mod appicon;
 mod backup;
+mod dock;
 mod health;
 mod menu;
 mod peek;
@@ -314,6 +315,7 @@ pub fn run() {
         shell::open_in_preview,
         menu::set_app_menu,
         appicon::set_dock_icon,
+        dock::set_dock_recent,
         smoke::smoke_report,
         smoke::diagnostic_profile_identity,
         smoke::smoke_close_window,
@@ -374,6 +376,7 @@ pub fn run() {
         shell::open_in_preview,
         menu::set_app_menu,
         appicon::set_dock_icon,
+        dock::set_dock_recent,
     ]);
     // The one window-event handler for both builds: remember the latest drop's
     // paths so read_dropped_file can read only those.
@@ -416,6 +419,8 @@ pub fn run() {
     // Dock Quit, log-out and shut-down are AppKit's terminate:; see quit.rs.
     #[cfg(feature = "dock-quit-save")]
     quit::install(&app);
+    // Recent projects on the Dock icon, and the fallback that shows the hidden-at-launch window.
+    dock::install(&app);
     app
         .run(|app, event| {
             // try_state: a URL event can arrive before setup has managed InstanceLock.

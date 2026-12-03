@@ -29,6 +29,7 @@ export function Trash({ onClose }: { onClose: () => void }) {
     try {
       await action(item.id);
       await reload();
+      window.dispatchEvent(new Event("personal-word:trash-changed"));
       await ctx.refreshLibrary();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The Trash action failed.");
