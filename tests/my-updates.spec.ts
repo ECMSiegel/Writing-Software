@@ -14,7 +14,7 @@ test("shows this version's bundled changelog once for an existing install, but n
         localStorage.getItem("personal-word.lastSeenVersion"),
       ),
     )
-    .toBe("0.3.0");
+    .toBe("0.4.0");
   await expect(page.getByRole("dialog", { name: /what's new/i })).toHaveCount(
     0,
   );
@@ -25,10 +25,10 @@ test("shows this version's bundled changelog once for an existing install, but n
   await page.setViewportSize({ width: 1440, height: 800 });
   await page.reload();
   const dialog = page.getByRole("dialog", {
-    name: "What's new in Personal Word 0.3.0",
+    name: "What's new in Personal Word 0.4.0",
   });
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("2026-11-11 owner fixes");
+  await expect(dialog).toContainText("Make it yours (2026-12-01");
   // The notes scroll inside the dialog: the title and Close stay on screen.
   const box = await dialog.boundingBox();
   expect(box!.y).toBeGreaterThanOrEqual(0);
@@ -63,9 +63,9 @@ test("checks GitHub only on request and shows a plain-text release disclosure", 
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        tag_name: "v0.4.0",
+        tag_name: "v0.5.0",
         html_url:
-          "https://github.com/ECMSiegel/Personal-Word/releases/tag/v0.4.0",
+          "https://github.com/ECMSiegel/Personal-Word/releases/tag/v0.5.0",
         body: "New writing tools.\n<script>alert('safe')</script>",
       }),
     });
@@ -82,7 +82,7 @@ test("checks GitHub only on request and shows a plain-text release disclosure", 
   await update
     .getByRole("button", { name: "Check for updates", exact: true })
     .click();
-  await expect(update).toContainText("0.4.0 is available");
+  await expect(update).toContainText("0.5.0 is available");
   expect(calls).toBe(1);
   await update.getByText("What changed", { exact: true }).click();
   await expect(update).toContainText("<script>alert('safe')</script>");
