@@ -1,0 +1,119 @@
+test-slot: waiting for a slot (T490 MY55b) at 02:23:42
+test-slot: 02:24:20 got slot 2 (T490 MY55b) port=1421 outdir=node_modules/.cache/personal-word-beta/dist-2
+vite v7.3.7 building client environment for production...
+transforming...
+✓ 2272 modules transformed.
+rendering chunks...
+[plugin vite:reporter] 
+(!) /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/core.js is dynamically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/settings/SetupBlock.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/settings/ShortcutsSettings.tsx but also statically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/dpi.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/event.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/image.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/webview.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/window.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/plugin-dialog/dist-js/index.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/App.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/document/index.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/fonts/store.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/fonts/system.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/import/dropImport.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/appicon.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/backup.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/dock.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/health.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/links.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/menu.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/peek.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/search.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/shell.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/sources.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/trash.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/research/lookup.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/research/zotero.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/storage.ts, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter] 
+(!) /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/storage.ts is dynamically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/markdownBundle.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/looks/looks.ts but also statically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/App.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/actions/defs/duplicate.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/app/HealthPopover.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/app/overlays/LinkOpener.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/app/overlays/RecentProjects.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/app/overlays/WhatsNew.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/app/overlays/WindowState.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/components/ProjectLibrary.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/exportActions.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/library/useLibrary.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/appicon.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/backup.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/dock.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/health.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/links.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/menu.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/peek.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/search.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/shell.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/sources.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/trash.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/organization/FragmentLibrary.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/research/FolderSources.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/research/PageCopyView.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/research/PdfPane.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/research/pageCopy.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/settings/BackupBlock.tsx, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter] 
+(!) /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/event.js is dynamically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/App.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/App.tsx but also statically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/webview.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/window.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/links.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/menu.ts, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter] 
+(!) /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/plugin-dialog/dist-js/index.js is dynamically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/App.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/settings/BackupBlock.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/settings/SetupBlock.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/settings/ShortcutsSettings.tsx but also statically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/document/index.ts, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter] 
+(!) /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@pdf-lib/fontkit/dist/fontkit.es.js is dynamically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/fonts/fontInfo.ts but also statically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/pdf/fonts.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/pdf/index.ts, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter] 
+(!) /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/pdf/fonts.ts is dynamically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/ExportPanel.tsx but also statically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/pdf/index.ts, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter] 
+(!) /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/pdf/index.ts is dynamically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/ExportPanel.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/exportActions.ts but also statically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/actions/defs/print.ts, dynamic import will not move module into another chunk.
+
+computing gzip size...
+node_modules/.cache/personal-word-beta/dist-2/index.html                                0.46 kB │ gzip:     0.32 kB
+node_modules/.cache/personal-word-beta/dist-2/assets/prose.worker-lngaEopJ.js           8.48 kB
+node_modules/.cache/personal-word-beta/dist-2/assets/pdfDetails.worker-9_v1Squb.js    431.96 kB
+node_modules/.cache/personal-word-beta/dist-2/assets/index-Cxy322q5.css               113.19 kB │ gzip:    20.28 kB
+node_modules/.cache/personal-word-beta/dist-2/assets/dpi-DQ9GAgJC.js                    2.08 kB │ gzip:     0.50 kB
+node_modules/.cache/personal-word-beta/dist-2/assets/webview-B-Su4BBE.js                3.46 kB │ gzip:     1.19 kB
+node_modules/.cache/personal-word-beta/dist-2/assets/markdownBundle-DSY_jbP4.js        10.26 kB │ gzip:     3.94 kB
+node_modules/.cache/personal-word-beta/dist-2/assets/window-7KxyGZVk.js                12.46 kB │ gzip:     3.20 kB
+node_modules/.cache/personal-word-beta/dist-2/assets/index-lVgsyad9.js                427.57 kB │ gzip:   125.20 kB
+node_modules/.cache/personal-word-beta/dist-2/assets/editor-DvJFQIVc.js               455.20 kB │ gzip:   144.83 kB
+node_modules/.cache/personal-word-beta/dist-2/assets/index-tXBB3RjO.js              4,515.24 kB │ gzip:   ✘  1 tests/my-footer-order.spec.ts:51:1 › dragging a footer item in Settings changes the footer order (1.5m)
+  ✘  2 tests/my-footer-order.spec.ts:73:1 › Alt+Arrow on a footer item in Settings changes the footer order from the keyboard (7.0s)
+  ✘  3 tests/my-footer-order.spec.ts:89:1 › the footer order survives a reload (7.0s)
+
+
+  1) tests/my-footer-order.spec.ts:51:1 › dragging a footer item in Settings changes the footer order 
+
+    Test timeout of 90000ms exceeded.
+
+    Error: locator.boundingBox: Test timeout of 90000ms ex  ✘  1 tests/my-footer-order.spec.ts:51:1 › dragging a footer item in Settings changes the footer order (1.5m)
+
+
+
+      36 | async function dragRow(page: Page, from: Locator, to: Locator) {
+      37 |   const grip = from.locator("[data-footer-grip]");
+    > 38 |   const g = await grip.boundingBox();
+         |                        ^
+      39 |   const t = await to.boundingBox();
+      40 |   if (!g || !t) throw new Error("footer row not laid out");
+      41 |   await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+        at dragRow (/Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/tests/my-footer-order.spec.ts:38:24)
+        at /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/tests/my-footer-order.spec.ts:62:9
+
+    Error Context: node_modules/.cache/personal-word-beta/T490-out/my-footer-order-dragging-a-3d09a-gs-changes-the-footer-order/error-context.md
+
+  2) tests/my-footer-order.spec.ts:73:1 › Alt+Arrow on a footer item in Settings changes the footer order from the keyboard 
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator: locator('[data-footer-item="readingTime"] input')
+    Expected: focused
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeFocused" locator('[data-footer-item="readingTime"] input') with timeout 5000ms
+      - waiting for locator('[data-footer-item="readingTime"] input')
+
+
+      82 |   await box.focus();
+      83 |   await page.keyboard.press("Alt+ArrowUp");
+    > 84 |   await expect(page.locator('[data-footer-item="readingTime"] input')).toBeFocused();
+         |                                                                        ^
+      85 |   await closeSettings(page);
+      86 |   await expect(footer).toHaveText(/2 min read\s*251 words/);
+      87 | });
+        at /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/tests/my-footer-order.spec.ts:84:72
+
+    Error Context: node_modules/.cache/personal-word-beta/T490-out/my-footer-order-Alt-Arrow--9b55d-ter-order-from-the-keyboard/error-context.md
+
+  3) tests/my-footer-order.spec.ts:89:1 › the footer order survives a reload ───────────────────────
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator: locator('.pane-footer').first()
+    Expected pattern: /2 min read\s*251 words/
+    Received string:  "Section page 1 of 1251 words2 min read"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toHaveText" locator('.pane-footer').first() with timeout 5000ms
+      - waiting for locator('.pane-footer').first()
+        14 × locator resolved to <footer data-side="single" class="pane-footer bar bar-compact bar-main">…</footer>
+           - unexpected value "Section page 1 of 1251 words2 min read"
+
+
+      100 |   await page.reload();
+      101 |   await page.getByText("Footer reload order", { exact: true }).first().click();
+    > 102 |   await expect(page.locator(".pane-footer").first()).toHaveText(/2 min read\s*251 words/);
+          |                                                      ^
+      103 | });
+      104 |
+        at /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/tests/my-footer-order.spec.ts:102:54
+
+    Error Context: node_modules/.cache/personal-word-beta/T490-out/my-footer-order-the-footer-order-survives-a-reload/error-context.md
+
+  3 failed
+    tests/my-footer-order.spec.ts:51:1 › dragging a footer item in Settings changes the footer order 
+    tests/my-footer-order.spec.ts:73:1 › Alt+Arrow on a footer item in Settings changes the footer order from the keyboard 
+    tests/my-footer-order.spec.ts:89:1 › the footer order survives a reload ────────────────────────
+test-slot: 02:25:45 slot 1 released (T490 MY55b) status=1

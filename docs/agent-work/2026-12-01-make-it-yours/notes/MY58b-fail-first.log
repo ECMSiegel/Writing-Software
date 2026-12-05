@@ -1,0 +1,78 @@
+test-slot: waiting for a slot (T489 MY58b) at 02:53:09
+test-slot: 02:53:43 got slot 2 (T489 MY58b) port=1421 outdir=node_modules/.cache/personal-word-beta/dist-2
+vite v7.3.7 building client environment for production...
+transforming...
+✓ 2273 modules transformed.
+rendering chunks...
+[plugin vite:reporter] 
+(!) /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/core.js is dynamically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/settings/SetupBlock.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/settings/ShortcutsSettings.tsx but also statically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/dpi.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/event.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/image.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/webview.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/window.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/plugin-dialog/dist-js/index.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/App.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/document/index.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/fonts/store.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/fonts/system.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/import/dropImport.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/appicon.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/backup.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/dock.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/health.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/links.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/menu.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/peek.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/search.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/shell.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/sources.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/trash.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/research/lookup.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/research/zotero.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/storage.ts, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter] 
+(!) /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/storage.ts is dynamically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/markdownBundle.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/looks/looks.ts but also statically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/App.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/actions/defs/duplicate.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/app/HealthPopover.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/app/overlays/LinkOpener.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/app/overlays/RecentProjects.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/app/overlays/WhatsNew.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/app/overlays/WindowState.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/components/ProjectLibrary.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/exportActions.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/library/useLibrary.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/appicon.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/backup.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/dock.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/health.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/links.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/menu.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/peek.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/search.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/shell.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/sources.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/trash.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/organization/FragmentLibrary.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/research/FolderSources.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/research/PageCopyView.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/research/PdfPane.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/research/pageCopy.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/settings/BackupBlock.tsx, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter] 
+(!) /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/event.js is dynamically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/App.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/App.tsx but also statically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/webview.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/window.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/links.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/menu.ts, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter] 
+(!) /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/plugin-dialog/dist-js/index.js is dynamically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/App.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/settings/BackupBlock.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/settings/SetupBlock.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/settings/ShortcutsSettings.tsx but also statically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/document/index.ts, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter] 
+(!) /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@pdf-lib/fontkit/dist/fontkit.es.js is dynamically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/fonts/fontInfo.ts but also statically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/pdf/fonts.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/pdf/index.ts, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter] 
+(!) /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/pdf/fonts.ts is dynamically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/ExportPanel.tsx but also statically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/pdf/index.ts, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter] 
+(!) /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/pdf/index.ts is dynamically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/ExportPanel.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/exportActions.ts but also statically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/actions/defs/print.ts, dynamic import will not move module into another chunk.
+
+computing gzip size...
+node_modules/.cache/personal-word-beta/dist-2/index.html                                0.46 kB │ gzip:     0.31 kB
+node_modules/.cache/personal-word-beta/dist-2/assets/prose.worker-lngaEopJ.js           8.48 kB
+node_modules/.cache/personal-word-beta/dist-2/assets/pdfDetails.worker-9_v1Squb.js    431.96 kB
+node_modules/.cache/personal-word-beta/dist-2/assets/index-QiXjzvk3.css               113.22 kB │ gzip:    20.28 kB
+node_modules/.cache/personal-word-beta/dist-2/assets/dpi-DpHe4E8c.js                    2.08 kB │ gzip:     0.50 kB
+node_modules/.cache/personal-word-beta/dist-2/assets/webview-DTffXStM.js                3.46 kB │ gzip:     1.19 kB
+node_modules/.cache/personal-word-beta/dist-2/assets/markdownBundle-DO8oYX71.js        10.26 kB │ gzip:     3.94 kB
+node_modules/.cache/personal-word-beta/dist-2/assets/window-Buq18Lox.js                12.46 kB │ gzip:     3.20 kB
+node_modules/.cache/personal-word-beta/dist-2/assets/index-C23pj_D9.js                427.57 kB │ gzip:   125.20 kB
+node_modules/.cache/personal-word-beta/dist-2/assets/editor-DvJFQIVc.js               455.20 kB │ gzip:   144.83 kB
+node_modules/.cache/personal-word-beta/dist-2/assets/index-yFpk8Xlo.js              4,517.58 kB │ gzip: 2,519.54 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 1m 3s
+
+> personal-word@0.3.0 test:e2e
+> playwright test tests/my-multiselect-projects.spec.ts -g moves several projects --trace off --output node_modules/.cache/personal-word-beta/T489-out
+
+
+Running 1 test using 1 worker
+
+  ✘  1 tests/my-multiselect-projects.spec.ts:209:1 › the row menu on a selection moves several projects to the Trash with one Undo (1.5m)
+
+
+  1) tests/my-multiselect-projects.spec.ts:209:1 › the row menu on a selection moves several projects to the Trash with one Undo 
+
+    Test timeout of 90000ms exceeded.
+
+    Error: locator.click: Test timeout of 90000ms exceeded.
+    Call log:
+      - waiting for getByRole('menu').getByRole('menuitem', { name: 'Move 2 to Trash', exact: true })
+
+
+      214 |   await row(page, "Bravo").locator(".outline-open").click({ modifiers: ["Meta"] });
+      215 |   await row(page, "Alpha").click({ button: "right" });
+    > 216 |   await menuItem(page, "Move 2 to Trash").click();
+          |                                           ^
+      217 |   await expect(page.locator(".notice")).toHaveCount(1);
+      218 |   await expect(page.locator(".notice")).toContainText("Moved 2 projects to Trash");
+      219 |   await expect(page.locator(".project-row")).toHaveCount(2);
+        at /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/tests/my-multiselect-projects.spec.ts:216:43
+
+    Error Context: node_modules/.cache/personal-word-beta/T489-out/my-multiselect-projects-th-1bd83--to-the-Trash-with-one-Undo/error-context.md
+
+  1 failed
+    tests/my-multiselect-projects.spec.ts:209:1 › the row menu on a selection moves several projects to the Trash with one Undo 
+test-slot: 02:56:33 slot 2 released (T489 MY58b) status=1

@@ -1,0 +1,117 @@
+test-slot: waiting for a slot (T490 MY55b fail-first) at 02:41:37
+test-slot: 02:41:54 got slot 1 (T490 MY55b fail-first) port=1420 outdir=dist
+vite v7.3.7 building client environment for production...
+transforming...
+✓ 2273 modules transformed.
+rendering chunks...
+[plugin vite:reporter] 
+(!) /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/core.js is dynamically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/settings/SetupBlock.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/settings/ShortcutsSettings.tsx but also statically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/dpi.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/event.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/image.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/webview.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/window.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/plugin-dialog/dist-js/index.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/App.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/document/index.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/fonts/store.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/fonts/system.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/import/dropImport.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/appicon.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/backup.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/dock.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/health.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/links.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/menu.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/peek.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/search.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/shell.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/sources.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/trash.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/research/lookup.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/research/zotero.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/storage.ts, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter] 
+(!) /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/storage.ts is dynamically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/markdownBundle.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/looks/looks.ts but also statically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/App.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/actions/defs/duplicate.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/app/HealthPopover.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/app/overlays/LinkOpener.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/app/overlays/RecentProjects.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/app/overlays/WhatsNew.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/app/overlays/WindowState.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/components/ProjectLibrary.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/exportActions.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/library/useLibrary.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/appicon.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/backup.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/dock.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/health.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/links.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/menu.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/peek.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/search.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/shell.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/sources.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/trash.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/organization/FragmentLibrary.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/research/FolderSources.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/research/PageCopyView.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/research/PdfPane.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/research/pageCopy.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/settings/BackupBlock.tsx, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter] 
+(!) /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/event.js is dynamically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/App.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/App.tsx but also statically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/webview.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/api/window.js, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/links.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/native/menu.ts, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter] 
+(!) /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@tauri-apps/plugin-dialog/dist-js/index.js is dynamically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/App.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/settings/BackupBlock.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/settings/SetupBlock.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/settings/ShortcutsSettings.tsx but also statically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/document/index.ts, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter] 
+(!) /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/node_modules/@pdf-lib/fontkit/dist/fontkit.es.js is dynamically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/fonts/fontInfo.ts but also statically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/pdf/fonts.ts, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/pdf/index.ts, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter] 
+(!) /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/pdf/fonts.ts is dynamically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/ExportPanel.tsx but also statically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/pdf/index.ts, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter] 
+(!) /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/pdf/index.ts is dynamically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/ExportPanel.tsx, /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/export/exportActions.ts but also statically imported by /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/actions/defs/print.ts, dynamic import will not move module into another chunk.
+
+computing gzip size...
+dist/index.html                                0.46 kB │ gzip:     0.31 kB
+dist/assets/prose.worker-lngaEopJ.js           8.48 kB
+dist/assets/pdfDetails.worker-9_v1Squb.js    431.96 kB
+dist/assets/index-QiXjzvk3.css               113.22 kB │ gzip:    20.28 kB
+dist/assets/dpi-kswvkEDm.js                    2.08 kB │ gzip:     0.50 kB
+dist/assets/webview-DPm6Rapy.js                3.46 kB │ gzip:     1.19 kB
+dist/assets/markdownBundle-DPbu4FdK.js        10.26 kB │ gzip:     3.94 kB
+dist/assets/window-Bk73OQY9.js                12.46 kB │ gzip:     3.20 kB
+dist/assets/index-sub096dv.js                427.57 kB │ gzip:   125.20 kB
+dist/assets/editor-DvJFQIVc.js               455.20 kB │ gzip:   144.83 kB
+dist/assets/index-DlmzdPy_.js              4,517.45 kB │ gzip: 2,519.56 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 34.37s
+
+> personal-word@0.3.0 test:e2e
+> playwright test tests/my-footer-order.spec.ts --trace off --output node_modules/.cache/personal-word-beta/T490-out
+
+
+Running 4 tests using 1 worker
+
+  ✘  1 tests/my-footer-order.spec.ts:46:1 › dragging a footer item in Settings changes the footer order (9.1s)
+  ✓  2 tests/my-footer-order.spec.ts:68:1 › Alt+Arrow on a footer item in Settings changes the footer order from the keyboard (3.1s)
+  ✓  3 tests/my-footer-order.spec.ts:84:1 › the footer order survives a reload (4.5s)
+  ✘  4 tests/my-footer-order.spec.ts:100:1 › Space on a footer item checkbox keeps focus on it, and every checkbox shares one left edge (7.4s)
+
+
+  1) tests/my-footer-order.spec.ts:46:1 › dragging a footer item in Settings changes the footer order 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator: locator('.pane-footer').first()
+    Expected pattern: /2 min read\s*251 words/
+    Received string:  "251 words2 min read"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toHaveText" locator('.pane-footer').first() with timeout 5000ms
+      - waiting for locator('.pane-footer').first()
+        14 × locator resolved to <footer data-side="single" class="pane-footer bar bar-compact bar-main">…</footer>
+           - unexpected value "251 words2 min read"
+
+
+      59 |   await page.mouse.up();
+      60 |
+    > 61 |   await expect(footer).toHaveText(/2 min read\s*251 words/);
+         |                        ^
+      62 |   expect(await page.locator(".pane-footer > *").allInnerTexts()).toEqual(["2 min read", "251 words"]);
+      63 |   await closeSettings(page);
+      64 |   await expect(footer).toHaveText(/2 min read\s*251 words/);
+        at /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/tests/my-footer-order.spec.ts:61:24
+
+    Error Context: node_modules/.cache/personal-word-beta/T490-out/my-footer-order-dragging-a-3d09a-gs-changes-the-footer-order/error-context.md
+
+  2) tests/my-footer-order.spec.ts:100:1 › Space on a footer item checkbox keeps focus on it, and every checkbox shares one left edge 
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  locator('[data-footer-item="readingTime"] input')
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" locator('[data-footer-item="readingTime"] input') with timeout 5000ms
+      - waiting for locator('[data-footer-item="readingTime"] input')
+        14 × locator resolved to <input checked type="checkbox"/>
+           - unexpected value "inactive"
+
+
+      109 |   await page.keyboard.press("Space");
+      110 |   await expect(reading).toBeChecked();
+    > 111 |   await expect(reading).toBeFocused();
+          |                         ^
+      112 |   await page.keyboard.press("Space");
+      113 |   await expect(reading).not.toBeChecked();
+      114 |   await expect(reading).toBeFocused();
+        at /Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/tests/my-footer-order.spec.ts:111:25
+
+    Error Context: node_modules/.cache/personal-word-beta/T490-out/my-footer-order-Space-on-a-f4e9c-eckbox-shares-one-left-edge/error-context.md
+
+  2 failed
+    tests/my-footer-order.spec.ts:46:1 › dragging a footer item in Settings changes the footer order 
+    tests/my-footer-order.spec.ts:100:1 › Space on a footer item checkbox keeps focus on it, and every checkbox shares one left edge 
+  2 passed (30.8s)
+test-slot: 02:43:06 slot 1 released (T490 MY55b fail-first) status=1
