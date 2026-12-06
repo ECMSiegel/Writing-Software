@@ -22,3 +22,6 @@ src-tauri/gen/
 
 # Session handoff stays local.
 HANDOFF.md
+
+# The owner's private screenshots stay local (real project names; this repo is public).
+docs/agent-work/2026-12-05-final-polish/owner-shots/
