@@ -32,21 +32,3 @@ export const toolbarHidden = defineSetting<string[]>({
   order: 20,
   control: { kind: "custom", render: () => null },
 });
-
-export const toolbarMode = defineSetting<"bar" | "selection">({
-  id: "toolbar.mode",
-  reach: "app",
-  default: "bar",
-  parse: (raw) => raw === "bar" || raw === "selection" ? raw : undefined,
-  label: "Toolbar mode",
-  tab: "writing",
-  group: "Toolbar",
-  order: 30,
-  control: {
-    kind: "choice",
-    options: [
-      { value: "bar", label: "Full toolbar" },
-      { value: "selection", label: "Selection bar" },
-    ],
-  },
-});

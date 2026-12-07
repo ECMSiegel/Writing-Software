@@ -1028,7 +1028,6 @@ p {
   line-height: 1.8;
 }
 .delete-entry {
-  padding: var(--space-2);
   color: var(--muted);
   /* Wave 6 T1: fixed slot so it never overlaps the dates (which are flex:1). */
   flex: 0 0 auto;

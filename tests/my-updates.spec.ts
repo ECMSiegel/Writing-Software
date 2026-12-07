@@ -101,3 +101,61 @@ test("checks GitHub only on request and shows a plain-text release disclosure", 
     }
   }
 });
+
+// FP1A: a version section with "### Highlights" shows those bullets and a "Full change log" link instead of the long text.
+test("What's new shows the highlights and a Full change log link when the section has them", async ({ page }) => {
+  let swapped = 0;
+  await page.route("**/assets/*.js", async (route) => {
+    const response = await route.fetch();
+    let body = await response.text();
+    if (body.includes("## 0.4.0")) {
+      // Stand-in change log: put a Highlights block at the top of this version's section.
+      body = body.replace("## 0.4.0\n", "## 0.4.0\n\n### Highlights\n\n- Stand-in highlight one\n- Stand-in highlight two\n\n### Details\n");
+      swapped++;
+    }
+    await route.fulfill({ response, body });
+  });
+  await page.goto("/");
+  await create(page, "What's new highlights");
+  await page.evaluate(() => localStorage.removeItem("personal-word.lastSeenVersion"));
+  await page.reload();
+  expect(swapped).toBeGreaterThan(0);
+  const dialog = page.getByRole("dialog", { name: "What's new in Personal Word 0.4.0" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("listitem")).toHaveText(["Stand-in highlight one", "Stand-in highlight two"]);
+  await expect(dialog).not.toContainText("Make it yours (2026-12-01");
+  const link = dialog.getByRole("button", { name: "Full change log", exact: true });
+  await expect(link).toBeVisible();
+  await link.click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+});
+
+test("What's new keeps the whole section, and still offers the link, when it has no highlights", async ({ page }) => {
+  await page.goto("/");
+  await create(page, "What's new no highlights");
+  await page.evaluate(() => localStorage.removeItem("personal-word.lastSeenVersion"));
+  await page.reload();
+  const dialog = page.getByRole("dialog", { name: "What's new in Personal Word 0.4.0" });
+  await expect(dialog).toContainText("Make it yours (2026-12-01");
+  await expect(dialog.getByRole("listitem")).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Full change log", exact: true })).toBeVisible();
+});
+
+// FP1A repair: Close keeps the first focus, so Enter closes What's new and does not open the change log.
+test("What's new opens with Close focused, and Enter closes it without opening the change log", async ({ page }, testInfo) => {
+  await page.goto("/");
+  await create(page, "What's new focus");
+  await page.evaluate(() => localStorage.removeItem("personal-word.lastSeenVersion"));
+  await page.reload();
+  const dialog = page.getByRole("dialog", { name: "What's new in Personal Word 0.4.0" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.screenshot({ path: testInfo.outputPath(`fp1a-whatsnew-focus-${scheme}.png`) });
+  }
+  // The change log button leaves the dialog open (see the highlights case), so a closed dialog means Close was pressed.
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+});

@@ -36,6 +36,12 @@ function launchFromLegacy(settings: Record<string, unknown>): Record<string, unk
   return settings;
 }
 
+/** Settings that no longer exist (the Smart quotes box and the Selection bar). A setup that still names one is accepted and the value dropped; nothing stored is touched. */
+const RETIRED: Record<string, (value: unknown) => boolean> = {
+  "typing.smart": (value) => typeof value === "boolean",
+  "toolbar.mode": (value) => value === "bar" || value === "selection",
+};
+
 /** Check the whole file first; only when every part is good is anything changed. */
 export function importSetup(text: string): SetupResult {
   if (text.length > MAX_FILE_BYTES) return { ok: false, reason: "The setup file is over 1 MB." };
@@ -53,6 +59,11 @@ export function importSetup(text: string): SetupResult {
   const known = new Map(setupSettings().map((def) => [def.id, def]));
   const writes: (() => void)[] = [];
   for (const [id, value] of Object.entries(launchFromLegacy(parsed.settings))) {
+    const retired = RETIRED[id];
+    if (retired) {
+      if (!retired(value)) return { ok: false, reason: `The value for ${id} is not usable.` };
+      continue;
+    }
     const def = known.get(id);
     if (!def) return { ok: false, reason: `The setup file names a setting this version does not have (${id}).` };
     if (value === null && def.default === null) { writes.push(() => resetSetting(def)); continue; }

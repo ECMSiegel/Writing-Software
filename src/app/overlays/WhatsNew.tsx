@@ -5,18 +5,25 @@ import { defineOverlay } from "../overlays";
 import { lastSeenVersion, rememberSeenVersion } from "../sessionState";
 import { storage } from "../../storage";
 import { useScrollFade } from "../../components/scrollFade";
-import { changelogSection } from "../../updates/changelog";
+import { changelogHighlights, changelogSection } from "../../updates/changelog";
+import { openExternal } from "../../native/shell";
 
-function Notes({ text }: { text: string }) {
+// FP40 changes this address when the repository is renamed on the remote.
+const CHANGE_LOG_URL = "https://github.com/ECMSiegel/Personal-Word/releases";
+
+function Notes({ text, highlights }: { text: string; highlights: string[] | null }) {
   const scroller = useRef<HTMLDivElement>(null);
   useScrollFade(scroller);
-  return <div ref={scroller} className="update-notes" style={{ whiteSpace: "pre-wrap", overflowY: "auto", maxHeight: "calc(100vh - 21rem)" }}>{text}</div>;
+  return <div ref={scroller} className="update-notes" style={{ whiteSpace: highlights ? undefined : "pre-wrap", overflowY: "auto", maxHeight: "calc(100vh - 21rem)" }}>
+      {highlights ? <ul>{highlights.map((line, index) => <li key={index}>{line}</li>)}</ul> : text}
+    </div>;
 }
 
 function WhatsNew() {
   const [open, setOpen] = useState(false);
   const version = packageInfo.version;
   const notes = changelogSection(version);
+  const highlights = changelogHighlights(version);
 
   useEffect(() => {
     let active = true;
@@ -44,9 +51,10 @@ function WhatsNew() {
   if (!open || !notes) return null;
   return (
     <ModalFrame title={`What's new in Personal Word ${version}`} onCancel={() => setOpen(false)}>
-      <Notes text={notes} />
+      <Notes text={notes} highlights={highlights} />
       <div className="dialog-actions">
         <button type="button" className="settings-button" onClick={() => setOpen(false)}>Close</button>
+        <button type="button" className="settings-button" onClick={() => { void openExternal(CHANGE_LOG_URL).catch(() => {}); }}>Full change log</button>
       </div>
     </ModalFrame>
   );

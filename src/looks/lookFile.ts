@@ -24,14 +24,19 @@ export function readLookFile(text: string): FileResult<{ look: Look }> {
   return { ok: true, look };
 }
 
-/** Read a look file and keep it as a custom look. A look whose id is taken (by a built-in look or one the person made) gets a new id, so nothing is replaced. */
+/** Read a look file and keep it as a custom look. A look whose id or name is taken (by a built-in look or one the person made) gets a new id and name, so nothing is replaced. */
 export function loadLookFile(text: string): FileResult<{ look: Look }> {
   const read = readLookFile(text);
   if (!read.ok) return read;
-  const taken = new Set([...BUILT_IN_LOOKS, ...customLooks()].map((l) => l.id));
+  const all = [...BUILT_IN_LOOKS, ...customLooks()];
+  const taken = new Set(all.map((l) => l.id));
   let id = read.look.id;
   for (let n = 2; taken.has(id); n++) id = `${read.look.id.slice(0, 58)}-${n}`;
-  const look = { ...read.look, id };
+  // A name that is taken (any case) becomes "<name> 2", "<name> 3" ... so the list never shows two the same.
+  const names = new Set(all.map((l) => l.name.toLowerCase()));
+  let name = read.look.name;
+  for (let n = 2; names.has(name.toLowerCase()); n++) name = `${read.look.name.slice(0, 40 - String(n).length - 1)} ${n}`;
+  const look = { ...read.look, id, name };
   if (!saveCustomLook(look)) return { ok: false, reason: "That look could not be saved." };
   return { ok: true, look };
 }

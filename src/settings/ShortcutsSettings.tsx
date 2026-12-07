@@ -168,6 +168,11 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
           }}
         />
       </div>
+      {message ? (
+        <p role="status" className={messageIsError ? "shortcut-error" : ""}>
+          {message}
+        </p>
+      ) : null}
       {groups.map((group) => (
         <section className="shortcut-group stack gap-2" key={group} aria-label={group}>
           <h3>{group}</h3>
@@ -224,9 +229,6 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
           </ul>
         </section>
       ))}
-      <p role="status" className={messageIsError ? "shortcut-error" : ""}>
-        {message}
-      </p>
       <button
         type="button"
         disabled={Object.keys(overrides).length === 0}

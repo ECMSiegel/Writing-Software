@@ -23,6 +23,7 @@ export const SETUP_LABELS = {
   clearDefaults: "Clear",
   saveLook: "Save this look...",
   loadLook: "Load a look...",
+  deleteLook: "Delete this look",
   lookFileChooser: "Choose look file",
   saveTemplate: "Save template...",
   loadTemplate: "Load a template...",

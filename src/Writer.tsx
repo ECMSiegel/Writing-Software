@@ -55,7 +55,6 @@ import type { ProseIssue } from "./editor/proseCheck";
 import { indentKeys } from "./editor/indent";
 import { PanelButton } from "./editor/ToolbarControls";
 import { FONT_FACES, configuredAlwaysVisible, configuredOverflowOrder, configuredToolbarOrder, getToolbarGroup, type ToolbarContext, type ToolbarPanel } from "./toolbar/registry";
-import { SelectionBar } from "./toolbar/SelectionBar";
 import { allActions, getAction, hintForLabel, runAction, visibleLabel } from "./actions/registry";
 import { useAppContext, type AppContext, type WriterCommands } from "./actions/context";
 import { resolveChord, type ShortcutOverrides } from "./shortcuts/store";
@@ -83,8 +82,7 @@ import { caretBlink, caretColour, currentLineSetting, selectionColour } from "./
 import { contrastRatio } from "./looks/controls";
 import { CurrentLine } from "./editor/currentLine";
 import { rulerSide, rulerTop } from "./settings/defs/page";
-import { toolbarHidden, toolbarMode, toolbarOrder as toolbarOrderSetting } from "./settings/defs/toolbar";
-import { smartTyping as smartTypingSetting } from "./settings/defs/typing";
+import { toolbarHidden, toolbarOrder as toolbarOrderSetting } from "./settings/defs/toolbar";
 import { focusHideToolbar } from "./settings/defs/focus";
 
 type ToolbarGroup = string;
@@ -206,8 +204,6 @@ export function Writer({
   const appContext = useAppContext();
   const [savedToolbarOrder] = useSetting(toolbarOrderSetting);
   const [hiddenToolbarGroups] = useSetting(toolbarHidden);
-  const [toolbarDisplayMode] = useSetting(toolbarMode);
-  const [smartTyping] = useSetting(smartTypingSetting);
   const [focusHidesToolbar] = useSetting(focusHideToolbar);
   const [caretColourValue] = useSetting(caretColour);
   const [caretBlinks] = useSetting(caretBlink);
@@ -575,7 +571,7 @@ export function Writer({
   const writerRootRef = useRef<HTMLDivElement>(null);
   const editorExtensions = useMemo(
     () => [
-      ...documentExtensions({ smart: smartTyping }),
+      ...documentExtensions({ smart: true }),
       KeyCaretInView,
       Pagination,
       Find,
@@ -602,7 +598,7 @@ export function Writer({
       Placeholder.configure({ placeholder: "" }),
       CurrentLine,
     ],
-    [smartTyping],
+    [],
   );
   const editorProps = useMemo<EditorProps>(
     () => ({
@@ -731,7 +727,8 @@ export function Writer({
       onSelectionChange?.(editor);
     },
     onTransaction: () => render((x) => x + 1),
-  }, [smartTyping]);
+    // Not []: empty deps make tiptap re-apply these options after every render, which puts back the first aria-label.
+  }, [editorExtensions]);
   editorRef.current = editor;
   const restartPerSection = documentSettings?.noteNumbering === "per-section";
   useEffect(() => {
@@ -1062,7 +1059,6 @@ export function Writer({
     showToolbar,
     savedToolbarOrder,
     hiddenToolbarGroups,
-    toolbarDisplayMode,
     toolbarTarget,
   ]);
   useEffect(() => {
@@ -1070,7 +1066,7 @@ export function Writer({
     const observer = new ResizeObserver(() => fitToolbar());
     observer.observe(barEl);
     return () => observer.disconnect();
-  }, [editor, barEl, savedToolbarOrder, hiddenToolbarGroups, toolbarDisplayMode]);
+  }, [editor, barEl, savedToolbarOrder, hiddenToolbarGroups]);
   // A find asked for from the Projects page (src/editor/find.ts requestFind): take it now or when it arrives.
   useEffect(() => {
     if (!editor) return;
@@ -1400,7 +1396,7 @@ export function Writer({
       {groupBody(id, inMore)}
     </span>
   );
-  const bar = showToolbar && toolbarDisplayMode === "bar" ? (
+  const bar = showToolbar ? (
     <div
       className="format-bar bar bar-main gap-0"
       role="toolbar"
@@ -1440,7 +1436,6 @@ export function Writer({
       {toolbarTarget === undefined
         ? bar
         : toolbarTarget && bar && createPortal(bar, toolbarTarget)}
-      {showToolbar && toolbarDisplayMode === "selection" && editor && <SelectionBar editor={editor} ctx={actionCtx} />}
       <FindBar editor={editor} />
       <div className="writer-scroll">
         {header && <div className="writer-slot">{header}</div>}

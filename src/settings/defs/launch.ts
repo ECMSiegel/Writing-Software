@@ -1,25 +1,24 @@
 import { defineSetting } from "../store";
 
-export type LaunchChoice = "projects" | "tabs" | "resume";
+export type LaunchChoice = "projects" | "tabs";
 
 // "projects" and "tabs" keep the key the old restore-tabs checkbox used ("true" or "false"),
-// so an older build still reads them. "resume" is stored as JSON text: the Nov 23 build (before
-// cc94462) reads it as yes and restores tabs; the wave 0-2 builds read it as no and show the Projects page.
+// so an older build still reads them. A stored "resume" (a removed choice) reads as "projects" and is left
+// as it is until the person picks a choice.
 export const launch = defineSetting<LaunchChoice>({
   id: "general.launch",
   reach: "app",
   default: "projects",
-  parse: (raw) => (raw === "projects" || raw === "tabs" || raw === "resume" ? raw : undefined),
+  parse: (raw) => (raw === "projects" || raw === "tabs" ? raw : raw === "resume" ? "projects" : undefined),
   label: "When Personal Word opens",
   tab: "general",
   group: "Launch",
-  keywords: ["tabs", "launch", "startup", "resume", "projects"],
+  keywords: ["tabs", "launch", "startup", "projects"],
   control: {
     kind: "choice",
     options: [
       { value: "projects", label: "Show the Projects page" },
       { value: "tabs", label: "Reopen the last project and its tabs" },
-      { value: "resume", label: "Resume where I stopped" },
     ],
   },
   legacy: {
@@ -27,9 +26,9 @@ export const launch = defineSetting<LaunchChoice>({
     read: (raw) => {
       if (raw === "true") return "tabs";
       if (raw === "false") return "projects";
-      if (raw === JSON.stringify("resume")) return "resume";
+      if (raw === JSON.stringify("resume")) return "projects";
       return undefined;
     },
-    write: (value) => (value === "tabs" ? "true" : value === "projects" ? "false" : JSON.stringify("resume")),
+    write: (value) => (value === "tabs" ? "true" : "false"),
   },
 });

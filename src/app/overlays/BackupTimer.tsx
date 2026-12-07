@@ -3,6 +3,7 @@ import type { AppContext } from "../../actions/context";
 import { backupNow, listBackups } from "../../native/backup";
 import { backupFolder, backupKeep } from "../../settings/defs/backup";
 import { useSetting } from "../../settings/store";
+import { takeSetAside } from "../setAside";
 import { defineOverlay } from "../overlays";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -58,6 +59,11 @@ function BackupTimer({ ctx }: { ctx: AppContext }) {
   if (project) configs.current.set(project.id, { project, folder, keep });
 
   close.current = (id) => {
+    // Moved to the Trash: its folder is gone, so a backup would only fail and replace the Undo notice.
+    if (takeSetAside(id)) {
+      configs.current.delete(id);
+      return;
+    }
     const config = configs.current.get(id);
     configs.current.delete(id);
     if (!config?.folder || failures.current.shouldSkip(config.folder, config.project.id)) return;
@@ -99,6 +105,8 @@ function BackupTimer({ ctx }: { ctx: AppContext }) {
   useEffect(() => {
     const id = project?.id;
     if (!id) return;
+    // Opened again (Undo of a Trash): a mark no close took must not skip its next ordinary close.
+    takeSetAside(id);
     effectLive.current = true;
     return () => {
       effectLive.current = false;

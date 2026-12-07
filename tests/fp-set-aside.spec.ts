@@ -1,0 +1,87 @@
+import { expect, test, type Page } from "@playwright/test";
+import { create } from "./pages-helpers";
+
+// FP11: a project moved to the Trash keeps its "Moved to Trash" notice and its Undo. The closing tab
+// must not try a backup of a project that is being set aside (natively that backup fails and its
+// error notice replaced the Undo). The preview's backup never fails, so the test watches the
+// "backup made" event: a set-aside project must make none; an ordinarily closed one still does.
+
+async function setUp(page: Page, title: string) {
+  await page.addInitScript(() => {
+    localStorage.setItem("folio.workspace.settings", JSON.stringify({ "backup.folder": "/Backups", "backup.keep": 5 }));
+    (window as unknown as { __madeBackups: number }).__madeBackups = 0;
+    window.addEventListener("personal-word:backup-made", () => { (window as unknown as { __madeBackups: number }).__madeBackups += 1; });
+  });
+  await create(page, title);
+  const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
+  await editor.click();
+  await page.keyboard.type("Changed before trashing.");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  // An open-time backup may land first; count from after it.
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { (window as unknown as { __madeBackups: number }).__madeBackups = 0; });
+}
+
+const made = (page: Page) => page.evaluate(() => (window as unknown as { __madeBackups: number }).__madeBackups);
+
+test("Move to Trash keeps the notice and Undo, and makes no close backup", async ({ page }) => {
+  await setUp(page, "Set aside notice");
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  // Leaving the project can make the due backup; count only what trashing adds.
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { (window as unknown as { __madeBackups: number }).__madeBackups = 0; });
+  const row = page.locator(".project-row").filter({ has: page.getByRole("button", { name: "Set aside notice", exact: true }) });
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move to Trash", exact: true }).click();
+  await expect(page.locator(".notice")).toContainText("Moved to Trash");
+  await page.waitForTimeout(2000);
+  await expect(page.locator(".notice")).toContainText("Moved to Trash");
+  await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+  expect(await made(page)).toBe(0);
+  await page.locator(".notice").getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(row).toHaveCount(1);
+  await page.getByRole("button", { name: "Set aside notice", exact: true }).first().click();
+  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toContainText("Changed before trashing.");
+});
+
+test("a tab closed the ordinary way is still backed up, with no error notice", async ({ page }) => {
+  await setUp(page, "Closed ordinarily");
+  await page.getByRole("button", { name: "Close Closed ordinarily" }).click();
+  await expect.poll(() => made(page)).toBeGreaterThan(0);
+  await expect(page.locator(".notice")).toHaveCount(0);
+});
+
+test("a tab never opened, trashed and brought back with Undo, is still backed up when it closes", async ({ page }) => {
+  // Launch "tabs": the reload restores both tabs and opens only the last project, so the first
+  // tab's mark is never taken by a close. Opening it again must drop that mark.
+  await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
+  await setUp(page, "Never opened");
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Start new project" }).click();
+  await page.getByRole("button", { name: "Blank", exact: true }).click();
+  await page.getByLabel("Project title").fill("Opened last");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".project-tab")).toHaveCount(2);
+  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
+  // The preview keeps backups in memory, so after the reload "Opened last" makes one as it opens.
+  await expect.poll(() => made(page)).toBe(1);
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  const row = page.locator(".project-row").filter({ has: page.getByRole("button", { name: "Never opened", exact: true }) });
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move to Trash", exact: true }).click();
+  await expect(page.locator(".notice")).toContainText("Moved to Trash");
+  await page.locator(".notice").getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(row).toHaveCount(1);
+  await page.evaluate(() => { (window as unknown as { __madeBackups: number }).__madeBackups = 0; });
+  await page.getByRole("button", { name: "Never opened", exact: true }).first().click();
+  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toContainText("Changed before trashing.");
+  // Opening it makes its first backup (none in memory since the reload); closing it makes the second.
+  await expect.poll(() => made(page)).toBe(1);
+  // Closed from the background, the tab is closed once (closing the current tab also runs its own close).
+  await page.locator(".project-tab > button:first-child", { hasText: "Opened last" }).click();
+  await expect(page.locator(".project-tab.active")).toContainText("Opened last");
+  await page.getByRole("button", { name: "Close Never opened" }).click();
+  await expect.poll(() => made(page)).toBe(2);
+});

@@ -920,6 +920,9 @@ export function ProjectLibrary({
     <main
       className="library"
       aria-label="Projects"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && picked.length && !menu) setPicked([]);
+      }}
     >
       <div className="brand">Personal Word</div>
       <div className="library-toolbar bar">
@@ -1028,7 +1031,8 @@ export function ProjectLibrary({
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Escape") {
-                    e.stopPropagation();
+                    // With text in the box, the first Escape only closes the search.
+                    if (query) e.stopPropagation();
                     closeSearch(true);
                   }
                 }}
@@ -1103,9 +1107,6 @@ export function ProjectLibrary({
         rootAttrs={{
           "data-dragging": drag ? "" : undefined,
           onPointerDown: startDrag,
-          onKeyDown: (e) => {
-            if (e.key === "Escape" && picked.length && !menu) setPicked([]);
-          },
         }}
       >
         {needle

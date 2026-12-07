@@ -3,7 +3,6 @@
   border-top: 1px solid var(--line);
 }
 .trash-item {
-  display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   border-bottom: 1px solid var(--line);

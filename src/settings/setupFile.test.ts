@@ -2,8 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import "./registry";
 import { SETTINGS_MAP_KEY, readSetting, resetSetting, useStorage, writeSetting } from "./store";
 import { launch } from "./defs/launch";
-import { smartTyping } from "./defs/typing";
-import { toolbarMode } from "./defs/toolbar";
+import { focusHideToolbar as hideToolbarSetting } from "./defs/focus";
 import { SETUP_NOTICE_EVENT, announce, exportSetup, importSetup, loadSetup, makeUndo, type SetupNotice } from "./setupFile";
 import { customLooks, saveCustomLook } from "../looks/looks";
 import { exportLookFile, loadLookFile, readLookFile } from "../looks/lookFile";
@@ -41,20 +40,39 @@ const file = (over: Record<string, unknown> = {}) =>
 describe("setup file", () => {
   it("saves, resets everything, loads, and the values return", () => {
     writeSetting(launch, "tabs");
-    writeSetting(smartTyping, false);
-    writeSetting(toolbarMode, "selection");
+    writeSetting(hideToolbarSetting, false);
     saveCustomLook(LOOK as never);
     setShortcutOverrides({ focusMode: { key: "g", meta: true, shift: true } });
     const text = exportSetup();
-    resetSetting(launch); resetSetting(smartTyping); resetSetting(toolbarMode);
+    resetSetting(launch); resetSetting(hideToolbarSetting);
     setShortcutOverrides({});
-    expect(readSetting(smartTyping)).toBe(true);
+    expect(readSetting(hideToolbarSetting)).toBe(true);
     expect(importSetup(text)).toMatchObject({ ok: true });
     expect(readSetting(launch)).toBe("tabs");
-    expect(readSetting(smartTyping)).toBe(false);
-    expect(readSetting(toolbarMode)).toBe("selection");
+    expect(readSetting(hideToolbarSetting)).toBe(false);
     expect(getShortcutOverrides().focusMode).toEqual({ key: "g", meta: true, shift: true });
     expect(customLooks().map((l) => l.id)).toContain("my-look");
+  });
+
+  it("accepts the retired ids typing.smart and toolbar.mode, changes nothing else, and keeps stored values", () => {
+    store.data.set("folio.workspace.settings", JSON.stringify({ "typing.smart": false, "toolbar.mode": "selection" }));
+    const before = store.data.get("folio.workspace.settings");
+    const r = importSetup(file({ settings: { "typing.smart": false, "toolbar.mode": "selection", "general.launch": "tabs" } }));
+    expect(r).toMatchObject({ ok: true, applied: 1 });
+    expect(readSetting(launch)).toBe("tabs");
+    const map = JSON.parse(store.data.get("folio.workspace.settings") ?? "{}");
+    expect(map["typing.smart"]).toBe(false);
+    expect(map["toolbar.mode"]).toBe("selection");
+    expect(before).toContain("typing.smart");
+    expect(importSetup(file({ settings: { "toolbar.mode": "bar" } }))).toMatchObject({ ok: true });
+    expect(exportSetup()).not.toContain("typing.smart");
+    expect(exportSetup()).not.toContain("toolbar.mode");
+  });
+  it("refuses a retired id with a value it never had, and still refuses an invented id", () => {
+    expect(importSetup(file({ settings: { "typing.smart": "yes" } })).ok).toBe(false);
+    expect(importSetup(file({ settings: { "toolbar.mode": "other" } })).ok).toBe(false);
+    expect(importSetup(file({ settings: { "toolbar.mode": true } })).ok).toBe(false);
+    expect(importSetup(file({ settings: { "no.such.setting": 1 } })).ok).toBe(false);
   });
 
   it("holds settings, shortcuts and looks only: no writing, no other folio key", () => {
@@ -65,7 +83,7 @@ describe("setup file", () => {
   });
 
   it("loading never touches a key that is not a setting", () => {
-    importSetup(file({ settings: { "typing.smart": false } }));
+    importSetup(file({ settings: { "focus.hideToolbar": false } }));
     expect(store.data.get("folio.project.secret")).toBe("WRITING");
     expect(store.data.get("personal-word.templates")).toBe("[]");
   });
@@ -74,10 +92,10 @@ describe("setup file", () => {
     ["not JSON", "{nope"],
     ["wrong format", file({ format: "personal-word-look" })],
     ["a newer version", file({ version: 2 })],
-    ["an unknown setting id", file({ settings: { "typing.smart": false, "no.such.setting": 1 } })],
-    ["a value of the wrong kind", file({ settings: { "typing.smart": false, "general.launch": "yes" } })],
-    ["an invalid look", file({ settings: { "typing.smart": false }, looks: [{ ...LOOK, tokens: { "--paper": "red; x" } }] })],
-    ["a refused shortcut", file({ settings: { "typing.smart": false }, shortcuts: { focusMode: { key: "c", meta: true } } })],
+    ["an unknown setting id", file({ settings: { "focus.hideToolbar": false, "no.such.setting": 1 } })],
+    ["a value of the wrong kind", file({ settings: { "focus.hideToolbar": false, "general.launch": "yes" } })],
+    ["an invalid look", file({ settings: { "focus.hideToolbar": false }, looks: [{ ...LOOK, tokens: { "--paper": "red; x" } }] })],
+    ["a refused shortcut", file({ settings: { "focus.hideToolbar": false }, shortcuts: { focusMode: { key: "c", meta: true } } })],
     ["a project field", file({ projects: [{ id: "x" }] })],
   ];
   it.each(refused)("refuses %s and changes nothing", (_name, text) => {
@@ -86,7 +104,7 @@ describe("setup file", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.reason.length).toBeGreaterThan(5);
     expect(JSON.stringify([...store.data])).toBe(before);
-    expect(readSetting(smartTyping)).toBe(true);
+    expect(readSetting(hideToolbarSetting)).toBe(true);
     expect(getShortcutOverrides()).toEqual({});
   });
   it("says it is from a newer version", () => {
@@ -223,13 +241,13 @@ describe("shortcut sets are checked as a whole", () => {
 
 describe("undo a setup load", () => {
   const seed = () => {
-    writeSetting(smartTyping, false);
+    writeSetting(hideToolbarSetting, false);
     saveCustomLook({ ...LOOK, id: "mine", name: "Mine" } as never);
     writeSetting(lookId, "mine");
     setShortcutOverrides({ save: { key: "s", meta: true, alt: true }, snapshot: { key: "s", meta: true } });
   };
   const incoming = () => file({
-    settings: { "typing.smart": true, "look.id": "mine" },
+    settings: { "focus.hideToolbar": true, "look.id": "mine" },
     shortcuts: { focusMode: { key: "g", meta: true, shift: true } },
     looks: [{ ...LOOK, id: "mine", name: "From a friend", tokens: { "--paper": "#eeeeee" } }],
   });
@@ -240,7 +258,7 @@ describe("undo a setup load", () => {
     const r = loadSetup(incoming());
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(readSetting(smartTyping)).toBe(true);
+    expect(readSetting(hideToolbarSetting)).toBe(true);
     expect(readSetting(lookId)).not.toBe("mine");
     expect(getShortcutOverrides()).toEqual({ focusMode: { key: "g", meta: true, shift: true } });
     expect(r.undo()).toMatchObject({ ok: true });

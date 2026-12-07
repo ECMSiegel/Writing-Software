@@ -68,9 +68,12 @@ def safe_source_path(path: str) -> bool:
     )
     for part in parts:
         lower = part.lower()
+        words = re.split(r"[\W_]+", lower)
         if (lower in forbidden or lower.startswith(".env")
                 or lower.endswith(forbidden_suffixes)
-                or any(word in lower for word in ("credential", "private-key", "private_key", "secret", "token"))):
+                or any(word in words for word in (
+                    "credential", "credentials", "secret", "secrets", "token", "tokens"))
+                or any(word in lower for word in ("private-key", "private_key"))):
             return False
     return True
 

@@ -3,7 +3,7 @@ import { CaseSensitive, ChevronDown, ChevronUp, ArrowLeftRight, Replace, Replace
 import type { Editor } from "@tiptap/react";
 import { getAction, runAction } from "../actions/registry";
 import { getShortcutOverrides, resolveChord } from "../shortcuts/store";
-import { closeFind, findNext, findPrevious, getFind, replaceCurrent, setFind, setReplacement } from "./find";
+import { clearReplaceAllPending, closeFind, findNext, findPrevious, getFind, replaceCurrent, setFind, setReplacement } from "./find";
 import "./find.css";
 
 /** The find and replace bar over the open section. It reads the find plugin's state and changes it only through find.ts. */
@@ -46,7 +46,7 @@ export function FindBar({ editor }: { editor: Editor }) {
           aria-label="Find"
           placeholder="Find"
           value={find.query}
-          onChange={(e) => setFind(editor, { query: e.target.value })}
+          onChange={(e) => { clearReplaceAllPending(); setFind(editor, { query: e.target.value }); }}
           onKeyDown={(e) => {
             if (e.key === "Enter") { e.preventDefault(); if (e.shiftKey) findPrevious(editor); else findNext(editor); }
           }}
@@ -67,7 +67,7 @@ export function FindBar({ editor }: { editor: Editor }) {
             aria-label="Replace with"
             placeholder="Replace with"
             value={find.replacement}
-            onChange={(e) => setReplacement(editor, e.target.value)}
+            onChange={(e) => { clearReplaceAllPending(); setReplacement(editor, e.target.value); }}
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); replaceCurrent(editor, find.replacement); } }}
           />
           {icon("edit.replaceOne", Replace, { disabled: none })}

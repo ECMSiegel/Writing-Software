@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Editor, type JSONContent } from "@tiptap/react";
 import { documentExtensions } from "./extensions";
 import { runAction } from "../actions/registry";
 import type { AppContext } from "../actions/context";
-import { Find, closeFind, findNext, findPrevious, findKey, getFind, openFind, replaceAll, replaceCurrent, requestFind, setFind, setReplacement, showReplace, takePendingFind } from "./find";
+import { Find, closeFind, findNext, findPrevious, findKey, getFind, openFind, replaceAll, replaceAllPending, clearReplaceAllPending, replaceCurrent, requestFind, setFind, setReplacement, showReplace, takePendingFind } from "./find";
 
 const editors: Editor[] = [];
 function make(content: JSONContent) {
@@ -199,5 +199,38 @@ describe("replace needs the replace row (T397 repair 2)", () => {
     expect(runAction("edit.replaceAll", ctxOf(e))).toBe(true);
     expect(e.state.doc.textContent).toBe("X two X");
     expect(runAction("edit.replaceAll", ctxOf(e))).toBe(false); // no matches left
+  });
+});
+
+describe("replace all pending flag", () => {
+  beforeEach(() => clearReplaceAllPending());
+  it("is set by a Replace all, cleared by a document change or by clearing", () => {
+    const e = make(doc(p(t("cat cat"))));
+    expect(replaceAllPending(e)).toBe(false);
+    setFind(e, { query: "cat" });
+    replaceAll(e, "dog");
+    expect(replaceAllPending(e)).toBe(true);
+    clearReplaceAllPending();
+    expect(replaceAllPending(e)).toBe(false);
+    setFind(e, { query: "dog" });
+    replaceAll(e, "cat");
+    expect(replaceAllPending(e)).toBe(true);
+    e.view.dispatch(e.state.tr.insertText("x", 1));
+    expect(replaceAllPending(e)).toBe(false);
+  });
+  it("stays false when nothing matched", () => {
+    const e = make(doc(p(t("cat"))));
+    setFind(e, { query: "zzz" });
+    replaceAll(e, "dog");
+    expect(replaceAllPending(e)).toBe(false);
+  });
+  it("belongs to the editor it was made in, so another section's editor never sees it", () => {
+    const a = make(doc(p(t("cat cat"))));
+    const b = make(doc(p(t("bird"))));
+    setFind(a, { query: "cat" });
+    replaceAll(a, "dog");
+    expect(replaceAllPending(a)).toBe(true);
+    expect(replaceAllPending(b)).toBe(false);
+    expect(replaceAllPending(null)).toBe(false);
   });
 });

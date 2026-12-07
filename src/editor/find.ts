@@ -145,6 +145,7 @@ export function showReplace(editor: Editor, on: boolean): void {
   send(editor, { replace: on });
 }
 export function closeFind(editor: Editor): void {
+  clearReplaceAllPending();
   send(editor, { open: false, replace: false });
 }
 
@@ -169,6 +170,17 @@ export function replaceCurrent(editor: Editor, text: string): void {
   if (after.matches.length) send(editor, { current: at === -1 ? 0 : at }, true);
 }
 
+// The document a Replace all produced. Cmd+Z in the find bar undoes it only while the document is
+// still that one, so any later edit (or a new Replace all) ends it without extra bookkeeping. It
+// belongs to the editor it was made in: another section's editor (a new one per section) never sees it.
+// `at` uses the undo stack's clock (Date.now()), so a newer project change is undone first.
+let replaceAllResult: { editor: Editor; doc: Editor["state"]["doc"]; at: number } | null = null;
+export function replaceAllPending(editor: Editor | null | undefined): boolean {
+  return !!replaceAllResult && replaceAllResult.editor === editor && editor.state.doc === replaceAllResult.doc;
+}
+export function replaceAllAt(): number { return replaceAllResult?.at ?? 0; }
+export function clearReplaceAllPending(): void { replaceAllResult = null; }
+
 /** Replaces every match in one transaction, so one Undo takes them all back. Returns how many. */
 export function replaceAll(editor: Editor, text: string): number {
   const { matches } = getFind(editor);
@@ -177,6 +189,7 @@ export function replaceAll(editor: Editor, text: string): number {
   for (let i = matches.length - 1; i >= 0; i--) replaceRange(tr, matches[i], text);
   tr.setMeta(findKey, { current: 0 });
   editor.view.dispatch(tr);
+  replaceAllResult = { editor, doc: editor.state.doc, at: Date.now() };
   return matches.length;
 }
 

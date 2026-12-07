@@ -7,6 +7,7 @@ import {
   type Look,
 } from "./looks";
 import { BUILT_IN_LOOKS } from "./builtin";
+import { loadLookFile } from "./lookFile";
 
 function fakeStorage(): Storage {
   const data = new Map<string, string>();
@@ -244,5 +245,26 @@ describe("looks with a day and a night version", () => {
     expect(parseLook(dual)).toEqual(dual);
     expect(parseLook({ ...dual, darkTokens: { "--paper": "url(x)" } })).toBeNull();
     expect(parseLook({ ...dual, darkTokens: { "--bogus": "#000" } })).toBeNull();
+  });
+});
+
+describe("loading a look file gives it a free name", () => {
+  const file = (name: string) => JSON.stringify({ format: "personal-word-look", version: 1, look: { ...good, name } });
+  const names = () => customLooks().map((l) => l.name);
+  it("keeps a free name as it is", () => {
+    loadLookFile(file("Mine"));
+    expect(names()).toEqual(["Mine"]);
+  });
+  it("adds 2 when the name is taken once, then 3 when taken twice", () => {
+    loadLookFile(file("Mine"));
+    loadLookFile(file("Mine"));
+    loadLookFile(file("Mine"));
+    expect(names()).toEqual(["Mine", "Mine 2", "Mine 3"]);
+  });
+  it("ignores case, and also checks the built-in looks", () => {
+    loadLookFile(file("Mine"));
+    loadLookFile(file("MINE"));
+    loadLookFile(file("default"));
+    expect(names()).toEqual(["Mine", "MINE 2", "default 2"]);
   });
 });

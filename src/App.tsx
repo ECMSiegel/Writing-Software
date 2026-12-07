@@ -74,6 +74,7 @@ import { moveWithin, reorder as reorderList, reorderKind } from "./components/dr
 import { ReadDocument } from "./components/ReadDocument";
 import { PagedSheet } from "./components/PagedSheet";
 import { defaultPageLayout } from "./editor/formatting";
+import { clearReplaceAllPending, replaceAllAt, replaceAllPending } from "./editor/find";
 import { Dropdown } from "./components/Dropdown";
 import { fileProject, parseLibrary } from "./library/folders";
 import {
@@ -141,8 +142,8 @@ import { bindProject, readSetting, useSetting } from "./settings/store";
 import { appearance as appearanceSetting } from "./settings/defs/appearance";
 import { launch as launchSetting } from "./settings/defs/launch";
 import { footerItems } from "./settings/defs/footer";
-import { clampPosition, forgetResume, readResume, writeResume, type ResumeState } from "./app/resume";
 import { HealthPopover } from "./app/HealthPopover";
+import { markSetAside } from "./app/setAside";
 import { applyNewProjectDefaults, newProjectTemplateId } from "./settings/defs/defaults";
 import { sidebarFloating as floatingSetting, sidebarHover as hoverSetting } from "./settings/defs/sidebar";
 import { focusMode as focusModeSetting, proseCheck as proseCheckSetting } from "./settings/defs/writing";
@@ -305,25 +306,10 @@ export default function App() {
     entryRevision: number;
     selection: { from: number; to: number } | null;
   } | null>(null);
-  // Where the person stopped (Settings > General > Launch "Resume where I stopped"), and the
-  // footer's session word count. The place is put back once, when the editor first appears.
-  const pendingResume = useRef<ResumeState | null>(null);
   // Each project's word count when it was first opened, created or imported in this run (kept across tab switches).
   const sessionBases = useRef(new Map<string, number>());
-  // Ids the Projects library listed at its last refresh (the launch effect checks a saved place against them).
-  const libraryIds = useRef(new Set<string>());
   const [footerChoice] = useSetting(footerItems);
   const [healthAt, setHealthAt] = useState<DOMRect | null>(null);
-  const rememberPlace = () => {
-    const id = current.current?.id;
-    if (!id) return;
-    writeResume({
-      projectId: id,
-      sectionId: activeRef.current,
-      caret: editorRef.current?.state.selection.from ?? 0,
-      scrollTop: document.querySelector<HTMLElement>(".writer-scroll")?.scrollTop ?? 0,
-    });
-  };
   const startSession = (p: Project) => {
     if (!sessionBases.current.has(p.id)) sessionBases.current.set(p.id, p.entries.reduce((n, e) => n + words(e.text), 0));
   };
@@ -333,18 +319,6 @@ export default function App() {
   };
   const editorReady = useCallback((editor: Editor | null) => {
     editorRef.current = editor;
-    if (editor && pendingResume.current) {
-      const place = pendingResume.current;
-      pendingResume.current = null;
-      // Only for the project the place names; any other project opens as usual.
-      if (current.current?.id === place.projectId) {
-        editor.commands.setTextSelection(clampPosition(place.caret, editor.state.doc.content.size));
-        requestAnimationFrame(() => {
-          const scroller = document.querySelector<HTMLElement>(".writer-scroll");
-          if (scroller) scroller.scrollTop = place.scrollTop;
-        });
-      }
-    }
     if (editor && pendingFootnote.current) {
       const footnoteId = pendingFootnote.current;
       pendingFootnote.current = null;
@@ -414,6 +388,8 @@ export default function App() {
   const [tabs, setTabs] = useState<{ id: string; title: string }[]>(() =>
     readSetting(launchSetting) === "tabs" ? readTabs<{ id: string; title: string }>() : [],
   );
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
   const [hoverReveal] = useSetting(hoverSetting);
   // Floating sidebar and research (wave 5 C2): a preference plus, when it is on,
   // the measured room beside the document column (C1's useMarginFit). C3 draws it.
@@ -844,7 +820,6 @@ export default function App() {
     setLibraryListed(true);
     setDamagedJournals(scan.damaged);
     setDamagedFolders(damaged);
-    libraryIds.current = new Set(projects.map((p) => p.id));
   }, []);
   const enter = useCallback(
     (p: Project, pending: boolean, sectionId: string | null = null) => {
@@ -999,26 +974,15 @@ export default function App() {
       setPath(await storage.path());
       const last = lastProject();
       const choice = readSetting(launchSetting);
-      const place = choice === "resume" ? readResume() : null;
-      // A place naming a project the library no longer lists (trashed, removed) opens the Projects page quietly.
-      if (place && libraryIds.current.has(place.projectId)) {
-        pendingResume.current = place;
-        try {
-          await open(place.projectId, place.sectionId);
-        } finally {
-          if (current.current?.id !== place.projectId) pendingResume.current = null;
-        }
-      } else if (last && choice === "tabs") await open(last);
+      if (last && choice === "tabs") await open(last);
     }).finally(() => setReadyForLinks(true));
   }, [open, refreshLibrary, run]);
   useEffect(() => {
     const before = () => {
       void queue.flush().catch(() => {});
-      rememberPlace();
     };
     window.addEventListener("blur", before);
     const unload = (e: BeforeUnloadEvent) => {
-      rememberPlace();
       if (status.state !== "saved") {
         e.preventDefault();
       }
@@ -1162,6 +1126,17 @@ export default function App() {
       const id = resolveChord(event, shortcuts);
       if (id !== "edit.undo") return;
       const editorTarget = event.target instanceof Node && editorRef.current?.view.dom.contains(event.target);
+      // Right after Replace all, Cmd+Z in the find bar (a box or a button) takes the replacement back;
+      // so does Cmd+Z on the page itself while the bar shows (macOS WebKit does not focus a clicked button).
+      const onPage = event.target === document.body || event.target === document.documentElement;
+      if (event.target instanceof Element && (event.target.closest(".find-bar") || (onPage && document.querySelector(".find-bar"))) &&
+        replaceAllPending(editorRef.current) && lastUndoAt() <= replaceAllAt()) {
+        clearReplaceAllPending();
+        editorRef.current?.commands.undo();
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       // A text field outside the editor (a toolbar panel's "Page header text") keeps its own undo.
       if (!editorTarget && event.target instanceof Element &&
         event.target.closest('input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"]), textarea, [contenteditable]:not([contenteditable="false"])')) return;
@@ -1170,7 +1145,10 @@ export default function App() {
       const stackCanUndo = canUndo(current.current?.id, current.current?.revision);
       const editorCanUndo = !!editorRef.current?.can().undo();
       const editorIsNewer = lastEditorTransactionAt(active) > lastUndoAt();
-      if (!(editorTarget ? stackCanUndo : layoutTarget && (stackCanUndo || (editorCanUndo && editorIsNewer)))) return;
+      // Focus on the page, a sidebar row or a button (after a delete or duplicate from the sidebar) also
+      // takes the key while the stack's entry is still current, except behind an open dialog.
+      const elsewhere = !editorTarget && !layoutTarget && !(event.target instanceof Element && event.target.closest('[role="dialog"], [role="menu"]'));
+      if (!(editorTarget || elsewhere ? stackCanUndo : layoutTarget && (stackCanUndo || (editorCanUndo && editorIsNewer)))) return;
       if (runAction("edit.undo", appCtx())) {
         event.preventDefault();
         event.stopPropagation();
@@ -1420,8 +1398,7 @@ export default function App() {
     afterSetAside: () => {
       discardJournal(appStorage(), id);
       forgetLastProject(id);
-      forgetResume(id);
-      if (pendingResume.current?.projectId === id) pendingResume.current = null;
+      if (tabsRef.current.some((t) => t.id === id)) markSetAside(id);
       setTabs((tabs) => tabs.filter((t) => t.id !== id));
       if (current.current?.id === id) {
         clearUndo();

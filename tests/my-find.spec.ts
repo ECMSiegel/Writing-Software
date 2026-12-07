@@ -117,3 +117,91 @@ test("the bar's icons grow on hover and on keyboard focus", async ({ page }) => 
   await expect(page.getByRole("button", { name: "Whole word", exact: true })).toBeFocused();
   await expect.poll(() => scale("Whole word")).toBeCloseTo(1.25, 2);
 });
+
+test("FP13a: Cmd+Z after Replace all puts every word back, with focus left on the page", async ({ page }) => {
+  const editor = await newProject(page, "The cat sat. The cat ran.");
+  await editor.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Kept");
+  await expect(editor).toContainText("The cat sat. The cat ran. Kept");
+  await page.keyboard.press("ControlOrMeta+Alt+f");
+  await page.getByRole("textbox", { name: "Find", exact: true }).fill("cat");
+  await page.getByRole("textbox", { name: "Replace with" }).fill("dog");
+  await page.getByRole("button", { name: "Replace all" }).click();
+  await expect(editor).toContainText("The dog sat. The dog ran. Kept");
+  // macOS WebKit does not focus a clicked button, so focus is left on the page.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(editor).toContainText("The cat sat. The cat ran. Kept");
+});
+
+test("FP13b: a letter typed in the Replace box after Replace all is undone alone", async ({ page }) => {
+  const editor = await newProject(page, "The cat sat. The cat ran.");
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+Alt+f");
+  await page.getByRole("textbox", { name: "Find", exact: true }).fill("cat");
+  const replace = page.getByRole("textbox", { name: "Replace with" });
+  await replace.fill("dog");
+  await page.getByRole("button", { name: "Replace all" }).click();
+  await replace.focus();
+  await page.keyboard.type("s");
+  await expect(replace).toHaveValue("dogs");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(replace).toHaveValue("dog");
+  await expect(editor).toContainText("The dog sat. The dog ran.");
+});
+
+test("FP13c: a Replace all in one section never makes Cmd+Z in another section's find bar undo its typing", async ({ page }) => {
+  const editor = await newProject(page, "The cat sat. The cat ran.");
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+Alt+f");
+  await page.getByRole("textbox", { name: "Find", exact: true }).fill("cat");
+  await page.getByRole("textbox", { name: "Replace with" }).fill("dog");
+  await page.getByRole("button", { name: "Replace all" }).click();
+  await expect(editor).toContainText("The dog sat. The dog ran.");
+  await page.getByRole("button", { name: "New section", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Second");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator('[data-group="manuscript"] .entry-row').filter({ hasText: "Second" })).toBeVisible();
+  await editor.click();
+  // The text goes in through the editor's own command, not typed keys: Chromium's native undo is
+  // shared by the whole page, so Cmd+Z in any box would take typed keys back whatever the app does.
+  await page.locator(".writing-surface").evaluate((el) => (el as unknown as { editor: { commands: { insertContent: (t: string) => void } } }).editor.commands.insertContent("Bird words"));
+  await expect(editor).toContainText("Bird words");
+  await page.keyboard.press("ControlOrMeta+f");
+  await expect(page.getByRole("textbox", { name: "Find", exact: true })).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(editor).toContainText("Bird words");
+});
+
+test("FP13d: a sidebar delete after Replace all is undone first, then the replacement", async ({ page }) => {
+  const editor = await newProject(page, "The cat sat. The cat ran.");
+  const rows = page.locator('[data-group="manuscript"] .entry-row');
+  await page.getByRole("button", { name: "New section", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Other");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await editor.fill("Other words.");
+  await expect(rows).toHaveCount(2);
+  await rows.first().click();
+  await expect(editor).toContainText("The cat sat. The cat ran.");
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+Alt+f");
+  await page.getByRole("textbox", { name: "Find", exact: true }).fill("cat");
+  await page.getByRole("textbox", { name: "Replace with" }).fill("dog");
+  await page.getByRole("button", { name: "Replace all" }).click();
+  await expect(editor).toContainText("The dog sat. The dog ran.");
+  await rows.filter({ hasText: "Other" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  const confirm = page.getByRole("dialog").getByRole("button", { name: /^Delete/ });
+  if (await confirm.count()) await confirm.first().click();
+  await expect(rows).toHaveCount(1);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(rows.filter({ hasText: "Other" })).toHaveCount(1);
+  await expect(editor).toContainText("The dog sat. The dog ran.");
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(editor).toContainText("The cat sat. The cat ran.");
+  await expect(rows.filter({ hasText: "Other" })).toHaveCount(1);
+});
