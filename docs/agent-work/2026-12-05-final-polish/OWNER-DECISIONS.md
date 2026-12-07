@@ -83,3 +83,30 @@ Architect's reading, not yet confirmed by the owner: the peek also shows in the 
 - **Rename: "Visible name only".** Everything a person reads says Writing Software; saved-data names stay (plan Decision 16).
 - **Synopsis and status** (lost with card view). Owner's words: "We don't don't need the synopsis or status stuff. Keep the data, no editing that stuff does not need to be visible." So: data and exports untouched, shown and edited nowhere (plan FP37).
 - **Version: 0.5.0.**
+
+## The logo is locked before the plan starts (owner, 2026-12-06, after the second draft)
+
+In the owner's words: "You can commit and post the plan but do not join the board yet as coordinator. before we actually start the plan, I want to lock in the logo. ifi locking in the logo now would be a problem for the plan hold off on the plan approval. [...] definitely need true futura bold and we are going to make multiple color options but I want to lock down the actual logo first. [...] I think 01 is the cleanest at the moment but i want to see a few options you come up with 06 and 09 could be something - 09 needs the top of the s to be intertwined with that righ part of the w and come in front, and I think the actual moment of intersection could be better in all of them wiht more subtlety."
+
+- The plan is committed locally (24c72cd) and is NOT approved and NOT started. Nobody joins the board as coordinator until the owner says so.
+- Order: lock the mark (shape only, navy and white) -> colour options (plan FP04) -> plan approval -> FP00.
+- Locking the logo first is no problem for the plan: FP04 already starts from the locked mark.
+- The owner's two reference pictures are in `logo/reference/`. Round 1 (ten options, 10 to 19, with feedback on 01 to 09) is in `logo/round1/`; read `logo/round1/NOTES.md`.
+- Not settled: what "post the plan" means (asked by button). Nothing has been pushed.
+
+## Logo round 1 answers (owner, 2026-12-06, by buttons)
+
+- **Direction for round 2: "18 -- no crossing"** (the S dropped beside the W's right leg, nothing overlaps). The owner did not pick 10, 13 or 14.
+- **Leaning S: "Tilt is fine".** The upright Futura Bold S tilted to the W's angle counts as true Futura Bold.
+- **"Post the plan" means: "Put the tasks on the board"** -- add the plan's tasks to the team board now, with nobody joining as coordinator and nothing starting. Not a push; nothing goes to GitHub.
+- Done on 2026-12-06: the tasks are on the board as T511-T559, added as the user (nobody joined). FP00 is T511 and every other FP task waits on it, so nothing can be claimed before the owner approves. Four gate tasks (T516, T528, T537, T552) were added so that each wave waits on the gate of the wave before it (plan Decision 14); they are not cards in the plan.
+
+## The mark (owner, 2026-12-06, by button, logo round 2)
+
+- **"18a -- closer".** The W with a leaning S dropped beside its right leg, the gap at the W's foot a sliver, nothing crossing. Saved as `logo/mark.svg` (plain outlines) and `logo/mark.png`. Colours and the top-left logo are still to choose (plan FP04).
+
+## Icon colour and top-left logo (owner, 2026-12-06, by buttons; pictures in `logo/colours/`)
+
+- **Icon colour: "A -- navy, white letters".** Navy `#0a1a4a` tile, both letters white. Drawing: `logo/colours/icon-A.svg`.
+- **Top-left logo: "4 -- letters only".** Just the W and S in the text colour, no tile and no words (the owner did not take the recommended "words alone").
+- These are plan FP04's two answers, given before the plan starts. PLAN.md (FP04, FP40 and open question 4) was updated to say so; that edit is not committed.
