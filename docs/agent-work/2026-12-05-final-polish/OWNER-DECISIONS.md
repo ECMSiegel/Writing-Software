@@ -60,3 +60,26 @@ Item numbers are the UI-BUGS.md notes; options were framed from RESEARCH.md R3-R
 - **28 What's new.** A short "Highlights" list per version (agent drafts, owner approves) and a link to the GitHub Releases page.
 - **16 Shortcut groups.** Start closed, remember which are open, and typing in search opens groups with matches.
 - **1 Look names.** Loading a look whose name is taken loads it as "<name> 2" (next free number). The stray "Default" is still to be deleted by the owner from the app once a delete-look control exists.
+
+## Answers to the plan review (owner, 2026-12-06 evening, by buttons)
+
+Asked after a review of the first draft plan (kept as PLAN-draft1-superseded.md).
+- **Plan shape.** Owner's words: "Re cut into waves - maximized for parallelism". Same scope and decisions as the first draft, rewritten as wave-ordered task cards.
+- **22 Scroll bars: SETTLED.** Research gets the line rail. The Projects page and the manuscript (and other main reading views) keep the Mac scroll bar. Settings, menus, popovers and side panels hide the grey bar and show the same edge fade the sidebar already uses (src/components/scroll-fade.css) so it is clear there is more. Popovers and Settings get no rail.
+- **Private screenshots.** Owner said yes to taking them out of the unpushed commit. Done 2026-12-06: old local commit e875d03 was replaced by 3648d34, which holds no images; owner-shots/ is in .gitignore; the 23 files stay on disk. `git log origin/main..main --stat -- docs/agent-work/2026-12-05-final-polish/owner-shots` now prints nothing.
+- **Not asked, treated as decided unless the owner says otherwise:** no numerical settings budget; a new setting goes through the existing design review (the first draft stated this as an owner choice, but no answer was on record).
+
+## Added by the owner while the plan was being rewritten (2026-12-06, late)
+
+In the owner's words:
+1. "could we add a hover peek [on] a citation or footnote marker in the manuscript. A writer rereading a sentence often has a small question: Which source was that? Opening Research costs them their place in the paragraph. A peek could answer with the note as written, including its source and page number when present. Clicking the marker would still open the full note or source." -> plan task FP3D.
+2. "this could be a big thing. I want to change the name of the software to 'Writing Software' - this means a new dock icon and icon on the top left corner. That Icon should stay futura. The repo has been renamed 'Writing-Software'" -> plan tasks FP04 (pictures to pick from), FP40 (the rename), FP41, FP42.
+
+Architect's reading, not yet confirmed by the owner: the peek also shows in the Read view and has a keyboard action; "icon on the top left corner" is the Futura logo on the Projects page (today the words "Personal Word"); only text a person reads changes, and every saved-data name stays (identifier com.folio.writing, folio.* and personal-word.* keys, file-format markers, .pw* extensions, the personalword:// link scheme, the program name folio). The project folder "Project 13 - Word Processor" keeps its name.
+
+## Answers on the second draft (owner, 2026-12-06 late, by buttons)
+
+- **Note peek: "Margin only, never over text".** The note shows in the right margin beside the line, only when the margin has room; on a narrow window nothing shows. (Plan FP3D. The architect's reading "editor and Read view" stands for where it works; "a small card over the text" was rejected.)
+- **Rename: "Visible name only".** Everything a person reads says Writing Software; saved-data names stay (plan Decision 16).
+- **Synopsis and status** (lost with card view). Owner's words: "We don't don't need the synopsis or status stuff. Keep the data, no editing that stuff does not need to be visible." So: data and exports untouched, shown and edited nowhere (plan FP37).
+- **Version: 0.5.0.**
