@@ -99,7 +99,7 @@ test("Projects page connects text search, find, peek and Trash", async ({ page }
   await afterSecondDelete.click();
   const emptiedTrash = page.getByRole("dialog", { name: "Recently deleted" });
   await emptiedTrash.getByRole("button", { name: "Delete now" }).click();
-  await expect(emptiedTrash).toContainText("The Mac's Trash is only available in the Personal Word app.");
+  await expect(emptiedTrash).toContainText("The Mac's Trash is only available in the Writing Software app.");
   await page.evaluate(() => {
     localStorage.setItem("folio.preview.trash", "[]");
     window.dispatchEvent(new Event("personal-word:trash-changed"));

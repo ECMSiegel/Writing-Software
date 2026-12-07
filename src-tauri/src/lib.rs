@@ -232,7 +232,7 @@ pub fn run() {
             #[cfg(not(unix))]
             let lock_result = 0;
             if lock_result != 0 {
-                return Err(std::io::Error::other("Another Personal Word process is already using this writing library. Close it before opening another copy." ).into());
+                return Err(std::io::Error::other("Another Writing Software process is already using this writing library. Close it before opening another copy." ).into());
             }
             app.manage(InstanceLock(lock));
             app.manage(State(
@@ -415,7 +415,7 @@ pub fn run() {
                 .create = false;
         }
     }
-    let app = builder.build(context).expect("Could not launch Personal Word");
+    let app = builder.build(context).expect("Could not launch Writing Software");
     // Dock Quit, log-out and shut-down are AppKit's terminate:; see quit.rs.
     #[cfg(feature = "dock-quit-save")]
     quit::install(&app);

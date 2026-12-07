@@ -13,7 +13,7 @@ export function dropProblem(names: string[]): string | null {
   if (names.length !== 1) return "Drop one file at a time.";
   const name = names[0].toLowerCase();
   if (WRITING_DROP_EXTENSIONS.some((ext) => name.endsWith(ext))) return null;
-  return "Personal Word can import .txt, .md, .docx, .html or .zip files.";
+  return "Writing Software can import .txt, .md, .docx, .html or .zip files.";
 }
 
 /** Research files are accepted only by the research importer, never as writing projects. */

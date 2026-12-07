@@ -448,7 +448,7 @@ def probe(timeout):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Personal Word native print feasibility probe (layout L1)")
+    parser = argparse.ArgumentParser(description="Writing Software native print feasibility probe (layout L1)")
     parser.add_argument("--probe", action="store_true", help="run the full native probe")
     parser.add_argument("--timeout", type=int, default=900, help="seconds to wait for each app launch")
     args = parser.parse_args()

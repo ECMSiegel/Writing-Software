@@ -218,7 +218,7 @@ export function buildPrintHtml(
             : ""
         }<div class="sheet-body">${content.join("")}</div>${
           showHeaders
-            ? `<footer class="running-footer"><span>Personal Word</span><span>Sheet ${i + 1} of ${total}</span></footer>`
+            ? `<footer class="running-footer"><span>Writing Software</span><span>Sheet ${i + 1} of ${total}</span></footer>`
             : ""
         }</section>`,
     )

@@ -151,7 +151,7 @@ describe("readProjectArchive", () => {
 
   it("rejects unknown versions and invalid projects", async () => {
     await expect(readProjectArchive(JSON.stringify({ format: "personal-word", version: 3, project: project(), assets: [] }))).rejects.toThrow(/version/);
-    await expect(readProjectArchive(JSON.stringify({ format: "personal-word", version: 2, project: { id: "x" }, assets: [] }))).rejects.toThrow(/valid Personal Word/);
+    await expect(readProjectArchive(JSON.stringify({ format: "personal-word", version: 2, project: { id: "x" }, assets: [] }))).rejects.toThrow(/valid Writing Software/);
   });
 
   it("is safe with __proto__ ids and fields", async () => {

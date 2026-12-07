@@ -1,0 +1,39 @@
+{
+  "format": "personal-word",
+  "version": 2,
+  "project": {
+    "id": "c7dc202b-447d-4383-b4d1-f62bfb52d199",
+    "title": "Before rename",
+    "createdAt": "2026-12-07T17:19:51.800Z",
+    "updatedAt": "2026-12-07T17:19:51.800Z",
+    "revision": 1,
+    "order": [
+      "a97308e5-1692-44b3-b55a-2edb037b858a"
+    ],
+    "entries": [
+      {
+        "id": "a97308e5-1692-44b3-b55a-2edb037b858a",
+        "kind": "section",
+        "title": "Opening",
+        "content": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph"
+            }
+          ]
+        },
+        "text": "",
+        "updatedAt": "2026-12-07T17:19:51.800Z",
+        "origin": null
+      }
+    ],
+    "research": {
+      "sources": [],
+      "notes": [],
+      "footnotes": [],
+      "autoShortNotes": true
+    }
+  },
+  "assets": []
+}

@@ -47,11 +47,11 @@ export function importSetup(text: string): SetupResult {
   if (text.length > MAX_FILE_BYTES) return { ok: false, reason: "The setup file is over 1 MB." };
   let parsed: unknown;
   try { parsed = JSON.parse(text); } catch { return { ok: false, reason: "The setup file is not valid JSON." }; }
-  if (!isObject(parsed) || parsed.format !== FORMAT) return { ok: false, reason: "This is not a Personal Word setup file." };
-  if (typeof parsed.version === "number" && parsed.version > 1) return { ok: false, reason: "This setup was saved by a newer version of Personal Word." };
+  if (!isObject(parsed) || parsed.format !== FORMAT) return { ok: false, reason: "This is not a Writing Software setup file." };
+  if (typeof parsed.version === "number" && parsed.version > 1) return { ok: false, reason: "This setup was saved by a newer version of Writing Software." };
   if (parsed.version !== 1) return { ok: false, reason: "This setup file has an unknown version." };
   const extra = Object.keys(parsed).find((key) => !FIELDS.includes(key));
-  if (extra) return { ok: false, reason: `The setup file has a part Personal Word does not know (${extra}).` };
+  if (extra) return { ok: false, reason: `The setup file has a part Writing Software does not know (${extra}).` };
   if (!isObject(parsed.settings) || !isObject(parsed.shortcuts) || !Array.isArray(parsed.looks)) {
     return { ok: false, reason: "The setup file is missing a part." };
   }

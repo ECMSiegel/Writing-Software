@@ -341,7 +341,7 @@ def build(revision: str, output: Path) -> dict[str, object]:
     }
     (output / "provenance.json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
     (output / "BUILDING.md").write_text(
-        "# Rebuild Personal Word from this source\n\n"
+        "# Rebuild Writing Software from this source\n\n"
         "The project archive contains safe tracked source files from the exact revision that pass the path and personal-machine-path filters. "
         "Any filtered tracked paths are listed in provenance.json and leave a source-completeness blocker. The separate third-party-source.tar.gz "
         "contains locally available version-matched production npm package trees and the union of normal/build Cargo trees "

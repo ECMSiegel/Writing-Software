@@ -1,10 +1,12 @@
-# Personal Word roadmap
+# Writing Software roadmap
+
+Note (2026-12-07): the product was renamed Writing Software in 0.5.0. Evidence below that quotes an app bundle name, a window title or a `CFBundleName` was recorded under the earlier name and describes the app as it was then; it was not re-measured.
 
 ## Current status -- 2026-10-25 owner acceptance
 
 **Beta: all nine owner real-use gates passed, confirmed directly by the owner.** See [owner results](docs/agent-work/2026-10-24-team-reconciliation/OWNER_TEST_RESULTS.md). Earlier dated statements below about pending owner testing or an unopened app describe the pre-acceptance state. Q001-Q004 were also resolved; the legacy PDF exporter remains, and signing/download distribution remains outside beta scope.
 
-Personal Word is an experimental Mac-first writing workspace. These are priorities, not promised delivery dates. The detailed [application improvement plan](docs/plans/application-improvement-plan.md) records implementation progress and incomplete acceptance criteria.
+Writing Software is an experimental Mac-first writing workspace. These are priorities, not promised delivery dates. The detailed [application improvement plan](docs/plans/application-improvement-plan.md) records implementation progress and incomplete acceptance criteria.
 
 ## Reliability and interchange first
 
@@ -25,7 +27,7 @@ Implemented and tested by automated and isolated-harness checks, all CLAIMED unt
 Still open: owner real use (Intel and Apple silicon), Microsoft Word rendering, VoiceOver and input methods, long sessions, owner first launch of the freshly built normal app (built and inspected 2026-10-25, see Gate D below; the final qualification and Gate D review are done as automated acceptance only), Zotero refresh polling and real-Zotero testing, a streaming zip size cap (question Q003), PDF table header repeat, and an exact PDF preview (question Q004; the native print probe is a documented STOP).
 
 ### Gate D, 2026-10-25
-Final qualification (T021, T046) and the independent Gate D review (T022) finished with the verdict **PASS for automated acceptance; beta readiness pending owner real use** (CLAIMED, not beta ready, nothing VERIFIED). Final-source numbers: `tsc` 0; 865 unit tests in 47 files; production-preview Playwright 112/112 across 23 spec files (Chromium only); Rust 48 passed, 1 ignored; isolated native baseline `20261025T093854Z-eb139b9b` 13 + 5 and beta `20261025T093937Z-7c31d8de` 19 + 42 (Gate D rerun `20261025T100024Z-93ccb1f1` 19 + 42); save benchmark p95 117.98 ms. Normal app: `src-tauri/target/release/bundle/macos/Personal Word.app`, `com.folio.writing` 0.1.1, binary sha256 `66da1177a6b0063c88a34a8b4c6e58459f657d55bf2271d424582d121cb932f2`; unsigned, never opened. Still open for the owner: keyboard-only editing and the duplicate-comment jump in the real app; blocked-close retry; the recovered image and its hash; reopening the pre-restore safety copy; Microsoft Word rendering of the exported DOCX; an Apple silicon run; VoiceOver and input methods; a long real writing session; native WebKit light/dark visuals; and questions Q001-Q004. Record: [validation record](docs/validation.md).
+Final qualification (T021, T046) and the independent Gate D review (T022) finished with the verdict **PASS for automated acceptance; beta readiness pending owner real use** (CLAIMED, not beta ready, nothing VERIFIED). Final-source numbers: `tsc` 0; 865 unit tests in 47 files; production-preview Playwright 112/112 across 23 spec files (Chromium only); Rust 48 passed, 1 ignored; isolated native baseline `20261025T093854Z-eb139b9b` 13 + 5 and beta `20261025T093937Z-7c31d8de` 19 + 42 (Gate D rerun `20261025T100024Z-93ccb1f1` 19 + 42); save benchmark p95 117.98 ms. Normal app: `src-tauri/target/release/bundle/macos/Writing Software.app`, `com.folio.writing` 0.1.1, binary sha256 `66da1177a6b0063c88a34a8b4c6e58459f657d55bf2271d424582d121cb932f2`; unsigned, never opened. Still open for the owner: keyboard-only editing and the duplicate-comment jump in the real app; blocked-close retry; the recovered image and its hash; reopening the pre-restore safety copy; Microsoft Word rendering of the exported DOCX; an Apple silicon run; VoiceOver and input methods; a long real writing session; native WebKit light/dark visuals; and questions Q001-Q004. Record: [validation record](docs/validation.md).
 
 ## Bounded starter contributions
 

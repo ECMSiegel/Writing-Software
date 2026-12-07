@@ -1,6 +1,6 @@
 # Mac distribution status
 
-Personal Word has a local packaging-preparation path. A signed, notarized,
+Writing Software has a local packaging-preparation path. A signed, notarized,
 license-reviewed download is not ready. There is no paid Apple Developer
 account available for this preparation, and only an Intel test machine is
 currently available. No download link should be published until the binary,

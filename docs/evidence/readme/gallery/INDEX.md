@@ -20,11 +20,6 @@ Settings, Goals tab with a total and a daily word goal filled in. Setting or act
 
 ![01-settings-goals light](01-settings-goals-light.png) ![01-settings-goals dark](01-settings-goals-dark.png)
 
-### 01-settings-page
-Settings, Page tab: on-screen and exported typeface, line length, notes. Setting or action: Settings > Page.
-
-![01-settings-page light](01-settings-page-light.png) ![01-settings-page dark](01-settings-page-dark.png)
-
 ### 01-settings-search
 The Settings search finding one setting from another tab. Setting or action: Settings > search box, type "floating".
 
@@ -35,18 +30,13 @@ Settings, Shortcuts tab: every action with its key and a Change button. Setting 
 
 ![01-settings-shortcuts light](01-settings-shortcuts-light.png) ![01-settings-shortcuts dark](01-settings-shortcuts-dark.png)
 
-### 01-settings-sidebar
-Settings, Sidebar tab: reveal on hover, floating sidebar, bottom rows. Setting or action: Settings > Sidebar.
-
-![01-settings-sidebar light](01-settings-sidebar-light.png) ![01-settings-sidebar dark](01-settings-sidebar-dark.png)
-
 ### 01-settings-storage
 Settings, Storage tab. Setting or action: Settings > Storage.
 
 ![01-settings-storage light](01-settings-storage-light.png) ![01-settings-storage dark](01-settings-storage-dark.png)
 
 ### 01-settings-writing
-Settings, Writing tab: Focus mode, prose check, and further down footer, caret and toolbar. Setting or action: Settings > Writing.
+Settings, Writing tab: Focus mode and prose check at the top; further down the page and paragraph look, typefaces, line length, notes and templates (the old Page tab's settings live here). Setting or action: Settings > Writing.
 
 ![01-settings-writing light](01-settings-writing-light.png) ![01-settings-writing dark](01-settings-writing-dark.png)
 
@@ -124,13 +114,8 @@ Bottom rows after the drop, history first. Setting or action: Same drag, release
 
 ![04-sidebar-bottom-rows-reordered light](04-sidebar-bottom-rows-reordered-light.png) ![04-sidebar-bottom-rows-reordered dark](04-sidebar-bottom-rows-reordered-dark.png)
 
-### 04-sidebar-cards
-Manuscript and Fragments in card view with synopsis box. Setting or action: Hover a header, button "Show Manuscript cards".
-
-![04-sidebar-cards light](04-sidebar-cards-light.png) ![04-sidebar-cards dark](04-sidebar-cards-dark.png)
-
 ### 04-sidebar-floating
-Floating mode in Page view at 1800 x 1000: sidebar sits in the left margin with no background. Setting or action: Settings > Sidebar > Floating sidebar and research.
+Floating mode in Page view at 1800 x 1000: sidebar sits in the left margin with no background. Setting or action: Settings > Appearance > Sidebar > Floating sidebar and research.
 
 ![04-sidebar-floating light](04-sidebar-floating-light.png) ![04-sidebar-floating dark](04-sidebar-floating-dark.png)
 
@@ -155,7 +140,7 @@ Unpinned sidebar tucked away, the page has the full width. Setting or action: Un
 ![04-sidebar-unpinned-hidden light](04-sidebar-unpinned-hidden-light.png) ![04-sidebar-unpinned-hidden dark](04-sidebar-unpinned-hidden-dark.png)
 
 ### 04-sidebar-unpinned-revealed
-Unpinned sidebar slid in when the pointer touches the left edge. Setting or action: Settings > Sidebar > Reveal sidebar on hover.
+Unpinned sidebar slid in when the pointer touches the left edge. Setting or action: Settings > Appearance > Sidebar > Reveal sidebar on hover.
 
 ![04-sidebar-unpinned-revealed light](04-sidebar-unpinned-revealed-light.png) ![04-sidebar-unpinned-revealed dark](04-sidebar-unpinned-revealed-dark.png)
 
@@ -191,17 +176,17 @@ Continuous view: no sheet, full width. Setting or action: Toolbar > Page view of
 ![06-surface-continuous light](06-surface-continuous-light.png) ![06-surface-continuous dark](06-surface-continuous-dark.png)
 
 ### 06-surface-current-line-caret
-Current line tinted and a red caret (blinking off for the picture). Setting or action: Settings > Writing > Tint the current line, Caret colour.
+Current line tinted and a red caret (blinking off for the picture). Setting or action: Settings > Appearance > Tint the current line, Caret colour.
 
 ![06-surface-current-line-caret light](06-surface-current-line-caret-light.png) ![06-surface-current-line-caret dark](06-surface-current-line-caret-dark.png)
 
 ### 06-surface-line-110
-Continuous view with line length 110 characters. Setting or action: Settings > Page > Line length > 110 characters.
+Continuous view with line length 110 characters. Setting or action: Settings > Writing > Line length > 110 characters.
 
 ![06-surface-line-110 light](06-surface-line-110-light.png) ![06-surface-line-110 dark](06-surface-line-110-dark.png)
 
 ### 06-surface-line-50
-Continuous view with line length 50 characters. Setting or action: Settings > Page > Line length > 50 characters.
+Continuous view with line length 50 characters. Setting or action: Settings > Writing > Line length > 50 characters.
 
 ![06-surface-line-50 light](06-surface-line-50-light.png) ![06-surface-line-50 dark](06-surface-line-50-dark.png)
 
@@ -211,27 +196,27 @@ Page view: the document on a sheet. Setting or action: Toolbar > Page view.
 ![06-surface-page-view light](06-surface-page-view-light.png) ![06-surface-page-view dark](06-surface-page-view-dark.png)
 
 ### 06-surface-paragraphs-indent
-Paragraph look: first-line indent. Setting or action: Settings > Page > Paragraph look > First-line indent.
+Paragraph look: first-line indent. Setting or action: Settings > Writing > Paragraph look > First-line indent.
 
 ![06-surface-paragraphs-indent light](06-surface-paragraphs-indent-light.png) ![06-surface-paragraphs-indent dark](06-surface-paragraphs-indent-dark.png)
 
 ### 06-surface-paragraphs-space
-Paragraph look: space between paragraphs. Setting or action: Settings > Page > Paragraph look > Space between paragraphs.
+Paragraph look: space between paragraphs. Setting or action: Settings > Writing > Paragraph look > Space between paragraphs.
 
 ![06-surface-paragraphs-space light](06-surface-paragraphs-space-light.png) ![06-surface-paragraphs-space dark](06-surface-paragraphs-space-dark.png)
 
 ### 06-surface-selection-colour
-A yellow selection colour. Setting or action: Settings > Writing > Selection colour.
+A yellow selection colour. Setting or action: Settings > Appearance > Selection colour.
 
 ![06-surface-selection-colour light](06-surface-selection-colour-light.png) ![06-surface-selection-colour dark](06-surface-selection-colour-dark.png)
 
 ### 06-surface-typeface-mono
-On-screen typeface: Mono (Courier New). Setting or action: Settings > Page > On-screen typeface.
+On-screen typeface: Mono (Courier New). Setting or action: Settings > Writing > On-screen typeface.
 
 ![06-surface-typeface-mono light](06-surface-typeface-mono-light.png) ![06-surface-typeface-mono dark](06-surface-typeface-mono-dark.png)
 
 ### 06-surface-typeface-serif
-On-screen typeface: Serif (Times New Roman). Setting or action: Settings > Page > On-screen typeface.
+On-screen typeface: Serif (Times New Roman). Setting or action: Settings > Writing > On-screen typeface.
 
 ![06-surface-typeface-serif light](06-surface-typeface-serif-light.png) ![06-surface-typeface-serif dark](06-surface-typeface-serif-dark.png)
 
@@ -327,7 +312,7 @@ The sort menu: sort by, direction, folders, dates. Setting or action: Projects >
 ![13-projects-sort-menu light](13-projects-sort-menu-light.png) ![13-projects-sort-menu dark](13-projects-sort-menu-dark.png)
 
 ### 13-projects-trash
-The Trash dialog with a project to restore or delete. Setting or action: Move to Trash, then Trash (1).
+The Recently deleted dialog with a project to bring back or delete. Setting or action: Move to Recently deleted, then Recently deleted (1).
 
 ![13-projects-trash light](13-projects-trash-light.png) ![13-projects-trash dark](13-projects-trash-dark.png)
 

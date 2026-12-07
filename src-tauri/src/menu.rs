@@ -254,14 +254,14 @@ mod tests {
 
     fn sample() -> MenuModel {
         serde_json::from_str(r#"[
-          {"title":"Personal Word","items":[
+          {"title":"Writing Software","items":[
             {"id":"about","label":"About","enabled":true},
             {"id":"openSettings","label":"Settings...","accelerator":"Cmd+,","enabled":true},
             {"id":"system.services","label":"Services","enabled":true},
             {"id":"system.hide","label":"Hide","enabled":true},
             {"id":"system.hideOthers","label":"Hide Others","enabled":true},
             {"id":"system.showAll","label":"Show All","enabled":true},
-            {"id":"quit","label":"Quit Personal Word","accelerator":"Cmd+Q","enabled":true}
+            {"id":"quit","label":"Quit Writing Software","accelerator":"Cmd+Q","enabled":true}
           ]},
           {"title":"Edit","items":[
             {"id":"system.undo","label":"Undo","accelerator":"Cmd+Z","enabled":true},
@@ -334,7 +334,7 @@ mod tests {
     fn quit_is_an_ordinary_item_so_the_page_can_save_before_exit() {
         let quit = sample()[0].items[6].clone();
         assert_eq!(plan_item(&quit), Plan::Plain {
-            id: "quit".into(), label: "Quit Personal Word".into(), enabled: true,
+            id: "quit".into(), label: "Quit Writing Software".into(), enabled: true,
             accelerator: Some("Cmd+Q".into()),
         });
         assert!(!action_ids(&sample()).contains("quit"));

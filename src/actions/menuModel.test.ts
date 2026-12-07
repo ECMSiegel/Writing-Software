@@ -52,7 +52,7 @@ describe("buildMenuModel", () => {
       ctx,
     );
     expect(model.map((group) => group.title)).toEqual([
-      "Personal Word",
+      "Writing Software",
       "File",
       "Edit",
       "View",
@@ -140,7 +140,7 @@ describe("buildMenuModel", () => {
     const model = buildMenuModel([], ctx);
     const ids = (title: string) =>
       model.find((group) => group.title === title)!.items.map((item) => item.id);
-    expect(ids("Personal Word")).toEqual(
+    expect(ids("Writing Software")).toEqual(
       expect.arrayContaining([
         "system.services",
         "system.hide",

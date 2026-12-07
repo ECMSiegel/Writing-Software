@@ -8,8 +8,8 @@ import { useScrollFade } from "../../components/scrollFade";
 import { changelogHighlights, changelogSection } from "../../updates/changelog";
 import { openExternal } from "../../native/shell";
 
-// FP40 changes this address when the repository is renamed on the remote.
-const CHANGE_LOG_URL = "https://github.com/ECMSiegel/Personal-Word/releases";
+// The release page of the renamed repository (FP40).
+const CHANGE_LOG_URL = "https://github.com/ECMSiegel/Writing-Software/releases";
 
 function Notes({ text, highlights }: { text: string; highlights: string[] | null }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -50,7 +50,7 @@ function WhatsNew() {
 
   if (!open || !notes) return null;
   return (
-    <ModalFrame title={`What's new in Personal Word ${version}`} focusClose onCancel={() => setOpen(false)}>
+    <ModalFrame title={`What's new in Writing Software ${version}`} focusClose onCancel={() => setOpen(false)}>
       <Notes text={notes} highlights={highlights} />
       <div className="dialog-actions cluster gap-4">
         <button type="button" className="settings-button" onClick={() => { void openExternal(CHANGE_LOG_URL).catch(() => {}); }}>Full change log</button>

@@ -9,8 +9,8 @@ test("system appearance changes live and the writing area scrolls on its own", a
     localStorage.setItem("personal-word.restoreTabs", "true"),
   );
   await page.goto("/");
-  await expect(page).toHaveTitle(/Personal Word/);
-  await expect(page.locator(".brand")).toContainText("Personal Word");
+  await expect(page).toHaveTitle(/Writing Software/);
+  await expect(page.locator(".brand")).toHaveAttribute("aria-label", "Writing Software");
   await expect(page.locator(".library")).toHaveCSS(
     "background-color",
     "rgb(255, 255, 255)",

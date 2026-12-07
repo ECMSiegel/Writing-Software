@@ -19,7 +19,7 @@ pub fn read_capped(path: &Path, allowed: &[PathBuf]) -> Result<Vec<u8>, String> 
         allowed,
         &DROPPED_EXTENSIONS,
         MAX_DROPPED_BYTES,
-        "Personal Word can import .txt, .md, .docx, .html, .zip, .ris, .enw or .xml files.",
+        "Writing Software can import .txt, .md, .docx, .html, .zip, .ris, .enw or .xml files.",
         "Files must be 20 MB or smaller.",
     )
 }

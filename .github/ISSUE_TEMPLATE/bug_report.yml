@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a reproducible problem in Personal Word.
+description: Report a reproducible problem in Writing Software.
 body:
   - type: markdown
     attributes:

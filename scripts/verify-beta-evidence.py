@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Strict, fail-closed verifier for the Personal Word beta evidence manifest (plan D2).
+"""Strict, fail-closed verifier for the Writing Software beta evidence manifest (plan D2).
 
     python3 scripts/verify-beta-evidence.py --evidence <EVIDENCE.json> --source-manifest <SOURCE_MANIFEST.json>
     python3 scripts/verify-beta-evidence.py --write-source-manifest <SOURCE_MANIFEST.json>
@@ -10,7 +10,7 @@ What it does, in plain terms
   count typed into EVIDENCE.json cannot disagree with the real log.
 - Re-opens the native durability run folders (result.json) and checks that the source identity
   they recorded still matches the current tree and the current diagnostic binary.
-- Inspects the normal Personal Word.app: release location, Info.plist identity, freshness against the
+- Inspects the normal Writing Software.app: release location, Info.plist identity, freshness against the
   build start and the sources, and a byte search for diagnostic markers.
 - Reports states honestly: passed | failed | blocked | not-run. Owner real-use outcomes and the
   independent review are "pending" until someone records them, which keeps the exit code nonzero.
@@ -396,7 +396,7 @@ def verify_smoke_build(report, entry, text):
 
 
 def verify_release_build(report, entry, text):
-    if not re.search(r"Finished \d+ bundle", text) and "Personal Word.app" not in text:
+    if not re.search(r"Finished \d+ bundle", text) and "Writing Software.app" not in text:
         report.fail("CHECK-LOG-FAILED", "normalReleaseBuild: log shows no finished macOS bundle")
         return False
     return True
@@ -588,7 +588,7 @@ def newest_app_input_mtime() -> float:
 
 
 def check_app(report: Report, evidence: dict):
-    print("5. Normal Personal Word.app (identity, freshness, no diagnostic markers)")
+    print("5. Normal Writing Software.app (identity, freshness, no diagnostic markers)")
     app = evidence.get("app")
     if not isinstance(app, dict):
         report.fail("APP-MISSING", "evidence has no app section")
@@ -613,7 +613,7 @@ def check_app(report: Report, evidence: dict):
     identifier = plist.get("CFBundleIdentifier")
     if identifier != tauri.get("identifier") or identifier == "com.folio.smoke":
         problems.append(f"CFBundleIdentifier {identifier!r} != tauri identifier {tauri.get('identifier')!r}")
-    if plist.get("CFBundleName") != "Personal Word" or plist.get("CFBundleDisplayName", "Personal Word") != "Personal Word":
+    if plist.get("CFBundleName") != "Writing Software" or plist.get("CFBundleDisplayName", "Writing Software") != "Writing Software":
         problems.append(f"bundle name {plist.get('CFBundleName')!r}/{plist.get('CFBundleDisplayName')!r}")
     version = plist.get("CFBundleShortVersionString")
     if version != package.get("version") or version != tauri.get("version"):

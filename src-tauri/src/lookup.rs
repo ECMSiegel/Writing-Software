@@ -7,7 +7,7 @@ use std::time::Duration;
 const TIMEOUT: Duration = Duration::from_secs(12);
 const MAX_REDIRECTS: u32 = 5;
 const MAX_BYTES: u64 = 3 * 1024 * 1024;
-const USER_AGENT: &str = "PersonalWord/0.1 (citation lookup)";
+const USER_AGENT: &str = "WritingSoftware/0.1 (citation lookup)";
 const ACCEPT: &str = "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.5";
 
 fn check_url(url: &str) -> Result<(), String> {

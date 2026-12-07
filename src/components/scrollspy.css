@@ -11,8 +11,8 @@
    a muted ::after remainder shrinks as --spy-progress goes from 0 to 1. Every rule's selector
    names .spy-line (src/hoverEmphasis.test.ts exempts only that). */
 
-/* The list/cards class sits on the group section (.list-view / .cards-view), not on
-   .entry-list; cards view draws no rail and keeps its full width. The gutter is the longest
+/* The list class sits on the group section (.list-view), not on
+   .entry-list; every group is a list (card view was removed, FP37). The gutter is the longest
    line plus one --space-2 gap (UI wave 7 T247), so a row's split icon, which sits on the row's
    right edge, always keeps that gap from the rail. The rail ends on the sidebar's right --edge,
    under the headings' chevron column (layout-primitives T2). The list is the rail's positioning box.

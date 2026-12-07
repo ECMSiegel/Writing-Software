@@ -14,10 +14,10 @@ export function readLookFile(text: string): FileResult<{ look: Look }> {
   let parsed: unknown;
   try { parsed = JSON.parse(text); } catch { return { ok: false, reason: "The look file is not valid JSON." }; }
   if (!parsed || typeof parsed !== "object" || (parsed as { format?: unknown }).format !== FORMAT) {
-    return { ok: false, reason: "This is not a Personal Word look file." };
+    return { ok: false, reason: "This is not a Writing Software look file." };
   }
   const version = (parsed as { version?: unknown }).version;
-  if (typeof version === "number" && version > 1) return { ok: false, reason: "This look was saved by a newer version of Personal Word." };
+  if (typeof version === "number" && version > 1) return { ok: false, reason: "This look was saved by a newer version of Writing Software." };
   if (version !== 1) return { ok: false, reason: "This look file has an unknown version." };
   const look = parseLook((parsed as { look?: unknown }).look);
   if (!look) return { ok: false, reason: "The look in this file has a name, colour or size that is not allowed." };

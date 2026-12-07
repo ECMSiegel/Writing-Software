@@ -870,3 +870,7 @@ The folders batch (11-18) kept its screenshots in `test-results/`, which is not 
 - **Old hashes.** `docs/app-history.md` cites pre-rewrite hashes (see "How to read this").
 - **Rewritten screenshots.** Some screenshots in older folders were rewritten on 2026-12-03 by later test runs (sections 5.8 and 5.9). Treat those as later pictures.
 - **Unnamed wave 1.** The "UI polish" pass is called wave 1 here only by inference: wave 2 is the first numbered wave.
+
+## 2026-12-07 addendum -- the final-polish round
+
+Written after the fact from the task notes in `docs/agent-work/2026-12-05-final-polish/notes/`. Look and layout changes in this round: the product is Writing Software, with a two-letter logo and a navy icon; the interface font is the system font by default; Settings is one wide popover with six tabs and Export a 320 px popover; every dialog has one X and one of three widths; the sidebar is a list only, its bottom rows sit at the bottom in floating mode too, and Research has a line rail; panels hide the scroll bar and fade the cut edge; headings of Research, Fragment library and Versions share one style; fragments start closed; Prose check issues are flat rows; a version opens as pages; a footnote number shows a note peek in the margin. Not yet seen by the owner in the real Mac app.

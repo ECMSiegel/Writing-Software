@@ -10,7 +10,7 @@ export const launch = defineSetting<LaunchChoice>({
   reach: "app",
   default: "projects",
   parse: (raw) => (raw === "projects" || raw === "tabs" ? raw : raw === "resume" ? "projects" : undefined),
-  label: "When Personal Word opens",
+  label: "When Writing Software opens",
   tab: "general",
   group: "Launch",
   keywords: ["tabs", "launch", "startup", "projects"],

@@ -12,7 +12,7 @@ export type ActionDef = {
   label: string;
   /** Wording for the palette and menus when it differs, such as "Export..." for an action that opens a dialog. */
   menuLabel?: string;
-  /** Wording in the Personal Word (app) menu only; the palette keeps menuLabel ?? label. */
+  /** Wording in the Writing Software (app) menu only; the palette keeps menuLabel ?? label. */
   appMenuLabel?: string;
   group: ActionGroup;
   order?: number;

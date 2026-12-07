@@ -1,3 +1,5 @@
+> This sheet is history. The current sheet for the final polish round is `docs/agent-work/2026-12-05-final-polish/HANDTEST.md`.
+
 # Personal Word hand-test sheet (wave 1 to 4)
 
 **Build:** `src-tauri/target/release/bundle/macos/Personal Word.app`, a fresh build from a plain `npm run tauri build`. It was NOT built with the special `dock-quit-save` option, so the few Dock-quit and log-out lines are marked to skip.

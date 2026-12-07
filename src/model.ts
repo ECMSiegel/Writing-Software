@@ -165,7 +165,7 @@ export function validateProject(value: unknown): asserts value is Project {
     typeof p.createdAt !== "string" ||
     typeof p.updatedAt !== "string"
   )
-    throw new Error("This is not a valid Personal Word project.");
+    throw new Error("This is not a valid Writing Software project.");
   if (p.goals !== undefined) {
     const goals = p.goals;
     if (!goals || typeof goals !== "object" || Array.isArray(goals))

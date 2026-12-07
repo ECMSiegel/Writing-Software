@@ -1,6 +1,6 @@
 // Magnifying dock for the formatting bar's icons.
 // Reference: https://bencho.dev/blocks/dock and https://bencho.dev/?c=dock&theme=dark
-// owner statement 2026-10-28: both are free to use. Re-implemented/adapted for Personal Word:
+// owner statement 2026-10-28: both are free to use. Re-implemented/adapted for Writing Software:
 // the block's source is not readable from the page, so this is the standard dock curve
 // (cosine falloff) with the plan's constants (peak 1.5, radius 84 px). No framer-motion:
 // the scale is written as the CSS variable --dock-scale and animated by a CSS transition

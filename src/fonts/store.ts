@@ -1,4 +1,4 @@
-// Added fonts: native SQLite in Personal Word and IndexedDB in browser preview.
+// Added fonts: native SQLite in Writing Software and IndexedDB in browser preview.
 import { invoke } from "@tauri-apps/api/core";
 import { readFontInfo } from "./fontInfo";
 import type { UserFont } from "./types";

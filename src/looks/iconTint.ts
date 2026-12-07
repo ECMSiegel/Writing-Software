@@ -1,23 +1,22 @@
-// Dock icon colour variants. The bundled icon is three flat colours (white ground, near-black
-// "P", blue "w"). Each pixel is split into how much of each it holds, then repainted with the
-// variant's three colours; anti-aliased edges stay smooth and alpha is never touched.
+// Dock icon colour variants. The bundled icon is two flat colours (navy tile, white "W" and "S").
+// Each pixel is placed on the line between the two, then repainted at the same place between the
+// variant's two colours; anti-aliased edges stay smooth and alpha is never touched.
 export type Rgb = readonly [number, number, number];
 export const ICON_VARIANTS = ["default", "dark", "cream", "blue", "green"] as const;
 export type IconVariant = (typeof ICON_VARIANTS)[number];
 export type TintedVariant = Exclude<IconVariant, "default">;
 
 /** The colours of src-tauri/icons/128x128@2x.png. */
-export const ICON_SOURCE: { bg: Rgb; ink: Rgb; accent: Rgb } = {
-  bg: [255, 255, 255],
-  ink: [22, 22, 22],
-  accent: [10, 104, 224],
+export const ICON_SOURCE: { tile: Rgb; letters: Rgb } = {
+  tile: [10, 26, 74],
+  letters: [255, 255, 255],
 };
 
-export const VARIANT_COLOURS: Record<TintedVariant, { bg: Rgb; ink: Rgb; accent: Rgb }> = {
-  dark: { bg: [28, 28, 30], ink: [245, 245, 247], accent: [90, 160, 255] },
-  cream: { bg: [247, 240, 224], ink: [58, 46, 32], accent: [176, 98, 36] },
-  blue: { bg: [22, 78, 170], ink: [255, 255, 255], accent: [150, 200, 255] },
-  green: { bg: [36, 92, 60], ink: [244, 250, 244], accent: [160, 226, 150] },
+export const VARIANT_COLOURS: Record<TintedVariant, { tile: Rgb; letters: Rgb }> = {
+  dark: { tile: [28, 28, 30], letters: [245, 245, 247] },
+  cream: { tile: [247, 240, 224], letters: [58, 46, 32] },
+  blue: { tile: [22, 78, 170], letters: [255, 255, 255] },
+  green: { tile: [36, 92, 60], letters: [244, 250, 244] },
 };
 
 /**
@@ -38,21 +37,14 @@ export function tintIcon(pixels: Uint8ClampedArray, variant: IconVariant): Uint8
   const out = new Uint8ClampedArray(pixels);
   if (variant === "default") return out;
   const to = VARIANT_COLOURS[variant];
-  const { bg, ink, accent } = ICON_SOURCE;
-  // p - accent = a (bg - accent) + b (ink - accent): least squares on the two unknowns.
-  const u = sub(bg, accent);
-  const v = sub(ink, accent);
-  const uu = dot(u, u), uv = dot(u, v), vv = dot(v, v);
-  const det = uu * vv - uv * uv;
+  const { tile, letters } = ICON_SOURCE;
+  // t = how far p sits from the tile towards the letters (0 = tile, 1 = letters).
+  const u = sub(letters, tile);
+  const uu = dot(u, u);
   for (let i = 0; i < out.length; i += 4) {
-    const d: Rgb = [out[i] - accent[0], out[i + 1] - accent[1], out[i + 2] - accent[2]];
-    const du = dot(d, u), dv = dot(d, v);
-    let a = Math.max(0, (du * vv - dv * uv) / det);
-    let b = Math.max(0, (dv * uu - du * uv) / det);
-    const total = a + b;
-    if (total > 1) { a /= total; b /= total; }
-    const c = 1 - a - b;
-    for (let k = 0; k < 3; k++) out[i + k] = a * to.bg[k] + b * to.ink[k] + c * to.accent[k];
+    const d: Rgb = [out[i] - tile[0], out[i + 1] - tile[1], out[i + 2] - tile[2]];
+    const t = Math.min(1, Math.max(0, dot(d, u) / uu));
+    for (let k = 0; k < 3; k++) out[i + k] = to.tile[k] + t * (to.letters[k] - to.tile[k]);
   }
   return out;
 }

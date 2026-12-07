@@ -68,7 +68,7 @@ test("the Projects list outlines for a .docx, rejects a .pdf with the reason, an
   await library.dispatchEvent("dragenter", { dataTransfer: pdf });
   await expect(region).toHaveAttribute("data-state", "reject");
   await expect(region.locator(".drop-target-label")).toHaveText(
-    "Personal Word can import .txt, .md, .docx, .html or .zip files.",
+    "Writing Software can import .txt, .md, .docx, .html or .zip files.",
   );
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/projects-reject-${process.env.N4_SCHEME ?? "light"}.png` });
 });

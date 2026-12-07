@@ -136,7 +136,7 @@ jobs:
         run: |
           CANDIDATE_VERSION="$(node -p 'JSON.parse(require("fs").readFileSync("package.json", "utf8")).version')"
           python3 scripts/verify-release.py \
-            --app "src-tauri/target/$CANDIDATE_TARGET/release/bundle/macos/Personal Word.app" \
+            --app "src-tauri/target/$CANDIDATE_TARGET/release/bundle/macos/Writing Software.app" \
             --arch "$CANDIDATE_ARCH" --version "$CANDIDATE_VERSION" \
             --source-manifest candidate-evidence/source-manifest.json \
             > candidate-evidence/verification.json

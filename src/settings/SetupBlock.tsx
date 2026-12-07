@@ -75,7 +75,7 @@ export function SetupBlock() {
   const [undo, setUndo] = useState<(() => void) | null>(null);
   const refused = (text: string) => { setUndo(null); setNote({ text, error: true }); };
   const save = () =>
-    saveFile("Personal Word Setup.pwsetup", exportSetup())
+    saveFile("Writing Software Setup.pwsetup", exportSetup())
       .then((done) => setNote(done ? { text: "Setup saved.", error: false } : null))
       .catch((e) => setNote(failed(e)));
   const refresh = () => {

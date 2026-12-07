@@ -196,7 +196,7 @@ describe("storage adapter - desktop native", () => {
     const a = await createPendingAsset(png(10, 10));
 
     await expect(storage.createProjectWithAssets(p, [a])).rejects.toThrow(
-      "This is not a valid Personal Word project."
+      "This is not a valid Writing Software project."
     );
     expect(invoke).not.toHaveBeenCalled();
   });

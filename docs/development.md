@@ -1,4 +1,4 @@
-# Developing Personal Word
+# Developing Writing Software
 
 
 - [Architecture and how saving works](architecture.md)
@@ -32,5 +32,15 @@ python3 scripts/verify-beta-evidence.py --evidence docs/agent-work/2026-10-20-be
 
 The evidence verifier checks recorded evidence and source identity; it does not run the suites. Exit 0 means the recorded evidence and owner reports are consistent; exit 2 means required outcomes are incomplete. Local evidence/build artifacts are required and are not shipped in Git. Rebuild the normal app without diagnostic features before owner testing.
 
-Some internal names still say `folio`, from the app's earlier name. They keep existing projects readable. Do not rename them without a data migration.
+The product is called Writing Software (it had another name before 0.5.0). Some internal names still say `folio` or `personal-word`, from the app's earlier names. They keep existing projects, settings and files readable, and they are never renamed without a data migration:
+
+- the app identifier `com.folio.writing` (and `com.folio.smoke` for the diagnostic app);
+- every `folio.*` or `personal-word.*` storage key and every `folio:*` or `personal-word:*` event;
+- the `format` text inside saved files (`personal-word`, `personal-word-setup`, `personal-word-look`, `personal-word-keys`, `personal-word-template`, `personal-word-markdown-bundle`) and the numbering names in exported Word files (`personal-word-<kind>-<id>`);
+- the marker `.personal-word-backup.json`, the lock file `.personal-word-instance.lock` and the folder `personal-word-preview`;
+- the file extensions `.pwsetup`, `.pwkeys`, `.pwlook` and `.pwtemplate`, and the link scheme `personalword://`;
+- the crate, library and program names `folio` and `folio_lib`, the npm package name, and the `node_modules/.cache/personal-word-*` paths;
+- the export fixture title in `src/export/export-fixtures.ts`, because a stored snapshot depends on it.
+
+`src/productName.test.ts` fails if a visible string says the old name and if any of these names changes.
 

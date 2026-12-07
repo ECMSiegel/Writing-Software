@@ -117,7 +117,7 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
   );
   const groups = [...new Set(actions.map((action) => action.group))];
   const saveKeys = async () => {
-    const filename = "Personal Word Key Set.pwkeys";
+    const filename = "Writing Software Key Set.pwkeys";
     const data = exportKeySet();
     try {
       if ("__TAURI_INTERNALS__" in window) {

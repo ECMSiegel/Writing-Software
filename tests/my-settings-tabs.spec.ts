@@ -18,7 +18,7 @@ test("Settings has six tabs, General first, and one tab panel", async ({ page })
   await expect(tabs).toHaveText(NAMES);
   await expect(page.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tabpanel")).toHaveCount(1);
-  await expect(page.getByRole("tabpanel")).toContainText("When Personal Word opens");
+  await expect(page.getByRole("tabpanel")).toContainText("When Writing Software opens");
 });
 
 test("arrow keys, Home and End move between tabs and choose them", async ({ page }) => {

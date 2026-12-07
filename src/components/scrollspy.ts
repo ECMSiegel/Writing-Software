@@ -1,7 +1,7 @@
 // Scrollspy line navigation for the sidebar's Manuscript rows.
 // Reference: https://kit.cuedesign.space/components/scrollspy-line-navigation
 // Source repo: https://github.com/aloksivastava1025-prog/cue-foundations (README: MIT)
-// owner: free to use (owner statement 2026-10-28: both are free to use). Adapted for Personal Word:
+// owner: free to use (owner statement 2026-10-28: both are free to use). Adapted for Writing Software:
 // the one-third-viewport rule, the "last section at the bottom" rule and the easeInOutQuart
 // scroll are kept; the fixed page-level placement, the tooltip and the viewport hiding are
 // dropped (the lines live inside the sidebar rows). Scripted scroll is requestAnimationFrame

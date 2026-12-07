@@ -29,7 +29,7 @@ export function UpdateBlock() {
       <h2>Updates</h2>
       <div className="settings-form stack gap-3">
         <div className="settings-field row gap-3">
-          <span className="settings-label">Personal Word {packageInfo.version}</span>
+          <span className="settings-label">Writing Software {packageInfo.version}</span>
           <span className="cluster gap-3">
             <button type="button" className="settings-button" disabled={checking} onClick={() => void runCheck()}>
               {checking ? "Checking…" : "Check for updates"}
@@ -37,11 +37,11 @@ export function UpdateBlock() {
           </span>
         </div>
         {!result && <p className="settings-status" role="status">Not checked yet</p>}
-        {result?.state === "current" && <p className="settings-status" role="status">Personal Word is up to date ({packageInfo.version}).</p>}
+        {result?.state === "current" && <p className="settings-status" role="status">Writing Software is up to date ({packageInfo.version}).</p>}
         {result?.state === "error" && <p className="settings-status" role="status">{result.text}</p>}
         {result?.state === "newer" && (
           <div className="stack gap-3" aria-live="polite">
-            <p className="settings-status" role="status">Personal Word {result.version} is available.</p>
+            <p className="settings-status" role="status">Writing Software {result.version} is available.</p>
             <details>
               <summary>What changed</summary>
               <div className="update-notes" style={{ whiteSpace: "pre-wrap" }}>{result.notes || "No release notes were provided."}</div>

@@ -34,7 +34,7 @@ async function chooseFile(page: Page, button: string, name: string, text: string
 test("save a setup, reset the settings, load it, and the values return", async ({ page }) => {
   await create(page, "Setup source");
   await openTab(page, "General");
-  await page.getByLabel("When Personal Word opens").click();
+  await page.getByLabel("When Writing Software opens").click();
   await page.getByRole("option", { name: "Reopen the last project and its tabs" }).click();
   await shot(page, "general-setup");
   await page.getByRole("tab", { name: "Writing", exact: true }).click();
@@ -55,13 +55,13 @@ test("save a setup, reset the settings, load it, and the values return", async (
   await resetRow(page, "focus.hideToolbar");
   await expect(page.getByLabel("Hide the toolbar")).toBeChecked();
   await page.getByRole("tab", { name: "General", exact: true }).click();
-  await expect(page.getByLabel("When Personal Word opens")).toContainText("Show the Projects page");
+  await expect(page.getByLabel("When Writing Software opens")).toContainText("Show the Projects page");
 
   await chooseFile(page, "Load...", "mine.pwsetup", text);
   // Settings is always a dialog, so the block keeps its own note and Undo.
   await expect(page.locator('[data-setting="setup.file"]').locator(".settings-status")).toHaveText("Setup loaded.");
   await expect(page.locator('[data-setting="setup.file"]').getByRole("button", { name: "Undo", exact: true })).toBeVisible();
-  await expect(page.getByLabel("When Personal Word opens")).toContainText("Reopen the last project and its tabs");
+  await expect(page.getByLabel("When Writing Software opens")).toContainText("Reopen the last project and its tabs");
   expect(await restoreTabs(page)).toBe("true");
   expect((await settingsMap(page))["focus.hideToolbar"]).toBe(false);
 });

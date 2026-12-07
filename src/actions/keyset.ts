@@ -32,7 +32,7 @@ export function importKeySet(text: string): {
   ) {
     return {
       applied: 0,
-      refused: ["This is not a supported Personal Word key set."],
+      refused: ["This is not a supported Writing Software key set."],
     };
   }
   const result = updateShortcutSet({

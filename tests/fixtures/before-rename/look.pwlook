@@ -1,0 +1,15 @@
+{
+  "format": "personal-word-look",
+  "version": 1,
+  "look": {
+    "id": "my-look",
+    "name": "My look",
+    "base": "auto",
+    "tokens": {
+      "--paper": "#fffaf0"
+    },
+    "darkTokens": {
+      "--paper": "#111111"
+    }
+  }
+}

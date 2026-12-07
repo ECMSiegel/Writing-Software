@@ -1,0 +1,31 @@
+{
+  "format": "personal-word-template",
+  "version": 1,
+  "template": {
+    "name": "Thesis",
+    "description": "Chapters.",
+    "custom": true,
+    "settings": {
+      "font": "serif",
+      "fontSize": 12,
+      "lineSpacing": 2,
+      "marginInches": 1,
+      "firstLineIndent": true,
+      "bibliography": true,
+      "pageNumbers": true
+    },
+    "sections": [
+      {
+        "title": "Chapter 1",
+        "content": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

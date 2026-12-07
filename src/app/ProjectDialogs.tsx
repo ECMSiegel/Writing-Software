@@ -43,7 +43,7 @@ export function ModalFrame({ title, busy = false, size = "normal", focusClose = 
       else if (event.shiftKey && (document.activeElement === first || document.activeElement === box.current)) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     }}>
-    <div className="eyebrow">PERSONAL WORD</div>
+    <div className="eyebrow">WRITING SOFTWARE</div>
     <h2 id={label}>{title}</h2>{children}
     {/* Last in the tab order, so Tab still starts on the dialog's own first control; drawn at the top right. */}
     <button type="button" className="dialog-close icon-grow" aria-label="Close" disabled={busy} onClick={onCancel}><X size={16} aria-hidden="true" /></button>

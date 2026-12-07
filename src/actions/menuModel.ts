@@ -155,9 +155,9 @@ export function buildMenuModel(
   }
   const settings = actions.find((action) => action.id === "openSettings");
   const app: MenuGroup = {
-    title: "Personal Word",
+    title: "Writing Software",
     items: [
-      { id: "about", label: "About Personal Word", enabled: true },
+      { id: "about", label: "About Writing Software", enabled: true },
       { id: "separator.about", label: "", enabled: true, separator: true },
       ...(settings
         ? [
@@ -167,13 +167,13 @@ export function buildMenuModel(
         : []),
       { id: "system.services", label: "Services", enabled: true },
       { id: "separator.services", label: "", enabled: true, separator: true },
-      { id: "system.hide", label: "Hide Personal Word", enabled: true },
+      { id: "system.hide", label: "Hide Writing Software", enabled: true },
       { id: "system.hideOthers", label: "Hide Others", enabled: true },
       { id: "system.showAll", label: "Show All", enabled: true },
       { id: "separator.hide", label: "", enabled: true, separator: true },
       {
         id: "quit",
-        label: "Quit Personal Word",
+        label: "Quit Writing Software",
         accelerator: "Cmd+Q",
         enabled: true,
       },

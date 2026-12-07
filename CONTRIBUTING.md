@@ -1,6 +1,6 @@
-# Contributing to Personal Word
+# Contributing to Writing Software
 
-Thanks for helping improve Personal Word. It is an early Mac-first application, and some workflows still need native macOS qualification. Please describe observed behavior and the environment where it occurred; do not present browser-preview results as proof of native persistence or WebKit behavior.
+Thanks for helping improve Writing Software. It is an early Mac-first application, and some workflows still need native macOS qualification. Please describe observed behavior and the environment where it occurred; do not present browser-preview results as proof of native persistence or WebKit behavior.
 
 ## Set up
 

@@ -189,7 +189,7 @@ impl Store {
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .map_err(err)?;
         if version > SCHEMA_VERSION {
-            return Err("This project was saved by a newer version of Personal Word. Update the app to open it.".into());
+            return Err("This project was saved by a newer version of Writing Software. Update the app to open it.".into());
         }
         db.execute_batch(
             "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;",
@@ -1731,7 +1731,7 @@ mod tests {
         let mut s = Store::new(t.path().into()).unwrap();
         let e = s.load(id).unwrap_err();
         assert!(
-            e.contains("newer version of Personal Word"),
+            e.contains("newer version of Writing Software"),
             "unexpected error: {e}"
         );
     }

@@ -1,6 +1,6 @@
 # UI review checklist
 
-Checklist for reviewing Personal Word interface changes. Cite item ids (F1, R4, P2) in findings so authors can answer precisely. Status: CLAIMED (written for UI wave 3; not evidence of behaviour).
+Checklist for reviewing Writing Software interface changes. Cite item ids (F1, R4, P2) in findings so authors can answer precisely. Status: CLAIMED (written for UI wave 3; not evidence of behaviour).
 
 ## How to use
 
@@ -34,7 +34,7 @@ Before = what the screen or code did before the change; After = what it does now
 
 - R1. Hover, focus, pressed and selected states never paint a fill (wave 3 removed every grey box); use icon or label weight and colour, and keep selected state visible without relying on colour alone. The only fills are the primary and destructive buttons, which are an action's identity, not a state.
 - R2. Interactive hit areas are at least 24 x 24 CSS px (WCAG 2.5.8), enlarged with a pseudo-element if needed, and never overlap a neighbour's area.
-- R3. Numbers that change while visible (word count, page number, time) use `font-variant-numeric: tabular-nums`; confirm Futura supports it (`width("111") === width("888")`) or note the fallback.
+- R3. Numbers that change while visible (word count, page number, time) use `font-variant-numeric: tabular-nums`; confirm the interface font (the system font by default) supports it (`width("111") === width("888")`) or note the fallback.
 - R4. Flex and grid children that hold text have `min-width: 0` so long content truncates instead of pushing controls out; nothing is clipped silently.
 - R5. Use the real ellipsis character "…" in UI text, and non-breaking spaces in values like "10 MB" and "⌘ K"; format numbers and dates with `Intl.*`.
 - R6. Popovers and menus set `overscroll-behavior: contain` so scrolling them does not move the page behind.

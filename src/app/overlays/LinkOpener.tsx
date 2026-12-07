@@ -30,7 +30,7 @@ function LinkOpener({ ctx }: { ctx: AppContext }) {
             );
           } catch {
             if (!signal.aborted)
-              context.current.notify("Could not open the Personal Word link.");
+              context.current.notify("Could not open the Writing Software link.");
           }
         });
       }
@@ -42,7 +42,7 @@ function LinkOpener({ ctx }: { ctx: AppContext }) {
       },
       () => {
         if (!signal.aborted)
-          context.current.notify("Could not listen for Personal Word links.");
+          context.current.notify("Could not listen for Writing Software links.");
       },
     );
 

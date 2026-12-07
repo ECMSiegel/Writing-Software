@@ -44,7 +44,7 @@ export type MarkdownBundleDraft = Omit<ImportDraft, "format"> & {
 export type { ImportDraft, ImportDraftCounts };
 
 /**
- * Exports a Personal Word project and its referenced media assets into a standard .zip archive.
+ * Exports a Writing Software project and its referenced media assets into a standard .zip archive.
  *
  * Contents:
  * - manuscript.md: GFM markdown with relative image paths `assets/<sha256>.<ext>`
@@ -237,7 +237,7 @@ function parseInlineTokens(
   );
 }
 
-/** Parses markdown-it token stream into Personal Word document AST */
+/** Parses markdown-it token stream into Writing Software document AST */
 function parseTokensToDocument(
   tokens: Token[],
   stagedAssets: Map<AssetId, PendingAsset>,
@@ -557,7 +557,7 @@ function parseTokensToDocument(
 }
 
 /**
- * Imports a Personal Word Markdown Bundle (.zip) archive into an ImportDraft.
+ * Imports a Writing Software Markdown Bundle (.zip) archive into an ImportDraft.
  *
  * Enforces pre-inflation zip bounds, cryptographic SHA-256 asset validation,
  * AST reconstruction for tables, images, and multi-paragraph footnotes, with zero external network requests.

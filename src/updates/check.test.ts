@@ -5,7 +5,7 @@ import { FetchFailure } from "../research/lookup";
 
 const response = (tag_name: string, extra: object = {}) => JSON.stringify({
   tag_name,
-  html_url: `https://github.com/ECMSiegel/Personal-Word/releases/tag/${tag_name}`,
+  html_url: `https://github.com/ECMSiegel/Writing-Software/releases/tag/${tag_name}`,
   body: "A plain release note.",
   ...extra,
 });
@@ -21,7 +21,7 @@ describe("check for updates", () => {
     expect(fetchText).not.toHaveBeenCalled();
     await expect(checkForUpdate("0.3.0", fetchText)).resolves.toEqual({
       state: "newer", version: "0.4.0", notes: "A plain release note.",
-      url: "https://github.com/ECMSiegel/Personal-Word/releases/tag/v0.4.0",
+      url: "https://github.com/ECMSiegel/Writing-Software/releases/tag/v0.4.0",
     });
     expect(fetchText).toHaveBeenCalledExactlyOnceWith(RELEASE_API);
   });
@@ -30,7 +30,7 @@ describe("check for updates", () => {
     const fetchText = vi.fn().mockResolvedValueOnce(response("v0.3.0")).mockResolvedValueOnce(response("v0.2.9")).mockResolvedValueOnce(response("v0.3.0"));
     await expect(checkForUpdate("0.3.0", fetchText)).resolves.toEqual({ state: "current" });
     await expect(checkForUpdate("0.3.0", fetchText)).resolves.toEqual({ state: "current" });
-    await expect(checkForUpdate("0.3.0-rc.2", fetchText)).resolves.toEqual({ state: "newer", version: "0.3.0", notes: "A plain release note.", url: "https://github.com/ECMSiegel/Personal-Word/releases/tag/v0.3.0" });
+    await expect(checkForUpdate("0.3.0-rc.2", fetchText)).resolves.toEqual({ state: "newer", version: "0.3.0", notes: "A plain release note.", url: "https://github.com/ECMSiegel/Writing-Software/releases/tag/v0.3.0" });
   });
 
   it("returns readable errors for network, response, version and unsafe URL failures", async () => {

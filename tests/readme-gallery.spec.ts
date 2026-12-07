@@ -135,7 +135,9 @@ async function snap(page: Page, name: string, opts: Snap = {}) {
 
 /** Closes menus, popovers and focus, then snaps. */
 async function snapClean(page: Page, name: string, opts: Snap = {}) {
-  await page.keyboard.press("Escape");
+  // FP30: Escape closes the Settings popover itself, so inside it press Escape only to shut an open menu or list.
+  const inSettings = (await page.getByRole("dialog", { name: "Settings" }).count()) > 0;
+  if (!inSettings || (await page.locator('[role="menu"], [role="listbox"]').count())) await page.keyboard.press("Escape");
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await dismissNotices(page);
   await snap(page, name, opts);
@@ -257,7 +259,13 @@ async function openSettings(page: Page, tab?: string) {
   await settle(page);
 }
 
+// FP30: Settings is a modal popover, so close it (Escape closes only a picker inside it; the X closes it)
+// before clicking anything behind it.
 async function closeSettings(page: Page, section = "Towns on the Towpath") {
+  await page.keyboard.press("Escape");
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  if (await dialog.count()) await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
   await openRow(page, section);
 }
 
@@ -411,8 +419,9 @@ test.describe("README gallery", () => {
     await openDemo(page);
     await openSettings(page);
     const tabs: [string, string][] = [
-      ["General", "general"], ["Appearance", "appearance"], ["Writing", "writing"], ["Page", "page"],
-      ["Sidebar", "sidebar"], ["Shortcuts", "shortcuts"], ["Goals", "goals"], ["Storage", "storage"],
+      // FP30: six tabs; the old Page and Sidebar settings now live under Writing and Appearance.
+      ["General", "general"], ["Appearance", "appearance"], ["Writing", "writing"],
+      ["Shortcuts", "shortcuts"], ["Goals", "goals"], ["Storage", "storage"],
     ];
     for (const [name, slug] of tabs) {
       await attempt(`tab ${name}`, async () => {
@@ -519,24 +528,9 @@ test.describe("README gallery", () => {
   // 04 -- sidebar
   test("G04 sidebar", async ({ page }) => {
     await openDemo(page);
-    await attempt("list vs cards", async () => {
+    // FP37: the sidebar shows lists only (card view removed).
+    await attempt("list", async () => {
       await snapClean(page, "04-sidebar-list");
-      for (const group of ["manuscript", "fragments"]) {
-        const heading = page.locator(`.sidebar-group[data-group="${group}"] .group-heading`);
-        await heading.hover();
-        await page.locator(`.sidebar-group[data-group="${group}"] .group-title`).focus();
-        const label = group[0].toUpperCase() + group.slice(1);
-        await page.getByRole("button", { name: `Show ${label} cards` }).click();
-        await expect(page.locator(`.sidebar-group[data-group="${group}"]`)).toHaveClass(/cards-view/);
-      }
-      await snapClean(page, "04-sidebar-cards");
-      for (const group of ["manuscript", "fragments"]) {
-        const heading = page.locator(`.sidebar-group[data-group="${group}"] .group-heading`);
-        await heading.hover();
-        await page.locator(`.sidebar-group[data-group="${group}"] .group-title`).focus();
-        const label = group[0].toUpperCase() + group.slice(1);
-        await page.getByRole("button", { name: new RegExp(`Show ${label} list`) }).click();
-      }
     });
     await attempt("multi select", async () => {
       await row(page, "Introduction").first().click();
@@ -588,7 +582,7 @@ test.describe("README gallery", () => {
     await openDemo(page);
     await attempt("floating", async () => {
       await setPageView(page, true);
-      await openSettings(page, "Sidebar");
+      await openSettings(page, "Appearance");
       await page.getByLabel("Floating sidebar and research").check();
       await closeSettings(page);
       await settle(page);
@@ -665,28 +659,28 @@ test.describe("README gallery", () => {
       await snapClean(page, "06-surface-continuous");
     });
     await attempt("line length", async () => {
-      await openSettings(page, "Page");
+      await openSettings(page, "Writing");
       await choose(page, "pageLayout.lineLength", "Line length", "50 characters");
       await closeSettings(page);
       await setPageView(page, false);
       await snapClean(page, "06-surface-line-50");
-      await openSettings(page, "Page");
+      await openSettings(page, "Writing");
       await choose(page, "pageLayout.lineLength", "Line length", "110 characters");
       await closeSettings(page);
       await snapClean(page, "06-surface-line-110");
-      await openSettings(page, "Page");
+      await openSettings(page, "Writing");
       await choose(page, "pageLayout.lineLength", "Line length", "70 characters");
       await closeSettings(page);
     });
     await attempt("current line, caret, selection", async () => {
-      await openSettings(page, "Writing");
+      await openSettings(page, "Appearance");
       const box = page.getByLabel("Tint the current line");
       await box.scrollIntoViewIfNeeded();
       await box.check();
       const blink = page.getByLabel("Blinking caret");
       if (await blink.isChecked()) await blink.uncheck();
-      await setColour(page, "caret.colour", "#c0392b");
-      await setColour(page, "selection.colour", "#f4d03f");
+      await setColour(page, "caret.colour", "#c0392b", "Caret colour");
+      await setColour(page, "selection.colour", "#f4d03f", "Selection colour");
       await closeSettings(page);
       const p = editor(page).locator("p").nth(1);
       const b = (await p.boundingBox())!;
@@ -699,22 +693,22 @@ test.describe("README gallery", () => {
     });
     await attempt("paragraph look", async () => {
       // The current-line tint belongs to the caret picture only.
-      await openSettings(page, "Writing");
+      await openSettings(page, "Appearance");
       const tint = page.getByLabel("Tint the current line");
       await tint.scrollIntoViewIfNeeded();
       await tint.uncheck();
-      await page.getByRole("tab", { name: "Page", exact: true }).click();
+      await page.getByRole("tab", { name: "Writing", exact: true }).click();
       await settle(page);
       await choose(page, "page.paragraphLook", "Paragraph look", "First-line indent");
       await closeSettings(page);
       await snapClean(page, "06-surface-paragraphs-indent");
-      await openSettings(page, "Page");
+      await openSettings(page, "Writing");
       await choose(page, "page.paragraphLook", "Paragraph look", "Space between paragraphs");
       await closeSettings(page);
       await snapClean(page, "06-surface-paragraphs-space");
     });
     await attempt("typeface", async () => {
-      await openSettings(page, "Page");
+      await openSettings(page, "Writing");
       for (const [option, slug] of [["Serif (Times New Roman)", "serif"], ["Mono (Courier New)", "mono"]] as const) {
         const dd = page.getByRole("button", { name: "On-screen typeface", exact: true });
         await dd.scrollIntoViewIfNeeded();
@@ -722,7 +716,7 @@ test.describe("README gallery", () => {
         await page.getByRole("option", { name: option, exact: true }).click();
         await closeSettings(page);
         await snapClean(page, `06-surface-typeface-${slug}`);
-        await openSettings(page, "Page");
+        await openSettings(page, "Writing");
       }
     });
     await finish("G06");
@@ -905,10 +899,10 @@ test.describe("README gallery", () => {
     });
     await attempt("trash", async () => {
       await prow("Old Harbor Draft").first().click({ button: "right" });
-      await menuItem("Move to Trash").click();
+      await menuItem("Move to Recently deleted").click();
       await dismissNotices(page);
-      await page.getByRole("button", { name: /Trash \(/ }).click();
-      await expect(page.getByRole("dialog", { name: "Trash" })).toBeVisible();
+      await page.getByRole("button", { name: /Recently deleted \(/ }).click();
+      await expect(page.getByRole("dialog", { name: "Recently deleted" })).toBeVisible();
       await settle(page);
       await snap(page, "13-projects-trash");
     });

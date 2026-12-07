@@ -78,8 +78,8 @@ export function readTemplateFile(text: string): FileResult<{ template: WritingTe
   if (text.length > MAX_FILE_BYTES) return { ok: false, reason: "The template file is over 1 MB." };
   let parsed: unknown;
   try { parsed = JSON.parse(text); } catch { return { ok: false, reason: "The template file is not valid JSON." }; }
-  if (!isObject(parsed) || parsed.format !== FORMAT) return { ok: false, reason: "This is not a Personal Word template file." };
-  if (typeof parsed.version === "number" && parsed.version > 1) return { ok: false, reason: "This template was saved by a newer version of Personal Word." };
+  if (!isObject(parsed) || parsed.format !== FORMAT) return { ok: false, reason: "This is not a Writing Software template file." };
+  if (typeof parsed.version === "number" && parsed.version > 1) return { ok: false, reason: "This template was saved by a newer version of Writing Software." };
   if (parsed.version !== 1) return { ok: false, reason: "This template file has an unknown version." };
   const t = parsed.template;
   if (!isObject(t)) return { ok: false, reason: "The template file has no template in it." };
@@ -108,7 +108,7 @@ export function readTemplateFile(text: string): FileResult<{ template: WritingTe
       return { ok: false, reason: "A table in the template has cells the Mac app cannot save (spans, column widths or uneven rows)." };
     }
   } catch {
-    return { ok: false, reason: "A section in the template has content or a title Personal Word cannot open." };
+    return { ok: false, reason: "A section in the template has content or a title Writing Software cannot open." };
   }
   return {
     ok: true,

@@ -2,11 +2,17 @@ import { expect, test } from "@playwright/test";
 import { create } from "./pages-helpers";
 
 const RELEASE_API =
-  "https://api.github.com/repos/ECMSiegel/Personal-Word/releases/latest";
+  "https://api.github.com/repos/ECMSiegel/Writing-Software/releases/latest";
 
 test("shows this version's bundled changelog once for an existing install, but not a first install", async ({
   page,
 }, testInfo) => {
+  // The shipped section has Highlights, which are short; show the whole long section so the notes can scroll.
+  await page.route("**/assets/*.js", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace("### Highlights", "### Summary");
+    await route.fulfill({ response, body });
+  });
   await page.goto("/");
   await expect
     .poll(() =>
@@ -14,7 +20,7 @@ test("shows this version's bundled changelog once for an existing install, but n
         localStorage.getItem("personal-word.lastSeenVersion"),
       ),
     )
-    .toBe("0.4.0");
+    .toBe("0.5.0");
   await expect(page.getByRole("dialog", { name: /what's new/i })).toHaveCount(
     0,
   );
@@ -25,10 +31,10 @@ test("shows this version's bundled changelog once for an existing install, but n
   await page.setViewportSize({ width: 1440, height: 800 });
   await page.reload();
   const dialog = page.getByRole("dialog", {
-    name: "What's new in Personal Word 0.4.0",
+    name: "What's new in Writing Software 0.5.0",
   });
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("Make it yours (2026-12-01");
+  await expect(dialog).toContainText("Personal Word is now Writing Software, with a new icon");
   // The notes scroll inside the dialog: the title and Close stay on screen.
   const box = await dialog.boundingBox();
   expect(box!.y).toBeGreaterThanOrEqual(0);
@@ -63,9 +69,9 @@ test("checks GitHub only on request and shows a plain-text release disclosure", 
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        tag_name: "v0.5.0",
+        tag_name: "v0.6.0",
         html_url:
-          "https://github.com/ECMSiegel/Personal-Word/releases/tag/v0.5.0",
+          "https://github.com/ECMSiegel/Writing-Software/releases/tag/v0.6.0",
         body: "New writing tools.\n<script>alert('safe')</script>",
       }),
     });
@@ -82,7 +88,7 @@ test("checks GitHub only on request and shows a plain-text release disclosure", 
   await update
     .getByRole("button", { name: "Check for updates", exact: true })
     .click();
-  await expect(update).toContainText("0.5.0 is available");
+  await expect(update).toContainText("0.6.0 is available");
   expect(calls).toBe(1);
   await update.getByText("What changed", { exact: true }).click();
   await expect(update).toContainText("<script>alert('safe')</script>");
@@ -108,9 +114,9 @@ test("What's new shows the highlights and a Full change log link when the sectio
   await page.route("**/assets/*.js", async (route) => {
     const response = await route.fetch();
     let body = await response.text();
-    if (body.includes("## 0.4.0")) {
+    if (body.includes("## 0.5.0")) {
       // Stand-in change log: put a Highlights block at the top of this version's section.
-      body = body.replace("## 0.4.0\n", "## 0.4.0\n\n### Highlights\n\n- Stand-in highlight one\n- Stand-in highlight two\n\n### Details\n");
+      body = body.replace("## 0.5.0\n", "## 0.5.0\n\n### Highlights\n\n- Stand-in highlight one\n- Stand-in highlight two\n\n### Details\n");
       swapped++;
     }
     await route.fulfill({ response, body });
@@ -120,10 +126,10 @@ test("What's new shows the highlights and a Full change log link when the sectio
   await page.evaluate(() => localStorage.removeItem("personal-word.lastSeenVersion"));
   await page.reload();
   expect(swapped).toBeGreaterThan(0);
-  const dialog = page.getByRole("dialog", { name: "What's new in Personal Word 0.4.0" });
+  const dialog = page.getByRole("dialog", { name: "What's new in Writing Software 0.5.0" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("listitem")).toHaveText(["Stand-in highlight one", "Stand-in highlight two"]);
-  await expect(dialog).not.toContainText("Make it yours (2026-12-01");
+  await expect(dialog).not.toContainText("Final polish (2026-12-06");
   const link = dialog.getByRole("button", { name: "Full change log", exact: true });
   await expect(link).toBeVisible();
   await link.click();
@@ -132,12 +138,17 @@ test("What's new shows the highlights and a Full change log link when the sectio
 });
 
 test("What's new keeps the whole section, and still offers the link, when it has no highlights", async ({ page }) => {
+  await page.route("**/assets/*.js", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace("### Highlights", "### Summary");
+    await route.fulfill({ response, body });
+  });
   await page.goto("/");
   await create(page, "What's new no highlights");
   await page.evaluate(() => localStorage.removeItem("personal-word.lastSeenVersion"));
   await page.reload();
-  const dialog = page.getByRole("dialog", { name: "What's new in Personal Word 0.4.0" });
-  await expect(dialog).toContainText("Make it yours (2026-12-01");
+  const dialog = page.getByRole("dialog", { name: "What's new in Writing Software 0.5.0" });
+  await expect(dialog).toContainText("Final polish (2026-12-06");
   await expect(dialog.getByRole("listitem")).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Full change log", exact: true })).toBeVisible();
 });
@@ -148,7 +159,7 @@ test("What's new opens with Close focused, and Enter closes it without opening t
   await create(page, "What's new focus");
   await page.evaluate(() => localStorage.removeItem("personal-word.lastSeenVersion"));
   await page.reload();
-  const dialog = page.getByRole("dialog", { name: "What's new in Personal Word 0.4.0" });
+  const dialog = page.getByRole("dialog", { name: "What's new in Writing Software 0.5.0" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeFocused();
   for (const scheme of ["light", "dark"] as const) {
@@ -158,4 +169,22 @@ test("What's new opens with Close focused, and Enter closes it without opening t
   // The change log button leaves the dialog open (see the highlights case), so a closed dialog means Close was pressed.
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
+});
+
+// FP42: pictures of What's new (light and dark, three window widths); runs only with FP42_SHOTS=1.
+test("FP42 shots: What's new at 900, 1280 and 1600", async ({ page }, testInfo) => {
+  test.skip(!process.env.FP42_SHOTS, "pictures only");
+  await page.goto("/");
+  await create(page, "What's new pictures");
+  await page.evaluate(() => localStorage.removeItem("personal-word.lastSeenVersion"));
+  await page.reload();
+  const dialog = page.getByRole("dialog", { name: "What's new in Writing Software 0.5.0" });
+  await expect(dialog).toBeVisible();
+  for (const width of [900, 1280, 1600]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.screenshot({ path: testInfo.outputPath(`whatsnew-${scheme}-${width}.png`) });
+    }
+  }
 });

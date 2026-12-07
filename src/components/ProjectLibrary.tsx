@@ -62,6 +62,7 @@ import { useLibraryDrag, type DragRowInfo } from "../library/useLibraryDrag";
 import type { Drop } from "../library/outlineDrag";
 import { keyboardMove } from "./dragReorder";
 import { folderDestinations, folderPath } from "../library/LibraryFolders";
+import { LogoMark } from "./LogoMark";
 import "./library.css";
 
 const isPropertySort = (sort: LibraryPreferences["sort"]): sort is `prop:${string}` => sort.startsWith("prop:");
@@ -914,7 +915,9 @@ export function ProjectLibrary({
         if (e.key === "Escape" && picked.length && !menu) setPicked([]);
       }}
     >
-      <div className="brand">Personal Word</div>
+      <div className="brand" role="img" aria-label="Writing Software">
+        <LogoMark />
+      </div>
       <div className="library-toolbar bar">
         <div
           className="create-project"

@@ -443,7 +443,7 @@ test("a dropped PDF shows a clear error and opens nothing", async ({ page }) => 
   await page.goto("/");
   await dropOnLibrary(page, [{ name: "Paper.pdf", body: "%PDF-1.7", type: "application/pdf" }]);
   await expect(page.getByRole("alert")).toContainText(
-    "Personal Word can import .txt, .md, .docx, .html or .zip files.",
+    "Writing Software can import .txt, .md, .docx, .html or .zip files.",
   );
   await expect(page.getByRole("dialog", { name: "Import writing" })).toHaveCount(0);
 });

@@ -10,7 +10,7 @@ The app feels like a quiet sheet of paper with a few well-set lines of type arou
 
 1. **One rule per behaviour.** Hover, focus, pressed, selected and disabled each have exactly one definition, written once, applied to everything of that kind. Never add a second hover style, a second scale rule or a one-off weight change in a component. A new button, link, tab or menu row should get the correct look with no new CSS.
 2. **Nothing decorative.** If an element does not carry information or an action, remove it. When you remove an ornament, do not fill the space with another ornament.
-3. **State is shown by weight and colour, not by fills.** Hover, keyboard focus and selection never paint a background box. The only permitted fills are: a primary button, a destructive primary button, the open tab's surface, and a selected card in a card grid (a card is a surface, and weight alone cannot separate it from its neighbours). Any new fill needs a written justification.
+3. **State is shown by weight and colour, not by fills.** Hover, keyboard focus and selection never paint a background box. The only permitted fills are: a primary button, a destructive primary button, and the open tab's surface. Any new fill needs a written justification.
 4. **Nothing moves its neighbours.** Hover, focus and selection effects must not change layout. If text gets heavier, its width is reserved; if an icon grows, only the icon scales (by transform), never its button or its row.
 5. **Every hover has a keyboard path.** Anything revealed on hover (a button that appears on a row, a toggle) must also appear on keyboard focus. A keyboard user gets the same cue a pointer user gets.
 6. **Keyboard actions never animate.** A key press changes state at once. The single exception is a menu or panel that a keyboard opens: it still opens with its normal short reveal, because that reveal is the component's opening, not decoration of the key press.
@@ -53,7 +53,7 @@ Copy this block as the single source of design values. Dark values must be ident
   --type-display: 28px;    /* page, dialog and empty-state headings */
 
   /* Font stack: one setting, used everywhere in the chrome */
-  --ui-font: Futura, "Avenir Next", -apple-system, BlinkMacSystemFont, sans-serif;
+  --ui-font: -apple-system, BlinkMacSystemFont, sans-serif; /* the system font by default; the user may choose another, Futura included */
 
   /* Spacing scale (the only paddings, margins and gaps; 0-3 px nudges are allowed) */
   --space-1: 4px;
@@ -175,17 +175,17 @@ Notes on the tokens:
 
 **Command palette.** A raised, non-modal dialog 12vh from the top, centred, `min(560px, 100vw - 2 x 24px)` wide and at most `min(420px, 70vh)` tall, above all menus but below modal dialogs. A search field above a grouped list; each row shows its current shortcut at the right. Up/Down move the active row (wrapping), Enter runs and closes, Escape closes, and focus returns to where it was. The active row is shown by colour plus text emphasis, never a fill.
 
-**Dialogs.** Modal dialogs are 420 px wide, `--paper`, 1 px `--line` border, `--space-6` padding, the large soft shadow and a blurred dimmed backdrop. Title at `--type-display`. Actions are right-aligned with a `--space-4` gap, text buttons with the primary last. Escape closes; focus returns to the opener. A modal sits above the command palette, which closes when one opens.
+**Dialogs.** Modal dialogs are 420 px wide (a medium one 560 px, a wide one up to 920 px), always have one close X at the top right and never end in a bottom Close button, `--paper`, 1 px `--line` border, `--space-6` padding, the large soft shadow and a blurred dimmed backdrop. Title at `--type-display`. Actions are right-aligned with a `--space-4` gap, text buttons with the primary last. Escape closes; focus returns to the opener. A modal sits above the command palette, which closes when one opens.
 
-**Settings pages.** Fields are rows: a 180 px label column and a control column (260 px in a dialog, which is 560 px wide). Segmented rows for small choices (Appearance: System, Light, Dark; Palette: Plain, Color). No helper captions under controls. Use a placeholder, an inline error, or a keyboard-reachable tooltip instead. A sticky strip of section names sits at the top of long settings pages: names are `--muted`, `--text` on hover and focus, and weight 600 plus accent for the section in view, with a 1 px `--line` below. The same settings block is defined once and shown wherever needed; do not build a smaller second copy.
+**Settings pages.** Fields are rows: a 180 px label column and a control column (300 px in the Settings popover, which is up to 920 px wide). Segmented rows for small choices (Appearance: System, Light, Dark; Palette: Plain, Color). No helper captions under controls. Use a placeholder, an inline error, or a keyboard-reachable tooltip instead. Settings is one popover with a row of tabs across the top: the tab strip stays put and only the chosen tab's panel scrolls, so the close X never scrolls away. The popover is shown over whatever is on screen and changes nothing behind it. Define each settings block once; do not build a second copy.
 
 **Sidebars and lists.**
 - Rows: a 16 px leading icon, an `--space-2` gap, then a single-line label that ellipsizes at every width (never wraps). Labels of different row types line up at the same x. A nested row steps in by one icon width.
 - Row look: weight 400 in `--muted` at rest; hover, keyboard focus and "currently open" take it to `--text`. Rows are never bold and never filled, selected or not.
-- Section headings: 13 px, weight 500 at rest. A heading whose section holds what is on screen turns bold (700) in `--text`, with its icon keeping any section tint. The heading is allowed to widen a little when it turns bold; rows never change weight, so no row jumps. On a destination page that is not part of any section (Settings, Comments), nothing is lit.
-- Heading layout: label, then hover-revealed view toggle and add button (also shown on keyboard focus; the toggle sits left of add), then the chevron at the far right, all chevrons in one column. Header action buttons stay in flow and never overlay the label.
-- Minimum width 190 px. Width is a global setting; list versus card view is per project. Cards stay in the sidebar and shrink to its width, titles on one line with an ellipsis.
-- Bottom rows (Read, Comments, History, Settings) are `--control-height` high and reorder per project by drag or Option+Up/Down; they keep their own look and carry no hover icons. Settings remains present.
+- Section headings: 13 px, weight 500 at rest. A heading whose section holds what is on screen turns bold (700) in `--text`, with its icon keeping any section tint. The heading is allowed to widen a little when it turns bold; rows never change weight, so no row jumps. On a destination page that is not part of any section (Comments), nothing is lit; a popover such as Settings does not change what is lit behind it.
+- Heading layout: label, then a hover-revealed add button (also shown on keyboard focus), then the chevron at the far right, all chevrons in one column. Header action buttons stay in flow and never overlay the label.
+- Minimum width 190 px. Width is a global setting. Every group is a plain list.
+- Bottom rows (Read, Comments, History, Settings) are `--control-height` high and reorder per project by drag or Option+Up/Down; they keep their own look and carry no hover icons, and they stay at the bottom of the window (in a floating sidebar too) while the list scrolls above them. Settings remains present.
 - Search field: icon-only clear button (16 px X) that is hidden (`opacity: 0`, `visibility: hidden`, out of the tab order) when empty and fades in over `--duration-fast` when there is text. Escape clears a non-empty query and stays in the field.
 - Reordering: press then move 5 px to start a drag (less is a click). The lifted row follows the pointer by `translateY` only, neighbours step aside by transform, and a 2 px accent line marks the landing spot. No shadow, rotation or scale. Escape cancels. Keyboard: Option+Up / Option+Down moves the focused row one place at once with no animation, focus stays on the moved row, and a polite live region announces "Moved <title> to position N of M" (or "already first / last"). Provide the same moves in the context menu.
 - A thin position rail of short lines (one per item, 2 px tall, 6 px idle, 12 px open elsewhere, 16 px and accent when active) is an optional, restrained way to show where you are; it magnifies toward the pointer, has no hover card, and uses transform only.
@@ -202,7 +202,7 @@ Notes on the tokens:
 
 **Drop targets.** The region that will accept a file draws a 1 px inset outline while a file is dragged over the window: accent when it can take the item, danger when it cannot, plus one line of label in the same colour (refusals show the reason). Nothing else changes: no backdrop, no dimming, no layout movement. Always provide a real button with the target's own name ("Import writing"), not a hidden file input, as the keyboard path; it runs the same acceptance check as a drop.
 
-**Scroll regions.** A scrolling region with content beyond an edge fades that edge with a 16 px `mask-image` gradient, never a fill. Hide the scrollbar on narrow lists where the fade is the cue. Skip the fade while a menu or dialog is open inside the region.
+**Scroll regions.** A scrolling region with content beyond an edge fades that edge with a 16 px `mask-image` gradient, never a fill. Panels, lists, menus and dialogs hide the scrollbar (the fade is the cue); the writing page, the read view and the main list keep the system bar. A framed surface (dialog, menu, popover) hides the bar but gets no fade, because the mask would fade its own border. Skip the fade while a menu or dialog is open inside the region.
 
 **Empty states.** Short, plain, in `--muted` or `--text`, using the display size for a page-level heading. No illustration, no mascot. Sort and view options live in the page's toolbar, on the same row as its main action, and stay there when the list is empty. Where a form is empty, use a placeholder rather than explanatory text.
 
@@ -244,7 +244,7 @@ Notes on the tokens:
 - Menus and lists support Arrow keys, Home, End, Enter/Space.
 - Segmented controls and tab-like sets use a roving tabindex.
 - A sticky bar must never cover the focused control or the caret (use scroll padding).
-- Hover-only controls (add, view toggle, reveal) appear on keyboard focus too.
+- Hover-only controls (add, reveal) appear on keyboard focus too.
 
 ## 6. Hard "never" list
 

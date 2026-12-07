@@ -1,0 +1,97 @@
+{
+  "format": "personal-word-setup",
+  "version": 1,
+  "settings": {
+    "appIcon": "default",
+    "look.id": "default",
+    "appearance.main": {
+      "theme": "system",
+      "palette": "plain",
+      "sections": {
+        "manuscript": "blue",
+        "fragments": "green",
+        "research": "orange"
+      }
+    },
+    "general.interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+    "page.ruler.top": false,
+    "page.ruler.side": null,
+    "page.splitRatio": 0.5,
+    "page.asideWidth": 390,
+    "focus.unit": "paragraph",
+    "focus.dim": 0.35,
+    "focus.hideToolbar": true,
+    "focus.hideSidebar": false,
+    "focus.hideFooter": false,
+    "footer.items": [
+      "pages",
+      "goal",
+      "words"
+    ],
+    "general.launch": "projects",
+    "prose.rules": {
+      "repeat": true,
+      "passive": true,
+      "filler": true,
+      "long": true,
+      "adverbs": false,
+      "cliches": false,
+      "openers": false
+    },
+    "prose.longSentence": 40,
+    "prose.ignore": [],
+    "reader.main": {
+      "font": "var(--ui-font)",
+      "size": 18,
+      "spacing": 1.6,
+      "paged": true
+    },
+    "sidebar.hover": true,
+    "sidebar.floating": false,
+    "trash.days": 30,
+    "writing.focusMode": false,
+    "writing.proseCheck": false,
+    "backup.folder": "",
+    "caret.colour": "",
+    "toolbar.order": [
+      "history",
+      "zoom",
+      "paragraph",
+      "font",
+      "size",
+      "marks",
+      "colour",
+      "align",
+      "link",
+      "insert",
+      "lists",
+      "indent",
+      "spacing",
+      "view",
+      "outline",
+      "aids",
+      "setup",
+      "right"
+    ],
+    "accent": "default",
+    "backup.keep": 10,
+    "newProject.defaults": {},
+    "caret.blink": true,
+    "toolbar.hidden": [],
+    "page.colour": "default",
+    "desk.colour": "default",
+    "page.whiteInDark": false,
+    "text.scale": 1,
+    "appearance.density": "regular",
+    "selection.colour": "",
+    "currentLine": false
+  },
+  "shortcuts": {
+    "focusMode": {
+      "key": "g",
+      "meta": true,
+      "shift": true
+    }
+  },
+  "looks": []
+}

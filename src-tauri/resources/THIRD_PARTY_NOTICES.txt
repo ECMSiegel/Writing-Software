@@ -1,4 +1,4 @@
-Personal Word -- third-party notices for the locally reviewed assets
+Writing Software -- third-party notices for the locally reviewed assets
 
 This notice set preserves license text copied from the exact locally installed
 or cached package versions listed below. It is a preparation record, not a

@@ -61,7 +61,7 @@ describe("Trash browser preview", () => {
     }));
     setAsidePreviewProject(id);
 
-    await expect(trashNow(id)).rejects.toThrow(/only available in the Personal Word app/i);
+    await expect(trashNow(id)).rejects.toThrow(/only available in the Writing Software app/i);
     expect(store.getItem(`folio.preview.trash.project.${id}`)).toContain("Draft");
     expect(await sweepTrash(1)).toBe(0);
     expect(await listTrash()).toHaveLength(1);

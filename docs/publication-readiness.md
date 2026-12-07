@@ -1,5 +1,7 @@
 # Source publication readiness
 
+Note (2026-12-07): the product was renamed Writing Software in 0.5.0. Evidence below that quotes an app bundle name, a window title or a `CFBundleName` was recorded under the earlier name and describes the app as it was then; it was not re-measured.
+
 Updated October 20, 2026; beta board note added October 25, 2026 (below). Scope: local source alpha, application version `0.1.0`, intended annotated tag `v0.1.0-alpha.1`. No remote, push, hosted release or binary distribution is authorized.
 
 ## 2026-10-25 beta board note
@@ -21,7 +23,7 @@ Regenerated synthetic exports passed XML/text assertions. Both ordinary DOCX pag
 
 One fresh isolated native macOS WebKit/SQLite rehearsal passed all 3 phases: normal quit/reopen, acknowledged SQLite checkpoint, harness-owned forced termination, journal recovery and snapshot restoration, with integrity and JSON mirror checks. Only synthetic temporary storage was used. This is not physical power-loss proof or exhaustive close/error-branch coverage.
 
-A fresh normal `npm run tauri build` followed diagnostics and produced `src-tauri/target/release/bundle/macos/Personal Word.app` (15.25 MiB), Personal Word 0.1.0, identifier `com.folio.writing`. Executable SHA-256: `0c5740e853040f652e3ed2c3d61ba3a497ac314c08d9f742ea68f731f04c3865`; newer than 77 source files and without `FOLIO_SMOKE`. All 115 frozen code/test/config hashes remained unchanged. An isolated 167-file source/document snapshot passed hash comparison and redacted Gitleaks before approved locked `npm ci`, build and 164 unit tests passed under Node 22; installation audited 195 packages with 0 vulnerabilities. Later changes are qualification documentation only, recorded separately from that point-in-time snapshot. These are local checks, not hosted CI or distributed binary approval.
+A fresh normal `npm run tauri build` followed diagnostics and produced `src-tauri/target/release/bundle/macos/Writing Software.app` (15.25 MiB), Writing Software 0.1.0, identifier `com.folio.writing`. Executable SHA-256: `0c5740e853040f652e3ed2c3d61ba3a497ac314c08d9f742ea68f731f04c3865`; newer than 77 source files and without `FOLIO_SMOKE`. All 115 frozen code/test/config hashes remained unchanged. An isolated 167-file source/document snapshot passed hash comparison and redacted Gitleaks before approved locked `npm ci`, build and 164 unit tests passed under Node 22; installation audited 195 packages with 0 vulnerabilities. Later changes are qualification documentation only, recorded separately from that point-in-time snapshot. These are local checks, not hosted CI or distributed binary approval.
 
 Independent Luna reruns passed all 13 export tests and 13 sidebar/layout/toolbar scenarios. The earlier light/dark browser screenshots and sidebar fail-first evidence remain applicable because sidebar source is unchanged. The owner explicitly accepted the pending manual native-sidebar check for this source-only alpha. Native label/prose selection, light/dark appearance, drag reorder and physical interactions remain unverified in real use. See the [current qualification review](agent-work/2026-10-19-alpha-security-reliability/QUALIFICATION_REVIEW.md) and the [original review](agent-work/2026-10-19-alpha-security-reliability/REVIEW.md).
 

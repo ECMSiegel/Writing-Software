@@ -56,7 +56,7 @@ test("launch: tabs reopen the last project; the Launch row offers two choices", 
   await create(page, "Tabs place");
   await expect(page.locator(".save-status")).toHaveText("Saved");
   await openSettings(page);
-  await page.getByLabel("When Personal Word opens").click();
+  await page.getByLabel("When Writing Software opens").click();
   await expect(page.getByRole("option")).toHaveText(["Show the Projects page", "Reopen the last project and its tabs"]);
   await page.getByRole("option", { name: "Reopen the last project and its tabs" }).click();
   await closeSettings(page);

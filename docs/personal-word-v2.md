@@ -1,3 +1,5 @@
+> Since 0.5.0 the product is called Writing Software; this file keeps its old name and its older text as history. See the [user guide](user-guide.md) for what the app does now.
+
 # Personal Word: writing workspace update
 
 ## Delivered workflows

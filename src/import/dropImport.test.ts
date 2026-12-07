@@ -12,7 +12,7 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 const ONE_AT_A_TIME = "Drop one file at a time.";
-const WRONG_TYPE = "Personal Word can import .txt, .md, .docx, .html or .zip files.";
+const WRONG_TYPE = "Writing Software can import .txt, .md, .docx, .html or .zip files.";
 
 describe("dropped file check", () => {
   it("accepts one file with an allowed extension, ignoring case", () => {

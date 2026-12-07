@@ -7,7 +7,7 @@ use std::time::Duration;
 
 pub const TIMEOUT: Duration = Duration::from_secs(12);
 pub const MAX_BYTES: u64 = 5 * 1024 * 1024;
-pub const USER_AGENT: &str = "PersonalWord/0.1 (zotero refresh)";
+pub const USER_AGENT: &str = "WritingSoftware/0.1 (zotero refresh)";
 
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]

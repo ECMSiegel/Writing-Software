@@ -109,7 +109,7 @@ export async function restoreProject(id: string): Promise<void> {
 export async function trashNow(id: string): Promise<void> {
   if (desktop) return invoke("trash_now", { id });
   if (previewStorage()?.getItem(previewProjectKey(id)))
-    throw new Error("The Mac's Trash is only available in the Personal Word app.");
+    throw new Error("The Mac's Trash is only available in the Writing Software app.");
   writePreviewItems(previewItems().filter((item) => item.id !== id));
 }
 /** Hands set-aside projects older than `days` days to the Mac's Trash; returns how many. */

@@ -1,0 +1,11 @@
+{
+  "format": "personal-word-keys",
+  "version": 1,
+  "shortcuts": {
+    "focusMode": {
+      "key": "g",
+      "meta": true,
+      "shift": true
+    }
+  }
+}

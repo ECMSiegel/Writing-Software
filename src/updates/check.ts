@@ -1,6 +1,6 @@
 import { fetchText, type FetchText } from "../research/lookup";
 
-export const RELEASE_API = "https://api.github.com/repos/ECMSiegel/Personal-Word/releases/latest";
+export const RELEASE_API = "https://api.github.com/repos/ECMSiegel/Writing-Software/releases/latest";
 export type UpdateResult =
   | { state: "current" }
   | { state: "newer"; version: string; notes: string; url: string }
@@ -56,7 +56,7 @@ export async function checkForUpdate(current: string, fetch: FetchText = fetchTe
     if (typeof release.html_url !== "string") return error("GitHub returned an invalid download page.");
     let url: URL;
     try { url = new URL(release.html_url); } catch { return error("GitHub returned an invalid download page."); }
-    if (url.protocol !== "https:" || url.hostname !== "github.com" || !url.pathname.startsWith("/ECMSiegel/Personal-Word/releases/"))
+    if (url.protocol !== "https:" || url.hostname !== "github.com" || !url.pathname.startsWith("/ECMSiegel/Writing-Software/releases/"))
       return error("GitHub returned an unsafe download page.");
     return {
       state: "newer",

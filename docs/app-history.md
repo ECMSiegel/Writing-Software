@@ -29,3 +29,7 @@ A follow-up pass completed the local work that the 2026-10-17 attempt left open:
 ## Deliberate boundaries
 
 Personal Word stays local-first and does not need an account or sync service. The historical Folio identifier and storage keys remain compatibility data, not visible branding. Browser preview is a separate storage adapter, so browser tests cannot prove SQLite behavior. Editor page layout, DOCX, and PDF use separate layout engines; matching pagination is not promised. The project does not claim production durability certification or public-distribution readiness.
+
+## 2026-12-07 -- Final polish and the new name
+
+The final-polish plan (waves 0-4, `docs/agent-work/2026-12-05-final-polish/`) renamed the product Writing Software (0.5.0) and changed what the app does: Settings and Export became popovers (Settings with six tabs), the Projects page's list of set-aside projects is called "Recently deleted", the sidebar lost its card view, versions open as pages, a note peek shows a footnote in the margin, every dialog has an X, panels hide the scroll bar and fade instead, the interface font is the system font by default, and the Smart quotes switch, the Selection bar and "resume where you stopped" were removed. The identifier `com.folio.writing` and every saved-data name are unchanged, so existing projects and settings stay readable. Status: CLAIMED (browser, unit and cargo evidence; the owner's real-app check is still to come).

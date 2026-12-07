@@ -1,12 +1,12 @@
-# Personal Word
+# Writing Software
 
 **Free, open-source writing software for writers.** Organize a book, build a paper around your sources, and take your draft all the way to Word or PDF — on your own Mac.
 
-I wanted writing software built for writing. Docs excels in collaborative environments, but stopped meeting my needs for long term projects. The other prominent options had a prominent cost barrier. I built Personal Word to make a focused writing workspace freely available. Personal Word is easy to personalize; change the interface based to help with your goals, not mine. No subscription or account: the source is here to inspect, change, and share under the GPL.
+I wanted writing software built for writing. Docs excels in collaborative environments, but stopped meeting my needs for long term projects. The other prominent options had a prominent cost barrier. I built Writing Software to make a focused writing workspace freely available. Writing Software is easy to personalize; change the interface based to help with your goals, not mine. No subscription or account: the source is here to inspect, change, and share under the GPL.
 
 Built with AI, not for AI.
 
-[Download for Mac](https://github.com/ECMSiegel/Personal-Word/releases/latest) · [Getting started](#quick-start) · [User guide](docs/user-guide.md) · [Contribute](CONTRIBUTING.md)
+[Download for Mac](https://github.com/ECMSiegel/Writing-Software/releases/latest) · [Getting started](#quick-start) · [User guide](docs/user-guide.md) · [Contribute](CONTRIBUTING.md)
 
 ![Two sections of one paper open side by side, with the sidebar on the left](docs/evidence/readme/split-light.png)
 
@@ -31,18 +31,19 @@ Built with AI, not for AI.
 ### Research next to the writing
 ![A source open in the research panel beside the draft](docs/evidence/readme/research-light.png)
 - **Sources in the same window.** A DOI, ISBN, PubMed link or web address is looked up for the source's details. Sources can also be entered by hand or imported from Zotero (CSL JSON or BibTeX).
+- **Note peek.** Rest the pointer on a footnote number in a wide window and the note shows in the margin, as plain text beside the number, without covering the writing.
 - **Chicago footnotes.** "Cite here" drops a numbered footnote in Chicago 18 form. Later citations of the same source shorten automatically, and the bibliography builds itself.
 - **Quotes with their page numbers.** "Capture quote" saves a passage with its page and inserts the quotation and the citation together.
 - **PDFs.** A standalone PDF can be uploaded, or one attached to a source, then opened beside the draft.
 
 ### Made to be adjusted
-![Settings, with appearance, palette, interface font and sidebar options](docs/evidence/readme/customise-light.png)
+![Settings, a popover with tabs, showing appearance, palette, interface font and sidebar options](docs/evidence/readme/customise-light.png)
 - **Highly Customizable.** Change the interface font, colors, spacing, and organization according to your needs, instead of being locked in to what works for me.
-- **Interface font.** Any font installed on the Mac, or added from `.ttf` and `.otf` files, sets the font of the whole interface.
+- **Interface font.** The Mac's system font by default. Any font installed on the Mac, or added from `.ttf` and `.otf` files, can set the font of the whole interface.
 - **Appearance.** System, Light or Dark; Cmd+Shift+L switches between Light and Dark.
 - **Palette.** Plain, or Color, which tints the sidebar icons and buttons without changing the document area.
 - **Headers.** Every header takes its own icon colour, per project, from a row of swatches in its right-click menu (Color palette). Headers can also be renamed and moved up or down, and added ones deleted.
-- **Sidebar.** Resizable and pinnable, with a list or card view for each group, optional reveal on hover, and an optional floating mode that places the sidebar and the citation card in the page margins when they are wide enough.
+- **Sidebar.** Resizable and pinnable, a plain list for each group, optional reveal on hover, and an optional floating mode that places the sidebar and the citation card in the page margins when they are wide enough.
 - **Toggle-able focus mode.** Dims everything but the current paragraph and hides the toolbar until it is needed.
 
 **The page**
@@ -59,9 +60,9 @@ Built with AI, not for AI.
 
 ### Safe with the work
 - **Saves while typing**, with crash recovery.
-- **Snapshots and history.** A snapshot before a big revision can be compared side by side, and one section or a single paragraph restored.
+- **Snapshots and history.** A snapshot before a big revision can be compared side by side, and one section or a single paragraph restored. A past version opens as pages in the main window, and Back returns you to the draft.
 - **Local only.** No account, no subscription, no cloud. It reaches the internet only when you ask: a citation lookup (DOI, ISBN, PubMed or web address), or **Check for updates** when you press it. The optional Zotero refresh talks only to Zotero on the same Mac.
-- **Undo and Trash.** Deleting shows a notice with **Undo** instead of a confirm dialog. Deleted projects wait in a Trash on the Projects screen, and go to the Mac's Trash after 30 days by default (changeable). Projects deleted before this build go to the Mac's Trash 30 days after the new build first runs; "Never" keeps them.
+- **Undo and Recently deleted.** Deleting shows a notice with **Undo** instead of a confirm dialog. Deleted projects wait in "Recently deleted" on the Projects screen, and go to the Mac's Trash after 30 days by default (changeable). Projects deleted before this build go to the Mac's Trash 30 days after the new build first runs; "Never" keeps them.
 - **Easy to get out.** Word (with real footnotes), PDF, Markdown and plain text exports, plus a full-project backup file.
 
 ![Page view in dark mode](docs/evidence/readme/writing-dark.png)
@@ -76,7 +77,7 @@ Separate writing projects live together on one screen, searchable and sortable, 
 
 **You need a Mac running macOS 15 or later.**
 
-**Download it.** Get the `.dmg` from the [latest release](https://github.com/ECMSiegel/Personal-Word/releases/latest), open it, and drag **Personal Word** into Applications. The download is built for Intel; on Apple silicon it needs Rosetta, and I haven't tested that yet. The app isn't signed by Apple yet, so macOS blocks it the first time. Try to open it, then go to **System Settings > Privacy & Security** and choose **Open Anyway**.
+**Download it.** Get the `.dmg` from the [latest release](https://github.com/ECMSiegel/Writing-Software/releases/latest), open it, and drag **Writing Software** into Applications. The download is built for Intel; on Apple silicon it needs Rosetta, and I haven't tested that yet. The app isn't signed by Apple yet, so macOS blocks it the first time. Try to open it, then go to **System Settings > Privacy & Security** and choose **Open Anyway**.
 
 **Or build it from source:**
 
@@ -89,8 +90,8 @@ Separate writing projects live together on one screen, searchable and sortable, 
 2. **Download and run it.** In Terminal, one line at a time:
 
    ```sh
-   git clone https://github.com/ECMSiegel/Personal-Word.git
-   cd Personal-Word
+   git clone https://github.com/ECMSiegel/Writing-Software.git
+   cd Writing-Software
    npm ci
    npm run tauri dev
    ```
@@ -104,7 +105,7 @@ Separate writing projects live together on one screen, searchable and sortable, 
    open src-tauri/target/release/bundle/macos
    ```
 
-   Drag **Personal Word.app** into Applications. It isn't signed by Apple yet, so the first time you open it macOS may warn you. If it does, allow it under **System Settings > Privacy & Security**.
+   Drag **Writing Software.app** into Applications. It isn't signed by Apple yet, so the first time you open it macOS may warn you. If it does, allow it under **System Settings > Privacy & Security**.
 
 The [user guide](docs/user-guide.md) walks through a whole paper: projects, sections, sources, citations, snapshots and export.
 
@@ -112,16 +113,16 @@ The [user guide](docs/user-guide.md) walks through a whole paper: projects, sect
 
 - **It's beta.** I use it for real writing, but keep your own backups. The download icon at the top right saves a complete copy of a project. Known gaps are listed in [Limitations](docs/limitations.md).
 - **Mac only.** Windows, Linux, iPad and phones are not supported.
-- **Where it keeps your writing:** each project is a folder in the Mac's app-data area (look under `com.folio.writing`). **Settings > Show path** shows the exact folder. To back up, quit the app and copy the folder.
+- **Where it keeps your writing:** each project is a folder in the Mac's app-data area (look under `com.folio.writing`). **Settings > Storage > Show path** shows the exact folder. To back up, quit the app and copy the folder.
 - **What it isn't:** a full replacement for Microsoft Word. There are no tracked changes or live collaboration.
 
 ## For developers
 
-Tauri 2, React, TypeScript, the Tiptap editor, and Rust with SQLite. How to run the tests, the architecture and how saving works are in [Developing Personal Word](docs/development.md). See also [Contributing](CONTRIBUTING.md), the [changelog](docs/changelog.md) and the [validation record](docs/validation.md).
+Tauri 2, React, TypeScript, the Tiptap editor, and Rust with SQLite. How to run the tests, the architecture and how saving works are in [Developing Writing Software](docs/development.md). See also [Contributing](CONTRIBUTING.md), the [changelog](docs/changelog.md) and the [validation record](docs/validation.md).
 
 ## Open source, and open to contributions
 
-Personal Word is free software under **GPL-3.0-only**. You can study the code, adapt it, and redistribute it under that license. Bug reports, writing-workflow feedback, documentation, and code contributions all help; start with [Contributing](CONTRIBUTING.md).
+Writing Software is free software under **GPL-3.0-only**. You can study the code, adapt it, and redistribute it under that license. Bug reports, writing-workflow feedback, documentation, and code contributions all help; start with [Contributing](CONTRIBUTING.md).
 
 ## License
 

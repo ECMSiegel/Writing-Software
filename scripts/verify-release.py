@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-closed checks for a Personal Word macOS release candidate."""
+"""Fail-closed checks for a Writing Software macOS release candidate."""
 
 from __future__ import annotations
 
@@ -273,8 +273,8 @@ def verify(args: argparse.Namespace) -> dict[str, object]:
         raise CheckFailure("Info.plist is unreadable") from exc
     if info.get("CFBundleIdentifier") != APP_ID:
         raise CheckFailure("bundle identifier does not match com.folio.writing")
-    if app.name != "Personal Word.app" or info.get("CFBundleName") != "Personal Word" or info.get("CFBundleDisplayName") != "Personal Word":
-        raise CheckFailure("app bundle name is not Personal Word")
+    if app.name != "Writing Software.app" or info.get("CFBundleName") != "Writing Software" or info.get("CFBundleDisplayName") != "Writing Software":
+        raise CheckFailure("app bundle name is not Writing Software")
     if info.get("CFBundleExecutable") != EXECUTABLE:
         raise CheckFailure("bundle executable is not folio")
     if info.get("CFBundleShortVersionString") != args.version or info.get("CFBundleVersion") != args.version:
