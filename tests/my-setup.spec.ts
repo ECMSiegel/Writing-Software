@@ -42,7 +42,7 @@ test("save a setup, reset the settings, load it, and the values return", async (
   await page.getByRole("tab", { name: "General", exact: true }).click();
 
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Save my setup..." }).click();
+  await page.getByRole("button", { name: "Save..." }).click();
   const saved = await download;
   expect(saved.suggestedFilename()).toMatch(/\.pwsetup$/);
   const text = readFileSync((await saved.path())!, "utf8");
@@ -57,9 +57,10 @@ test("save a setup, reset the settings, load it, and the values return", async (
   await page.getByRole("tab", { name: "General", exact: true }).click();
   await expect(page.getByLabel("When Personal Word opens")).toContainText("Show the Projects page");
 
-  await chooseFile(page, "Load a setup...", "mine.pwsetup", text);
-  await expect(page.locator(".notice")).toContainText("Setup loaded.");
-  await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+  await chooseFile(page, "Load...", "mine.pwsetup", text);
+  // Settings is always a dialog, so the block keeps its own note and Undo.
+  await expect(page.locator('[data-setting="setup.file"]').locator(".settings-status")).toHaveText("Setup loaded.");
+  await expect(page.locator('[data-setting="setup.file"]').getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await expect(page.getByLabel("When Personal Word opens")).toContainText("Reopen the last project and its tabs");
   expect(await restoreTabs(page)).toBe("true");
   expect((await settingsMap(page))["focus.hideToolbar"]).toBe(false);
@@ -69,23 +70,23 @@ test("a bad setup file changes nothing and says why", async ({ page }) => {
   await create(page, "Setup refuse");
   await openTab(page, "General");
   const setup = page.locator(".settings-section").filter({
-    has: page.getByRole("button", { name: "Save my setup..." }),
+    has: page.getByRole("button", { name: "Save..." }),
   });
   const before = await page.evaluate(() => JSON.stringify({ ...localStorage }));
-  await chooseFile(page, "Load a setup...", "bad.pwsetup",
+  await chooseFile(page, "Load...", "bad.pwsetup",
     JSON.stringify({ format: "personal-word-setup", version: 2, settings: {}, shortcuts: {}, looks: [] }));
   await expect(setup.locator(".settings-status")).toContainText("Nothing was changed. This setup was saved by a newer version");
-  await chooseFile(page, "Load a setup...", "bad2.pwsetup",
+  await chooseFile(page, "Load...", "bad2.pwsetup",
     JSON.stringify({ format: "personal-word-setup", version: 1, settings: { "focus.hideToolbar": false, "no.such": 1 }, shortcuts: {}, looks: [] }));
   await expect(setup.locator(".settings-status")).toContainText("Nothing was changed.");
   // The retired ids typing.smart and toolbar.mode are accepted and dropped; a bad value for one is refused.
-  await chooseFile(page, "Load a setup...", "old2.pwsetup",
+  await chooseFile(page, "Load...", "old2.pwsetup",
     JSON.stringify({ format: "personal-word-setup", version: 1, settings: { "typing.smart": "yes" }, shortcuts: {}, looks: [] }));
   await expect(setup.locator(".settings-status")).toContainText("Nothing was changed.");
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).toBe(before);
-  await chooseFile(page, "Load a setup...", "old.pwsetup",
+  await chooseFile(page, "Load...", "old.pwsetup",
     JSON.stringify({ format: "personal-word-setup", version: 1, settings: { "typing.smart": false, "toolbar.mode": "selection" }, shortcuts: {}, looks: [] }));
-  await expect(page.locator(".notice")).toContainText("Setup loaded.");
+  await expect(page.locator('[data-setting="setup.file"]').locator(".settings-status")).toHaveText("Setup loaded.");
 });
 
 async function makeProject(page: Page, template: string, title: string) {
@@ -109,13 +110,13 @@ test("this project's page and export settings become the start of new projects",
   // A Screenplay source (single spacing, monospace): values Blank (1.5, sans) and Chicago (double) do not have.
   expect((await makeProject(page, "Screenplay", "Defaults source"))?.lineSpacing).toBe(1);
   await openTab(page, "General");
-  await page.getByRole("button", { name: "Use this project's page and export settings for new projects" }).click();
+  await page.getByRole("button", { name: "Use this project's settings" }).click();
   const saved = (await settingsMap(page))["newProject.defaults"];
   expect(saved.documentSettings.lineSpacing).toBe(1);
   expect(saved.pageLayout.mode).toBe("pages");
   await page.getByRole("button", { name: "Clear" }).click();
   expect((await settingsMap(page))["newProject.defaults"]).toEqual({});
-  await page.getByRole("button", { name: "Use this project's page and export settings for new projects" }).click();
+  await page.getByRole("button", { name: "Use this project's settings" }).click();
   await page.keyboard.press("Escape");
   // Blank takes the saved single spacing and font; a template the person picks (Chicago, double spaced) keeps its own.
   expect(await makeProject(page, "Blank", "Defaults target")).toMatchObject({ lineSpacing: 1, font: "mono" });
@@ -152,7 +153,7 @@ test("Undo after loading a setup puts the settings, shortcuts, looks and chosen 
   await openTab(page, "General");
   const before = await state(page);
   expect(JSON.parse(before.shortcuts!)).toEqual(SWAP);
-  await chooseFile(page, "Load a setup...", "friend.pwsetup", INCOMING);
+  await chooseFile(page, "Load...", "friend.pwsetup", INCOMING);
   // The load runs after the file is read, so wait for it to land.
   await expect.poll(async () => (await state(page)).settings["focus.hideToolbar"]).toBe(true);
   const loaded = await state(page);
@@ -160,9 +161,9 @@ test("Undo after loading a setup puts the settings, shortcuts, looks and chosen 
   expect(loaded.settings["look.id"]).toBe("mine-2");
   expect(JSON.parse(loaded.shortcuts!)).toEqual({ focusMode: { key: "g", meta: true, shift: true } });
   expect(JSON.parse(loaded.looks!)).toHaveLength(2);
-  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+  await expect(page.locator('[data-setting="setup.file"]').getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await shot(page, "general-setup-undo");
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.locator('[data-setting="setup.file"]').getByRole("button", { name: "Undo", exact: true }).click();
   await expect(page.getByText("Setup put back as it was.")).toBeVisible();
   const after = await state(page);
   expect(after.settings["focus.hideToolbar"]).toBe(false);
@@ -171,50 +172,29 @@ test("Undo after loading a setup puts the settings, shortcuts, looks and chosen 
   expect(after.looks).toBe(before.looks);
 });
 
-test("the Undo notice event: the app may take it; if nothing does, the block shows its own Undo", async ({ page }) => {
+test("the setup block keeps its own status and Undo (nothing is announced to the app)", async ({ page }) => {
   await seed(page);
-  // Stands in for App.tsx: registered before the app, so it runs first and can keep the event from the app.
-  await page.addInitScript(() => {
-    const w = window as unknown as { notices: string[]; take: boolean; undo?: () => void };
-    w.notices = [];
-    w.take = false;
-    window.addEventListener("personal-word:setup-notice", (e) => {
-      const d = (e as CustomEvent<{ text: string; action?: { label: string; run: () => void } }>).detail;
-      w.notices.push(d.action ? `${d.text} [${d.action.label}]` : d.text);
-      if (w.take) { w.undo = d.action?.run; e.preventDefault(); }
-      e.stopImmediatePropagation();
-    });
-  });
   await create(page, "Setup notice");
   await openTab(page, "General");
   const block = page.locator('[data-setting="setup.file"]');
-  const notices = () => page.evaluate(() => (window as unknown as { notices: string[] }).notices);
 
-  // Nothing takes it: the block's own Undo button and status.
-  await chooseFile(page, "Load a setup...", "friend.pwsetup", INCOMING);
-  await expect.poll(notices).toEqual(["Setup loaded. [Undo]"]);
+  // The block's own Undo button and status.
+  await chooseFile(page, "Load...", "friend.pwsetup", INCOMING);
+  await expect(block.locator(".settings-status")).toHaveText("Setup loaded.");
   await expect(block.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await block.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(block.locator(".settings-status")).toHaveText("Setup put back as it was.");
   expect((await state(page)).settings["focus.hideToolbar"]).toBe(false);
 
-  // The app takes it: no button in the block; the app's Undo puts it back and the result goes to the app too.
-  await page.evaluate(() => { (window as unknown as { take: boolean }).take = true; });
-  await chooseFile(page, "Load a setup...", "friend.pwsetup", INCOMING);
-  await expect(block.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
-  await expect.poll(async () => (await state(page)).settings["focus.hideToolbar"]).toBe(true);
-  await page.evaluate(() => (window as unknown as { undo: () => void }).undo());
-  expect((await state(page)).settings["focus.hideToolbar"]).toBe(false);
-  expect(await notices()).toEqual(["Setup loaded. [Undo]", "Setup put back as it was.", "Setup loaded. [Undo]", "Setup put back as it was."]);
 });
 
 test("a setup file over 1 MB says it is too large", async ({ page }) => {
   await create(page, "Setup large");
   await openTab(page, "General");
   const setup = page.locator(".settings-section").filter({
-    has: page.getByRole("button", { name: "Save my setup..." }),
+    has: page.getByRole("button", { name: "Save..." }),
   });
-  await chooseFile(page, "Load a setup...", "big.pwsetup", " ".repeat(1_100_000));
+  await chooseFile(page, "Load...", "big.pwsetup", " ".repeat(1_100_000));
   await expect(setup.locator(".settings-status")).toHaveText("Nothing was changed. The file is over 1 MB.");
 });
 
@@ -275,9 +255,9 @@ test("a look loaded twice gets a new name; Delete this look removes it and Undo 
   expect(await names()).toEqual(["Mine"]);
   expect(await chosen()).toBe("default");
   await expect(page.getByRole("button", { name: "Delete this look" })).toHaveCount(0);
-  // FP17b: in a project the app's own notice still carries it.
-  await expect(page.locator(".notice")).toContainText("Deleted the look Mine 2");
-  await page.getByRole("button", { name: "Undo" }).click();
+  // FP30: Settings is always a dialog, so the block carries the note and its Undo.
+  await expect(page.locator(".settings-status")).toContainText("Deleted the look Mine 2");
+  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Undo", exact: true }).click();
   expect(await names()).toEqual(["Mine", "Mine 2"]);
   expect(await chosen()).toBe("mine-2");
   await expect(page.getByRole("button", { name: "Delete this look" })).toBeVisible();
@@ -329,7 +309,7 @@ test("in the Projects-page Settings dialog, Setup loaded shows its Undo in the d
   const block = dialog.locator('[data-setting="setup.file"]');
   await expect(block).toBeVisible();
   const before = await state(page);
-  await chooseFile(page, "Load a setup...", "friend.pwsetup", INCOMING);
+  await chooseFile(page, "Load...", "friend.pwsetup", INCOMING);
   await expect.poll(async () => (await state(page)).settings["focus.hideToolbar"]).toBe(true);
   await expect(block.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await expect(block.locator(".settings-status")).toHaveText("Setup loaded.");

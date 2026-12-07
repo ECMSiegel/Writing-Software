@@ -1,5 +1,5 @@
 import { FilePicker } from "../components/controls/FilePicker";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Dropdown } from "../components/Dropdown";
 import { setInterfaceFont } from "../fonts/registry";
 import { readTemplates } from "../app/sessionState";
@@ -12,7 +12,7 @@ import { interfaceFont } from "./defs/general";
 import { lookId } from "./defs/look";
 import { documentSettings, pageLayout } from "./defs/page";
 import { SETUP_LABELS as L, newProjectDefaults, saveProjectAsDefaults } from "./defs/defaults";
-import { announce, exportSetup, loadSetup } from "./setupFile";
+import { exportSetup, loadSetup } from "./setupFile";
 import { readSetting, useSetting, writeSetting } from "./store";
 
 const TOO_LARGE = "Nothing was changed. The file is over 1 MB.";
@@ -64,20 +64,14 @@ function guarded(setNote: (n: Note) => void, run: () => void) {
   try { run(); } catch { setNote({ text: UNREADABLE, error: true }); }
 }
 
-/** Announce, unless the block sits in a modal (the Projects-page Settings dialog): the app's notice would open behind its backdrop, so the block keeps its own note and Undo. */
-function tell(root: HTMLElement | null, notice: Parameters<typeof announce>[1]): boolean {
-  return !root?.closest('[role="dialog"]') && announce(window, notice);
-}
-
 /** Paint the chosen look again by hand: the watcher only repaints when the look's id changes. */
 function repaintLook() {
   applyLook(document.documentElement, resolveLook(readSetting(lookId)), readSetting(appearance).theme);
 }
 
 export function SetupBlock() {
-  const root = useRef<HTMLDivElement>(null);
   const [note, setNote] = useState<Note>(null);
-  // The Undo shown inside the block only when the app did not take the notice (nothing handled the event).
+  // Settings is always a dialog: the block keeps its own note and Undo.
   const [undo, setUndo] = useState<(() => void) | null>(null);
   const refused = (text: string) => { setUndo(null); setNote({ text, error: true }); };
   const save = () =>
@@ -100,17 +94,13 @@ export function SetupBlock() {
         setUndo(null);
         const back = result.undo();
         if (back.ok) refresh();
-        const text = back.ok ? "Setup put back as it was." : back.reason;
-        // The block may be gone (another Settings tab) when the app's notice runs this: tell the app first.
-        if (!tell(root.current, { text })) setNote({ text, error: !back.ok });
-        else setNote(null);
+        setNote({ text: back.ok ? "Setup put back as it was." : back.reason, error: !back.ok });
       };
-      const shown = tell(root.current, { text: "Setup loaded.", action: { label: L.undoSetup, run } });
-      setUndo(shown ? null : () => run);
-      setNote(shown ? null : { text: "Setup loaded.", error: false });
+      setUndo(() => run);
+      setNote({ text: "Setup loaded.", error: false });
     });
   return (
-    <div ref={root} className="stack gap-3 settings-block">
+    <div className="stack gap-3 settings-block">
       <div className="cluster gap-3 settings-actions">
         <button type="button" className="settings-button" onClick={() => void save()}>{L.saveSetup}</button>
         <LoadButton label={L.loadSetup} accept=".pwsetup,application/json" fileLabel={L.setupFileChooser} onText={load} onRefused={refused} />
@@ -131,7 +121,7 @@ export function NewProjectBlock() {
   };
   return (
     <div className="stack gap-3 settings-block">
-      <div className="stack gap-2 settings-buttons">
+      <div className="cluster gap-3 settings-actions">
         <button type="button" className="settings-button" onClick={useThis}>{L.useThisProject}</button>
         <button type="button" className="settings-button" disabled={empty} onClick={() => { writeSetting(newProjectDefaults, {}); setNote({ text: "New projects start as before.", error: false }); }}>{L.clearDefaults}</button>
       </div>
@@ -141,10 +131,8 @@ export function NewProjectBlock() {
 }
 
 export function LookFileButtons() {
-  const root = useRef<HTMLDivElement>(null);
   const [id] = useSetting(lookId);
   const [note, setNote] = useState<Note>(null);
-  // The Undo shown here only when the app did not take the notice (nothing handled the event).
   const [undo, setUndo] = useState<(() => void) | null>(null);
   const save = () => {
     const look = resolveLook(id);
@@ -175,17 +163,13 @@ export function LookFileButtons() {
       saveCustomLook(look);
       writeSetting(lookId, look.id);
       repaintLook();
-      const text = `Put back the ${look.name} look.`;
-      if (!tell(root.current, { text })) setNote({ text, error: false });
-      else setNote(null);
+      setNote({ text: L.lookPutBack(look.name), error: false });
     };
-    const text = `Deleted the look ${look.name}`;
-    const shown = tell(root.current, { text, action: { label: L.undoSetup, run } });
-    setUndo(shown ? null : () => run);
-    setNote(shown ? null : { text, error: false });
+    setUndo(() => run);
+    setNote({ text: L.lookDeleted(look.name), error: false });
   };
   return (
-    <div ref={root} className="stack gap-3 settings-block">
+    <div className="stack gap-3 settings-block">
       <div className="cluster gap-3">
         <button type="button" className="settings-button" onClick={() => void save()}>{L.saveLook}</button>
         {isCustom && <button type="button" className="settings-button" onClick={remove}>{L.deleteLook}</button>}

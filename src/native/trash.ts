@@ -38,10 +38,10 @@ function writePreviewItems(items: TrashItem[]) {
 export function setAsidePreviewProject(id: string): void {
   if (desktop) throw new Error("Preview set-aside is only available in the browser preview.");
   const store = previewStorage();
-  if (!store) throw new Error("Browser storage is unavailable; nothing was moved to Trash.");
+  if (!store) throw new Error("Browser storage is unavailable; nothing was moved to Recently deleted.");
   const moves = previewMoves(id);
   const source = store.getItem(moves[0][0]);
-  if (!source) throw new Error("Project was not found; nothing was moved to Trash.");
+  if (!source) throw new Error("Project was not found; nothing was moved to Recently deleted.");
   const project = JSON.parse(source) as Project;
   const now = new Date().toISOString();
   const values = moves.map(([from]) => store.getItem(from));

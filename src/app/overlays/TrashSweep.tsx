@@ -24,7 +24,7 @@ function TrashSweep({ ctx }: { ctx: AppContext }) {
     void sweepTrash(days).then(() => {
       window.dispatchEvent(new Event("personal-word:trash-changed"));
     }).catch((error) => {
-      current.current.notify(error instanceof Error ? error.message : "Automatic Trash cleanup failed.");
+      current.current.notify(error instanceof Error ? error.message : "Automatic cleanup of Recently deleted failed.");
     });
   }, [days]);
 

@@ -161,11 +161,6 @@
   flex: 1;
   min-height: 0;
 }
-/* Floating: the body takes its natural height so the bottom rows follow the last section
-   (as .sidebar-groups does in floating.css). */
-.sidebar-shell.is-floating .sidebar-body {
-  flex: 0 1 auto;
-}
 /* Many results scroll inside their own list. With results showing, the groups shrink with
    the list in proportion (auto basis) instead of being squeezed to nothing. */
 .find-hits {

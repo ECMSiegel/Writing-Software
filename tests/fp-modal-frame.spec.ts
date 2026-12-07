@@ -30,26 +30,27 @@ async function expectOneCloseX(page: Page, dialog: Locator, width: number, shot?
   return close;
 }
 
-test("Settings: the X, medium width, Escape, and a click close it", async ({ page }, testInfo) => {
+test("Settings: the X, wide width, Escape, and a click close it", async ({ page }, testInfo) => {
   await page.goto("/");
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await page.locator(".library-display > .library-settings").click();
-  await expectOneCloseX(page, dialog, 560, [testInfo, "settings"]);
+  await expectOneCloseX(page, dialog, 920, [testInfo, "settings"]);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await page.locator(".library-display > .library-settings").click();
-  const close = await expectOneCloseX(page, dialog, 560);
+  const close = await expectOneCloseX(page, dialog, 920);
   await close.click();
   await expect(dialog).toHaveCount(0);
 });
 
-test("Trash: one X at the top right and no bottom Close", async ({ page }, testInfo) => {
+// FP36: the Trash is now "Recently deleted" and its dialog is 560 px wide.
+test("Recently deleted: one X at the top right and no bottom Close", async ({ page }, testInfo) => {
   await create(page, "Frame trash");
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await page.getByRole("button", { name: "Delete project Frame trash" }).click();
-  await page.getByRole("button", { name: /Trash \(1\)/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Trash" });
-  const close = await expectOneCloseX(page, dialog, 420, [testInfo, "trash"]);
+  await page.getByRole("button", { name: /Recently deleted \(1\)/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Recently deleted" });
+  const close = await expectOneCloseX(page, dialog, 560, [testInfo, "trash"]);
   await close.click();
   await expect(dialog).toHaveCount(0);
 });

@@ -53,6 +53,28 @@
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
+.fragment-title {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.fragment-preview {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--type-body);
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .fragment-meta {
   display: block;
   font-size: var(--type-small);
@@ -64,20 +86,6 @@
 }
 .fragment-body {
   position: relative;
-}
-.fragment-body.is-collapsed {
-  max-height: 88px;
-  overflow: hidden;
-}
-.fragment-body.is-clamped::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 28px;
-  background: linear-gradient(to bottom, transparent, var(--paper));
-  pointer-events: none;
 }
 .fragment-text {
   font-family: var(--document-font, var(--ui-font, Futura, system-ui, sans-serif));
@@ -107,10 +115,6 @@
   font-size: 12px;
   text-align: left;
   cursor: pointer;
-}
-/* "Show all" sits on the text's left edge instead of stretching across the item. */
-.fragment-item > .fragment-link {
-  align-self: flex-start;
 }
 .fragment-link:disabled {
   color: var(--muted);

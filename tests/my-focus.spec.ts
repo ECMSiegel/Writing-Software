@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { closeSettings, openSettings } from "./helpers/settings";
 
 // MY39: Focus mode options are rows on Settings, Writing tab (group "Focus mode"); the toolbar button only
 // turns Focus mode on and off. Defaults are today's Focus mode.
@@ -15,11 +16,7 @@ async function start(page: Page, title: string) {
   return editor;
 }
 async function writingTab(page: Page) {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Writing", exact: true }).click();
-}
-async function closeSettings(page: Page) {
-  await page.getByRole("button", { name: "Manuscript", exact: true }).first().click().catch(() => undefined);
+  await openSettings(page, "Writing");
 }
 async function focusOn(page: Page) {
   const button = page.getByRole("button", { name: "Focus mode", exact: true });

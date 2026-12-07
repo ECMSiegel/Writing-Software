@@ -45,10 +45,9 @@ test("Shift+Enter inserts an exported page break while Cmd+Enter stays soft", as
     editor.locator("br:not(.ProseMirror-trailingBreak)"),
   ).toHaveCount(1);
 
-  await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
-  await page.getByRole("tab", { name: "Page", exact: true }).click();
+  await page.locator(".export-menu-button").click();
   const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export DOCX", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Word (.docx)", exact: true }).click();
   const download = await downloadPromise;
   const stream = await download.createReadStream();
   const chunks: Buffer[] = [];
@@ -83,10 +82,9 @@ for (const [name, markdown] of [
     await setPageView(page, true);
     await expect(page.getByLabel("Page count")).toContainText("1");
 
-    await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
-    await page.getByRole("tab", { name: "Page", exact: true }).click();
+    await page.locator(".export-menu-button").click();
     const downloadPromise = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Export DOCX", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Word (.docx)", exact: true }).click();
     const download = await downloadPromise;
     const stream = await download.createReadStream();
     const chunks: Buffer[] = [];

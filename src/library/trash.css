@@ -1,22 +1,36 @@
 .trash-items {
   list-style: none;
+  --edge: 0px;
   border-top: 1px solid var(--line);
 }
 .trash-item {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
   border-bottom: 1px solid var(--line);
 }
-.trash-item-title {
+.trash-name {
+  flex: 1 1 auto;
+  min-inline-size: 0;
   overflow-wrap: anywhere;
 }
+.trash-date {
+  flex: none;
+  inline-size: 11ch;
+}
+.trash-words {
+  flex: none;
+  inline-size: 7ch;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.trash-act {
+  flex: none;
+  inline-size: 10ch;
+  text-align: start;
+}
+.trash-head,
 .trash-item-meta,
 .trash-empty {
   color: var(--muted);
   font-size: var(--type-small);
-}
-.trash-item-actions {
-  justify-content: flex-end;
 }
 .trash-delete,
 .trash-error {

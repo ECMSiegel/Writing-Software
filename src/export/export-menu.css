@@ -4,6 +4,8 @@
   font-size: var(--type-small);
 }
 
+/* Visible overflow lets the Line spacing dropdown open past the popover's edge. */
 .export-menu {
-  min-width: 220px;
+  width: 320px;
+  overflow: visible;
 }

@@ -140,14 +140,3 @@ export function loadSetup(text: string): ({ ok: true; undo: () => UndoResult }) 
   const added = customLooks().map((l) => l.id).filter((id) => !had.has(id));
   return { ok: true, undo: makeUndo(before, added) };
 }
-
-/** App.tsx shows this as its Notice (with the Undo button) and marks the event handled. */
-export const SETUP_NOTICE_EVENT = "personal-word:setup-notice";
-export type SetupNotice = { text: string; action?: { label: string; run: () => void } };
-
-/** Send a notice to the app; true when something showed it. */
-export function announce(target: EventTarget, notice: SetupNotice): boolean {
-  const event = new CustomEvent<SetupNotice>(SETUP_NOTICE_EVENT, { detail: notice, cancelable: true });
-  target.dispatchEvent(event);
-  return event.defaultPrevented;
-}

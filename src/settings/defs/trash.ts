@@ -11,10 +11,10 @@ export const trashDays = defineSetting<TrashDays>({
     const value = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : NaN;
     return days.find((day) => value === day);
   },
-  label: "Keep in Trash for",
+  label: "Keep in Recently deleted for",
   tab: "storage",
-  group: "Trash",
-  keywords: ["delete", "days", "never", "Mac", "Move Trash to the Mac's Trash after", "Move to the Mac's Trash", "after"],
+  group: "Recently deleted",
+  keywords: ["Recently deleted", "delete", "days", "never", "Mac", "Move Recently deleted to the Mac's Trash after", "Move to the Mac's Trash", "after"],
   control: {
     kind: "choice",
     options: [

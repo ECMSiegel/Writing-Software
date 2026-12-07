@@ -88,37 +88,6 @@
 .library-import:focus-visible {
   color: var(--text);
 }
-/* The Projects screen's Settings dialog reuses the Settings destination's
-   General block verbatim, so it carries the same `.project-settings` field
-   rules. Only the frame differs: no page padding, scroll container or page
-   width, no top rule under a heading the dialog already carries, and a dialog
-   wide enough for the shared 180px + 260px field grid. */
-.library-settings-body.project-settings {
-  flex: none;
-  max-width: none;
-  padding: 0;
-  overflow: visible;
-}
-.library-settings-body.project-settings .settings-section {
-  margin-top: 0;
-  padding-top: 0;
-  border-top: 0;
-}
-.library-settings-body.project-settings > .settings-section + :is(.settings-section, .shortcuts-settings) {
-  margin-top: var(--space-5);
-}
-.library-settings-body.project-settings > .settings-section:not(:nth-child(2)) > h2 {
-  display: none;
-}
-/* The dialog hangs from a fixed top, so the tab strip stays where it is whichever tab is shown
-   (a centred dialog changes height with the tab and the strip would jump). */
-.modal-backdrop .dialog:has(.library-settings-body) {
-  max-width: calc(100vw - 40px);
-  max-height: calc(90vh - 40px);
-  align-self: flex-start;
-  position: relative;
-  top: 10vh;
-}
 .library .drop-target .library-empty {
   padding-left: var(--space-3);
 }

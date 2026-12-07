@@ -134,9 +134,8 @@ async function buildRichProject(page: Page) {
 }
 
 async function openExportSection(page: Page) {
-  await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
-  await page.getByRole("tab", { name: "Page", exact: true }).click();
-  const section = page.locator(".settings-section", { hasText: "Export document" });
+  await page.locator(".export-menu-button").click();
+  const section = page.getByRole("menu", { name: "Export" });
   await expect(section).toBeVisible();
   return section;
 }
@@ -144,10 +143,10 @@ async function openExportSection(page: Page) {
 async function exportBundle(page: Page): Promise<{ bytes: Buffer; filename: string }> {
   const section = await openExportSection(page);
   const download = page.waitForEvent("download");
-  await section.getByRole("button", { name: "Markdown with images (.zip)" }).click();
+  await section.getByRole("menuitem", { name: "Markdown with images (.zip)" }).click();
   const d = await download;
   const file = await d.path();
-  await expect(page.locator(".settings-status")).toContainText("Markdown bundle exported.");
+  await expect(page.locator(".notice")).toContainText("Markdown bundle exported.");
   return { bytes: fs.readFileSync(file), filename: d.suggestedFilename() };
 }
 
@@ -185,7 +184,7 @@ test("ExportPanel offers 'Markdown with images (.zip)' and the preview serves th
   await page.goto("/");
   await createBlankProject(page, "E2E Bundle UI Test");
   const section = await openExportSection(page);
-  const button = section.getByRole("button", { name: "Markdown with images (.zip)" });
+  const button = section.getByRole("menuitem", { name: "Markdown with images (.zip)" });
   await expect(button).toBeVisible();
   await expect(button).toBeEnabled();
   // The chunk the UI lazy-loads is really served by the production preview.
@@ -277,8 +276,8 @@ test("bundle download name is filesystem-safe for a title with path characters",
   await page.goto("/");
   await createBlankProject(page, "A/B: C?");
   const section = await openExportSection(page);
-  await section.getByRole("button", { name: "Markdown with images (.zip)" }).click();
-  await expect(page.locator(".settings-status")).toContainText("Markdown bundle exported.");
+  await section.getByRole("menuitem", { name: "Markdown with images (.zip)" }).click();
+  await expect(page.locator(".notice")).toContainText("Markdown bundle exported.");
   const names: string[] = await page.evaluate(() => (window as any).__downloadNames);
   expect(names).toHaveLength(1);
   expect(names[0]).toMatch(/-markdown\.zip$/);
@@ -310,8 +309,8 @@ test("missing asset at export: visible actionable error, no download, no file", 
   let downloads = 0;
   page.on("download", () => downloads++);
   const section = await openExportSection(page);
-  await section.getByRole("button", { name: "Markdown with images (.zip)" }).click();
-  const status = page.locator(".settings-status");
+  await section.getByRole("menuitem", { name: "Markdown with images (.zip)" }).click();
+  const status = page.locator(".error-banner");
   await expect(status).toContainText("An image is missing from this export");
   await expect(status).toContainText(PNG_SHA.slice(0, 12));
   await expect(status).not.toContainText("exported");

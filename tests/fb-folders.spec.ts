@@ -112,7 +112,7 @@ test("Move to folder files a project under that folder", async ({ page }) => {
   await subfolder(page, "Essays", "Drafts");
   await openMenu(row(page, "Alpha draft").locator(".row-label"));
   expect(await itemNames(page)).toEqual([
-    "Open", "Pin to top", "Move up", "Move down", "Move to folder…", "Duplicate", "Copy Link", "Move to Trash",
+    "Open", "Pin to top", "Move up", "Move down", "Move to folder…", "Duplicate", "Copy Link", "Move to Recently deleted",
   ]);
   // Move up / Move down are disabled only at the ends (FB5): Alpha draft was made first, so it
   // is last under the default Last edited sort.

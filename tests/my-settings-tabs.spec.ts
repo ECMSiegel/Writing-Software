@@ -1,10 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 
-// MY09: Settings is tabs. Eight tabs by role, arrow keys, search across tabs, a per-row Reset,
-// and the Export menu's "Export settings..." landing on the Page tab.
+// MY09: Settings is tabs. Six tabs by role, arrow keys, search across tabs, a per-row Reset,
+// and and the Page and Sidebar tabs folded into Writing and Appearance (FP31).
 
-const NAMES = ["General", "Appearance", "Writing", "Page", "Sidebar", "Shortcuts", "Goals", "Storage"];
+const NAMES = ["General", "Appearance", "Writing", "Shortcuts", "Goals", "Storage"];
 
 async function openSettings(page: Page, title: string) {
   await create(page, title);
@@ -12,7 +12,7 @@ async function openSettings(page: Page, title: string) {
   await expect(page.getByRole("tablist", { name: "Settings tabs" })).toBeVisible();
 }
 
-test("Settings has eight tabs, General first, and one tab panel", async ({ page }) => {
+test("Settings has six tabs, General first, and one tab panel", async ({ page }) => {
   await openSettings(page, "Tabs by role");
   const tabs = page.getByRole("tablist", { name: "Settings tabs" }).getByRole("tab");
   await expect(tabs).toHaveText(NAMES);
@@ -46,13 +46,13 @@ test("search finds Reveal sidebar on hover from another tab, under its tab name"
   await page.getByRole("tab", { name: "Appearance" }).click();
   await page.getByRole("searchbox", { name: "Search settings" }).fill("reveal");
   const results = page.getByRole("region", { name: "Search results" });
-  await expect(results.getByRole("heading", { name: "Sidebar", exact: true })).toBeVisible();
+  await expect(results.getByRole("heading", { name: "Appearance", exact: true })).toBeVisible();
   await expect(results.getByLabel("Reveal sidebar on hover")).toBeChecked();
 });
 
 test("a row's Reset puts the default back", async ({ page }) => {
   await openSettings(page, "Tab reset");
-  await page.getByRole("tab", { name: "Sidebar" }).click();
+  await page.getByRole("tab", { name: "Appearance" }).click();
   const box = page.getByLabel("Reveal sidebar on hover");
   await expect(box).toBeChecked();
   const reset = page.locator('[data-setting="sidebar.hover"] button.settings-reset');
@@ -66,25 +66,26 @@ test("a row's Reset puts the default back", async ({ page }) => {
 
 test("Reset all settings puts defaults back and Undo brings the choices back", async ({ page }) => {
   await openSettings(page, "Tab reset all");
-  await page.getByRole("tab", { name: "Sidebar" }).click();
+  await page.getByRole("tab", { name: "Appearance" }).click();
   await page.getByLabel("Reveal sidebar on hover").uncheck();
   await page.getByRole("tab", { name: "General" }).click();
   await page.getByRole("button", { name: "Reset all settings" }).click();
   await expect(page.getByRole("tabpanel").getByRole("status").filter({ hasText: "All settings reset" })).toBeVisible();
-  await page.getByRole("tab", { name: "Sidebar" }).click();
+  await page.getByRole("tab", { name: "Appearance" }).click();
   await expect(page.getByLabel("Reveal sidebar on hover")).toBeChecked();
   await page.getByRole("tab", { name: "General" }).click();
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await page.getByRole("tab", { name: "Sidebar" }).click();
+  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Undo", exact: true }).click();
+  await page.getByRole("tab", { name: "Appearance" }).click();
   await expect(page.getByLabel("Reveal sidebar on hover")).not.toBeChecked();
 });
 
-test("Export settings... in the Export menu opens the Page tab", async ({ page }) => {
+test("the Export menu has no Export settings row and Settings has no Export block", async ({ page }) => {
   await create(page, "Export to Page tab");
   await page.locator(".export-menu-button").click();
-  await page.getByRole("menuitem", { name: "Export settings..." }).click();
-  await expect(page.getByRole("tab", { name: "Page" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("heading", { name: "Export document", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Export settings..." })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await openSettings(page, "Writing");
+  await expect(page.getByRole("heading", { name: "Export document", exact: true })).toHaveCount(0);
 });
 
 async function openDialog(page: Page) {
@@ -94,7 +95,7 @@ async function openDialog(page: Page) {
   await expect(dialog.getByRole("tablist", { name: "Settings tabs" })).toBeVisible();
   return dialog;
 }
-const DIALOG_NAMES = NAMES.filter((n) => n !== "Page" && n !== "Goals");
+const DIALOG_NAMES = NAMES.filter((n) => n !== "Goals");
 
 test("the Projects-page dialog shows the same tabs minus the ones that need a project", async ({ page }) => {
   const dialog = await openDialog(page);
@@ -144,7 +145,7 @@ test("every tab has 24 px between the strip and its first heading, on the page a
 });
 
 // The focused tab's ring: whole (no ancestor that clips cuts it) and clear of the label's text box
-// by at least RING_CLEAR px on all four sides. The strip scrolls (eight tabs do not fit at 850 px),
+// by at least RING_CLEAR px on all four sides. The strip scrolls (the tabs do not fit at 850 px),
 // so the 2 px ring is drawn inside the tab and the tab's 4 px --edge leaves 2 px to the text box.
 const RING_CLEAR = 2;
 async function ringOf(tab: ReturnType<Page["locator"]>) {
@@ -202,9 +203,9 @@ async function expectRings(page: Page, scope: ReturnType<Page["locator"]>, names
 
 test("a keyboard-focused tab shows its whole ring, clear of its label, on the first, a middle and the last tab", async ({ page }) => {
   await openSettings(page, "Tab ring");
-  await expectRings(page, page.locator(".settings-page"), ["General", "Page", "Storage"], "PAGE");
+  await expectRings(page, page.locator(".settings-page"), ["General", "Writing", "Storage"], "PAGE");
   const dialog = await openDialog(page);
-  await expectRings(page, dialog, ["General", "Sidebar", "Storage"], "DIALOG");
+  await expectRings(page, dialog, ["General", "Appearance", "Storage"], "DIALOG");
 });
 
 test("at 850 px the strip scrolls and a keyboard-chosen end tab comes into view with its whole ring", async ({ page }) => {
@@ -217,7 +218,7 @@ test("at 850 px the strip scrolls and a keyboard-chosen end tab comes into view 
 // so nothing moves. The reach mark is small and muted.
 test("Reset shows only on row hover or keyboard focus, and the reach mark is small and muted", async ({ page }) => {
   await openSettings(page, "Tab reset reveal");
-  await page.getByRole("tab", { name: "Sidebar", exact: true }).click();
+  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
   const panel = page.getByRole("tabpanel");
   const tokens = await panel.evaluate((el) => {
     const probe = document.createElement("span");
@@ -287,11 +288,14 @@ test("scrolled to the end, the last control ends 24 px above the footer", async 
   expect(Math.abs(m.space - 24), JSON.stringify(m)).toBeLessThanOrEqual(1);
 });
 
-test("the Sidebar tab has one row rhythm and each row says where it reaches", async ({ page }) => {
+test("the Sidebar group has one row rhythm and each row says where it reaches", async ({ page }) => {
   await openSettings(page, "Tab rhythm");
-  await page.getByRole("tab", { name: "Sidebar", exact: true }).click();
+  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
   const panel = page.getByRole("tabpanel");
-  const report = await panel.locator(".settings-form").evaluateAll((forms) =>
+  const sidebarForms = panel
+    .locator(".settings-section", { has: page.getByRole("heading", { name: /^(Sidebar|Bottom rows)$/ }) })
+    .locator(".settings-form");
+  const report = await sidebarForms.evaluateAll((forms) =>
     forms.map((form) => {
       const rows = Array.from(form.children) as HTMLElement[];
       const tops = rows.map((r) => r.getBoundingClientRect().top);
@@ -304,10 +308,10 @@ test("the Sidebar tab has one row rhythm and each row says where it reaches", as
   );
   console.log("SIDEBAR-RHYTHM", JSON.stringify(report));
   const pitches = new Set(report.flatMap((f) => f.pitch));
-  expect(report.flatMap((f) => f.reach).length).toBeGreaterThanOrEqual(5);
+  expect(report.flatMap((f) => f.reset).length).toBeGreaterThanOrEqual(5);
   expect(pitches.size, JSON.stringify(report)).toBe(1);
   for (const f of report) {
-    expect(f.reach.every(Boolean), JSON.stringify(report)).toBe(true);
+    // Only a per-project row shows a mark (FP32); every row still has its Reset.
     expect(f.reset.every(Boolean), JSON.stringify(report)).toBe(true);
   }
 });
@@ -376,7 +380,7 @@ test("Reset all says what was kept without naming a project when none is open", 
 test("a stored sidebar choice is read by the Sidebar tab", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ hover: false })));
   await openSettings(page, "Tab stored");
-  await page.getByRole("tab", { name: "Sidebar" }).click();
+  await page.getByRole("tab", { name: "Appearance" }).click();
   await expect(page.getByLabel("Reveal sidebar on hover")).not.toBeChecked();
 });
 
@@ -396,7 +400,9 @@ async function stripState(page: Page) {
   });
 }
 
-for (const width of [800, 850]) {
+// The dialog is 80 px narrower than the window and the app's window is never under 850 px, so the strip only
+// overflows in a window this small; the scrolling and fading code is still tested here.
+for (const width of [440, 480]) {
   test(`at ${width} px the tab strip scrolls and fades only the side that is cut`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await openSettings(page, `Strip fade ${width}`);
@@ -430,18 +436,18 @@ async function expectGoalsClearOfFade(page: Page) {
   expect(goals!.x + goals!.width, JSON.stringify({ goals, strip })).toBeLessThanOrEqual(strip!.x + strip!.width - 16 + 1);
 }
 
-test("at 800 px a tab reached by ArrowRight lands clear of the right fade", async ({ page }) => {
-  await page.setViewportSize({ width: 800, height: 800 });
-  await openSettings(page, "Strip key middle 800");
+test("at 520 px a tab reached by ArrowRight lands clear of the right fade", async ({ page }) => {
+  await page.setViewportSize({ width: 520, height: 800 });
+  await openSettings(page, "Strip key middle 520");
   await page.getByRole("tab", { name: "General", exact: true }).focus();
-  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tab", { name: "Goals", exact: true })).toBeFocused();
   await expectGoalsClearOfFade(page);
 });
 
-test("at 800 px a clicked tab in the middle lands clear of the right fade", async ({ page }) => {
-  await page.setViewportSize({ width: 800, height: 800 });
-  await openSettings(page, "Strip click middle 800");
+test("at 520 px a clicked tab in the middle lands clear of the right fade", async ({ page }) => {
+  await page.setViewportSize({ width: 520, height: 800 });
+  await openSettings(page, "Strip click middle 520");
   // A DOM click, not a Playwright click: Playwright scrolls the tab itself, which would hide a missing scroll.
   await page.getByRole("tab", { name: "Goals", exact: true }).evaluate((el) => (el as HTMLElement).click());
   await expect(page.getByRole("tab", { name: "Goals", exact: true })).toHaveAttribute("aria-selected", "true");
@@ -466,13 +472,67 @@ for (const width of [800, 1440]) {
       if (width === 800) {
         // Goals selected by keyboard, so the screenshot shows the chosen tab clear of the fade.
         await page.getByRole("tab", { name: "General", exact: true }).focus();
-        for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
+        for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
         await expect(page.getByRole("tab", { name: "Goals", exact: true })).toHaveAttribute("aria-selected", "true");
         await page.screenshot({ path: `${process.env.MY09B_SHOTS}/strip-${width}-${scheme}-goals.png`, clip: { x: 0, y: 0, width, height: 300 } });
       } else {
         await page.screenshot({ path: `${process.env.MY09B_SHOTS}/strip-${width}-${scheme}-start.png`, clip: { x: 0, y: 0, width, height: 300 } });
         await page.locator(STRIP).evaluate((el) => { el.scrollLeft = el.scrollWidth; });
         await page.screenshot({ path: `${process.env.MY09B_SHOTS}/strip-${width}-${scheme}-end.png`, clip: { x: 0, y: 0, width, height: 300 } });
+      }
+    });
+  }
+}
+
+// FP31 (owner pick b-2): no Page tab, no Sidebar tab; Theme sits in Look; Writing ends with "This document".
+test("Writing ends with This document under three small headings, and its rows still change their setting", async ({ page }) => {
+  await openSettings(page, "This document");
+  await page.getByRole("tab", { name: "Writing", exact: true }).click();
+  const panel = page.getByRole("tabpanel");
+  const h2 = await panel.getByRole("heading", { level: 2 }).allTextContents();
+  expect(h2.at(-1)).toBe("This document");
+  await expect(panel.getByRole("heading", { level: 3 })).toHaveText(["Type", "Page numbers and notes", "Contents"]);
+  for (const id of ["page.screenTypeface", "page.exportTypeface", "page.paragraphLook", "page.hyphenate", "pageLayout.lineLength", "page.footerText", "page.numberStyle", "page.frontMatterEnd", "page.notes", "page.noteNumbering", "page.toc"])
+    await expect(panel.locator(`[data-setting="${id}"]`), id).toHaveCount(1);
+  const toc = panel.locator('[data-setting="page.toc"]').getByRole("checkbox", { name: "Table of contents" });
+  await toc.check();
+  await expect(toc).toBeChecked();
+});
+
+test("Appearance holds Theme rows in the Look group and a Sidebar group", async ({ page }) => {
+  await openSettings(page, "Appearance rows");
+  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
+  const panel = page.getByRole("tabpanel");
+  await expect(panel.getByRole("heading", { name: "Theme", exact: true })).toHaveCount(0);
+  const look = panel.locator(".settings-section", { has: page.getByRole("heading", { name: "Look", exact: true }) });
+  await expect(look.getByRole("group", { name: "Appearance" })).toBeVisible();
+  await expect(look.getByRole("group", { name: "Palette" })).toBeVisible();
+  const sidebar = panel.locator(".settings-section", { has: page.getByRole("heading", { name: "Sidebar", exact: true }) });
+  await expect(sidebar.getByLabel("Reveal sidebar on hover")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Page", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Sidebar", exact: true })).toHaveCount(0);
+});
+
+test("searching for hyphen lands on the row under Writing", async ({ page }) => {
+  await openSettings(page, "Hyphen search");
+  await page.getByRole("searchbox", { name: "Search settings" }).fill("hyphen");
+  const results = page.getByRole("region", { name: "Search results" });
+  await expect(results.getByRole("heading", { name: "Writing", exact: true })).toBeVisible();
+  await expect(results.locator('[data-setting="page.hyphenate"]')).toBeVisible();
+});
+
+for (const scheme of ["light", "dark"] as const) {
+  for (const width of [900, 1280, 1600]) {
+    test(`picture: Settings Appearance and Writing, ${scheme}, ${width}`, async ({ page }, testInfo) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width, height: 900 });
+      await openSettings(page, "Settings pictures");
+      for (const name of ["Appearance", "Writing"]) {
+        await page.getByRole("tab", { name, exact: true }).click();
+        // Writing ends with "This document": show that end.
+        await page.getByRole("tabpanel").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+        await page.waitForTimeout(250);
+        await page.screenshot({ path: testInfo.outputPath(`fp31-${name.toLowerCase()}-${scheme}-${width}.png`) });
       }
     });
   }

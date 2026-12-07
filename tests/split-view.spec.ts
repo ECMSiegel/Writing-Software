@@ -254,6 +254,7 @@ test("split safety: a fragment live in a pane is read-only in the Fragments pane
   await leftEditor(page).click(); // the fragment is now in the unfocused pane
   await page.locator(".group-title").filter({ hasText: /^Fragments$/ }).click();
   await expect(page.locator(".fragment-library")).toBeVisible();
+  await page.locator(".fragment-library").getByRole("button", { name: "Frag base text", exact: true }).click();
   await expect(page.locator(".split-pane")).toHaveCount(2);
   const card = page.getByRole("textbox", { name: "Fragment text: Frag base text" });
   await expect(card).toHaveAttribute("contenteditable", "false");
@@ -301,6 +302,7 @@ test("split safety: Fragments panel Append into the unfocused pane's section is 
   await rightEditor(page).click(); // One is open but unfocused on the left
   await page.locator(".group-title").filter({ hasText: /^Fragments$/ }).click();
   await expect(page.locator(".fragment-library")).toBeVisible();
+  await page.locator(".fragment-library").getByRole("button", { name: "Panel words", exact: true }).click();
   await page.getByRole("button", { name: "Section to append Panel words to" }).click();
   await page.getByRole("option", { name: "One" }).click();
   await page.getByRole("button", { name: "Append Panel words to section" }).click();
@@ -500,7 +502,7 @@ test("split jumps: restoring a section from a snapshot keeps both panes and show
   await saved(page);
   await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
   await page.locator(".versions").getByRole("button", { name: /Split base/ }).click();
-  const dialog = page.locator(".preview-dialog");
+  const dialog = page.locator(".version-pages");
   await dialog.getByRole("button", { name: "Compare section" }).click();
   await page.getByRole("option", { name: "Two", exact: true }).click();
   await dialog.getByRole("button", { name: "Restore this section" }).click();

@@ -80,29 +80,29 @@ test("Projects page connects text search, find, peek and Trash", async ({ page }
 
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await page.getByRole("button", { name: `Delete project ${title}` }).click();
-  await expect(page.locator(".notice")).toContainText("Moved to Trash");
-  await expect(page.getByRole("button", { name: /Trash \(1\)/ })).toBeVisible();
-  await page.getByRole("button", { name: /Trash \(1\)/ }).click();
-  const trash = page.getByRole("dialog", { name: "Trash" });
+  await expect(page.locator(".notice")).toContainText("Moved to Recently deleted");
+  await expect(page.getByRole("button", { name: /Recently deleted \(1\)/ })).toBeVisible();
+  await page.getByRole("button", { name: /Recently deleted \(1\)/ }).click();
+  const trash = page.getByRole("dialog", { name: "Recently deleted" });
   await expect(trash).toContainText(title);
   if (process.env.MY_SHOTS)
     await page.screenshot({ path: testInfo.outputPath(`my48-trash-${scheme}.png`), fullPage: true });
-  await expect(page.getByRole("dialog", { name: "Trash" })).toHaveCount(1);
+  await expect(page.getByRole("dialog", { name: "Recently deleted" })).toHaveCount(1);
   await trash.getByRole("button", { name: "Restore" }).click();
   await expect(page.locator(".project-row").filter({ hasText: title })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Trash \(1\)/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Recently deleted \(1\)/ })).toHaveCount(0);
   await trash.getByRole("button", { name: "Close" }).click();
 
   await page.getByRole("button", { name: `Delete project ${title}` }).click();
-  const afterSecondDelete = page.getByRole("button", { name: /Trash \(1\)/ });
+  const afterSecondDelete = page.getByRole("button", { name: /Recently deleted \(1\)/ });
   await expect(afterSecondDelete).toBeVisible();
   await afterSecondDelete.click();
-  const emptiedTrash = page.getByRole("dialog", { name: "Trash" });
+  const emptiedTrash = page.getByRole("dialog", { name: "Recently deleted" });
   await emptiedTrash.getByRole("button", { name: "Delete now" }).click();
   await expect(emptiedTrash).toContainText("The Mac's Trash is only available in the Personal Word app.");
   await page.evaluate(() => {
     localStorage.setItem("folio.preview.trash", "[]");
     window.dispatchEvent(new Event("personal-word:trash-changed"));
   });
-  await expect(page.getByRole("button", { name: /Trash \(1\)/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Recently deleted \(1\)/ })).toHaveCount(0);
 });

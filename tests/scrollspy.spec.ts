@@ -245,17 +245,6 @@ test("(g) at the 190 px sidebar the heading and titles stay readable (labels fit
   }
 });
 
-test("(h) cards view draws no lines and no gutter", async ({ page }) => {
-  await seed(page, "Spy cards");
-  await page.locator('.sidebar-group[data-group="manuscript"] .group-heading').hover();
-  await page.getByRole("button", { name: "Show Manuscript cards" }).click();
-  await expect(page.locator('[data-group="manuscript"] .spy-line')).toHaveCount(0);
-  await expect(page.locator('.sidebar-group[data-group="manuscript"] .entry-list')).toHaveCSS("padding-right", "16px"); // T2: the card list's --edge, no gutter
-  await page.getByRole("button", { name: "Show Manuscript list" }).click();
-  await expect(page.locator('[data-group="manuscript"] .spy-line')).toHaveCount(SECTIONS.length + 1);
-  await expect(page.locator('.sidebar-group[data-group="manuscript"] .entry-list')).toHaveCSS("padding-right", "40px"); // T2: --edge + 24 px gutter
-});
-
 for (const palette of ["plain", "color"] as const)
   for (const scheme of ["light", "dark"] as const)
     test(`screens: ${palette} ${scheme}, single, split and Read`, async ({ page }, testInfo) => {
@@ -603,19 +592,6 @@ test("(m) Reduce Motion: no magnify; hover and focus fall back to the half-lengt
   await page.keyboard.press("Shift+Tab");
   expect(await scaleY(line(page, "Alpha part"))).toBeCloseTo(1, 2);
   expect(await page.locator(".spy-line").evaluateAll((els) => els.filter((e) => (e as HTMLElement).style.getPropertyValue("--spy-mag")).length)).toBe(0);
-});
-
-test("(n) cards view of Fragments and Research draws no lines and no gutter", async ({ page }) => {
-  await createProject(page, "Spy cards groups");
-  await addFragment(page, "Frag one");
-  await seedResearch(page);
-  for (const [group, label] of [["fragments", "Fragments"], ["research", "Research"]] as const) {
-    await expect(page.locator(`.sidebar-group[data-group="${group}"] .spy-line`).first()).toBeVisible();
-    await page.locator(`.sidebar-group[data-group="${group}"] .group-heading`).hover();
-    await page.getByRole("button", { name: `Show ${label} cards` }).click();
-    await expect(page.locator(`.sidebar-group[data-group="${group}"] .spy-line`)).toHaveCount(0);
-    await expect(page.locator(`.sidebar-group[data-group="${group}"] .entry-list`)).toHaveCSS("padding-right", "16px"); // T2: the card list's --edge, no gutter
-  }
 });
 
 test("(o) at the 190 px sidebar idle lines are unchanged and Fragments/Research labels stay readable", async ({ page }) => {

@@ -31,16 +31,13 @@ async function expectClear(page: Page, scope: string, label: string, toast: Box)
 }
 
 for (const scheme of ["light", "dark"] as const) {
-  test(`notice never covers Export PDF and dismisses itself (${scheme})`, async ({ page }) => {
+  test(`notice never covers the Export popover PDF row and dismisses itself (${scheme})`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 480 });
     await page.emulateMedia({ colorScheme: scheme });
     await createWithNotice(page);
-    await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
-    await page.getByRole("tab", { name: "Page", exact: true }).click();
-    const pdf = page.getByRole("button", { name: "Export PDF", exact: true });
+    await page.locator(".export-menu-button").click();
+    const pdf = page.getByRole("menuitem", { name: "PDF", exact: true });
     await expect(pdf).toBeVisible();
-    // Scroll the button to the bottom of its panel, where a bottom toast used to sit.
-    await pdf.evaluate((el) => el.scrollIntoView({ block: "end" }));
     const toast = (await page.locator(".notice").boundingBox())!;
     const button = (await pdf.boundingBox())!;
     expect(intersects(toast, button), `toast ${JSON.stringify(toast)} vs button ${JSON.stringify(button)}`).toBe(false);

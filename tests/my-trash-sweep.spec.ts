@@ -8,8 +8,8 @@ test("the Trash row recounts after the startup sweep removes an old set-aside pr
   await create(page, "Swept old");
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await page.locator(".project-row").filter({ has: page.getByRole("button", { name: "Swept old", exact: true }) }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Move to Trash", exact: true }).click();
-  await expect(page.getByRole("button", { name: /Trash \(1\)/ })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Move to Recently deleted", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Recently deleted \(1\)/ })).toBeVisible();
 
   // Age the set-aside project past the default 30-day keep period, and drop its kept data so the
   // preview sweep takes it (the preview keeps any item whose project data is still stored).
@@ -37,7 +37,7 @@ test("the Trash row recounts after the startup sweep removes an old set-aside pr
   await page.reload();
   await expect(page.locator(".library")).toBeVisible();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __trashChanged: number }).__trashChanged)).toBeGreaterThanOrEqual(1);
-  await expect(page.getByRole("button", { name: /Trash \(1\)/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Recently deleted \(1\)/ })).toHaveCount(0);
   if (process.env.MY_SHOTS) {
     await page.screenshot({ path: `${process.env.MY_SHOTS}/trash-sweep-recount.png` });
   }

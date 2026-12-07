@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { closeSettings } from "./helpers/settings";
 
 async function create(page: Page, title: string, template: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
@@ -33,6 +34,7 @@ test("changing the interface font updates a sans project live", async ({ page })
   await page.getByRole("tab", { name: "Appearance", exact: true }).click();
   await page.getByRole("button", { name: "Interface font" }).click();
   await page.getByRole("option", { name: "Gill Sans", exact: true }).click();
+  await closeSettings(page);
   await page.locator(".group-title").filter({ hasText: /^Manuscript$/ }).click();
   await expect.poll(() => family(page, ".writing-surface p")).toMatch(/^"?Gill Sans/);
 });

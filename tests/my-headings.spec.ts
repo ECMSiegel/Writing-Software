@@ -81,7 +81,7 @@ test("the headings list follows edits", async ({ page }) => {
 test("Table of contents is a project setting that is off by default", async ({ page }) => {
   await create(page, "Contents setting");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Page", exact: true }).click();
+  await page.getByRole("tab", { name: "Writing", exact: true }).click();
   const row = page.locator('[data-setting="page.toc"]');
   const box = row.getByRole("checkbox", { name: "Table of contents" });
   await expect(box).not.toBeChecked();

@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
-test("Page setup: page numbers toggle and Top center position persist and show in Export settings", async ({
+test("Page setup: page numbers toggle and Top center position persist", async ({
   page,
 }) => {
   await page.goto("/");
@@ -45,11 +45,4 @@ test("Page setup: page numbers toggle and Top center position persist and show i
     dialog.getByRole("button", { name: "Page number position" }),
   ).toContainText("Top center");
   await page.keyboard.press("Escape");
-
-  await page.locator(".export-menu-button").click();
-  await page.getByRole("menuitem", { name: "Export settings..." }).click();
-  await expect(page.getByRole("checkbox", { name: "Page numbers" })).toBeChecked();
-  await expect(
-    page.getByRole("button", { name: "Page number position" }),
-  ).toContainText("Top center");
 });

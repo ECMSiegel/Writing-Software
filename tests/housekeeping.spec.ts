@@ -87,7 +87,7 @@ test("rename project, delete a section and a fragment with safety snapshots, del
     .getByRole("button", { name: "Delete project Final title" })
     .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.locator(".notice")).toContainText("Moved to Trash");
+  await expect(page.locator(".notice")).toContainText("Moved to Recently deleted");
   await expect(noticeUndo).toBeVisible();
   await expect(page.locator(".project-row")).toHaveCount(0);
   // Storage rule: the live preview keys are gone, the data sits under the trash keys, nothing else is left.

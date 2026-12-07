@@ -2,6 +2,7 @@
 // the screens, lists every visible control, samples its computed hover weight/transform/colour on
 // the untouched tree and writes the table. H2-H4 add the real assertions on top of crawlControls.
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { closeSettings } from "./helpers/settings";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { setPageView } from "./pages-helpers";
 import { crawlControls, focusSample, hoverSample, type Control, type HoverSample } from "./hover-helpers";
@@ -251,11 +252,16 @@ test("hover inventory: crawl controls across screens", async ({ page }) => {
     await group(page, "Settings").click();
     await page.waitForTimeout(300);
     await record(page, "Settings");
-    
+    // The popover's panel scrolls: its last buttons are only reachable at the end.
+    await page.getByRole("dialog", { name: "Settings" }).getByRole("tabpanel").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await page.waitForTimeout(200);
+    await record(page, "Settings (end of tab)");
+    await closeSettings(page);
   });
   await step("shortcuts settings", async () => {
     await page.getByRole("button", { name: "Settings", exact: true }).click({ timeout: 5000 });
     await record(page, "Settings: Shortcuts region");
+    await closeSettings(page);
   });
 
   // 7. Split view
@@ -298,7 +304,9 @@ test("hover inventory: crawl controls across screens", async ({ page }) => {
   // Controls whose hover could not be sampled (off-screen, covered, moved) are listed, not skipped
   // silently; a handful is tolerated, more means the crawl no longer covers the app.
   const MAX_UNHOVERABLE = 12;
-  const unhoverable = rows.filter((r) => !r.hover && !r.disabled).map((r) => `${r.screen} | ${r.selector} | ${r.text}`);
+  // A control that sits out of reach on one screen (below a scrolled panel) but is hovered on another record counts as hoverable.
+  const hovered = new Set(rows.filter((r) => r.hover).map((r) => `${r.selector} | ${r.text}`));
+  const unhoverable = rows.filter((r) => !r.hover && !r.disabled && !hovered.has(`${r.selector} | ${r.text}`)).map((r) => `${r.screen} | ${r.selector} | ${r.text}`);
   console.log(`H3 un-hoverable controls: ${unhoverable.length}\n${unhoverable.join("\n")}`);
   for (const r of rows) {
     if (!r.hover || r.disabled) continue;

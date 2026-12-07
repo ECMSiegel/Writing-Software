@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { create, para, seedBlocks, setPageView } from "./pages-helpers";
+import { closeSettings } from "./helpers/settings";
 
 const SHOTS = process.env.MY_SHOTS ? "node_modules/.cache/personal-word-beta/my51-shots" : "";
 const blocks = Array.from({ length: 70 }, (_, i) => para(`Filler line ${i} with a few more words so that the page fills up and a second page begins.`));
@@ -16,7 +17,7 @@ test("footer text, number style and body start are project settings; the page vi
   await expect(page.locator(".page-label").first()).toHaveText("1");
 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Page", exact: true }).click();
+  await page.getByRole("tab", { name: "Writing", exact: true }).click();
   await page.locator('[data-setting="page.footerText"]').getByRole("textbox", { name: "Page footer text" }).fill("Draft two");
   await page.locator('[data-setting="page.numberStyle"]').getByRole("button", { name: "Page number style" }).click();
   await page.getByRole("option", { name: "page 3 of 12" }).click();
@@ -39,6 +40,7 @@ test("footer text, number style and body start are project settings; the page vi
     )
     .toEqual(["Draft two", "n-of-total"]);
 
+  await closeSettings(page);
   // Back to the writing: the first section in the sidebar.
   await page.getByRole("button", { name: "Opening", exact: true }).first().click();
   await setPageView(page, true);

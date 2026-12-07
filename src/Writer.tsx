@@ -4,6 +4,8 @@ import {
   type Editor,
   type JSONContent,
 } from "@tiptap/react";
+import { NotePeekHost, type PeekNote } from "./research/NotePeek.tsx";
+import { markerNextToCaret } from "./research/notePeek.ts";
 import { handleCaretScroll, KeyCaretInView } from "./caretScroll";
 import { reportsUnzoomedRects, totalZoom } from "./components/floating";
 import { TextSelection, type Transaction } from "@tiptap/pm/state";
@@ -136,6 +138,7 @@ export function Writer({
   footnoteNumbers,
   footnotes,
   onFootnote,
+  peekNote,
   onFootnoteTextChange,
   onFootnoteDelete,
   header,
@@ -159,6 +162,8 @@ export function Writer({
   footnoteNumbers?: Record<string, number>;
   footnotes?: FootnoteNote[];
   onFootnote?: (id: string) => void;
+  /** The note a footnote number shows in the margin when the pointer rests on it (FP3D). */
+  peekNote?: PeekNote;
   onFootnoteTextChange?: (id: string, text: string) => void;
   /** Called just before an empty source-less note's marker is deleted. */
   onFootnoteDelete?: (id: string) => void;
@@ -1471,6 +1476,19 @@ export function Writer({
           className={`editor-viewport ${layout.mode === "pages" ? "is-paged" : "is-continuous"}${currentLineOn ? " show-current-line" : ""}${caretBlinks ? "" : " caret-steady"}${selectionColourValue ? " has-selection-colour" : ""}${documentSettings?.hyphenate ? " hyphenate-on" : ""}`}
           style={pageVars}
         >
+          {peekNote && (
+            <NotePeekHost
+              peekNote={peekNote}
+              caretMarker={() => {
+                if (!editor) return null;
+                const markers: { id: string; pos: number }[] = [];
+                editor.state.doc.descendants((node, pos) => {
+                  if (node.type.name === "footnoteReference") markers.push({ id: node.attrs.id, pos });
+                });
+                return markerNextToCaret(markers, editor.state.selection.from);
+              }}
+            />
+          )}
           {rulerShown && !focusMode && (
             <div className="ruler-strip">
             <div

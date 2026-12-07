@@ -52,11 +52,10 @@ test("Read manuscript Font stays closed after a mouse pick", async ({ page }) =>
   await mousePick(page, font, 1);
 });
 
-test("Export typeface stays closed after a mouse pick", async ({ page }) => {
+test("Export popover Line spacing stays closed after a mouse pick", async ({ page }) => {
   await newProject(page, "T10 export");
   await page.locator(".export-menu-button").click();
-  await page.getByRole("menuitem", { name: "Export settings..." }).click();
-  const typeface = page.getByRole("button", { name: "Export typeface", exact: true });
+  const typeface = page.getByRole("menu", { name: "Export" }).getByRole("button", { name: "Line spacing", exact: true });
   await expect(typeface).toBeVisible();
   await mousePick(page, typeface, 1);
 });
@@ -64,8 +63,7 @@ test("Export typeface stays closed after a mouse pick", async ({ page }) => {
 test("keyboard choice still closes the list and returns focus to the trigger", async ({ page }) => {
   await newProject(page, "T10 keys");
   await page.locator(".export-menu-button").click();
-  await page.getByRole("menuitem", { name: "Export settings..." }).click();
-  const typeface = page.getByRole("button", { name: "Export typeface", exact: true });
+  const typeface = page.getByRole("menu", { name: "Export" }).getByRole("button", { name: "Line spacing", exact: true });
   await typeface.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("option").first()).toBeVisible();

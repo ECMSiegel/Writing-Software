@@ -19,42 +19,39 @@ export function ThemeSettings({
   const look = resolveLook(chosenLook);
   const fixed = lookSetsTheme(look);
   return (
-    <section className="settings-section stack gap-4" aria-label="Theme and fonts">
-      <h2>Theme</h2>
-      <div className="settings-form stack gap-3">
-        <div className="settings-field settings-field--dimmed row gap-3" inert={fixed} aria-disabled={fixed || undefined}>
-          <span className="settings-label">Appearance</span>
-          <Segmented<Theme>
-            label="Appearance"
-            value={appearance.theme}
-            options={[
-              { value: "system", label: "System" },
-              { value: "light", label: "Light" },
-              { value: "dark", label: "Dark" },
-            ]}
-            onChange={(theme) => onAppearance({ ...appearance, theme })}
-          />
-        </div>
-        {fixed && (
-          <p className="settings-status" role="status">
-            Set by the {look.name} look, which stays {look.base}. Choose Default, Night or High contrast to use Light, Dark or System.
-          </p>
-        )}
-        <div className="settings-field row gap-3">
-          <span className="settings-label">Palette</span>
-          <Segmented<Palette>
-            label="Palette"
-            value={appearance.palette}
-            options={[
-              { value: "plain", label: "Plain" },
-              { value: "color", label: "Color" },
-            ]}
-            onChange={(palette) => onAppearance({ ...appearance, palette })}
-          />
-        </div>
-        <AppearanceSettings />
+    <>
+      <div className="settings-field settings-field--dimmed row gap-3" inert={fixed} aria-disabled={fixed || undefined}>
+        <span className="settings-label">Appearance</span>
+        <Segmented<Theme>
+          label="Appearance"
+          value={appearance.theme}
+          options={[
+            { value: "system", label: "System" },
+            { value: "light", label: "Light" },
+            { value: "dark", label: "Dark" },
+          ]}
+          onChange={(theme) => onAppearance({ ...appearance, theme })}
+        />
       </div>
-    </section>
+      {fixed && (
+        <p className="settings-status" role="status">
+          Set by the {look.name} look, which stays {look.base}. Choose Default, Night or High contrast to use Light, Dark or System.
+        </p>
+      )}
+      <div className="settings-field row gap-3">
+        <span className="settings-label">Palette</span>
+        <Segmented<Palette>
+          label="Palette"
+          value={appearance.palette}
+          options={[
+            { value: "plain", label: "Plain" },
+            { value: "color", label: "Color" },
+          ]}
+          onChange={(palette) => onAppearance({ ...appearance, palette })}
+        />
+      </div>
+      <AppearanceSettings />
+    </>
   );
 }
 

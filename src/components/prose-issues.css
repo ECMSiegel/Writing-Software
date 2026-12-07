@@ -34,6 +34,11 @@
   max-block-size: max(10rem, calc(100dvh - 20rem));
   overflow-y: auto;
 }
+/* The issue list scrolls inside the popover the same way; its cap also leaves room for the status line above it. */
+.prose-check-panel .prose-issues {
+  max-block-size: max(10rem, calc(100dvh - 24rem));
+  overflow-y: auto;
+}
 /* The sentence strip is data, not a control. Each button is the full strip height (set inline with its width, from
    one constant each in LanguageViews.tsx); the bar is the child span, in the muted token, no fill change on hover
    or focus beyond the shared ring. */
@@ -61,4 +66,11 @@
 }
 .prose-check-panel .language-views-row {
   justify-content: space-between;
+}
+/* An issue is a flat row (no card): the sidebar row's pitch, and a 1 px line between rows only. */
+.prose-check-panel .prose-issue-row {
+  border-bottom: 1px solid var(--line);
+}
+.prose-check-panel .prose-issue-row:last-child {
+  border-bottom: 0;
 }

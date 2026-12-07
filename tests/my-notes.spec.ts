@@ -6,7 +6,7 @@ const SHOTS = process.env.MY_SHOTS ? "node_modules/.cache/personal-word-beta/my2
 
 async function openPageSettings(page: Page) {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Page", exact: true }).click();
+  await page.getByRole("tab", { name: "Writing", exact: true }).click();
 }
 
 async function captureSettings(page: Page) {

@@ -201,7 +201,7 @@ test("many results scroll inside the sidebar: they never cover the bottom rows o
   }
 });
 
-test("floating sidebar: the bottom rows follow the last section, with and without results", async ({ page }) => {
+test("floating sidebar: the bottom rows stay pinned at the bottom, with and without results", async ({ page }) => {
   await page.addInitScript(() => {
     const saved = JSON.parse(localStorage.getItem("folio.workspace.sidebar") || "{}");
     localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ ...saved, floating: true }));
@@ -218,7 +218,8 @@ test("floating sidebar: the bottom rows follow the last section, with and withou
     const bottom = await box(page, ".sidebar-bottom-groups");
     const gap = bottom.top - groups.bottom;
     expect(gap, `search "${query}": bottom rows start ${bottom.top}, sections end ${groups.bottom}`).toBeGreaterThanOrEqual(-0.5);
-    expect(gap, `search "${query}": bottom rows start ${bottom.top}, sections end ${groups.bottom}`).toBeLessThanOrEqual(40);
+    // FP38: pinned to the window's bottom, the same y as the docked sidebar (not following the last section).
+    expect(bottom.bottom, `search "${query}": bottom rows end ${bottom.bottom}`).toBeCloseTo(1000, 0);
     if (SHOTS && query) {
       mkdirSync(SHOTS, { recursive: true });
       await page.screenshot({ path: `${SHOTS}/floating-results-light.png` });

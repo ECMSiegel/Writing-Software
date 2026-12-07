@@ -42,7 +42,7 @@ export function TimeSlider({ versions, load, onRestore, onCompare }: {
   versions: Version[];
   load: (v: Version) => Promise<Project>;
   onRestore: (state: Project, name: string) => void;
-  onCompare: (state: Project, name: string) => void;
+  onCompare: (state: Project, name: string, createdAt: string) => void;
 }) {
   const ordered = useMemo(
     () => [...versions].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()),
@@ -154,7 +154,7 @@ export function TimeSlider({ versions, load, onRestore, onCompare }: {
         )}
       </div>
       <div className="row">
-        <button disabled={!state} onClick={() => state && onCompare(state.state, state.name)}>Compare</button>
+        <button disabled={!state} onClick={() => state && onCompare(state.state, state.name, at.createdAt)}>Compare</button>
         <button className="primary" disabled={!state} onClick={() => state && onRestore(state.state, state.name)}>Restore this</button>
       </div>
     </div>

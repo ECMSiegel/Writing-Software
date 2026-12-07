@@ -254,9 +254,9 @@ test("the sidebar has no move arrow buttons anywhere", async ({ page }) => {
   }
   await page.locator('[data-group="manuscript"] .entry-row').first().hover();
   await expect(page.locator('.sidebar button[aria-label^="Move "]')).toHaveCount(0);
-  // The view toggle and the add button stay.
+  // The add button stays; there is no view toggle.
   await page.locator('[data-group="manuscript"] .group-title').focus();
-  await expect(page.getByRole("button", { name: "Show Manuscript cards" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show Manuscript cards" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New section", exact: true })).toBeVisible();
 });
 

@@ -58,3 +58,22 @@ ordinary scrolling of the list, not a menu fault.
    - Newly checked: nothing covers the click point (elementFromPoint), and the menu's bottom is inside the window.
 3. **300 vs 340 hides nothing the owner can see.** src-tauri/tauri.conf.json sets minHeight 600, so the real app cannot get a window short enough (under about 322 px) for the bottom rows to cover the list. It is a preview-only state, worth at most a limitations note.
 4. **The spec passes alone.** Slot run: tests/my-menu-scroll.spec.ts 1 passed. The worker's 6-spec run (fp/T567-pass.log) gave 70 passed, 5 skipped.
+
+### Opus review of T537 (gate 2), 2026-12-07 (agent-834c) -- APPROVED
+1. **Commit a59c73b** (86 files, local only). Every changed file of T529-T536 and T564-T567 is in it. The 11 registered paths left out have no changes in the tree (registered, never edited, e.g. context-menu.css, TimeSlider.tsx and ImportPreview.tsx, which the FP23 repair ruled framed: no fade). Nothing from team/, HANDOFF, owner shots or __pycache__, and no Co-Authored-By line.
+2. **Evidence matches the T537 note.**
+   - tsc 0, BUDGET 3/3, GUARDS 1/1, cargo 152 passed.
+   - vitest: 1 failure, libraryStore "a page edit still being written is kept". My three reruns: 6/6 each, so it is flaky.
+   - e2e 1210 passed, 2 failed (editor-toolbar:76 and my-menu-scroll:25); gate2-rerun.log after the fixes: 18/18.
+   - PARITY record and check: 50 passed each; docs/ unchanged.
+3. **PARITY re-baseline** (parity-before-wave2 against parity, 50 files; the stylesheet list is unchanged):
+   - font-family 16344, plus width, height, margin-left, left and right shifts that follow from the font: text spans 17 -> 16 and 20 -> 18, page-label left +1.8, the Font family current row moves to System.
+   - The rest is not the font but approved Wave 2 changes, each accounted for:
+     - context menu max-height 320 -> 884 (FP25);
+     - export menu 241 -> 243 (FP25d);
+     - More popover 744 -> 650 and its new toolbar-anchor keys (FP26 Align);
+     - `dropdown-capped` in the popover keys (FP25b);
+     - dialog-normal and the dialog-close X (FP22);
+     - two hidden file inputs gone from the Projects page (FP20).
+   - So "font alone" is not literally true, but every difference traces to the font or to an approved task. Nothing is unexplained.
+4. **git status:** only team/ files are modified; no Wave 2 source or test change is left outside the commit.

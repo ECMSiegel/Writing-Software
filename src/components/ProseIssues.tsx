@@ -37,7 +37,7 @@ export function ProseIssues({
     <div className="toolbar-field-title row" aria-live="polite">
       {unavailable ? "Prose check is unavailable in this browser." : pending ? "Analyzing prose…" : visible.length === 1 ? "1 issue" : `${visible.length.toLocaleString()} issues`}
     </div>
-    <div className="prose-issues stack gap-1" aria-busy={pending} ref={scrollFadeRef}>
+    <div className="prose-issues stack gap-0" aria-busy={pending} ref={scrollFadeRef}>
       {!unavailable && !pending && rows.map(issue => <div className="row gap-1 prose-issue-row" key={issue.id ?? `${issue.from}-${issue.kind}`}>
         <button type="button" className="row prose-issue-select" title={issue.message} onClick={() => onSelect(issue)}>
           <span>{excerpt(issue)}</span><span>{issue.message}</span>

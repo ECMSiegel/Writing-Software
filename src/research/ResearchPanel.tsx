@@ -1,5 +1,7 @@
 import { FilePicker } from "../components/controls/FilePicker";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { SpyRail, type RailItem } from "../components/SpyRail";
+import { prefersReducedMotion } from "../motion";
 import type { Project } from "../model";
 import { useLookup } from "./useLookup";
 import { Cite, Field, Preview } from "./Cite";
@@ -143,6 +145,7 @@ export function ResearchPanel({
   }, []);
   const latest = useRef(data);
   latest.current = data;
+  const rail = useResearchRail(panel);
   const sourceIds = data.sources.map((source) => source.id);
   const sourceDrag = useDragReorder({
     items: data.sources,
@@ -325,7 +328,7 @@ export function ResearchPanel({
     const where = footnoteLocations?.get(note.id);
     const parts = footnoteParts(note, data, context?.form, context?.locator);
     return (
-      <div className="footnote-item stack gap-2" key={note.id}>
+      <div className="footnote-item stack gap-2" key={note.id} data-research-row={note.id} data-research-title={note.text.trim() ? `Footnote: ${firstWords(note.text)}` : "Footnote"}>
         <span className="field-label">
           Footnote
           {note.text.trim() ? ` -- ${firstWords(note.text)}` : ""}
@@ -553,8 +556,16 @@ export function ResearchPanel({
     bibliographyProp ?? bibliography({ ...data, sources: cited });
 
   return (
+    <>
+    {rail.items.length > 0 && (
+      <div className="research-rail">
+        <div className="research-rail-box" style={{ height: rail.height }}>
+          <SpyRail items={rail.items} label="Research" />
+        </div>
+      </div>
+    )}
     <section
-      className="research-panel stack gap-4"
+      className={"research-panel stack gap-4" + (rail.items.length > 0 ? " has-rail" : "")}
       aria-label="Research workspace"
       ref={panel}
     >
@@ -820,6 +831,8 @@ export function ResearchPanel({
                 <li
                   className="source-item"
                   key={source.id}
+                  data-research-row={source.id}
+                  data-research-title={sourceSummary(source)}
                   {...drag}
                   onPointerDown={(event) => {
                     const target = event.target;
@@ -962,7 +975,7 @@ export function ResearchPanel({
           {looseNotes.length > 0 && (
             <div className="note-list stack gap-5">
               {looseNotes.map((note) => (
-                <div className="note-item stack gap-2" key={note.id}>
+                <div className="note-item stack gap-2" key={note.id} data-research-row={note.id} data-research-title={note.text.trim() ? `Note: ${firstWords(note.text)}` : "Note"}>
                   <div className="field">
                     <label htmlFor={`note-${note.id}-text`}>Note</label>
                     <textarea
@@ -1008,7 +1021,7 @@ export function ResearchPanel({
             </div>
           )}
           <section className="research-group stack gap-3">
-            <h3 className="research-subhead">Text-only notes</h3>
+            <h3 className="research-subhead" data-research-row="group:text-only-notes" data-research-title="Text-only notes">Text-only notes</h3>
             <div className="research-actions">
               <button
                 type="button"
@@ -1048,5 +1061,53 @@ export function ResearchPanel({
         </a>
       </p>
     </section>
+    </>
   );
+}
+
+/** The Research panel's line rail: one mark per `[data-research-row]`, the row nearest the top of the view is current.
+ *  The panel scrolls inside `.research-aside` (App.tsx); there is no rail when fewer than two rows or everything fits. */
+function useResearchRail(panel: React.RefObject<HTMLElement | null>) {
+  const [state, setState] = useState<{ rows: { id: string; title: string }[]; current: string; height: number }>({ rows: [], current: "", height: 0 });
+  useEffect(() => {
+    const root = panel.current;
+    const scroller = root?.closest<HTMLElement>(".research-aside");
+    if (!root || !scroller) return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const els = [...root.querySelectorAll<HTMLElement>("[data-research-row]")];
+      const view = scroller.getBoundingClientRect();
+      const fits = scroller.scrollHeight <= scroller.clientHeight + 1;
+      const rows = els.length < 2 || fits ? [] : els.map((el) => ({ id: el.dataset.researchRow!, title: el.dataset.researchTitle || el.textContent!.trim().slice(0, 60) }));
+      const top = Math.max(0, root.getBoundingClientRect().top - view.top);
+      const nearest = els.find((el) => el.getBoundingClientRect().bottom > view.top + 1) ?? els[els.length - 1];
+      const next = { rows, current: nearest?.dataset.researchRow ?? "", height: Math.max(0, scroller.clientHeight - top) };
+      setState((prev) => (prev.current === next.current && prev.height === next.height && JSON.stringify(prev.rows) === JSON.stringify(next.rows) ? prev : next));
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(measure); };
+    measure();
+    scroller.addEventListener("scroll", schedule, { passive: true });
+    const resize = new ResizeObserver(schedule);
+    resize.observe(scroller);
+    resize.observe(root);
+    const mutate = new MutationObserver(schedule);
+    mutate.observe(root, { childList: true, subtree: true });
+    return () => {
+      scroller.removeEventListener("scroll", schedule);
+      resize.disconnect();
+      mutate.disconnect();
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [panel]);
+  const items: RailItem[] = state.rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    state: row.id === state.current ? "active" : "idle",
+    onActivate: (event: MouseEvent) => {
+      const el = panel.current?.querySelector<HTMLElement>(`[data-research-row="${CSS.escape(row.id)}"]`);
+      el?.scrollIntoView({ block: "start", behavior: event.detail === 0 || prefersReducedMotion() ? "auto" : "smooth" });
+    },
+  }));
+  return { items, height: state.height };
 }

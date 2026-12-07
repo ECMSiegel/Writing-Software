@@ -86,6 +86,12 @@ export function shortcutActions() {
   return allActions().filter((a) => !a.target);
 }
 
+/** What Settings > Shortcuts draws: `shortcutActions()` without the actions that carry
+ * `hideFromShortcuts` (colour, highlight and align). Their saved keys still work and still count. */
+export function listedShortcutActions() {
+  return shortcutActions().filter((a) => !a.hideFromShortcuts);
+}
+
 /** The one rule for saved overrides, shared by storage and key-set files: what is kept, and why
  * the rest is refused. Unknown, fixed and target actions and malformed chords are refused; then
  * what chordProblem refuses (bare keys, reserved chords, clashes among rebindable actions), checked

@@ -10,7 +10,7 @@ export const reader = defineSetting<ReaderPrefs>({
   default: DEFAULT,
   parse: (raw) => (raw && typeof raw === "object" ? (raw as ReaderPrefs) : undefined),
   label: "Reading display",
-  tab: "page",
+  tab: "writing",
   group: "Reading",
   keywords: ["read", "font", "size", "spacing", "page view"],
   control: { kind: "custom", render: () => null },

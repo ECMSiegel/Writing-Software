@@ -163,21 +163,6 @@ test("repeat-rule menus stay inside a narrow research aside", async ({
   }
 });
 
-test("cards-view status dropdown stays inside the sidebar scroll container", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await create(page, "Popover bounds cards");
-  await page.locator('.sidebar-group[data-group="manuscript"] > .group-heading').hover();
-  await page.getByRole("button", { name: "Show Manuscript cards" }).click();
-  const container = page.locator(".sidebar-groups");
-  await expect(container).toBeVisible();
-  await page.locator(".entry-status").first().locator("button").click();
-  await expect(page.locator(".popover:visible").last()).toBeVisible();
-  const containerBox = (await container.boundingBox())!;
-  expect(within(containerBox, await menuRect(page))).toBe(true);
-});
-
 test("toolbar popovers keep their recorded untouched-tree placement", async ({
   page,
 }) => {
@@ -242,16 +227,6 @@ test("a Dropdown that fits its content does not scroll (FP25d)", async ({ page }
       scrollHeight: el.scrollHeight,
       clientHeight: el.clientHeight,
     }));
-  // A short status dropdown in the sidebar.
-  await page.locator('.sidebar-group[data-group="manuscript"] > .group-heading').hover();
-  await page.getByRole("button", { name: "Show Manuscript cards" }).click();
-  await page.locator(".entry-status").first().locator("button").click();
-  await expect(page.locator(".popover:visible").last()).toBeVisible();
-  await page.waitForTimeout(300);
-  const status = await scrolls();
-  expect(status.scrollHeight).toBeLessThanOrEqual(status.clientHeight);
-  await page.keyboard.press("Escape");
-  await page.waitForTimeout(300);
   // The toolbar Font family list (taller, but under its 320 px cap at 900 px).
   await page.getByRole("button", { name: "Font family" }).first().click();
   await expect(page.locator(".popover:visible").last()).toBeVisible();

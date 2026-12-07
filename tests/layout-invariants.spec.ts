@@ -46,10 +46,10 @@ test.describe("sidebar (T2)", () => {
     const s = sidebar(page);
     const heading = s.locator('.sidebar-group[data-group="manuscript"] > .group-heading');
     await heading.hover();
-    // Heading: .row with .row-trail > .cluster.gap-0.flush-end of slots [view][+][chevron].
+    // Heading: .row with .row-trail > .cluster.gap-0.flush-end of slots [+][chevron].
     await expect(heading).toHaveClass(/\brow\b/);
     const headingSlots = heading.locator(".row-trail > .cluster.gap-0.flush-end .slot");
-    await expect(headingSlots).toHaveCount(3);
+    await expect(headingSlots).toHaveCount(2);
     await expectSlots(headingSlots, 24, 24);
     // Even spacing: the slots abut, so icon centres are one slot apart.
     const lefts = await headingSlots.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
@@ -59,12 +59,12 @@ test.describe("sidebar (T2)", () => {
     const rowSlots = row.locator(".slot");
     await expect(rowSlots).toHaveCount(2);
     await expectSlots(rowSlots, 24, 24);
-    // [More][Open beside] sit in the same columns as the heading's [view][+]; the chevron
-    // column above them is the line rail's.
+    // [Open beside] sits in the same column as the heading's [+], with [More] one slot left of
+    // it; the chevron column above is the line rail's.
     const hb = await headingSlots.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
     const rb = await rowSlots.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
-    expect(Math.abs(rb[0] - hb[0]), `More ${rb[0]} under view ${hb[0]}`).toBeLessThanOrEqual(1);
-    expect(Math.abs(rb[1] - hb[1]), `split ${rb[1]} under + ${hb[1]}`).toBeLessThanOrEqual(1);
+    expect(Math.abs(rb[1] - hb[0]), `split ${rb[1]} under + ${hb[0]}`).toBeLessThanOrEqual(1);
+    expect(Math.abs(rb[0] - (hb[0] - 24)), `More ${rb[0]} one slot left of + ${hb[0]}`).toBeLessThanOrEqual(1);
     // Every top-level heading's chevron slot shares one column, flush with the right --edge
     // (a .flush-end slot box ends (24 - 16) / 2 = 4 px past the edge; compare boxes, not the 14 px ink).
     const rights = await s
@@ -102,7 +102,7 @@ test.describe("sidebar (T2)", () => {
     expect(weight).toBeGreaterThanOrEqual(600);
   });
 
-  test("T2: hovering a heading does not move its + or chevron, and the view toggle is reachable by keyboard", async ({ page }) => {
+  test("T2: hovering a heading does not move its + or chevron, and there is no view toggle", async ({ page }) => {
     await withCustomHeader(page);
     const s = sidebar(page);
     const heading = s.locator('.sidebar-group[data-group="fragments"] > .group-heading');
@@ -110,29 +110,16 @@ test.describe("sidebar (T2)", () => {
       heading.evaluate((h) => {
         const x = (sel: string) => h.querySelector(sel)!.getBoundingClientRect();
         const label = h.querySelector(".group-label")!.getBoundingClientRect();
-        return { labelLeft: label.left, add: x(".group-add").left, chev: x(".group-chevron").left, toggle: x(".group-view-toggle").width };
+        return { labelLeft: label.left, add: x(".group-add").left, chev: x(".group-chevron").left };
       });
     await page.mouse.move(900, 500);
     const rest = await spots();
-    expect(rest.toggle, "no room at rest").toBe(0);
     await heading.hover();
     const hot = await spots();
-    expect(hot.toggle).toBe(24);
     expect(hot.add).toBeCloseTo(rest.add, 0);
     expect(hot.chev).toBeCloseTo(rest.chev, 0);
     expect(hot.labelLeft).toBeCloseTo(rest.labelLeft, 0);
-    // Keyboard: Tab from the heading title reaches the toggle; Enter flips the view.
-    await page.mouse.move(900, 500);
-    await heading.locator(".group-title").focus();
-    await page.keyboard.press("Tab");
-    const toggle = heading.locator(".group-view-toggle");
-    await expect(toggle).toBeFocused();
-    expect((await toggle.boundingBox())!.width).toBe(24);
-    const before = await toggle.getAttribute("aria-label");
-    await page.keyboard.press("Enter");
-    await expect(toggle).not.toHaveAttribute("aria-label", before!);
-    await page.keyboard.press("Space");
-    await expect(toggle).toHaveAttribute("aria-label", before!);
+    await expect(heading.locator(".group-view-toggle")).toHaveCount(0);
   });
 });
 
@@ -260,7 +247,8 @@ test.describe("format bar and toolbar popovers (T3)", () => {
     await expect.poll(() => list.locator(".prose-issue-select").count()).toBeGreaterThanOrEqual(5);
     await page.waitForTimeout(400);
     await expect(list).toHaveClass(/\bstack\b/);
-    await expect(list).toHaveClass(/\bgap-1\b/);
+    // FP3A: issues are flat rows divided by a line, with no gap between them.
+    await expect(list).toHaveClass(/\bgap-0\b/);
     const m = await list.evaluate((l) => {
       const buttons = [...l.querySelectorAll<HTMLElement>(".prose-issue-select")];
       const msgLines = buttons.map((b) => {
@@ -301,7 +289,7 @@ test.describe("format bar and toolbar popovers (T3)", () => {
     expect(m.outside, "text lines outside their issue button").toEqual([]);
     expect(m.sideways, "issue buttons or rows wider than their box").toEqual([]);
     expect(m.minH, "an issue row is at least the compact row height").toBeGreaterThanOrEqual(27.5);
-    for (const g of m.gaps) expect(Math.abs(g - 4), `row gaps ${m.gaps}`).toBeLessThanOrEqual(0.5);
+    for (const g of m.gaps) expect(Math.abs(g), `row gaps ${m.gaps}`).toBeLessThanOrEqual(0.5);
   });
 
   test("T3: prose rule switches live in the Writing settings", async ({ page }) => {
@@ -450,19 +438,12 @@ test.describe("slots (T2, T3)", () => {
       }),
     );
 
-  test("T11: slots stay 24 x 24 on the Projects page, in cards view and with a split open", async ({ page }) => {
+  test("T11: slots stay 24 x 24 on the Projects page and with a split open", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator(".library-toolbar")).toBeVisible();
     expect(await offSize(page), "Projects page").toEqual([]);
     await withCustomHeader(page);
-    const heading = sidebar(page).locator('.sidebar-group[data-group="manuscript"] > .group-heading');
-    await heading.hover();
-    await sidebar(page).getByRole("button", { name: "Show Manuscript cards" }).click();
-    await expect(sidebar(page).locator(".cards-view").first()).toBeVisible();
-    expect(await offSize(page), "cards view").toEqual([]);
-    await heading.hover();
-    await sidebar(page).getByRole("button", { name: "Show Manuscript list" }).click();
-    await heading.hover();
+    await sidebar(page).locator('.sidebar-group[data-group="manuscript"] > .group-heading').hover();
     await page.getByRole("button", { name: "New section", exact: true }).first().click();
     await page.getByLabel("Title", { exact: true }).fill("Second");
     await page.getByRole("button", { name: "Save", exact: true }).click();

@@ -5,17 +5,17 @@
    from the window edge (so the hover-reveal strip stays at the edge) and the
    sidebar box starts at that edge too, so its padding puts the contents at
    the docked sidebar's left (wave 7 C), between the bottom of the format bar
-   and the top of the footer. The margin fit still keeps FLOAT_GAP clear of the
+   and the window's bottom edge (FP38: the bottom rows sit where the docked ones do). The margin fit still keeps FLOAT_GAP clear of the
    text column. ProjectSidebar.tsx
-   writes --float-width (min of the user's width and the margin's room),
-   --float-top and --float-bottom (relative to .app). The shell takes no flex
+   writes --float-width (min of the user's width and the margin's room; on the
+   shell and on .app) and --float-top (relative to .app). The shell takes no flex
    space, so the workspace spans the full width. Hover and focus come from the
    one shared text-emphasis rule in styles.css; nothing here adds another. */
 .sidebar-shell.is-floating {
   position: absolute;
   left: 0;
   top: var(--float-top, 0);
-  bottom: var(--float-bottom, 0);
+  bottom: 0;
   width: calc(var(--space-4) + var(--float-width));
   flex: none;
   z-index: 4;
@@ -42,20 +42,17 @@
   top: 0;
   bottom: 0;
   left: 0;
-  width: var(--float-width);
-  height: auto;
+  width: var(--float-width); /* height: the shell's 100% (styles.css), the same box as top 0 / bottom 0 */
   background: transparent;
   border: 0;
   box-shadow: none;
 }
-/* Floating mode lets the groups take their natural height: bottom rows follow
-   Research instead of being pinned to the footer. The list can still shrink
-   and scroll on short windows, while the bottom rows remain reachable below it. */
-.sidebar-shell.is-floating .sidebar-groups {
-  flex: 0 1 auto;
-}
-.sidebar-shell.is-floating .sidebar-bottom-groups {
-  margin-top: 0;
+/* The bottom rows (Read, Comments, History, Settings) stay pinned to the bottom of the sidebar box,
+   at the same y as in the docked sidebar (FP38); the list scrolls between the title and them. */
+/* So the footer under the left (or only) pane starts its text clear of those rows, at the
+   floating sidebar's right edge plus the footer's own --edge, as it does beside the docked one. */
+.app:has(.sidebar-shell.is-floating) .pane-footer:is([data-side="single"], [data-side="left"]) {
+  padding-inline-start: calc(var(--float-width) + var(--edge));
 }
 /* Unpinned: hidden until revealed (edge strip, Show sidebar, shortcut or
    hover), by opacity and a short slide only; the global Reduce Motion block
@@ -93,7 +90,7 @@
    between the bottom rows (Read, Comments, History, Settings). The normal
    panel keeps them (styles.css). */
 .sidebar-shell.is-floating .sidebar-bottom-groups .sidebar-group + .sidebar-group {
-  border-top: 0;
+  border-top-color: transparent; /* keeps the docked rows' height, so each row sits at the docked y */
 }
 /* Page view: a header strip above the sheet (a fragment's "Kept from" line) sits on the
    desk, like the rest of the area around the page, not on the white scroll area. The bare

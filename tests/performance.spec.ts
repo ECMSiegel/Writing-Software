@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
+import { closeSettings } from "./helpers/settings";
 
 async function create(page: any, title: string, advanceClock = 0) {
   await page.goto("/");
@@ -15,7 +16,10 @@ const settings = async (page: any) => {
   await page.locator(".group-title").filter({hasText:/^Settings$/}).click();
   await page.getByRole("tab", { name: "Goals", exact: true }).click();
 };
-const manuscript = (page: any) => page.locator(".group-title").filter({hasText:/^Manuscript$/}).click();
+const manuscript = async (page: any) => {
+  await closeSettings(page);
+  await page.locator(".group-title").filter({hasText:/^Manuscript$/}).click();
+};
 const goalOptionLabel: Record<string, string> = { manuscript: "Manuscript", "manuscript-and-fragments": "Manuscript and fragments", local: "Local day", utc: "UTC day" };
 const pick = async (page: any, control: string, value: string) => {
   await page.getByLabel(control, { exact: true }).click();

@@ -11,7 +11,6 @@ import {
   History,
   Layers,
   Library,
-  List,
   MessageSquare,
   MoreHorizontal,
   Pin,
@@ -25,7 +24,6 @@ import { type Project, type Entry } from "../model";
 import type { ResearchNote } from "../research/types";
 import type { PaneContent } from "../split";
 import { readSidebarPreferences, writeSidebarPreferences } from "../sidebarPreferences";
-import { Dropdown } from "./Dropdown";
 import { allActions } from "../actions/core";
 import { requestFind } from "../editor/find";
 import { REPLACE_IN_PROJECT_EVENT, findInProject } from "../organization/replaceAll";
@@ -122,7 +120,6 @@ type Props = {
   collectionItems?: Record<string, CollectionRow[]>;
   onCollectionSelect?: (group: string, id: string) => void;
   onCollectionAdd?: (group: string) => void;
-  onEntryDetails?: (id: string, patch: Partial<Entry>) => void;
   /** Settings > General "Floating sidebar and research" (wave 5, C2). */
   floating?: boolean;
   /** App's useMarginFit result for the left margin (src/components/floating.ts):
@@ -308,24 +305,9 @@ export function ProjectSidebar(props: Props) {
       window.removeEventListener("personal-word:reveal-sidebar", revealSidebar);
     };
   }, []);
-  const [views, setViews] = useState<Record<string, boolean>>(() => {
-    try {
-      return JSON.parse(
-        localStorage.getItem("personal-word.views." + project.id) ?? "{}",
-      );
-    } catch {
-      return {};
-    }
-  });
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const selectionAnchor = useRef<string | null>(null);
-  useEffect(() => {
-    localStorage.setItem(
-      "personal-word.views." + project.id,
-      JSON.stringify(views),
-    );
-  }, [views, project.id]);
   useEffect(() => setCollapsed({}), [project.id]);
   useEffect(() => {
     setSelectedIds([]);
@@ -748,9 +730,6 @@ export function ProjectSidebar(props: Props) {
       >
         <CollectionRowIcon group={group} item={item} />
         <span>{item.title}</span>
-        {views[group] && item.detail && (
-          <p className="entry-preview">{item.detail}</p>
-        )}
       </button>
       {item.beside && props.onOpenBeside && (
         <div className="entry-trail row-trail cluster gap-0 flush-end">
@@ -781,16 +760,21 @@ export function ProjectSidebar(props: Props) {
   );
   const shell = useRef<HTMLDivElement>(null);
   const floatTop = props.floatFit?.top ?? 0;
-  const floatBottom = props.floatFit?.bottom ?? 0;
   // floatFit is in viewport px; the shell is placed inside .app, which sits
-  // below the project tabs, so convert to the parent's box.
+  // below the project tabs, so convert to the parent's box. The parent also gets
+  // --float-width, so the footer (a sibling's child) can start clear of the
+  // bottom rows (floating.css).
   useLayoutEffect(() => {
     const el = shell.current;
-    const box = el?.parentElement?.getBoundingClientRect();
-    if (!el || !box || !isFloating) return;
+    const parent = el?.parentElement;
+    const box = parent?.getBoundingClientRect();
+    if (!el || !parent || !box || !isFloating) return;
     el.style.setProperty("--float-top", Math.max(0, floatTop - box.top) + "px");
-    el.style.setProperty("--float-bottom", Math.max(0, box.bottom - floatBottom) + "px");
-  }, [isFloating, floatTop, floatBottom]);
+    parent.style.setProperty("--float-width", floatWidth + "px");
+    return () => {
+      parent.style.removeProperty("--float-width");
+    };
+  }, [isFloating, floatTop, floatWidth]);
   const group = (id: string, index: number) => {
     const ms = isManuscriptGroup(project, id);
     const custom = ms && id !== "manuscript";
@@ -943,11 +927,10 @@ export function ProjectSidebar(props: Props) {
                     : "")
                 }
                 data-open={props.openIds?.has(e.id) ? "" : undefined}
-                data-empty={!e.synopsis && !e.draftStatus ? "" : undefined}
                 {...drag.rowProps(i)}
                 onPointerDown={onRow(
                   drag.rowProps(i).onPointerDown,
-                  "input, select, textarea, [role=combobox], .entry-preview, .entry-details, .reorder, .spy-line",
+                  ".reorder, .spy-line",
                 )}
               >
                 <button
@@ -958,7 +941,7 @@ export function ProjectSidebar(props: Props) {
                     color: "var(--tint, var(--accent))",
                   } : undefined}
                   onMouseDown={(event) => {
-                    // A pick leaves focus where it is, so no card expands and no row moves.
+                    // A pick leaves focus where it is, and no row moves.
                     if (ms && mode === "write" && event.shiftKey) event.preventDefault();
                   }}
                   onClick={(event) => clickEntry(event, e.id, entries.map((item) => item.id), ms)}
@@ -985,9 +968,6 @@ export function ProjectSidebar(props: Props) {
                 >
                   <FileText size={16} />
                   <span>{e.title}</span>
-                  {views[id] && (
-                    <p className="entry-preview">{e.text || "Empty"}</p>
-                  )}
                 </button>
                 {/* The row buttons' own wrapper (kept as .reorder: its hover reveal and specs
                     predate the arrows' removal). HS9: "More" opens the row menu (Rename etc.); it is drawn
@@ -1017,35 +997,6 @@ export function ProjectSidebar(props: Props) {
                     </button>
                   )}
                 </div>
-                {views[id] && props.onEntryDetails && (
-                  <div className="entry-details">
-                    <input
-                      aria-label={"Synopsis for " + e.title}
-                      placeholder="Synopsis"
-                      value={e.synopsis ?? ""}
-                      onChange={(event) =>
-                        props.onEntryDetails?.(e.id, {
-                          synopsis: event.target.value,
-                        })
-                      }
-                    />
-                    <Dropdown
-                      className="entry-status"
-                      label={"Draft status for " + e.title}
-                      value={e.draftStatus ?? "notes"}
-                      onChange={(value) =>
-                        props.onEntryDetails?.(e.id, {
-                          draftStatus: value as Entry["draftStatus"],
-                        })
-                      }
-                      options={[
-                        { value: "notes", label: "Notes" },
-                        { value: "draft", label: "Draft" },
-                        { value: "revised", label: "Revised" },
-                      ]}
-                    />
-                  </div>
-                )}
               </div>
     );
     };
@@ -1053,9 +1004,7 @@ export function ProjectSidebar(props: Props) {
       <section
         className={
           "sidebar-group " +
-          (isTop(id) && views[id]
-            ? "cards-view"
-            : "list-view") +
+          "list-view" +
           (collapsed[id] ? " is-collapsed" : "")
         }
         data-group={id}
@@ -1129,17 +1078,6 @@ export function ProjectSidebar(props: Props) {
             <div className="group-actions cluster gap-0">
             {collection && (
               <>
-                <button
-                  className="group-view-toggle slot"
-                  aria-label={
-                    views[id]
-                      ? "Show " + labelOf(id) + " list"
-                      : "Show " + labelOf(id) + " cards"
-                  }
-                  onClick={() => setViews((v) => ({ ...v, [id]: !v[id] }))}
-                >
-                  {views[id] ? <List size={16} /> : <Layers size={16} />}
-                </button>
                 <button
                   className="group-add slot"
                   aria-label={
@@ -1296,7 +1234,7 @@ export function ProjectSidebar(props: Props) {
             ) : (
               entries.map((e, i) => entryRow(e, i, fragmentDrag))
             )}
-            {!views[id] && railItems.length > 0 && <SpyRail items={railItems} label={labelOf(id)} />}
+            {railItems.length > 0 && <SpyRail items={railItems} label={labelOf(id)} />}
           </div>
         )}
       </section>

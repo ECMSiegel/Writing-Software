@@ -30,7 +30,7 @@ test("word comparison labels changes, navigates them, and restores a changed ric
   await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
   await previewSnapshot(page, "Before paragraph change");
 
-  const dialog = page.locator(".preview-dialog");
+  const dialog = page.locator(".version-pages");
   await expect(dialog.locator("del")).toContainText("Old");
   await expect(dialog.locator("ins")).toContainText("New");
   await expect(dialog.getByRole("button", { name: "Previous change" })).toBeEnabled();
@@ -47,7 +47,7 @@ test("word comparison labels changes, navigates them, and restores a changed ric
   await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
 
   await previewSnapshot(page, "Before restoring passage");
-  const safety = page.locator(".preview-dialog");
+  const safety = page.locator(".version-pages");
   await expect(safety.locator("del")).toContainText("New");
   await expect(safety.locator("ins")).toContainText("Old");
 });
@@ -62,7 +62,7 @@ test("does not offer a guessed paragraph restore when inserted and edited blocks
   await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
   await previewSnapshot(page, "Before insertion");
 
-  const dialog = page.locator(".preview-dialog");
+  const dialog = page.locator(".version-pages");
   await expect(dialog.locator("ins").filter({ hasText: "Inserted paragraph" })).toBeVisible();
   await expect(dialog.locator("del").filter({ hasText: "Old passage" })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Restore paragraph from snapshot" })).toHaveCount(0);
@@ -76,7 +76,7 @@ test("oversized comparisons offer a bounded, cancellable selected-passage view",
   await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
   await makeSnapshot(page, "Large snapshot");
   await previewSnapshot(page, "Large snapshot");
-  const dialog = page.locator(".preview-dialog");
+  const dialog = page.locator(".version-pages");
   await expect(dialog.getByText(/too many paragraphs/i)).toBeVisible();
   await dialog.getByRole("button", { name: "Compare selected passage" }).click();
   await dialog.getByRole("button", { name: "Use these passages" }).click();
@@ -112,8 +112,9 @@ test("refuses a corrupted safety snapshot and keeps current prose unchanged", as
   await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
   await previewSnapshot(page, "Before safety restore");
   await page.evaluate(() => { (window as any).__corruptNextSafetySnapshot = true; });
-  await page.locator(".preview-dialog").getByRole("button", { name: "Restore paragraph from snapshot" }).click();
+  await page.locator(".version-pages").getByRole("button", { name: "Restore paragraph from snapshot" }).click();
   await expect(page.getByRole("alert")).toContainText(/safety snapshot/i);
+  await page.getByRole("button", { name: "Back to the manuscript" }).click();
   await expect(editor).toContainText("Current prose must stay");
 });
 
@@ -127,7 +128,7 @@ test("snapshot page: the restore-section button, its help text and the compare c
   await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
   await previewSnapshot(page, "Before spacing check");
 
-  const dialog = page.locator(".preview-dialog");
+  const dialog = page.locator(".version-pages");
   const textLeft = (selector: string) => dialog.locator(selector).first().evaluate((el) => {
     const range = document.createRange();
     range.selectNodeContents(el);

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { closeSettings } from "./helpers/settings";
 
 async function createProject(page: Page, title: string) {
   await page.goto("/");
@@ -103,8 +104,9 @@ test("Go to opens the entry; New fragment is listed and works", async ({
   await page.keyboard.type("go to settings");
   await page.keyboard.press("Enter");
   await expect(
-    page.getByRole("heading", { name: "Project settings" }),
+    page.getByRole("dialog", { name: "Settings" }),
   ).toBeVisible();
+  await closeSettings(page);
   await page.keyboard.press("Meta+Shift+p");
   await expect(palette(page)).toBeVisible();
   await page.keyboard.type("new fragment");
@@ -127,10 +129,12 @@ test("rebinding in Settings > Shortcuts changes the chord the palette shows", as
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("tab", { name: "Shortcuts", exact: true }).click();
   const section = page.getByRole("region", { name: "Shortcuts" });
+  await section.getByRole("button", { name: "File", exact: true }).click();
   const row = section.locator('[data-shortcut="snapshot"]');
   await row.getByRole("button", { name: "Change" }).click();
   await page.keyboard.press("Meta+Shift+j");
   await expect(row.locator(".shortcut-chord")).toHaveText("⇧⌘J");
+  await page.keyboard.press("Escape"); // Settings is a dialog now: close it before using the page
   await page
     .getByRole("button", { name: "Manuscript", exact: true })
     .first()

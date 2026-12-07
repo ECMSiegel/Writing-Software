@@ -602,9 +602,7 @@ p {
 .sidebar [contenteditable="true"],
 .sidebar [contenteditable="true"] *,
 .sidebar [contenteditable="plaintext-only"],
-.sidebar [contenteditable="plaintext-only"] *,
-.sidebar .entry-preview,
-.sidebar .entry-preview * {
+.sidebar [contenteditable="plaintext-only"] * {
   -webkit-user-select: text;
   user-select: text;
 }
@@ -1202,7 +1200,7 @@ p {
 .versions {
   --edge: 0px;
   width: 290px;
-  padding: var(--space-5) var(--space-5);
+  padding: 0 var(--space-5) var(--space-5);
   border-left: 1px solid var(--line);
   background: var(--surface);
   overflow: auto;
@@ -1213,10 +1211,14 @@ p {
   justify-content: space-between;
 }
 .panel-heading h2 {
-  font:
-    var(--type-title) Futura,
-    sans-serif;
   margin: 0;
+}
+/* One heading style: the project title and the Research, Fragment library and Versions headings. */
+.project-switch,
+.panel-title {
+  font-size: var(--type-large);
+  font-weight: 600;
+  font-family: var(--ui-font);
 }
 .version-tabs {
   display: flex;
@@ -1595,25 +1597,9 @@ button[aria-pressed="true"],
 .sidebar-group:focus-within > .group-heading .group-actions {
   opacity: 1;
 }
-/* HS9 (owner approved): the "+" on Manuscript and custom top-level sections is always shown;
-   their view toggle stays hover/focus-revealed. */
+/* HS9 (owner approved): the "+" on Manuscript and custom top-level sections is always shown. */
 .sidebar-group[data-group-kind="manuscript"] > .group-heading .group-actions {
   opacity: 1;
-}
-.sidebar-group[data-group-kind="manuscript"]:not(:hover, :focus-within) > .group-heading .group-view-toggle {
-  opacity: 0;
-}
-/* The view toggle takes no room at rest (the label gets it); it stays focusable, and
-   takes its 24 px slot the instant the group is hovered or holds focus. No width motion. */
-.sidebar-groups .group-view-toggle {
-  width: 0;
-  min-width: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-.sidebar-groups .sidebar-group:is(:hover, :has(:focus-visible)) > .group-heading .group-view-toggle {
-  width: var(--slot);
-  pointer-events: auto;
 }
 .entry-list {
   max-height: none;
@@ -1629,10 +1615,6 @@ button[aria-pressed="true"],
 .entry-sublist {
   display: contents;
 }
-.cards-view .entry-unit {
-  display: grid;
-  gap: var(--space-2);
-}
 .entry-main {
   padding-block: 0;
   font-size: var(--type-small);
@@ -1644,59 +1626,6 @@ button[aria-pressed="true"],
 }
 .entry-row.selected::before {
   content: none;
-}
-.cards-view .entry-list {
-  display: grid;
-  gap: var(--space-2);
-  padding-inline: var(--edge);
-}
-.cards-view .entry-row {
-  border: 1px solid var(--line);
-  background: var(--paper);
-}
-.cards-view .entry-row.selected,
-.cards-view .entry-row[data-open] {
-  border-color: color-mix(in srgb, var(--muted) 55%, var(--line));
-  background: var(--paper);
-}
-.cards-view .entry-row {
-  min-width: 0;
-  max-width: 100%;
-}
-.cards-view .entry-main {
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  min-width: 0;
-  max-width: 100%;
-}
-/* A PDF child card steps in one --space-4 from its source card, so its label
-   sits one --space-4 past the source label. */
-.cards-view .entry-row[data-depth="1"] {
-  margin-left: var(--space-4);
-  max-width: calc(100% - var(--space-4));
-}
-.cards-view .entry-row[data-depth="1"] .entry-main {
-  padding-left: var(--space-3);
-}
-.cards-view .entry-main > span {
-  flex-basis: calc(100% - 25px);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.entry-preview {
-  font-size: var(--type-small);
-  line-height: 1.5;
-  color: var(--muted);
-  margin: 0;
-  width: 100%;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  font-weight: 400;
 }
 .sidebar-resize {
   position: absolute;
@@ -1716,25 +1645,6 @@ button[aria-pressed="true"],
   background: transparent;
   outline: var(--focus-ring);
   outline-offset: calc(var(--focus-offset) * -1);
-}
-@container (max-width: 240px) {
-  .cards-view .entry-preview {
-    -webkit-line-clamp: 2;
-  }
-}
-@container (min-width: 380px) {
-  .cards-view:not([data-group="research"]) .entry-list {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-/* Research cards are one-line rows in one column: no preview block, and the
-   normal one-line height (vertical padding --space-2, not --space-3). */
-.cards-view[data-group="research"] .entry-preview {
-  display: none;
-}
-.cards-view[data-group="research"] .entry-main {
-  padding-top: var(--space-2);
-  padding-bottom: var(--space-2);
 }
 .focus .sidebar-shell {
   display: none;
@@ -1855,57 +1765,16 @@ button[aria-pressed="true"],
     scroll-behavior: auto !important;
   }
 }
-.cards-view .entry-row {
-  flex-direction: column;
-  align-items: stretch;
-}
-/* An empty card (no synopsis, no draft status) hides its boxes at rest and on
-   hover; opening it or focusing inside it shows them. */
-.cards-view .entry-row[data-empty]:not([data-open]):not(:focus-within) .entry-details {
-  display: none;
-}
-/* The open-beside icon sits inside the card's top and right content edges. */
-.cards-view .entry-trail {
-  top: var(--space-2);
-  right: var(--space-3);
-  bottom: auto;
-}
-/* A research card is one line: its open-beside slot is centred in it. */
-.cards-view[data-group="research"] .entry-trail {
-  top: 0;
-  bottom: 0;
-}
-/* HS9: while a card's icons show, only its one-line title makes room for them (More and
-   open-beside), so the body text below never re-wraps and no card moves. The list row's
-   whole-button hover padding (~714) is undone in cards. */
-.cards-view .entry-row:has(.reorder):is(:hover, :focus-within) .entry-main {
-  padding-right: var(--space-3);
-}
-.cards-view .entry-row:has(.entry-more):is(:hover, :focus-within) .entry-main > span {
-  padding-right: calc(2 * var(--slot));
-}
-.entry-details {
-  padding: 0 var(--space-2) var(--space-2);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-.entry-details input,
-.entry-details .entry-status {
-  padding: var(--space-1);
-  font-size: var(--type-small);
-  width: 100%;
-  background: transparent;
-}
 .research-aside {
   flex: 0 0 auto;
   min-width: 0;
   border-left: 1px solid var(--line);
-  background: var(--paper);
+  background: var(--surface);
   overflow: auto;
-  padding: var(--space-4);
+  padding: 0 var(--space-4) var(--space-4);
 }
 .research-aside > header {
+  --edge: 0px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2000,17 +1869,6 @@ button[aria-pressed="true"],
   background: transparent;
   outline: var(--focus-ring);
   outline-offset: calc(var(--focus-offset) * -1);
-}
-
-/* Selected cards emphasize only the title; details stay regular weight. */
-.cards-view .entry-row:is(.selected, [data-open]) .entry-preview,
-.cards-view .entry-row:is(.selected, [data-open]) .entry-details {
-  font-weight: 400;
-}
-.entry-details .dropdown-button {
-  font-size: var(--type-small);
-  font-weight: 400;
-  padding: var(--space-1) var(--space-2);
 }
 
 /* Group titles carry a collapse chevron for list groups. */

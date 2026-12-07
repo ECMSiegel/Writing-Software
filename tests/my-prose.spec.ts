@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { closeSettings } from "./helpers/settings";
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -84,6 +85,7 @@ test("prose options and ignore lists persist and affect the project analysis", a
     reopenedSettings.locator('[data-setting="prose.projectIgnore"] input'),
   ).toHaveValue("swiftly");
 
+  await closeSettings(page);
   await page.locator(".sidebar .entry-main").first().click();
   const editor = page.getByRole("textbox", {
     name: "Writing editor",

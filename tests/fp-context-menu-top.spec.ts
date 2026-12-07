@@ -55,7 +55,13 @@ test("FP25c: a Projects-page row menu in a 420 px window stays inside the window
   await expect(page.locator(".project-row")).toHaveCount(6);
   const lib = page.locator("main.library");
   for (const scrolled of [false, true]) {
-    await lib.evaluate((el, s) => { el.scrollTop = s ? el.scrollHeight : 0; }, scrolled);
+    // Let a frame pass after the scroll: the browser fires the "scroll" event on the next frame, and a
+    // right-click inside that same frame opens the menu just before the event arrives, which closes it
+    // (ContextMenu closes on any scroll of its list). A person's scroll always lands before their click.
+    await lib.evaluate((el, s) => new Promise<void>((done) => {
+      el.scrollTop = s ? el.scrollHeight : 0;
+      requestAnimationFrame(() => requestAnimationFrame(() => done()));
+    }), scrolled);
     if (scrolled) expect(await lib.evaluate((el) => el.scrollTop), "the list scrolls").toBeGreaterThan(0);
     // The row whose middle is nearest the middle of the window.
     const at = await page.locator(".project-row .row-label").evaluateAll((els) => {

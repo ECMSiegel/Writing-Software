@@ -16,7 +16,7 @@ export function Trash({ onClose }: { onClose: () => void }) {
       setItems(await listTrash());
       setError("");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not load Trash.");
+      setError(reason instanceof Error ? reason.message : "Could not load Recently deleted.");
     } finally {
       setLoading(false);
     }
@@ -32,37 +32,40 @@ export function Trash({ onClose }: { onClose: () => void }) {
       window.dispatchEvent(new Event("personal-word:trash-changed"));
       await ctx.refreshLibrary();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "The Trash action failed.");
+      setError(reason instanceof Error ? reason.message : "That action failed.");
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <ModalFrame title="Trash" busy={busy} onCancel={onClose}>
+    <ModalFrame title="Recently deleted" size="medium" busy={busy} onCancel={onClose}>
       {error && <p className="trash-error" role="alert">{error}</p>}
       {loading ? (
-        <p role="status">Loading Trash…</p>
+        <p role="status">Loading Recently deleted…</p>
       ) : items.length === 0 ? (
-        <p className="trash-empty">Trash is empty.</p>
+        <p className="trash-empty">Nothing is in Recently deleted.</p>
       ) : (
-        <ul className="trash-items stack gap-4" aria-label="Deleted projects">
+        <div className="trash-items stack gap-0" role="list" aria-label="Deleted projects">
+          <div className="trash-item trash-head row gap-3" aria-hidden="true">
+            <span className="trash-name">Name</span>
+            <span className="trash-date">Deleted</span>
+            <span className="trash-words">Words</span>
+            <span className="trash-act" />
+            <span className="trash-act" />
+          </div>
           {items.map((item) => (
-            <li className="trash-item row" key={item.id}>
-              <div className="trash-item-info stack gap-1">
-                <span className="trash-item-title">{item.title}</span>
-                <span className="trash-item-meta">
-                  {item.deletedAt ? new Date(item.deletedAt).toLocaleDateString() : "Date not recorded"}
-                  {" -- "}{item.wordCount.toLocaleString()} {item.wordCount === 1 ? "word" : "words"}
-                </span>
-              </div>
-              <div className="trash-item-actions cluster gap-3">
-                <button type="button" disabled={busy} onClick={() => void act(item, restoreProject)}>Restore</button>
-                <button className="trash-delete" type="button" disabled={busy} onClick={() => void act(item, trashNow)}>Delete now</button>
-              </div>
-            </li>
+            <div className="trash-item row gap-3" role="listitem" key={item.id}>
+              <span className="trash-name trash-item-title">{item.title}</span>
+              <span className="trash-date trash-item-meta">
+                {item.deletedAt ? new Date(item.deletedAt).toLocaleDateString() : "Not recorded"}
+              </span>
+              <span className="trash-words trash-item-meta">{item.wordCount.toLocaleString()}</span>
+              <button className="trash-act" type="button" disabled={busy} onClick={() => void act(item, restoreProject)}>Restore</button>
+              <button className="trash-act trash-delete" type="button" disabled={busy} onClick={() => void act(item, trashNow)}>Delete now</button>
+            </div>
           ))}
-        </ul>
+        </div>
       )}
     </ModalFrame>
   );

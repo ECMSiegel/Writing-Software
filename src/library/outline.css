@@ -150,6 +150,17 @@
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
+/* A custom column reads from its left edge, so its values start where its header text starts. */
+.outline .outline-cell.col-prop {
+  text-align: start;
+}
+.outline .outline-heading[data-prop],
+.outline .outline-heading[data-prop] .outline-sort {
+  justify-content: flex-start;
+}
+.outline .outline-heading[data-prop] .outline-sort-arrow {
+  order: 1;
+}
 .outline .outline-cell.col-edited {
   color: var(--text);
 }
@@ -229,19 +240,19 @@
   color: var(--text);
   background: transparent;
   border: 0;
-  border-bottom: 1px solid var(--line);
   border-radius: 0;
+  padding: 0;
   font: inherit;
-  text-align: end;
+  text-align: start;
 }
 .outline .outline-property-input:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
 .outline .outline-property-date-input {
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: 0;
-  background: var(--paper);
+  background: transparent;
   font-family: var(--ui-font);
   font-size: var(--type-small);
   text-align: start;
@@ -254,12 +265,14 @@
   width: 100%;
 }
 .outline .outline-property-dropdown .dropdown-button {
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: 0;
-  background: var(--paper);
+  padding: 0;
+  background: transparent;
   font-family: var(--ui-font);
   font-size: var(--type-small);
-  text-align: end;
+  text-align: start;
+  justify-content: flex-start;
 }
 
 /* Narrow windows: no header; rows show Name and Edited only. */

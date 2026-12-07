@@ -171,3 +171,69 @@ test("date, choice, and Add-column controls are styled and keyboard-operable", a
     await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/add-column-${scheme}.png`) });
   }
 });
+
+test("FP35: a custom column's value starts where its header text starts, with no line under the cell", async ({
+  page,
+}, testInfo) => {
+  await seed(page);
+  await page.evaluate((key) => {
+    const lib = JSON.parse(localStorage.getItem(key)!);
+    lib.properties.push(
+      { id: "note", name: "Note", kind: "text" },
+      { id: "kw", name: "Keywords", kind: "tags" },
+    );
+    localStorage.setItem(key, JSON.stringify(lib));
+    localStorage.setItem(
+      "folio.workspace.library",
+      JSON.stringify({ columns: ["edited", "prop:note", "prop:kw", "prop:status", "prop:due"] }),
+    );
+  }, LIBRARY);
+  await page.reload();
+  await expect(page.locator(".project-row")).toHaveCount(3);
+
+  for (const id of ["note", "kw", "status", "due"]) {
+    const headX = await page
+      .locator(`.outline-heading[data-prop="${id}"] .outline-sort-label`)
+      .evaluate((el) => el.getBoundingClientRect().left);
+    const cells = page.locator(`.project-row .outline-cell[data-prop="${id}"]`);
+    expect(await cells.count()).toBe(3);
+    for (let i = 0; i < 3; i++) {
+      const x = await cells.nth(i).evaluate((cell) => {
+        const el = cell.querySelector<HTMLElement>("input, .dropdown-value")!;
+        const r = el.getBoundingClientRect();
+        if (el.tagName !== "INPUT") return r.left;
+        const s = getComputedStyle(el);
+        return r.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft);
+      });
+      expect(Math.abs(x - headX), `${id} row ${i}: value x ${x}, header x ${headX}`).toBeLessThanOrEqual(1);
+    }
+    const borders = await cells
+      .locator("input, .dropdown-button")
+      .evaluateAll((els) => els.map((el) => getComputedStyle(el).borderBottomWidth));
+    for (const b of borders) expect(b, `${id} cell border-bottom`).toBe("0px");
+  }
+  // FP35 repair: a choice cell's chevron follows its value at the button's own gap, not at the
+  // column's far end where it reads as part of the next column.
+  const choices = page.locator('.project-row .outline-cell[data-prop="status"] .dropdown-button');
+  for (let i = 0; i < 3; i++) {
+    const { gapPx, valueRight, chevronLeft } = await choices.nth(i).evaluate((button) => ({
+      gapPx: parseFloat(getComputedStyle(button).columnGap),
+      valueRight: button.querySelector(".dropdown-value")!.getBoundingClientRect().right,
+      chevronLeft: button.querySelector("svg")!.getBoundingClientRect().left,
+    }));
+    expect(
+      Math.abs(chevronLeft - valueRight - gapPx),
+      `status row ${i}: chevron x ${chevronLeft}, value end ${valueRight}, gap ${gapPx}`,
+    ).toBeLessThanOrEqual(1);
+  }
+  // The row's own line still spans the row.
+  const row = page.locator(".project-row").first();
+  expect(await row.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("1px");
+  for (const width of [900, 1280, 1600]) {
+    await page.setViewportSize({ width, height: 850 });
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.screenshot({ path: testInfo.outputPath(`fp35-columns-${width}-${scheme}.png`) });
+    }
+  }
+});

@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { closeSettings } from "./helpers/settings";
 
 // UI wave 5, E4 (docs/agent-work/2026-11-01-ui-wave-5/PLAN.md, Amendment 1): a
 // right-click, Shift+F10 or ContextMenu-key menu on sidebar rows and group
@@ -454,6 +455,7 @@ test("FP25: a long Dropdown stops at 320 px as drawn; a context menu does not", 
   expect(shown.scrolls, "the list is long enough to scroll").toBeGreaterThan(0);
   expect(shown.height).toBeLessThanOrEqual(320);
   await page.keyboard.press("Escape");
+  await closeSettings(page);
   const row = mainRow(page, "manuscript", (await rowTitles(page, "manuscript"))[0]);
   await rightClick(page, row);
   await expect(menu(page)).toBeVisible();
@@ -512,7 +514,10 @@ test.describe("floating sidebar", () => {
     await expect(page.locator(".sidebar-shell")).toHaveClass(/is-floating/);
     const borders = await bottomBorders(page);
     expect(borders.map((b) => b.group)).toEqual(["read", "comments", "history", "settings"]);
-    for (const b of borders) expect(b.width, b.group!).toBe("0px");
+    // FP38: the lines are drawn transparent (not removed) so each row keeps the docked row's y.
+    const colours = await page.locator(".sidebar-bottom-groups .sidebar-group").evaluateAll((els) =>
+      els.map((el) => getComputedStyle(el).borderTopColor));
+    for (const [i, colour] of colours.entries()) if (i > 0) expect(colour, borders[i].group!).toBe("rgba(0, 0, 0, 0)");
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/floating-no-dividers.png` });
     const at = await rightClick(page, heading(page, "manuscript"), 30);
     const box = await menuBox(page);

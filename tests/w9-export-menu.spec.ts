@@ -25,7 +25,7 @@ test("header has an Export menu next to Snapshot, in the planned order", async (
     /^Markdown$/,
     /^Markdown with images \(\.zip\)$/,
     /^Plain text$/,
-    /^Export settings\.\.\.$/,
+    /^Preview PDF$/,
     /^Complete project \(\.json\)$/,
   ]);
   await expect(menu(page).locator("hr, [role=separator]")).toHaveCount(1);
@@ -40,16 +40,6 @@ test("Plain text triggers one download named for the project", async ({ page }) 
   const download = await downloaded;
   expect(download.suggestedFilename()).toBe("Plain export.txt");
   await expect(menu(page)).toHaveCount(0);
-});
-
-test("Export settings shows Settings with the Export document section in view", async ({ page }) => {
-  await createProject(page, "Settings jump");
-  await exportButton(page).click();
-  await menu(page).getByRole("menuitem", { name: "Export settings..." }).click();
-  await expect(page.getByRole("heading", { name: "Project settings" })).toBeVisible();
-  const heading = page.getByRole("heading", { name: "Export document", exact: true });
-  await expect(heading).toBeVisible();
-  await expect(heading).toBeInViewport();
 });
 
 test("Cmd+Shift+E opens the menu with focus on the first item; keyboard works", async ({ page }) => {

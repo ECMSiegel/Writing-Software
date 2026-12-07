@@ -1,11 +1,10 @@
 import { FilePicker } from "./controls/FilePicker";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, FolderPlus, Search, Settings } from "lucide-react";
 import type { Summary } from "../model";
 import type { DamagedJournal } from "../save-queue";
 import { desktop } from "../storage";
 import { baseName, dropProblem, readDroppedPath } from "../import/dropImport";
-import { ModalFrame } from "../app/ProjectDialogs";
 import { DropTarget, type DropItem } from "./DropTarget";
 import { Popover, PopoverItem } from "./Popover";
 import { play } from "../motion";
@@ -85,8 +84,7 @@ export function ProjectLibrary({
   templates,
   dropEnabled,
   onDropError,
-  settings,
-  settingsRequest,
+  onOpenSettings,
   colours,
 }: {
   projects: Summary[];
@@ -112,9 +110,8 @@ export function ProjectLibrary({
   onSetAside: (id: string) => void;
   dropEnabled: boolean;
   onDropError: (message: string) => void;
-  settings?: ReactNode;
-  /** Raised each time Settings is asked for while no project is open (Cmd+comma, the palette). */
-  settingsRequest?: number;
+  /** The Settings popover is App's; this opens it. */
+  onOpenSettings?: () => void;
 }) {
   const appContext = useOptionalAppContext();
   const [prefs, setPrefs] = useState<LibraryPreferences>(() =>
@@ -132,14 +129,6 @@ export function ProjectLibrary({
   };
   const [creating, setCreating] = useState(false);
   const [searching, setSearching] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  // Opens only when the request changes after this page mounted: the page unmounts while a project
-  // is open, and an old request must not reopen Settings when it comes back.
-  const seenSettingsRequest = useRef(settingsRequest);
-  useEffect(() => {
-    if (settingsRequest !== seenSettingsRequest.current) setSettingsOpen(true);
-    seenSettingsRequest.current = settingsRequest;
-  }, [settingsRequest]);
   const [query, setQuery] = useState("");
   const [trashCount, setTrashCount] = useState<number | null>(null);
   const [peek, setPeek] = useState<{ projectId: string; anchor: DOMRect } | null>(null);
@@ -1063,13 +1052,13 @@ export function ProjectLibrary({
           >
             <FolderPlus size={16} />
           </button>
-          {settings && (
+          {onOpenSettings && (
             <button
               type="button"
               className="library-settings icon-grow slot"
               aria-label="Settings"
               title="Settings"
-              onClick={() => setSettingsOpen(true)}
+              onClick={onOpenSettings}
             >
               <Settings size={16} aria-hidden="true" />
             </button>
@@ -1185,7 +1174,7 @@ export function ProjectLibrary({
       {trashCount !== null && trashCount > 0 && (
         <div className="library-trash-row row">
           <button type="button" className="text-action" onClick={() => { if (appContext) runAction("projects.showTrash", appContext); }}>
-            Trash ({trashCount})
+            Recently deleted ({trashCount})
           </button>
         </div>
       )}
@@ -1264,13 +1253,6 @@ export function ProjectLibrary({
         accept=".txt,.md,.markdown,.zip,.docx,.html,.htm,text/plain,application/zip,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/html"
         onFiles={([file]) => { if (file) onImportWriting(file); }}
       >{() => null}</FilePicker>
-      {settingsOpen && settings && (
-        <ModalFrame title="Settings" size="medium" onCancel={() => setSettingsOpen(false)}>
-          <div className="project-settings library-settings-body">
-            {settings}
-          </div>
-        </ModalFrame>
-      )}
       <p className="storage-note">
         {desktop
           ? "Your writing stays on this Mac."

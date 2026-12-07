@@ -63,14 +63,6 @@ export const SURFACES: Surface[] = [
   },
   { name: "editor-sidebar", run: richProject },
   {
-    name: "sidebar-cards",
-    run: async (page) => {
-      await richProject(page);
-      await sidebar(page).locator('.sidebar-group[data-group="manuscript"] > .group-heading').hover();
-      await sidebar(page).getByRole("button", { name: "Show Manuscript cards" }).click();
-    },
-  },
-  {
     name: "heading-context-menu",
     run: async (page) => {
       await richProject(page);

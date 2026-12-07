@@ -131,38 +131,35 @@ test("Shift+Enter picks a range from the keyboard and Shift+Cmd+Enter toggles on
   await expect(third).toHaveAttribute("aria-selected", "true");
 });
 
-test("pointer picks in card view never expand a card or move the rows below", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await createProject(page, "Sidebar multi cards");
-  for (const title of ["Second section", "Third section", "Fourth section", "Fifth section"]) {
-    await addSection(page, title);
+test("the sidebar has no card view: no toggle under any heading, and a stored cards view opens as a list", async ({ page }) => {
+  // A project saved with the old per-project "cards" view must still open, as a list.
+  await page.addInitScript(() => {
+    const get = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key: string) {
+      if (key.startsWith("personal-word.views.")) return '{"manuscript":true,"fragments":true,"research":true}';
+      return get.call(this, key);
+    };
+  });
+  await createProject(page, "Sidebar no cards");
+  await addSection(page, "Second section");
+  await expect(page.locator(".sidebar-group.cards-view")).toHaveCount(0);
+  for (const heading of await page.locator(".sidebar-group > .group-heading").all()) {
+    await heading.hover();
+    await expect(heading.getByRole("button", { name: /^Show .* (cards|list)$/ })).toHaveCount(0);
   }
-  await row(page, "Opening").locator(".entry-main").click();
-  await page.locator('[data-group="manuscript"] .group-heading').hover();
-  await page.getByRole("button", { name: "Show Manuscript cards" }).click();
-  await page.mouse.move(900, 600);
-  const below = await row(page, "Fifth section").boundingBox();
-
-  const picks = ["Second section", "Third section", "Fourth section"];
-  for (const title of picks) {
-    await row(page, title).locator(".entry-main").click({ modifiers: ["Shift", "ControlOrMeta"] });
+  await expect(page.locator(".sidebar .entry-preview, .sidebar .entry-details")).toHaveCount(0);
+  await expect(page.locator('[data-group="manuscript"].list-view')).toHaveCount(1);
+  // FP37 screenshots: the list at three window widths, light and dark, with the 190 px sidebar.
+  await page.evaluate(() => localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ width: 190, pinned: true, hover: true })));
+  await page.reload();
+  for (const width of [900, 1280, 1600]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.mouse.move(width - 10, 700);
+      await page.locator(".sidebar").screenshot({ path: `node_modules/.cache/personal-word-beta/fp/FP37-shots/FP37-sidebar-${width}-${scheme}.png` });
+    }
   }
-
-  await expect(page.locator('[data-group="manuscript"] .entry-main[aria-selected="true"]')).toHaveCount(3);
-  expect(await row(page, "Fifth section").boundingBox()).toEqual(below);
-  for (const title of picks) await expect(row(page, title).locator(".entry-details")).toBeHidden();
-  const shots = process.env.MY_SHOTS;
-  if (shots) {
-    await page.mouse.move(900, 600);
-    await page.locator(".sidebar").screenshot({ path: `${shots}/cards-picked3-light.png` });
-    await page.emulateMedia({ colorScheme: "dark" });
-    await page.locator(".sidebar").screenshot({ path: `${shots}/cards-picked3-dark.png` });
-    await page.emulateMedia({ colorScheme: "light" });
-  }
-
-  // A keyboard user can still Tab onto a card and see its details.
-  await row(page, "Fourth section").locator(".entry-main").focus();
-  await expect(row(page, "Fourth section").locator(".entry-details")).toBeVisible();
 });
 
 test("right-clicking a picked row opens a menu that offers the plural delete, never an empty one", async ({ page }) => {

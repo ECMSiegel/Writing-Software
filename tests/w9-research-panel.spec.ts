@@ -47,10 +47,12 @@ test("an open source reads Source, Citation, More details, Used in", async ({ pa
     await expect(panel.getByRole("heading", { name, exact: true })).toHaveCount(1);
   }
 
-  // (b) Cite here is close to the top of the open source.
+  // (b) Cite here is close to the top of the open source. The bound was 700 at a 420 px panel; FP3B's line
+  // rail now takes a 24 px gutter (scrollspy.css, `.research-panel.has-rail`), so the Note preview wraps one
+  // more line (+19.5 px: 686 -> 706). 720 allows that one line and still fails on any further growth.
   const titleTop = (await page.locator(".source-title").first().boundingBox())!.y;
   const citeTop = (await page.getByRole("button", { name: "Cite here", exact: true }).boundingBox())!.y;
-  expect(citeTop - titleTop).toBeLessThan(700);
+  expect(citeTop - titleTop).toBeLessThan(720);
 
   // (c) More details is collapsed and holds the rest.
   const more = panel.locator("details.source-more");

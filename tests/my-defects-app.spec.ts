@@ -73,7 +73,7 @@ test("restoring a passage is not overwritten by an old editor typing during the 
   await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
   await openSnapshot(page, "Keep old passage");
   await typeDuringNextProjectSave(page, "ZZ");
-  await page.locator(".preview-dialog").getByRole("button", { name: "Restore paragraph from snapshot" }).click();
+  await page.locator(".version-pages").getByRole("button", { name: "Restore paragraph from snapshot" }).click();
   await expect(page.getByText("Restored with a checked safety snapshot")).toBeVisible();
   await expect(editor).toContainText("Old passage");
   await expect(editor).not.toContainText("New passage");

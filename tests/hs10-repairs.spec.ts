@@ -1,3 +1,4 @@
+import { openSettings } from "./helpers/settings";
 import { test, expect } from "@playwright/test";
 
 test.use({ viewport: { width: 1280, height: 800 } });
@@ -46,14 +47,14 @@ test("Page setup page numbers on a project without document settings keep the ed
   const before = await look();
   const exportLook = async () => {
     await page.locator(".export-menu-button").click();
-    await page.getByRole("menuitem", { name: "Export settings..." }).click();
-    const panel = page.locator(".settings-section", { hasText: "Export typeface" });
+    const panel = page.getByRole("menu", { name: "Export" });
     const out = {
-      typeface: await panel.getByRole("button", { name: "Export typeface" }).innerText(),
+      spacing: await panel.getByRole("button", { name: "Line spacing" }).innerText(),
       inputs: await panel.locator("input[type=number]").evaluateAll((els) =>
         els.map((e) => (e as HTMLInputElement).value),
       ),
     };
+    await page.keyboard.press("Escape");
     return out;
   };
   const exportBefore = await exportLook();
@@ -85,16 +86,15 @@ test("Page setup page numbers on a project without document settings keep the ed
   expect(await exportLook()).toEqual(exportBefore);
 });
 
-test("Export typeface option says what sans really is", async ({ page }) => {
+test("Document typeface option says what sans really is", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("HS10 label");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
-  await page.locator(".export-menu-button").click();
-  await page.getByRole("menuitem", { name: "Export settings..." }).click();
-  await page.getByRole("button", { name: "Export typeface" }).click();
+  const settings = await openSettings(page, "Writing");
+  await settings.getByRole("button", { name: "Document typeface", exact: true }).click();
   await expect(
     page.getByRole("option", { name: "Sans (Arial in Word, Noto Sans in PDF)" }),
   ).toBeVisible();

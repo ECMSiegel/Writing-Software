@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { closeSettings, openSettings } from "./helpers/settings";
 
 // MY55b: the footer items in Settings > Writing > Footer can be put in order, by drag or by keyboard.
 // The footer shows them in that order, and the order survives a reload.
@@ -12,12 +13,7 @@ const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).joi
 const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 
 async function openFooterSettings(page: Page) {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await expect(page.getByRole("tablist", { name: "Settings tabs" })).toBeVisible();
-  await page.getByRole("tab", { name: "Writing", exact: true }).click();
-}
-async function closeSettings(page: Page) {
-  await page.getByRole("button", { name: "Manuscript", exact: true }).click();
+  await openSettings(page, "Writing");
 }
 
 async function shot(page: Page, name: string) {
@@ -59,7 +55,7 @@ test("dragging a footer item in Settings changes the footer order", async ({ pag
   await page.mouse.up();
 
   await expect(footer).toHaveText(/2 min read\s*251 words/);
-  expect(await page.locator(".pane-footer > *").allInnerTexts()).toEqual(["2 min read", "251 words"]);
+  expect(await page.locator(".pane-footer > *").filter({ hasNotText: /page \d+ of \d+/i }).allInnerTexts()).toEqual(["2 min read", "251 words"]);
   await closeSettings(page);
   await expect(footer).toHaveText(/2 min read\s*251 words/);
   await shot(page, "footer-order");

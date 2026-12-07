@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { openProjectWithEntry } from "./layout-helpers";
+import { closeSettings } from "./helpers/settings";
 
 test.use({ viewport: { width: 1440, height: 900 } });
 const SHOTS = process.env.MY_SHOTS ? "my12-shots" : "";
@@ -28,6 +29,7 @@ test("toolbar settings reorder and hide groups, and a hidden group stays in the 
   await page.getByRole("tab", { name: "Writing", exact: true }).click();
   await expect(page.getByRole("region", { name: "Customise toolbar" }).locator("[data-toolbar-setting-group]").first())
     .toHaveAttribute("data-toolbar-setting-group", "font");
+  await closeSettings(page);
   await page.locator(".sidebar .entry-main").first().click();
 
   // A hidden group's action remains available through the command palette.

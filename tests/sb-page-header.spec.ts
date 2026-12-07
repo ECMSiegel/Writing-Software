@@ -12,10 +12,6 @@ test("Page header text fields have no personal-name placeholder", async ({ page 
   const setup = await openSetup(page);
   await expect(setup.getByRole("textbox", { name: "Page header text" })).not.toHaveAttribute("placeholder");
   await page.keyboard.press("Escape");
-
-  await page.locator(".topbar").getByRole("button", { name: "Export", exact: true }).click();
-  await page.getByRole("menu", { name: "Export" }).getByRole("menuitem", { name: "Export settings..." }).click();
-  await expect(page.getByRole("textbox", { name: "Page header text" })).not.toHaveAttribute("placeholder");
 });
 
 const editorOf = (page: Page) =>

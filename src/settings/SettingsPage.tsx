@@ -1,15 +1,11 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { Dropdown } from "../components/Dropdown";
 import { watchScrollFade } from "../components/scrollFade";
 import { Tabs } from "../components/Tabs";
 import { ModalFrame } from "../app/ProjectDialogs";
-import { ExportPanel } from "../export/ExportPanel";
 import { DEFAULT_FONT, setInterfaceFont } from "../fonts/registry";
 import type { Project } from "../model";
-import type { CitationCheckIssue } from "../research/citationCheck";
-import { changedSettings, exportSettings } from "../research/documentSettingsDefaults";
-import { pageLayoutFromExport } from "../page/margins";
 import type { WritingTemplate } from "../templates";
 import { TemplatePicker } from "../research/TemplatePicker";
 import type { ShortcutOverrides } from "../shortcuts/store";
@@ -30,15 +26,13 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "general", label: "General" },
   { id: "appearance", label: "Appearance" },
   { id: "writing", label: "Writing" },
-  { id: "page", label: "Page" },
-  { id: "sidebar", label: "Sidebar" },
   { id: "shortcuts", label: "Shortcuts" },
   { id: "goals", label: "Goals" },
   { id: "storage", label: "Storage" },
 ];
 /** Tabs whose own blocks need an open project: with no project (the Projects-page dialog) such a tab
  *  shows only if it has rows that reach every project. A new tab that is all project-only goes here. */
-const NEEDS_PROJECT = new Set<TabId>(["page", "goals", "writing"]);
+const NEEDS_PROJECT = new Set<TabId>(["goals", "writing"]);
 /** Declared in the list but not drawn as plain rows: they have their own block, or a decision still open with the owner.
  *  Focus mode and Prose check are toolbar states, like the rulers: showing them is the owner's call. */
 const NOT_ROWS = new Set([
@@ -57,13 +51,15 @@ const RESET_ALL_KEEPS = new Set(["look.custom", "general.interfaceFont", "prose.
 const EVERYTHING_KEEPS = new Set(["look.custom", "prose.ignore"]);
 /** Sent after the sidebar's stored width and pin change, so an open sidebar reads them again. */
 const SIDEBAR_PREFS_EVENT = "personal-word:sidebar-prefs-changed";
+/** Writing ends with this group; its rows sit under three small headings, in this order. */
+const THIS_DOCUMENT = "This document";
+const DOCUMENT_PARTS = ["Type", "Page numbers and notes", "Contents"];
 /** Blocks that are not plain rows, so a search can still send a person to them. */
 const BLOCKS: { label: string; tab: TabId; keywords: string[]; needsProject?: true }[] = [
   { label: "Theme", tab: "appearance", keywords: ["appearance", "light", "dark", "system", "palette", "color", "colour"] },
   { label: "Interface font", tab: "appearance", keywords: ["font", "typeface", "add font"] },
   { label: "Templates", tab: "writing", keywords: ["template", "new project"], needsProject: true },
-  { label: "Export document", tab: "page", keywords: ["export", "pdf", "docx", "margin", "footnotes", "typeface", "line spacing"] },
-  { label: "Bottom rows", tab: "sidebar", keywords: ["read", "comments", "history", "hide"], needsProject: true },
+  { label: "Bottom rows", tab: "appearance", keywords: ["read", "comments", "history", "hide"], needsProject: true },
   { label: "Keyboard shortcuts", tab: "shortcuts", keywords: ["keys", "chord", "keyboard"] },
   { label: "Goals", tab: "goals", keywords: ["word goal", "daily", "deadline"] },
   { label: "Storage location", tab: "storage", keywords: ["folder", "path", "where"] },
@@ -71,10 +67,15 @@ const BLOCKS: { label: string; tab: TabId; keywords: string[]; needsProject?: tr
 
 // The tab last opened lasts for the window session; openSettingsTab also moves an open page.
 let lastTab: TabId = "general";
+/** The heading to scroll into view once the chosen tab has drawn. */
+let landOn: string | null = null;
 const listeners = new Set<() => void>();
 /** Shows this tab the next time Settings is on screen (and now, if it is). */
-export function openSettingsTab(id: TabId): void {
-  lastTab = id;
+export function openSettingsTab(id: TabId | "page" | "sidebar"): void {
+  // The Page and Sidebar tabs are gone: a remembered or requested "page" lands on Writing > This document,
+  // "sidebar" on Appearance > Sidebar.
+  lastTab = id === "page" ? "writing" : id === "sidebar" ? "appearance" : id;
+  landOn = id === "page" ? THIS_DOCUMENT : id === "sidebar" ? "Sidebar" : null;
   listeners.forEach((l) => l());
 }
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
@@ -89,12 +90,28 @@ function byGroup(defs: SettingDef<unknown>[]): [string, SettingDef<unknown>[]][]
   for (const def of defs) out.set(def.group, [...(out.get(def.group) ?? []), def]);
   return [...out];
 }
-const rows = (defs: SettingDef<unknown>[]) => (
+const rows = (defs: SettingDef<unknown>[], extra?: ReactNode) => (
   <div className="settings-form stack gap-3">
     {defs.map((def) => (
       <SettingRow key={def.id} def={def} />
     ))}
+    {extra}
   </div>
+);
+/** "This document": the rows under their small headings. */
+const documentRows = (defs: SettingDef<unknown>[]) => (
+  <>
+    {DOCUMENT_PARTS.map((part) => {
+      const mine = defs.filter((def) => def.subgroup === part);
+      return mine.length ? (
+        <div className="stack gap-3" key={part}>
+          <div role="heading" aria-level={3} className="settings-subheading">{part}</div>
+          {rows(mine)}
+        </div>
+      ) : null;
+    })}
+    {rows(defs.filter((def) => !def.subgroup || !DOCUMENT_PARTS.includes(def.subgroup)))}
+  </>
 );
 
 // Settings, in the Settings destination of an open project and (with no project) in the
@@ -117,7 +134,6 @@ export default function SettingsPage({
   onChooseTemplate,
   onSaveTemplate,
   onDeleteTemplate,
-  onGoToCitation,
 }: {
   project: Project | null;
   mutate: (change: (p: Project) => Project) => void;
@@ -137,7 +153,6 @@ export default function SettingsPage({
   onChooseTemplate: (id: string) => void;
   onSaveTemplate: () => void;
   onDeleteTemplate: (id: string) => void;
-  onGoToCitation?: (issue: CitationCheckIssue) => void;
 }) {
   const [appearance, setAppearance] = useSetting(appearanceSetting);
   const asked = useSyncExternalStore(subscribe, () => lastTab, () => lastTab);
@@ -291,24 +306,6 @@ export default function SettingsPage({
     </section>
   ) : null;
 
-  const exportForm: ReactNode = project ? (
-    <ExportPanel
-      project={project}
-      onGoToCitation={onGoToCitation}
-      onSettingsChange={(documentSettings) =>
-        mutate((p) => ({
-          ...p,
-          documentSettings: {
-            ...p.documentSettings,
-            ...changedSettings(exportSettings(p.documentSettings), documentSettings),
-          },
-          // Margins are one set: the screen follows the export margins.
-          pageLayout: pageLayoutFromExport(p.pageLayout, documentSettings),
-        }))
-      }
-    />
-  ) : null;
-
   // After a tab's registered settings (grouped), the blocks only it has.
   const bespoke = (id: TabId): ReactNode => {
     switch (id) {
@@ -331,8 +328,6 @@ export default function SettingsPage({
             </section>
           </>
         );
-      case "appearance":
-        return <ThemeSettings appearance={appearance} onAppearance={setAppearance} />;
       case "writing":
         return project ? (
           <TemplatePicker
@@ -342,10 +337,6 @@ export default function SettingsPage({
             onDeleteCustom={onDeleteTemplate}
           />
         ) : null;
-      case "page":
-        return exportForm;
-      case "sidebar":
-        return sidebarRows;
       case "shortcuts":
         return (
           <section className="settings-section stack gap-4">
@@ -359,17 +350,29 @@ export default function SettingsPage({
     }
   };
 
-  const content = (id: TabId): ReactNode => (
-    <>
-      {byGroup(rowsOf(id, project)).map(([group, defs]) => (
-        <section className="settings-section stack gap-4" key={group}>
-          <h2>{group}</h2>
-          {rows(defs)}
-        </section>
-      ))}
-      {bespoke(id)}
-    </>
-  );
+  const content = (id: TabId): ReactNode => {
+    const groups = byGroup(rowsOf(id, project));
+    const section = ([group, defs]: [string, SettingDef<unknown>[]]) => (
+      <section className="settings-section stack gap-4" key={group}>
+        <h2>{group}</h2>
+        {group === THIS_DOCUMENT
+          ? documentRows(defs)
+          : rows(defs, group === "Look" ? <ThemeSettings appearance={appearance} onAppearance={setAppearance} /> : undefined)}
+      </section>
+    );
+    return (
+      <>
+        {groups.filter(([group]) => group !== THIS_DOCUMENT).map((entry) => (
+          <Fragment key={entry[0]}>
+            {section(entry)}
+            {id === "appearance" && entry[0] === "Sidebar" ? sidebarRows : null}
+          </Fragment>
+        ))}
+        {bespoke(id)}
+        {groups.filter(([group]) => group === THIS_DOCUMENT).map(section)}
+      </>
+    );
+  };
 
   const found = useMemo(() => {
     if (!needle) return null;
@@ -386,7 +389,6 @@ export default function SettingsPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [needle, project]);
 
-  const heading = project ? <h1>Project settings</h1> : null;
   const search = (
     <input
       type="search"
@@ -400,12 +402,21 @@ export default function SettingsPage({
   // The panel that scrolls (the chosen tab's, or the search results) fades at a cut edge.
   const panel = useRef<HTMLDivElement>(null);
   const results = useRef<HTMLDivElement>(null);
+  // A request for "page" or "sidebar" scrolls to its new heading once the tab has drawn.
+  useEffect(() => {
+    if (!landOn || needle) return;
+    const wanted = landOn;
+    const heading = [...(panel.current?.querySelectorAll<HTMLElement>("h2") ?? [])].find((h) => h.textContent === wanted);
+    if (!heading) return;
+    landOn = null;
+    heading.scrollIntoView({ block: "start" });
+  }, [asked, needle, tab, project]);
   useEffect(() => {
     const el = needle ? results.current : panel.current;
     return el ? watchScrollFade(el) : undefined;
   }, [needle, tab, project]);
   return (
-    <div className={`settings-page stack gap-4${project ? " project-settings" : ""}`}>
+    <div className="settings-page stack gap-4 project-settings">
       {askReset && (
         <ModalFrame title={RESET_LABELS.title} onCancel={() => setAskReset(false)}>
           <p className="dialog-body">{RESET_LABELS.body}</p>
@@ -415,7 +426,6 @@ export default function SettingsPage({
           </div>
         </ModalFrame>
       )}
-      {heading}
       {search}
       <Tabs
         tabs={tabs}

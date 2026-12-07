@@ -1,0 +1,27 @@
+/* Settings popover: a fixed height, so the tab strip and the X stay put while one tab's panel scrolls. */
+.modal-backdrop .dialog:has(.settings-dialog-body) {
+  display: flex;
+  flex-direction: column;
+  height: min(720px, calc(100vh - 80px));
+  max-width: calc(100vw - 40px);
+  overflow: hidden;
+}
+.settings-dialog-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  font-size: var(--type-body);
+  line-height: 1.5;
+  color: var(--text);
+}
+.settings-dialog-body > .settings-page {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+/* The page clips its scroller, and a focus ring on a control at the content edge needs room outside it:
+   the page reaches one --space-1 past the dialog's padding and takes it back as its own padding. */
+.settings-dialog-body > .settings-page.project-settings {
+  margin-inline: calc(-1 * var(--space-1));
+  padding-inline: var(--space-1);
+}

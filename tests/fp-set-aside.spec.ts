@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 
-// FP11: a project moved to the Trash keeps its "Moved to Trash" notice and its Undo. The closing tab
+// FP11: a project moved to the Trash keeps its "Moved to Recently deleted" notice and its Undo. The closing tab
 // must not try a backup of a project that is being set aside (natively that backup fails and its
 // error notice replaced the Undo). The preview's backup never fails, so the test watches the
 // "backup made" event: a set-aside project must make none; an ordinarily closed one still does.
@@ -24,7 +24,7 @@ async function setUp(page: Page, title: string) {
 
 const made = (page: Page) => page.evaluate(() => (window as unknown as { __madeBackups: number }).__madeBackups);
 
-test("Move to Trash keeps the notice and Undo, and makes no close backup", async ({ page }) => {
+test("Move to Recently deleted keeps the notice and Undo, and makes no close backup", async ({ page }) => {
   await setUp(page, "Set aside notice");
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   // Leaving the project can make the due backup; count only what trashing adds.
@@ -32,10 +32,10 @@ test("Move to Trash keeps the notice and Undo, and makes no close backup", async
   await page.evaluate(() => { (window as unknown as { __madeBackups: number }).__madeBackups = 0; });
   const row = page.locator(".project-row").filter({ has: page.getByRole("button", { name: "Set aside notice", exact: true }) });
   await row.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Move to Trash", exact: true }).click();
-  await expect(page.locator(".notice")).toContainText("Moved to Trash");
+  await page.getByRole("menuitem", { name: "Move to Recently deleted", exact: true }).click();
+  await expect(page.locator(".notice")).toContainText("Moved to Recently deleted");
   await page.waitForTimeout(2000);
-  await expect(page.locator(".notice")).toContainText("Moved to Trash");
+  await expect(page.locator(".notice")).toContainText("Moved to Recently deleted");
   await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   expect(await made(page)).toBe(0);
   await page.locator(".notice").getByRole("button", { name: "Undo", exact: true }).click();
@@ -70,8 +70,8 @@ test("a tab never opened, trashed and brought back with Undo, is still backed up
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   const row = page.locator(".project-row").filter({ has: page.getByRole("button", { name: "Never opened", exact: true }) });
   await row.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Move to Trash", exact: true }).click();
-  await expect(page.locator(".notice")).toContainText("Moved to Trash");
+  await page.getByRole("menuitem", { name: "Move to Recently deleted", exact: true }).click();
+  await expect(page.locator(".notice")).toContainText("Moved to Recently deleted");
   await page.locator(".notice").getByRole("button", { name: "Undo", exact: true }).click();
   await expect(row).toHaveCount(1);
   await page.evaluate(() => { (window as unknown as { __madeBackups: number }).__madeBackups = 0; });
@@ -84,4 +84,39 @@ test("a tab never opened, trashed and brought back with Undo, is still backed up
   await expect(page.locator(".project-tab.active")).toContainText("Opened last");
   await page.getByRole("button", { name: "Close Never opened" }).click();
   await expect.poll(() => made(page)).toBe(2);
+});
+
+test("Recently deleted: a 560 px popover whose Restore and Delete now columns line up", async ({ page }, testInfo) => {
+  for (const title of ["Gone one", "Gone two", "Gone three"]) {
+    await create(page, title);
+    await page.getByRole("button", { name: "Projects", exact: true }).click();
+    await page.getByRole("button", { name: `Delete project ${title}` }).click();
+  }
+  await page.getByRole("button", { name: /Recently deleted \(3\)/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Recently deleted" });
+  await expect(dialog).toBeVisible();
+  expect((await dialog.boundingBox())!.width).toBe(560);
+  const lefts = async (name: string) =>
+    dialog.getByRole("button", { name, exact: true }).evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().left)));
+  const restore = await lefts("Restore");
+  const now = await lefts("Delete now");
+  expect(restore).toHaveLength(3);
+  expect(new Set(restore).size).toBe(1);
+  expect(new Set(now).size).toBe(1);
+  const title = await dialog.locator("h2").evaluate((el) => {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    return Math.round(r.getBoundingClientRect().left);
+  });
+  const firstName = await dialog.locator(".trash-item:not(.trash-head) .trash-name").first().evaluate((el) => {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    return Math.round(r.getBoundingClientRect().left);
+  });
+  expect(firstName).toBe(title);
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.screenshot({ path: testInfo.outputPath(`recently-deleted-${scheme}.png`) });
+  }
+  await expect(dialog.getByText("Trash", { exact: false })).toHaveCount(0);
 });

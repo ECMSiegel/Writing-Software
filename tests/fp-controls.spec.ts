@@ -32,7 +32,7 @@ test("the Load and Add buttons in the Projects-page Settings open the file choos
   await openDialogSettings(page);
   const dialog = page.getByRole("dialog", { name: "Settings" });
   const cases: [string, string][] = [
-    ["General", "Load a setup..."],
+    ["General", "Load..."],
     ["Appearance", "Add font..."],
     ["Appearance", "Load a look..."],
     ["Shortcuts", "Load key set..."],

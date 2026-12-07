@@ -26,6 +26,8 @@ export type ActionDef = {
   yieldsKey?: boolean;
   /** List it in Settings > Shortcuts as a read-only row although its key is fixed (page break was always shown there). */
   listFixed?: boolean;
+  /** Not drawn in Settings > Shortcuts (it has no key of its own); a saved key on it still works. */
+  hideFromShortcuts?: boolean;
   run: (ctx: AppContext, target?: { id: string }) => void | Promise<void>;
   /** Target actions are disabled on global surfaces until a row supplies its target. */
   enabled?: (ctx: AppContext, target?: { id: string }) => boolean;

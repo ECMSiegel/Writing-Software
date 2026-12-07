@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
+import { closeSettings } from "./helpers/settings";
 
 // README screenshots (board task T318). Only runs with README_SHOTS=1:
 //   README_SHOTS=1 PLAYWRIGHT_PORT=<port> npx playwright test tests/readme-shots.spec.ts --output test-results/T318
@@ -269,6 +270,7 @@ test.describe("README screenshots", () => {
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await expect(page.locator(".project-settings .settings-nav")).toBeVisible();
     await shot(page, "customise-light");
+    await closeSettings(page);
 
     // The Projects library.
     await page.getByRole("button", { name: "Projects", exact: true }).click();

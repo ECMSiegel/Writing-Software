@@ -3,7 +3,7 @@ import "./registry";
 import { SETTINGS_MAP_KEY, readSetting, resetSetting, useStorage, writeSetting } from "./store";
 import { launch } from "./defs/launch";
 import { focusHideToolbar as hideToolbarSetting } from "./defs/focus";
-import { SETUP_NOTICE_EVENT, announce, exportSetup, importSetup, loadSetup, makeUndo, type SetupNotice } from "./setupFile";
+import { exportSetup, importSetup, loadSetup, makeUndo } from "./setupFile";
 import { customLooks, saveCustomLook } from "../looks/looks";
 import { exportLookFile, loadLookFile, readLookFile } from "../looks/lookFile";
 import { getShortcutOverrides, setShortcutOverrides } from "../shortcuts/store";
@@ -290,22 +290,6 @@ describe("undo a setup load", () => {
     writeSetting(lookId, "mine-old");
     expect(importSetup(file({ settings: { "look.id": "ghost" } }))).toMatchObject({ ok: true });
     expect(readSetting(lookId)).toBe("default");
-  });
-});
-
-describe("the Undo notice event", () => {
-  it("carries the text and the undo; handled when a listener takes it", () => {
-    const target = new EventTarget();
-    let got: SetupNotice | undefined;
-    target.addEventListener(SETUP_NOTICE_EVENT, (e) => { got = (e as CustomEvent<SetupNotice>).detail; e.preventDefault(); });
-    const run = () => {};
-    expect(announce(target, { text: "Setup loaded.", action: { label: "Undo", run } })).toBe(true);
-    expect(got?.text).toBe("Setup loaded.");
-    expect(got?.action?.label).toBe("Undo");
-    expect(got?.action?.run).toBe(run);
-  });
-  it("is not handled when nothing listens (the block then shows its own Undo button)", () => {
-    expect(announce(new EventTarget(), { text: "x" })).toBe(false);
   });
 });
 

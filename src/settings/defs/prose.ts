@@ -81,6 +81,7 @@ function WordListField({
     ]);
   return createElement("input", {
     type: "text",
+    className: "settings-wide",
     "aria-label": label,
     value: draft,
     placeholder: "Words, comma separated",

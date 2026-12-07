@@ -1,9 +1,7 @@
-import { ArrowLeft, History, Plus, X } from "lucide-react";
+import { History, Plus, X } from "lucide-react";
 import type { Entry, Project, Version } from "../model";
-import { RevisionComparison } from "../organization/RevisionComparison";
 import type { RestorePatch } from "../organization/revisionDiff";
 import { TimeSlider } from "./TimeSlider";
-import { scrollFadeRef } from "../components/scrollFade";
 
 type Props = {
   project: Project | null;
@@ -20,7 +18,7 @@ type Props = {
   onRestoreVersion: () => void;
   loadVersion: (v: Version) => Promise<Project>;
   onRestoreLoaded: (state: Project, name: string) => void;
-  onCompareLoaded: (state: Project, name: string) => void;
+  onCompareLoaded: (state: Project, name: string, createdAt: string) => void;
 };
 
 /** The Versions side panel (snapshots and recovery history). */
@@ -28,8 +26,8 @@ export function HistoryAside({ versions, history, onShow, onClose, onSnapshot, o
   if (!versions) return null;
   return (
     <aside className="versions stack gap-4">
-      <div className="panel-heading">
-        <h2>Versions</h2>
+      <div className="panel-heading bar">
+        <h2 className="panel-title">Versions</h2>
         <button aria-label="Close versions" onClick={onClose}>
           <X size={16} />
         </button>
@@ -70,41 +68,5 @@ export function HistoryAside({ versions, history, onShow, onClose, onSnapshot, o
         ))}
       </div>
     </aside>
-  );
-}
-
-/** The read-only version dialog: compare, restore a passage, or restore the whole version. */
-export function HistoryPreview({ project, preview, previewName, onClosePreview, onRestoreEntry, onRestoreVersion }: Props) {
-  if (!preview) return null;
-  return (
-    <div className="modal-backdrop">
-      <div className="preview-dialog stack gap-4">
-        <div className="panel-heading">
-          <button onClick={onClosePreview}>
-            <ArrowLeft size={16} /> Back
-          </button>
-          <span>READ-ONLY VERSION</span>
-        </div>
-        <h2>{previewName}</h2>
-        <p>Restoring keeps a safety snapshot of your current writing.</p>
-        <div className="preview-content" ref={scrollFadeRef}>
-          {project && <RevisionComparison before={preview} current={project} onRestore={onRestoreEntry} />}
-          {[
-            ...preview.order.map((id) => preview.entries.find((e) => e.id === id)!),
-            ...preview.entries.filter((e) => e.kind === "fragment"),
-          ].map((e) => (
-            <section key={e.id} id={"read-" + e.id}>
-              <h3>
-                {e.title} {e.kind === "fragment" && <small>-- Fragment</small>}
-              </h3>
-              <div className="read-prose">{e.text}</div>
-            </section>
-          ))}
-        </div>
-        <button className="primary" onClick={onRestoreVersion}>
-          Restore this version
-        </button>
-      </div>
-    </div>
   );
 }

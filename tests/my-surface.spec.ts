@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create, setPageView } from "./pages-helpers";
+import { closeSettings as closeSettingsDialog, openSettings } from "./helpers/settings";
 
-// MY56: caret colour and blink, selection colour and the current-line tint are app settings (Writing tab,
+// MY56: caret colour and blink, selection colour and the current-line tint are app settings (Appearance tab,
 // group "Caret and selection"). Defaults leave the page as it was.
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -48,21 +49,19 @@ test("caret colour, selection colour, current line and blink follow their settin
 
 // Settings > tab name, then the choice in the named dropdown (or the tick box / colour row by label).
 async function openSettingsTab(page: Page, tab: string) {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  const tabs = page.getByRole("tablist", { name: "Settings tabs" });
-  await expect(tabs).toBeVisible();
-  await tabs.getByRole("tab", { name: tab, exact: true }).click();
+  if (await page.getByRole("dialog", { name: "Settings" }).count()) await page.getByRole("tab", { name: tab, exact: true }).click();
+  else await openSettings(page, tab);
   return page;
 }
 
-// Escape only closes a picker. Settings is a page, so the writer comes back when Manuscript is chosen again.
+// Escape only closes a picker; the X closes Settings.
 async function closeSettings(page: Page) {
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Manuscript", exact: true }).first().click();
+  if (await page.getByRole("dialog", { name: "Settings" }).count()) await closeSettingsDialog(page);
   await expect(page.locator(".editor-viewport")).toBeVisible();
 }
 async function pickParagraphLook(page: Page, option: string) {
-  const dialog = await openSettingsTab(page, "Page");
+  const dialog = await openSettingsTab(page, "Writing");
   await dialog.getByRole("button", { name: "Paragraph look" }).click();
   await page.getByRole("option", { name: option, exact: true }).click();
   await closeSettings(page);
@@ -70,7 +69,7 @@ async function pickParagraphLook(page: Page, option: string) {
 
 // A serif on-screen typeface too, so the document font is not the interface font (a new project's is).
 async function pickLineLength(page: Page, option: string) {
-  const dialog = await openSettingsTab(page, "Page");
+  const dialog = await openSettingsTab(page, "Writing");
   await dialog.getByRole("button", { name: "Line length", exact: true }).click();
   await page.getByRole("option", { name: option, exact: true }).click();
   await dialog.getByRole("button", { name: "On-screen typeface", exact: true }).click();
@@ -101,7 +100,7 @@ const storedPageLayout = (page: Page) =>
 test("line length sets the continuous column width, and the paper follows it", async ({ page }) => {
   const editor = await start(page, "Surface line length");
   await setPageView(page, false);
-  const dialog = await openSettingsTab(page, "Page");
+  const dialog = await openSettingsTab(page, "Writing");
   await dialog.getByRole("button", { name: "Line length", exact: true }).click();
   await page.getByRole("option", { name: "50 characters", exact: true }).click();
   await closeSettings(page);
@@ -127,7 +126,7 @@ test("line length 110 widens the continuous column past the page width", async (
   await start(page, "Surface line wide");
   await setPageView(page, false);
   const before = await page.locator(".editor-paper").evaluate((el) => el.getBoundingClientRect().width);
-  const dialog = await openSettingsTab(page, "Page");
+  const dialog = await openSettingsTab(page, "Writing");
   await dialog.getByRole("button", { name: "Line length", exact: true }).click();
   await page.getByRole("option", { name: "110 characters", exact: true }).click();
   await closeSettings(page);
@@ -149,7 +148,7 @@ test("line length pick stores a value on a project with no page layout", async (
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
   expect(await storedPageLayout(page)).toBeUndefined();
-  const dialog = await openSettingsTab(page, "Page");
+  const dialog = await openSettingsTab(page, "Writing");
   await dialog.getByRole("button", { name: "Line length", exact: true }).click();
   await page.getByRole("option", { name: "50 characters", exact: true }).click();
   await closeSettings(page);
@@ -159,7 +158,7 @@ test("line length pick stores a value on a project with no page layout", async (
 
 test("paragraph look 'Space between paragraphs' spaces paragraphs by one font size and leaves list items alone", async ({ page }) => {
   const editor = await start(page, "Surface space look");
-  const dialog = await openSettingsTab(page, "Page");
+  const dialog = await openSettingsTab(page, "Writing");
   await dialog.getByRole("button", { name: "Paragraph look" }).click();
   await page.getByRole("option", { name: "Space between paragraphs", exact: true }).click();
   await closeSettings(page);
@@ -240,7 +239,7 @@ test("with line length 110 the ruler numbers use the interface font and the tick
 
 test("hyphenate words switches on hyphens: auto in the editor", async ({ page }) => {
   const editor = await start(page, "Surface hyphenate");
-  const dialog = await openSettingsTab(page, "Page");
+  const dialog = await openSettingsTab(page, "Writing");
   await dialog.getByRole("checkbox", { name: "Hyphenate words" }).check();
   await closeSettings(page);
   await expect(page.locator(".editor-viewport")).toHaveClass(/hyphenate-on/);
@@ -249,8 +248,13 @@ test("hyphenate words switches on hyphens: auto in the editor", async ({ page })
 
 test("selected text is painted in the selection colour with readable text", async ({ page }) => {
   const editor = await start(page, "Surface selection paint");
-  const dialog = await openSettingsTab(page, "Writing");
-  await dialog.getByLabel("Selection colour").fill("#222222");
+  const dialog = await openSettingsTab(page, "Appearance");
+  await dialog.getByRole("button", { name: "Selection colour", exact: true }).click();
+  await page.getByRole("option", { name: "Custom", exact: true }).click();
+  await dialog.getByLabel("Selection colour custom colour value").evaluate((el) => {
+    (el as HTMLInputElement).value = "#222222";
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  });
   await closeSettings(page);
   await editor.click();
   await page.keyboard.press("Control+a");
@@ -262,11 +266,16 @@ test("selected text is painted in the selection colour with readable text", asyn
   expect(style.color).toBe("rgb(255, 255, 255)");
 });
 
-test("a colour row at its default shows the colour in use, not black", async ({ page }) => {
+test("a colour row at its default says Default; choosing Custom starts from the colour in use, not black", async ({ page }) => {
   await start(page, "Surface swatch");
-  const dialog = await openSettingsTab(page, "Writing");
-  await expect(dialog.getByLabel("Caret colour")).not.toHaveValue("#000000");
-  await expect(dialog.getByLabel("Selection colour")).not.toHaveValue("#000000");
+  const dialog = await openSettingsTab(page, "Appearance");
+  for (const name of ["Caret colour", "Selection colour"]) {
+    const row = dialog.getByRole("button", { name, exact: true });
+    await expect(row).toContainText("Default");
+    await row.click();
+    await page.getByRole("option", { name: "Custom", exact: true }).click();
+    await expect(dialog.getByLabel(`${name} custom colour value`)).not.toHaveValue("#000000");
+  }
 });
 
 // Ruler shots at line length 50 and 110, continuous view, light and dark (MY_SHOTS).
@@ -299,10 +308,10 @@ for (const scheme of ["light", "dark"] as const) {
     const editor = await start(page, `Surface shots ${scheme}`);
     await editor.click();
     await page.screenshot({ path: `${process.env.MY_SHOTS}/T408-${scheme}.png` });
-    const dialog = await openSettingsTab(page, "Writing");
-    await dialog.getByLabel("Caret colour").waitFor();
+    const dialog = await openSettingsTab(page, "Appearance");
+    await dialog.getByRole("button", { name: "Caret colour", exact: true }).waitFor();
     await page.screenshot({ path: `${process.env.MY_SHOTS}/T408-settings-writing-${scheme}.png` });
-    await openSettingsTab(page, "Page");
+    await openSettingsTab(page, "Writing");
     await page.getByRole("button", { name: "Line length", exact: true }).waitFor();
     await page.screenshot({ path: `${process.env.MY_SHOTS}/T408-settings-page-${scheme}.png` });
   });

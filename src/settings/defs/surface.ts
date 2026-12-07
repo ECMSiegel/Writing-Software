@@ -1,3 +1,5 @@
+import { createElement } from "react";
+import { ColourField } from "../../components/controls/ColourField";
 import { defaultPageLayout } from "../../editor/formatting";
 import { defineSetting, parseBool } from "../store";
 
@@ -5,17 +7,21 @@ const HEX = /^#[0-9a-f]{6}$/i;
 // "" means the colour the system or the editor already uses (today).
 const colourParse = (raw: unknown) => (typeof raw === "string" && (raw === "" || HEX.test(raw)) ? raw : undefined);
 
+/** A colour row: Default or a custom colour with its small swatch. Stored as "" for the colour already in use. */
+const colourControl = (label: string, token: string, value: unknown, set: (v: unknown) => void) =>
+  createElement(ColourField, { value: value ? String(value) : "default", set: (v) => set(v === "default" ? "" : v), label, token });
+
 export const caretColour = defineSetting<string>({
   id: "caret.colour",
   reach: "app",
   default: "",
   parse: colourParse,
   label: "Caret colour",
-  tab: "writing",
+  tab: "appearance",
   group: "Caret and selection",
   order: 10,
   keywords: ["caret", "cursor", "insertion point", "colour", "color"],
-  control: { kind: "colour" },
+  control: { kind: "custom", render: ({ value, set }) => colourControl("Caret colour", "--text", value, set) },
 });
 
 export const caretBlink = defineSetting<boolean>({
@@ -24,7 +30,7 @@ export const caretBlink = defineSetting<boolean>({
   default: true,
   parse: parseBool,
   label: "Blinking caret",
-  tab: "writing",
+  tab: "appearance",
   group: "Caret and selection",
   order: 20,
   keywords: ["caret", "cursor", "blink", "flash"],
@@ -37,11 +43,11 @@ export const selectionColour = defineSetting<string>({
   default: "",
   parse: colourParse,
   label: "Selection colour",
-  tab: "writing",
+  tab: "appearance",
   group: "Caret and selection",
   order: 30,
   keywords: ["selection", "highlight", "colour", "color"],
-  control: { kind: "colour" },
+  control: { kind: "custom", render: ({ value, set }) => colourControl("Selection colour", "--selection", value, set) },
 });
 
 export const currentLineSetting = defineSetting<boolean>({
@@ -50,7 +56,7 @@ export const currentLineSetting = defineSetting<boolean>({
   default: false,
   parse: parseBool,
   label: "Tint the current line",
-  tab: "writing",
+  tab: "appearance",
   group: "Caret and selection",
   order: 40,
   keywords: ["current line", "paragraph", "highlight", "caret"],
@@ -68,9 +74,10 @@ export const lineLength = defineSetting<LineChoice>({
   default: "today",
   parse: (raw) => (raw === "today" || (typeof raw === "string" && (LINE_CHOICES as readonly string[]).includes(raw)) ? (raw as LineChoice) : undefined),
   label: "Line length",
-  tab: "page",
-  group: "Continuous view",
-  order: 10,
+  tab: "writing",
+  group: "This document",
+  subgroup: "Type",
+  order: 30,
   keywords: ["line length", "column", "width", "characters", "measure", "continuous"],
   control: {
     kind: "choice",

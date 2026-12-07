@@ -11,7 +11,7 @@ export type TrashSteps = {
 
 export async function trashInOrder(id: string, steps: TrashSteps): Promise<boolean> {
   await steps.flush();
-  await steps.snapshot(id, "Before moving to Trash");
+  await steps.snapshot(id, "Before moving to Recently deleted");
   const dateRecorded = await steps.setAside(id);
   steps.afterSetAside();
   return dateRecorded;

@@ -72,18 +72,9 @@ test("standalone icon children magnify on hover and keyboard focus without movin
     .toBe("matrix(1.25, 0, 0, 1.25, 0, 0)");
   expect(await listOpenBeside.boundingBox()).toEqual(listBoxBefore);
 
-  await page.getByRole("button", { name: "Show Manuscript cards" }).click();
-  const cardOpenBeside = page.getByRole("button", { name: "Open Two beside" });
-  const cardBoxBefore = await cardOpenBeside.boundingBox();
-  await cardOpenBeside.hover();
-  await expect.poll(() => cardOpenBeside.locator(":scope > svg").evaluate((el) => getComputedStyle(el).transform))
-    .toBe("matrix(1.25, 0, 0, 1.25, 0, 0)");
-  expect(await cardOpenBeside.boundingBox()).toEqual(cardBoxBefore);
-
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const { button, child } of [
     { button: listOpenBeside, child: "svg" },
-    { button: cardOpenBeside, child: "svg" },
   ]) {
     await button.hover();
     await expect.poll(() => button.locator(`:scope > ${child}`).evaluate((el) => getComputedStyle(el).transform))

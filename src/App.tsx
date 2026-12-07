@@ -103,7 +103,8 @@ import {
 } from "./undo/stack";
 import { OverlayHost } from "./app/OverlayHost";
 import { CommandPalette, type PaletteCommand } from "./components/CommandPalette";
-import { footnoteText } from "./research/citations";
+import { footnoteParts, footnoteText } from "./research/citations";
+import { NotePeekHost, type PeekNote } from "./research/NotePeek.tsx";
 import { resolveCitationContext, type SectionReferences } from "./research/noteForms";
 import { positionAfterOuterQuote } from "./editor/insertQuote";
 import { buildQuoteInsertion, createCommentAnchor, migrateLegacyCommentAnchor, resolveCommentAnchor, withCommentRevisions } from "./editor/commentAnchors";
@@ -122,7 +123,8 @@ import { writingTemplates, type WritingTemplate } from "./templates";
 import { ExportMenu } from "./export/ExportMenu";
 import { CommentsPanel } from "./organization/CommentsPanel";
 import { FragmentLibrary } from "./organization/FragmentLibrary";
-import { HistoryAside, HistoryPreview } from "./history/HistoryPanel";
+import { HistoryAside } from "./history/HistoryPanel";
+import { VersionPages } from "./history/VersionPages";
 import type { ManuscriptPreview } from "./import/manuscript";
 import { ImportPreview, ImportBusy, type ImportDraft } from "./import/ImportPreview";
 import { previewWriting } from "./import/docxImport";
@@ -139,6 +141,7 @@ import { createPendingAsset } from "./assets/assets";
 import type { PendingAsset } from "./assets/types";
 import { createProjectArchive, readProjectArchive } from "./projectArchive";
 import SettingsPage, { openSettingsTab } from "./settings/SettingsPage";
+import { SettingsDialog } from "./settings/SettingsDialog";
 import { bindProject, readSetting, useSetting } from "./settings/store";
 import { appearance as appearanceSetting } from "./settings/defs/appearance";
 import { launch as launchSetting } from "./settings/defs/launch";
@@ -287,11 +290,9 @@ export default function App() {
   const cardBox = useRef<HTMLDivElement>(null);
   const opening = useRef(false);
   const [readyForLinks, setReadyForLinks] = useState(false);
-  const [librarySettingsRequest, setLibrarySettingsRequest] = useState(0);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const editorRef = useRef<Editor | null>(null);
   const pendingJump = useRef<string | null>(null);
-  /** Settings section to scroll to once the Settings page has rendered ("Export settings..."). */
-  const pendingSettingsSection = useRef<string | null>(null);
   // "Go to" from the Research panel: the marker to select once its entry's editor mounts.
   const pendingFootnote = useRef<string | null>(null);
   const pendingContentChange = useRef<{
@@ -411,20 +412,6 @@ export default function App() {
   useEffect(() => {
     writeTabs(tabs);
   }, [tabs]);
-  // "Export settings...": once the Settings page has drawn, land on the wanted section (instant scroll).
-  const landOnSettingsSection = () => {
-    const wanted = pendingSettingsSection.current;
-    if (!wanted) return false;
-    const section = document.querySelector<HTMLElement>(`section[aria-label="${wanted}"]`);
-    if (!section) return false;
-    pendingSettingsSection.current = null;
-    section.scrollIntoView({ block: "start" });
-    section.querySelector<HTMLElement>("button, input, select, textarea, [tabindex]")?.focus({ preventScroll: true });
-    return true;
-  };
-  useEffect(() => {
-    landOnSettingsSection();
-  });
   useEffect(() => {
     writeTemplates(customTemplates);
   }, [customTemplates]);
@@ -612,17 +599,6 @@ export default function App() {
     if (!action) undoNoticeRevision.current = null;
     setNoticeState(text ? { text, action } : null);
   };
-  // T365: "Load a setup" in Settings shows its Undo in the app's notice.
-  useEffect(() => {
-    const show = (e: Event) => {
-      const { text, action } = (e as CustomEvent<{ text: string; action?: NoticeAction }>).detail;
-      undoNoticeRevision.current = null;
-      setNotice(text, action && { label: action.label, run: () => { setNotice(""); action.run(); } });
-      e.preventDefault();
-    };
-    window.addEventListener("personal-word:setup-notice", show);
-    return () => window.removeEventListener("personal-word:setup-notice", show);
-  }, []);
   const [nameDialog, setNameDialog] = useState<NameDialog | null>(null);
   const [query, setQuery] = useState("");
   const [versions, setVersions] = useState<Version[] | null>(null);
@@ -632,6 +608,7 @@ export default function App() {
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [paletteAnimate, setPaletteAnimate] = useState(false);
   const [previewName, setPreviewName] = useState("");
+  const [previewAt, setPreviewAt] = useState<string | undefined>(); // the shown version's own date (names repeat)
   const [path, setPath] = useState("");
   const [busy, setBusy] = useState(false);
   const [queue] = useState(
@@ -848,7 +825,7 @@ export default function App() {
               ? location.active
               : (p.order[0] ?? p.entries[0]?.id ?? "")),
       );
-      setDestination(linkedSection ? "manuscript" : (location?.destination ?? "manuscript"));
+      setDestination(linkedSection || location?.destination === "settings" ? "manuscript" : (location?.destination ?? "manuscript"));
       setTabs((tabs) =>
         tabs.some((t) => t.id === p.id)
           ? tabs.map((t) => (t.id === p.id ? { id: p.id, title: p.title } : t))
@@ -1250,6 +1227,7 @@ export default function App() {
       if (opened !== split) changeSplit(opened);
       next = opened ? activeOf(opened) : active;
     } else openEntry(id);
+    setPreview(null); // choosing a section leaves a version's pages, as Back does
     setDestination(
       current.current?.entries.find((e) => e.id === next)?.kind === "fragment"
         ? "fragment-editor"
@@ -1315,7 +1293,6 @@ export default function App() {
   const writing =
     !!item &&
     mode !== "read" &&
-    destination !== "settings" &&
     destination !== "comments" &&
     destination !== "bibliography";
   const asideResizer = (
@@ -1414,7 +1391,7 @@ export default function App() {
     try {
       const dated = await setAsideOne(id);
       await refreshLibrary();
-      setNotice(dated ? "Moved to Trash" : "Moved to Trash, but the deletion date could not be saved.", {
+      setNotice(dated ? "Moved to Recently deleted" : "Moved to Recently deleted, but the deletion date could not be saved.", {
         label: "Undo",
         run: async () => {
           setNotice("");
@@ -2213,6 +2190,12 @@ export default function App() {
       return { ...p, goals: Object.keys(next).length ? next : undefined };
     });
   };
+  // The note a footnote number shows when the pointer rests on it: the same words the citation card and the exports print.
+  const peekNote: PeekNote = (id) => {
+    const note = project?.research?.footnotes.find((n) => n.id === id);
+    const number = footnoteNumbers[id];
+    return note && number ? { number, parts: footnoteParts(note, project!.research!, citationContext[id]?.form, citationContext[id]?.locator) } : null;
+  };
   // `pane` is set for a writer inside the split: its place from the left and how many panes there are.
   const renderWriter = (entry: Entry, pane?: { index: number; count: number }) => {
     const mountEpoch = editorEpoch;
@@ -2230,6 +2213,7 @@ export default function App() {
         documentSettings={project.documentSettings}
         templateId={project.templateId}
         footnoteNumbers={footnoteNumbers}
+        peekNote={peekNote}
         footnotes={(project.research?.footnotes ?? [])
           .filter((n) => footnoteNumbers[n.id])
           .map((n) => ({
@@ -2548,7 +2532,9 @@ export default function App() {
   const historyProps = {
     project, versions, history, preview, previewName,
     onShow: showVersions,
-    onClose: () => { setVersions(null); setPreview(null); },
+    // Closing the panel keeps a version's pages: where the panel lies over them (narrow windows)
+    // this is how Back and Restore come into reach.
+    onClose: () => setVersions(null),
     onSnapshot: snapshot,
     onOpenVersion: (v: Version) =>
       void run(async () => {
@@ -2557,12 +2543,13 @@ export default function App() {
         if (current.current?.id !== startedIn) return; // another project opened during the read
         setPreview(loaded);
         setPreviewName(v.name);
+        setPreviewAt(v.createdAt);
       }),
     onClosePreview: () => setPreview(null),
     onRestoreEntry: restoreEntry,
     onRestoreVersion: () => restoreVersion(),
     onRestoreLoaded: (p: Project, name: string) => restoreVersion(p, name),
-    onCompareLoaded: (state: Project, name: string) => { setPreview(state); setPreviewName(name); },
+    onCompareLoaded: (state: Project, name: string, createdAt: string) => { setPreview(state); setPreviewName(name); setPreviewAt(createdAt); },
     loadVersion: (v: Version) => storage.version(project!.id, v.id, true),
   };
   // Command palette (E3w). A modal that is up (or opens) keeps the palette shut:
@@ -2572,7 +2559,10 @@ export default function App() {
     if (modalOpen) setPaletteOpen(false);
   }, [modalOpen]);
   const goToDestination = (id: string) => {
+    // Settings is a popover over whatever is on screen: nothing else changes.
+    if (id === "settings") { setSettingsOpen(true); return; }
     if (id === "research") openCard();
+    setPreview(null);
     setDestination(id);
     setFocusSource(undefined);
     if (id === "read") setMode("read");
@@ -2609,7 +2599,7 @@ export default function App() {
           await run(async () => {
             const { projects } = await storage.list();
             if (!projects.some((s) => s.id === projectId))
-              return setNotice("That project is not in your list (it may be in the Trash).");
+              return setNotice("That project is not in your list (it may be in Recently deleted).");
             await open(projectId, sectionId);
             const opened = current.current;
             if (sectionId && opened?.id === projectId && !opened.entries.some((e) => e.id === sectionId && e.kind === "section"))
@@ -2651,12 +2641,7 @@ export default function App() {
     go: goTo,
     canGo: (id) => id !== "bibliography" || (!!project && showBibliography(project)),
     openSettings: (tab) => {
-      if (!project) {
-        setLibrarySettingsRequest((n) => n + 1);
-        if (tab) openSettingsTab(tab);
-        return;
-      }
-      goTo("settings");
+      setSettingsOpen(true);
       if (tab) openSettingsTab(tab);
     },
     notify: (text, action) => setNotice(text, action),
@@ -2732,12 +2717,6 @@ export default function App() {
       mutate={mutate}
       storagePath={path}
       onShowPath={setNotice}
-      onGoToCitation={(i) => {
-        if (!i.footnoteId) return;
-        // goToFootnote never leaves Settings by itself.
-        goToDestination("manuscript");
-        goToFootnote(i.footnoteId);
-      }}
       shortcuts={shortcuts}
       onShortcuts={changeShortcuts}
       onRowHidden={(id) => {
@@ -2810,8 +2789,7 @@ export default function App() {
             onImportWriting={(file) => void run(() => importWriting(file))}
             dropEnabled={!busy && !importBusy && !importPreview && !nameDialog && !choice}
             onDropError={(message) => setError(message)}
-            settings={settingsPage}
-            settingsRequest={librarySettingsRequest}
+            onOpenSettings={() => setSettingsOpen(true)}
             damagedJournals={damagedJournals}
             onExportJournal={(d) =>
               download(d.key + ".txt", d.raw, "text/plain")
@@ -2843,7 +2821,11 @@ export default function App() {
               activeDestination={destination}
               openIds={openIds}
               readActiveId={readActiveId}
-              onScrollToSection={scrollToSection}
+              onScrollToSection={(id, viaKeyboard) => {
+                if (!preview) return scrollToSection(id, viaKeyboard);
+                setPreview(null); // leave the version first; Read is drawn again by the next frame
+                requestAnimationFrame(() => scrollToSection(id, viaKeyboard));
+              }}
               spyProgress={spyProgress}
               activeResearchId={destination === "research" ? focusSource : undefined}
               groupOrder={project.sidebarOrder}
@@ -2858,20 +2840,14 @@ export default function App() {
                 })
               }
               onDestination={(id) => {
+                if (id === "settings") { setSettingsOpen(true); return; }
                 if (id === "research") openCard();
+                setPreview(null); // any sidebar destination leaves a version's pages
                 setDestination(id);
                 setFocusSource(undefined);
                 if (id === "read") setMode("read");
                 else if (id !== "history") setMode("write");
               }}
-              onEntryDetails={(id, patch) =>
-                mutate((p) => ({
-                  ...p,
-                  entries: p.entries.map((e) =>
-                    e.id === id ? { ...e, ...patch } : e,
-                  ),
-                }))
-              }
               collectionItems={{
                 research: [
                   ...(showBibliography(project)
@@ -2891,23 +2867,12 @@ export default function App() {
                 comments: (project.annotations ?? [])
                   .filter((a) => !a.resolved)
                   .map((a) => ({ id: a.id, title: a.text })),
-                history: (versions ?? []).map((v) => ({
-                  id: v.id,
-                  title: v.name,
-                })),
+                history: [],
               }}
               onCollectionSelect={(group, id) => {
+                setPreview(null);
                 setDestination(group);
                 setMode("write");
-                if (group === "history")
-                  void run(async () => {
-                    const loaded = await storage.version(project.id, id, history);
-                    if (current.current?.id !== project.id) return; // another project opened during the read
-                    setPreview(loaded);
-                    setPreviewName(
-                      versions?.find((v) => v.id === id)?.name ?? "Snapshot",
-                    );
-                  });
                 if (group === "research" && id === "bibliography")
                   setDestination("bibliography");
                 else if (
@@ -2984,6 +2949,7 @@ export default function App() {
               onReorderFragment={reorderFragment}
               onReorderResearch={reorderResearch}
               onRead={() => {
+                setPreview(null);
                 setMode("read");
                 setDestination("read");
               }}
@@ -3074,15 +3040,12 @@ export default function App() {
                     onOpenChange={setExportMenuOpen}
                     onNotice={setNotice}
                     onError={setError}
-                    onExportSettings={() => {
-                      pendingSettingsSection.current = "Export document";
-                      goToDestination("settings");
-                      openSettingsTab("page");
-                      // The tab swaps inside the Settings page, not in this component: look again after it draws.
-                      requestAnimationFrame(() => requestAnimationFrame(() => {
-                        if (!landOnSettingsSection()) pendingSettingsSection.current = null;
-                      }));
-                    }}
+                    onSettingsChange={(patch) =>
+                      mutate((p) => ({ ...p, documentSettings: { ...p.documentSettings, ...patch } }), undefined, {
+                        label: `Export setting: ${Object.keys(patch).join(", ")}`,
+                        undo: true,
+                      })
+                    }
                     onExportComplete={exportCompleteProject}
                     onGoToCitation={(i) => { if (i.footnoteId) goToFootnote(i.footnoteId); }}
                   />
@@ -3113,8 +3076,16 @@ export default function App() {
                   ))}
                 </nav>
               )}
-              {destination === "settings" ? (
-                settingsPage
+              {preview ? (
+                <VersionPages
+                  version={preview}
+                  name={previewName}
+                  createdAt={previewAt}
+                  current={project}
+                  onRestore={() => restoreVersion()}
+                  onRestoreEntry={restoreEntry}
+                  onClose={() => setPreview(null)}
+                />
               ) : destination === "bibliography" ? (
                 <BibliographyPage
                   items={bibliography}
@@ -3164,6 +3135,7 @@ export default function App() {
                       : undefined
                   }
                 >
+                  <NotePeekHost peekNote={peekNote} />
                   <div
                     className="cluster gap-3 reader-options"
                     role="toolbar"
@@ -3577,8 +3549,8 @@ export default function App() {
                 ref={scrollFadeRef}
                 style={{ width: asideWidth }}
               >
-                <header>
-                  <strong>Fragment library</strong>
+                <header className="bar">
+                  <strong className="panel-title">Fragment library</strong>
                   <button
                     aria-label="Close fragment library"
                     onClick={() => setDestination("manuscript")}
@@ -3640,8 +3612,8 @@ export default function App() {
             )}
             {destination === "research" && !showCard && (
               <aside ref={researchAside} className="research-aside" style={{ width: asideWidth }}>
-                <header>
-                  <strong>Research</strong>
+                <header className="bar">
+                  <strong className="panel-title">Research</strong>
                   <button
                     aria-label="Close research"
                     onClick={() => {
@@ -3722,6 +3694,7 @@ export default function App() {
           animateIn={paletteAnimate}
           onClose={() => setPaletteOpen(false)}
         />
+        {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)}>{settingsPage}</SettingsDialog>}
         <ProjectDialogs name={nameDialog} choice={choice} busy={busy} setName={setNameDialog} setChoice={setChoice} setBusy={setBusy} run={run} />
         {importBusy && <ImportBusy filename={importBusy.filename} onCancel={cancelImport} />}
         {importPreview && <ImportPreview preview={importPreview} busy={busy} onCancel={() => setImportPreview(null)} onImport={(title) => {
@@ -3737,7 +3710,6 @@ export default function App() {
             void run(() => confirmSourceImport(selectedSources, updates)).finally(() => setBusy(false));
           }}
         />}
-        <HistoryPreview {...historyProps} />
       </div>
     </div>
     </AppContextProvider>

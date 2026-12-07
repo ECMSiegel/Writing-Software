@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Download } from "lucide-react";
 import { Popover, PopoverItem } from "../components/Popover";
+import { Dropdown } from "../components/Dropdown";
+import { ModalFrame } from "../app/ProjectDialogs";
+import { defaultDocumentSettings, type DocumentSettings } from "../research/types";
 import "./export-menu.css";
 import type { ExportProject } from "./document";
 import { CitationCheckPanel } from "../research/CitationCheckPanel";
 import type { CitationCheckIssue } from "../research/citationCheck";
 import {
+  collectAndResolveAssets,
   citationIssuesForExport,
   exportProject,
   exportFormatLabel,
@@ -28,7 +32,7 @@ export function ExportMenu({
   onOpenChange,
   onNotice,
   onError,
-  onExportSettings,
+  onSettingsChange,
   onExportComplete,
   onGoToCitation,
 }: {
@@ -37,7 +41,7 @@ export function ExportMenu({
   onOpenChange: (open: boolean) => void;
   onNotice: (message: string) => void;
   onError: (message: string) => void;
-  onExportSettings: () => void;
+  onSettingsChange: (patch: Partial<DocumentSettings>) => void;
   onExportComplete: () => Promise<void>;
   onGoToCitation?: (issue: CitationCheckIssue) => void;
 }) {
@@ -45,10 +49,20 @@ export function ExportMenu({
   const menu = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [citationIssues, setCitationIssues] = useState<CitationCheckIssue[]>([]);
-  const [pendingFormat, setPendingFormat] = useState<ExportFormat | null>(null);
+  const [pendingFormat, setPendingFormat] = useState<ExportFormat | "preview" | null>(null);
+  const [preview, setPreview] = useState("");
+  const s = { ...defaultDocumentSettings, ...project.documentSettings };
+  useEffect(
+    () => () => {
+      if (preview) URL.revokeObjectURL(preview);
+    },
+    [preview],
+  );
 
   const items = () =>
-    [...(menu.current?.querySelectorAll<HTMLElement>("[data-popover-item]") ?? [])];
+    [...(menu.current?.querySelectorAll<HTMLElement>("[data-popover-item]") ?? [])].filter(
+      (item) => !item.closest(".export-controls"),
+    );
 
   // Opening (click, shortcut or palette) puts focus on the first item.
   useEffect(() => {
@@ -75,7 +89,13 @@ export function ExportMenu({
     }
   };
 
-  const runExport = async (format: ExportFormat) => {
+  const runExport = async (format: ExportFormat | "preview") => {
+    if (format === "preview") {
+      const assets = await collectAndResolveAssets(project);
+      const blob = await (await import("./pdf")).exportPdf(project, undefined, assets);
+      setPreview(URL.createObjectURL(blob));
+      return;
+    }
     const result = await exportProject(project, format);
     onNotice(
       result === "saved"
@@ -84,7 +104,7 @@ export function ExportMenu({
     );
   };
 
-  const chooseExport = async (format: ExportFormat) => {
+  const chooseExport = async (format: ExportFormat | "preview") => {
     const issues = citationIssuesForExport(project);
     if (issues.length) {
       setPendingFormat(format);
@@ -110,6 +130,16 @@ export function ExportMenu({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // Inside the number box or a dropdown the keys belong to that control; only Escape closes.
+    const inControl = (event.target as HTMLElement).closest(".export-controls");
+    if (event.key === "Tab") {
+      // Tabbing out of the popover closes it; a click on the page does that through onDismiss.
+      setTimeout(() => {
+        if (menu.current && !menu.current.contains(document.activeElement)) onOpenChange(false);
+      });
+      return;
+    }
+    if (inControl && event.key !== "Escape") return;
     const list = items();
     const at = list.indexOf(document.activeElement as HTMLElement);
     let next: number | null = null;
@@ -121,9 +151,6 @@ export function ExportMenu({
       event.preventDefault();
       event.stopPropagation();
       close(true);
-      return;
-    } else if (event.key === "Tab") {
-      onOpenChange(false);
       return;
     }
     if (next === null) return;
@@ -156,6 +183,56 @@ export function ExportMenu({
         onDismiss={() => onOpenChange(false)}
         onKeyDown={onKeyDown}
       >
+          <div className="export-controls panel">
+            <label className="row">
+              <span className="row-label">Font size</span>
+              <span className="row-trail" style={{ width: 112 }}>
+                <input
+                  type="number"
+                  aria-label="Font size"
+                  min="8"
+                  max="36"
+                  value={s.fontSize}
+                  onChange={(e) =>
+                    onSettingsChange({ fontSize: Math.min(36, Math.max(8, Number(e.target.value) || 12)) })
+                  }
+                />
+              </span>
+            </label>
+            <div className="row">
+              <span className="row-label">Line spacing</span>
+              <span className="row-trail">
+                <Dropdown
+                  label="Line spacing"
+                  width={112}
+                  value={String(s.lineSpacing)}
+                  onChange={(value) => onSettingsChange({ lineSpacing: Number(value) })}
+                  options={[
+                    { value: "1", label: "Single" },
+                    { value: "1.5", label: "1.5" },
+                    { value: "2", label: "Double" },
+                  ]}
+                />
+              </span>
+            </div>
+            <label className="row settings-check cluster gap-2">
+              <input
+                type="checkbox"
+                checked={s.firstLineIndent}
+                onChange={(e) => onSettingsChange({ firstLineIndent: e.target.checked })}
+              />
+              <span className="row-label">First-line indent</span>
+            </label>
+            <label className="row settings-check cluster gap-2">
+              <input
+                type="checkbox"
+                checked={s.bibliography}
+                onChange={(e) => onSettingsChange({ bibliography: e.target.checked })}
+              />
+              <span className="row-label">Include bibliography</span>
+            </label>
+          </div>
+          <div role="separator" className="menu-rule" />
           {FORMATS.map(({ format, label }) => (
             <PopoverItem
               key={format}
@@ -169,15 +246,11 @@ export function ExportMenu({
               {label}
             </PopoverItem>
           ))}
-          <div
-            role="separator"
-            className="menu-rule"
-          />
           <PopoverItem
             role="menuitem"
-            onClick={() => void choose(onExportSettings)}
+            onClick={() => void choose(() => chooseExport("preview"))}
           >
-            Export settings...
+            Preview PDF
           </PopoverItem>
           <PopoverItem
             role="menuitem"
@@ -200,6 +273,11 @@ export function ExportMenu({
             setCitationIssues([]);
           }}
         />
+      )}
+      {preview && (
+        <ModalFrame title="PDF preview" size="wide" onCancel={() => setPreview("")}>
+          <iframe className="export-preview" title="PDF export preview" src={preview} />
+        </ModalFrame>
       )}
     </span>
   );

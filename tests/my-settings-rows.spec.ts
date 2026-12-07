@@ -13,7 +13,7 @@ const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: t
 
 test("Shift+Tab from the next row reaches a row's Reset", async ({ page }) => {
   await openSettings(page, "Reverse tab");
-  await tab(page, "Sidebar");
+  await tab(page, "Appearance");
   await page.getByLabel("Reveal sidebar on hover").uncheck(); // the row now differs from its default: Reset is enabled
   await page.mouse.move(0, 0); // the pointer is not over the row any more: only the keyboard can reach Reset
   await page.getByLabel("Floating sidebar and research").focus();
@@ -25,7 +25,7 @@ test("Shift+Tab from the next row reaches a row's Reset", async ({ page }) => {
 
 test("in tall rows the label, the reach mark and the first control line share a top edge", async ({ page }) => {
   await openSettings(page, "Top aligned");
-  const checks: [string, string][] = [["Writing", "prose.rules"], ["Storage", "backup.folder"], ["General", "newProject.defaults"]];
+  const checks: [string, string][] = [["Writing", "prose.rules"], ["Storage", "backup.folder"]];
   for (const [name, id] of checks) {
     await tab(page, name);
     const tops = await page.locator(`[data-setting="${id}"]`).evaluate((row) => {
@@ -35,7 +35,7 @@ test("in tall rows the label, the reach mark and the first control line share a 
     });
     expect(tops.row, `${id} is a tall row`).toBeGreaterThan(40);
     expect(Math.abs(tops.label - tops.line), `${id}: label vs first control line`).toBeLessThanOrEqual(1);
-    expect(Math.abs(tops.reach - tops.line) <= 9, `${id}: reach mark starts within its 32 px line`).toBe(true);
+    if (!Number.isNaN(tops.reach)) expect(Math.abs(tops.reach - tops.line) <= 9, `${id}: reach mark starts within its 32 px line`).toBe(true);
   }
 });
 
@@ -59,10 +59,10 @@ test("at 800 px the New projects button wraps its words inside the column", asyn
   expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), "text fits its button").toBe(true);
 });
 
-test("at 800 px a stacked control goes on its own line under the label, at the label's left edge", async ({ page }) => {
-  await page.setViewportSize({ width: 800, height: 900 });
+test("at 640 px a stacked control goes on its own line under the label, at the label's left edge", async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 900 });
   await openSettings(page, "Narrow stack");
-  const checks: [string, string][] = [["Writing", "prose.rules"], ["Storage", "backup.folder"], ["General", "newProject.defaults"]];
+  const checks: [string, string][] = [["Writing", "prose.rules"], ["Storage", "backup.folder"]];
   for (const [name, id] of checks) {
     await tab(page, name);
     const pos = await page.locator(`[data-setting="${id}"]`).evaluate((row) => {
@@ -99,7 +99,7 @@ test("at 800 px each Rules label is one line high", async ({ page }) => {
   }
 });
 
-test("at 800 px the New projects reach mark starts on the label's line", async ({ page }) => {
+test("at 800 px the New projects row shows no reach mark", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 900 });
   await openSettings(page, "Narrow mark");
   await tab(page, "General");
@@ -115,7 +115,7 @@ test("at 800 px the New projects reach mark starts on the label's line", async (
     };
     return { label: textTop(el.querySelector(":scope > .settings-label")), reach: textTop(el.querySelector(".settings-reach")) };
   });
-  expect(Math.abs(tops.reach - tops.label), "reach mark and label share a top edge").toBeLessThanOrEqual(1);
+  expect(tops.reach, "an app-wide row shows no reach mark").toBeNaN();
 });
 
 // Every visible Settings row on the open tab: its height, the left and top edges of its label, its control and its
@@ -224,14 +224,14 @@ for (const width of [1440, 800])
     expect(bad, "label text and control share a vertical centre").toEqual([]);
   });
 
-test("Link margins on Page is a normal checkbox, not a stretched bar", async ({ page }) => {
-  await openSettings(page, "Link margins box");
-  await tab(page, "Page");
-  const box = page.locator(".research-panel").getByLabel("Link margins");
-  await box.scrollIntoViewIfNeeded();
-  const size = (await box.boundingBox())!;
-  expect(size.width, "checkbox width").toBeLessThanOrEqual(20);
-  expect(size.height, "checkbox height").toBeLessThanOrEqual(20);
+test("the Export popover's checkboxes are normal checkboxes, not stretched bars", async ({ page }) => {
+  await create(page, "Export box");
+  await page.locator(".export-menu-button").click();
+  for (const name of ["First-line indent", "Include bibliography"]) {
+    const size = (await page.getByRole("menu", { name: "Export" }).getByRole("checkbox", { name }).boundingBox())!;
+    expect(size.width, `${name} width`).toBeLessThanOrEqual(20);
+    expect(size.height, `${name} height`).toBeLessThanOrEqual(20);
+  }
 });
 
 test("every text field in Settings has the same field look, on every tab", async ({ page }) => {
@@ -255,6 +255,8 @@ test("every text field in Settings has the same field look, on every tab", async
 test("the Shortcuts header is spaced by the layout primitives", async ({ page }) => {
   await openSettings(page, "Shortcuts header");
   await tab(page, "Shortcuts");
+  // Groups start closed (FP33a): open the first so its list can be measured.
+  await page.locator('.shortcut-group h3 button[aria-expanded="false"]').first().click();
   const gaps = await page.locator("section.shortcuts-settings").evaluate((section) => {
     const box = (el: Element | null) => el!.getBoundingClientRect();
     const filter = section.querySelector(".shortcut-filter")!;
@@ -318,7 +320,7 @@ test("probe: Settings row geometry at 1440, 1000 and 800 px", async ({ page }) =
 const SHOTS = process.env.MY_SHOTS ? "notes" : "";
 test("full-page Settings screenshots: every tab at 800 px, General, Page, Shortcuts and Goals at 1440 px, light and dark", async ({ page }, testInfo) => {
   test.skip(!SHOTS, "set MY_SHOTS=1 to save the screenshots");
-  for (const [width, prefix, only] of [[800, "narrow", null], [1440, "wide", ["General", "Page", "Shortcuts", "Goals"]]] as const)
+  for (const [width, prefix, only] of [[800, "narrow", null], [1440, "wide", ["General", "Writing", "Shortcuts", "Goals"]]] as const)
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.setViewportSize({ width, height: 900 });
@@ -344,10 +346,136 @@ test("Settings tab screenshots at 1440 and 800, light and dark", async ({ page }
       await page.emulateMedia({ colorScheme: scheme });
       await page.setViewportSize({ width, height: 1000 });
       await openSettings(page, `Shots ${scheme} ${width}`);
-      for (const name of ["General", "Writing", "Page", "Storage"]) {
+      for (const name of ["General", "Writing", "Storage"]) {
         await tab(page, name);
         await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/my69-${name.toLowerCase()}-${scheme}-${width}.png`) });
       }
       await page.goto("/");
     }
 });
+
+// FP32 (notes 2, 3, 7, 12, 14): scope mark on per-project rows only, the reset notice, the setup block as rows,
+// the words box as wide as its row, the caret group on Appearance with small colour swatches.
+test("only a per-project row shows a mark, and it reads This project", async ({ page }) => {
+  await openSettings(page, "Scope marks");
+  await tab(page, "Writing");
+  const panel = page.getByRole("tabpanel");
+  const marks = await panel.locator(".settings-reach").allTextContents();
+  expect(marks.length, "per-project rows on Writing show a mark").toBeGreaterThanOrEqual(10);
+  expect([...new Set(marks)]).toEqual(["This project"]);
+  await expect(panel.locator('[data-setting="page.toc"] .settings-reach')).toHaveText("This project");
+  await expect(panel.locator('[data-setting="focus.hideToolbar"] .settings-reach')).toHaveCount(0);
+  await tab(page, "Appearance");
+  await expect(page.getByRole("tabpanel").locator('[data-setting="sidebar.hover"] .settings-reach')).toHaveCount(0);
+});
+
+test("after Reset all settings the notice reads All settings reset. with Undo", async ({ page }) => {
+  await openSettings(page, "Reset notice");
+  await page.getByRole("button", { name: "Reset all settings", exact: true }).click();
+  const note = page.getByRole("status").filter({ hasText: "All settings reset." });
+  await expect(note).toHaveText(/^All settings reset\.\s*Undo$/);
+  await expect(note.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+});
+
+for (const width of [900, 1280, 1600]) {
+  test(`the setup block is Setup and New projects rows with one-line buttons at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openSettings(page, `Setup rows ${width}`);
+    const panel = page.getByRole("tabpanel");
+    const setup = panel.locator('[data-setting="setup.file"]');
+    const fresh = panel.locator('[data-setting="newProject.defaults"]');
+    await expect(setup.locator(".settings-label")).toHaveText("Setup");
+    await expect(fresh.locator(".settings-label")).toHaveText("New projects");
+    const buttons = [
+      setup.getByRole("button", { name: "Save...", exact: true }),
+      setup.getByRole("button", { name: "Load...", exact: true }),
+      fresh.getByRole("button", { name: "Use this project's settings", exact: true }),
+      fresh.getByRole("button", { name: "Clear", exact: true }),
+    ];
+    const boxes = [];
+    for (const b of buttons) {
+      await expect(b).toBeVisible();
+      const box = (await b.boundingBox())!;
+      expect(box.height, "one line tall").toBeLessThanOrEqual(36);
+      boxes.push(box);
+    }
+    expect(Math.abs(boxes[0].y - boxes[1].y), "Save and Load share a row").toBeLessThanOrEqual(2);
+    expect(Math.abs(boxes[2].y - boxes[3].y), "Use this project's settings and Clear share a row").toBeLessThanOrEqual(2);
+  });
+}
+
+test("the Ignored words box is as wide as its row and shows 60 typed characters whole", async ({ page }) => {
+  await openSettings(page, "Words box");
+  await tab(page, "Writing");
+  const row = page.locator('[data-setting="prose.ignore"]');
+  const box = row.getByRole("textbox", { name: "Ignored words and phrases" });
+  await box.fill("abcdefghij".repeat(6));
+  const m = await box.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth, right: el.getBoundingClientRect().right, rowRight: el.closest("[data-setting]")!.getBoundingClientRect().right }));
+  expect(m.scroll, JSON.stringify(m)).toBeLessThanOrEqual(m.client);
+  // The right edge meets the row's, less the room the (faded) Reset button keeps at the end.
+  expect(m.rowRight - m.right, JSON.stringify(m)).toBeLessThanOrEqual(80);
+});
+
+test("Caret and selection is a group on Appearance with small colour swatches", async ({ page }) => {
+  await openSettings(page, "Caret group");
+  await tab(page, "Appearance");
+  const panel = page.getByRole("tabpanel");
+  await expect(panel.getByRole("heading", { name: "Caret and selection", exact: true })).toBeVisible();
+  await tab(page, "Writing");
+  await expect(page.getByRole("tabpanel").getByRole("heading", { name: "Caret and selection", exact: true })).toHaveCount(0);
+  await tab(page, "Appearance");
+  const group = page.getByRole("tabpanel").locator(".settings-section", { has: page.getByRole("heading", { name: "Caret and selection", exact: true }) });
+  await group.getByRole("button", { name: "Caret colour", exact: true }).click();
+  await page.getByRole("option", { name: "Custom" }).click();
+  const swatch = group.getByRole("button", { name: "Caret colour custom colour" });
+  const s = (await swatch.boundingBox())!;
+  const checkbox = (await group.getByRole("checkbox").first().boundingBox())!;
+  expect(s.width, "swatch is not a large block").toBeLessThanOrEqual(Math.max(24, checkbox.width * 2));
+});
+
+// FP32 pictures (Decision 11): each changed block scrolled into view at 900, 1280 and 1600, light and dark. Saved
+// with testInfo.outputPath, or into FP32_SHOTS (a folder) when it is set, with each row's label and control widths.
+for (const width of [900, 1280, 1600])
+  test(`FP32 pictures at ${width}: My setup, the words box, Caret and selection, the This project marks`, async ({ page }, testInfo) => {
+    const dir = process.env.FP32_SHOTS;
+    const out = (name: string) => (dir ? `${dir}/${name}` : testInfo.outputPath(name));
+    await page.setViewportSize({ width, height: 800 });
+    await openSettings(page, `Pictures ${width}`);
+    const panel = page.getByRole("tabpanel");
+    const section = (heading: string) => panel.locator(".settings-section", { has: page.getByRole("heading", { name: heading, exact: true }) });
+    // Set up once: 60 characters in Ignored words, Caret colour on Custom.
+    await tab(page, "Writing");
+    await panel.getByRole("textbox", { name: "Ignored words and phrases" }).fill("abcdefghij".repeat(6));
+    await tab(page, "Appearance");
+    await section("Caret and selection").getByRole("button", { name: "Caret colour", exact: true }).click();
+    await page.getByRole("option", { name: "Custom" }).click();
+    const widths: Record<string, [string, number, number][]> = {};
+    for (const name of ["General", "Writing", "Appearance"]) {
+      await tab(page, name);
+      widths[name] = await panel.locator(".settings-field").evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => {
+        const w = (el: Element | null) => Math.round((el?.getBoundingClientRect().width ?? NaN) * 10) / 10;
+        return [e.querySelector(":scope > .settings-label")?.textContent ?? "", w(e.querySelector(":scope > .settings-label")), w(e.querySelector(":scope > :not(.settings-label)"))];
+      }));
+    }
+    (await import("node:fs")).writeFileSync(out(`fp32-widths-${width}.json`), JSON.stringify(widths, null, 1));
+    const shoot = async (tabName: string, target: () => Promise<void>, file: string) => {
+      await tab(page, tabName);
+      await target();
+      await page.mouse.move(0, 0);
+      for (const scheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.waitForTimeout(200); // the look's extras follow the system change on a timer
+        await page.screenshot({ path: out(`fp32-${file}-${width}-${scheme}.png`) });
+      }
+      await page.emulateMedia({ colorScheme: "light" });
+    };
+    await shoot("General", () => section("My setup").evaluate((el) => el.scrollIntoView({ block: "center" })), "my-setup");
+    await shoot("Writing", () => panel.locator('[data-setting="prose.ignore"]').evaluate((el) => el.scrollIntoView({ block: "center" })), "words-box");
+    await shoot("Appearance", () => section("Caret and selection").evaluate((el) => el.scrollIntoView({ block: "center" })), "caret");
+    // The first place on Writing where a row with "This project" sits next to a row with no mark.
+    await shoot("Writing", () => panel.locator("[data-setting]").evaluateAll((rows) => {
+      const marked = rows.map((r) => !!r.querySelector(".settings-reach"));
+      const i = marked.findIndex((m, k) => k > 0 && m !== marked[k - 1]);
+      rows[Math.max(i, 0)].scrollIntoView({ block: "center" });
+    }), "scope-marks");
+  });

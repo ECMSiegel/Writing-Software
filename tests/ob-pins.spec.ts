@@ -201,7 +201,7 @@ test("B1: moving a pinned project to Trash frees its pin slot and removes its pi
   await project(page, "Charlie").locator(".delete-entry").click();
   // No confirm dialog (MY77): the project goes to Trash at once, with an Undo notice.
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.locator(".notice")).toContainText("Moved to Trash");
+  await expect(page.locator(".notice")).toContainText("Moved to Recently deleted");
   await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await expect(project(page, "Charlie")).toHaveCount(0);
   await expect.poll(async () => (await stored(page)).pins).toEqual([`p:${A}`, `p:${B}`]);

@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { closeSettings, openSettings } from "./helpers/settings";
 
 // MY55: the footer shows the items chosen in Settings, in the order they were turned on; the launch
 // setting (Projects or tabs); and the Saved mark opens the health popover below it.
@@ -11,14 +12,6 @@ const SCHEME = process.env.MY_SCHEME === "dark" ? "dark" : "light";
 const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(" ");
 const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 
-// Settings is a page of its own: open it from the sidebar, leave it by the Manuscript row.
-async function openSettings(page: Page) {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await expect(page.getByRole("tablist", { name: "Settings tabs" })).toBeVisible();
-}
-async function closeSettings(page: Page) {
-  await page.getByRole("button", { name: "Manuscript", exact: true }).click();
-}
 
 async function shot(page: Page, name: string) {
   if (!SHOTS) return;

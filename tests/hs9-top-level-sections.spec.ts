@@ -166,9 +166,7 @@ test("the row More button shifts nothing and overlaps neither the title nor the 
   await createProject(page, "More button");
   await page.getByRole("button", { name: "New section", exact: true }).click();
   await nameIt(page, "Second section with a rather long title that runs on");
-  for (const view of ["list", "cards"]) {
-    if (view === "cards") await manuscript(page).locator(":scope > .group-heading").hover();
-    if (view === "cards") await manuscript(page).getByRole("button", { name: "Show Manuscript cards" }).click();
+  for (const view of ["list"]) {
     const rowsHere = manuscript(page).locator(".entry-row");
     const first = rowsHere.nth(0);
     const nextBefore = (await rowsHere.nth(1).boundingBox())!;
@@ -228,8 +226,8 @@ test("restoring a snapshot taken before a heading move: sidebar order equals Rea
   expect(headings, "sidebar heading order vs Read order").toEqual(byRead);
 });
 
-test("hovering a card with body text moves no other card", async ({ page }) => {
-  await createProject(page, "Card hover");
+test("hovering a row with body text moves no other row", async ({ page }) => {
+  await createProject(page, "Row hover");
   const words = (n: number) => Array.from({ length: n }, (_, i) => ["alpha", "bravo", "charlie", "delta"][i % 4]).join(" ");
   await editor(page).fill(words(3));
   for (let n = 4; n <= 14; n++) {
@@ -238,8 +236,6 @@ test("hovering a card with body text moves no other card", async ({ page }) => {
     await editor(page).fill(words(n));
   }
   await saved(page);
-  await manuscript(page).locator(":scope > .group-heading").hover();
-  await manuscript(page).getByRole("button", { name: "Show Manuscript cards" }).click();
   const cards = manuscript(page).locator(".entry-row");
   const count = await cards.count();
   for (let i = 0; i < count - 1; i++) {

@@ -115,9 +115,8 @@ test.describe("floating sidebar", () => {
     expect(desk).toBe(surface);
     // The workspace spans the window: the shell takes no flex space.
     expect((await rect(page, ".workspace")).left).toBeLessThanOrEqual(0.5);
-    // Settings row rule and the sidebar both stop at the footer.
-    const footer = await rect(page, ".pane-footer");
-    expect((await rect(page, "aside.sidebar")).bottom).toBeLessThanOrEqual(footer.top + 0.5);
+    // FP38: the bottom rows sit at the bottom of the window, where the docked ones do.
+    expect((await rect(page, "aside.sidebar")).bottom).toBeCloseTo(page.viewportSize()!.height, 0);
   });
 
   test("UI wave 7 C: at one window size the floating contents line up with the docked ones", async ({ page }) => {
@@ -375,11 +374,12 @@ test.describe("floating sidebar", () => {
   });
 
   test("a destination page falls back to the panel", async ({ page }) => {
+    // Settings is a popover now, not a destination page; Comments is one.
     await seedFloating(page, true);
     await create(page, "Floating settings");
     await setPaged(page, true);
     await expect(shell(page)).toHaveClass(/is-floating/);
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Comments", exact: true }).click();
     await expect(shell(page)).not.toHaveClass(/is-floating/);
   });
 
@@ -447,8 +447,7 @@ test.describe("floating sidebar: Read manuscript", () => {
       els.map((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; }));
     expect(boxes.length).toBeGreaterThan(1);
     for (const b of boxes) expect(intersects(side, { ...b, top: -1e6, bottom: 1e6 })).toBe(false);
-    const footer = await rect(page, ".pane-footer");
-    expect(side.bottom).toBeLessThanOrEqual(footer.top + 0.5);
+    expect(side.bottom).toBeCloseTo(page.viewportSize()!.height, 0); // FP38: down to the window's bottom, like the docked one
     await page.screenshot({ path: testInfo.outputPath("read-before-scroll.png") });
     // Scrolling the reader leaves the sidebar where it was.
     await page.locator(".manuscript-read").evaluate((el) => { el.scrollTop = 600; });

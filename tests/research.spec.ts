@@ -272,15 +272,12 @@ test("captured quote inserts with its citation and one undo removes both", async
   await expect(editor).not.toContainText("A captured passage");
   await expect(editor.locator("[data-footnote-id]")).toHaveCount(0);
   await page.getByRole("button", { name: "Close research" }).click();
-  await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
-  await page.getByRole("tab", { name: "Page", exact: true }).click();
-  const previewPdf = page.getByRole("button", { name: "Preview PDF", exact: true });
-  await previewPdf.click();
+  await page.locator(".export-menu-button").click();
+  await page.getByRole("menuitem", { name: "Preview PDF", exact: true }).click();
   const citationCheck = page.getByRole("dialog", { name: "Check citations before export" });
   await expect(citationCheck).toBeVisible();
   await citationCheck.getByRole("button", { name: "Export anyway", exact: true }).click();
-  await expect(previewPdf).toBeEnabled({ timeout: 30_000 });
-  await expect(page.getByTitle("PDF export preview")).toBeVisible();
+  await expect(page.getByTitle("PDF export preview")).toBeVisible({ timeout: 30_000 });
 });
 
 test("opt-in Ibid. rules reach the page notes and research preview, persist, and turn off cleanly", async ({ page }) => {
@@ -510,9 +507,8 @@ test("Research sidebar lists Bibliography and sources; the Bibliography page ord
   await expect(page.locator(".reader-bibliography h3")).toHaveText(["Books", "Journal articles"]);
   await expect(page.locator(".reader-bibliography p")).toHaveCount(2);
 
-  await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
-  await page.getByRole("tab", { name: "Page", exact: true }).click();
-  await page.getByRole("button", { name: "Export Markdown", exact: true }).click();
+  await page.locator(".export-menu-button").click();
+  await page.getByRole("menuitem", { name: "Markdown", exact: true }).click();
   const citationCheck = page.getByRole("dialog", { name: "Check citations before export" });
   await expect(citationCheck).toBeVisible();
   const downloaded = page.waitForEvent("download");

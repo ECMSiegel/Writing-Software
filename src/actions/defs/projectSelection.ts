@@ -9,14 +9,14 @@ export const projectSelectionLabels = {
   moveTitle: (count: number) => `Move ${count} items to`,
   moved: (count: number, place: string) => `Moved ${count} items to ${place}`,
   topLevel: "Top level",
-  trash: (count: number) => `Move ${count} to Trash`,
-  trashed: (count: number) => `Moved ${count} ${count === 1 ? "project" : "projects"} to Trash`,
+  trash: (count: number) => `Move ${count} to Recently deleted`,
+  trashed: (count: number) => `Moved ${count} ${count === 1 ? "project" : "projects"} to Recently deleted`,
   trashedUndated: (count: number) =>
     count === 1
-      ? "Moved 1 project to Trash, but the deletion date could not be saved."
-      : `Moved ${count} projects to Trash, but the deletion dates could not be saved.`,
+      ? "Moved 1 project to Recently deleted, but the deletion date could not be saved."
+      : `Moved ${count} projects to Recently deleted, but the deletion dates could not be saved.`,
   notRestored: (count: number) =>
     count === 1
-      ? "Could not restore 1 project; it is still in the Trash."
-      : `Could not restore ${count} projects; they are still in the Trash.`,
+      ? "Could not restore 1 project; it is still in Recently deleted."
+      : `Could not restore ${count} projects; they are still in Recently deleted.`,
 };

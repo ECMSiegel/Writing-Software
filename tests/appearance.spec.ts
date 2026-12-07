@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { closeSettings as closeSettingsDialog } from "./helpers/settings";
 
 test("system appearance changes live and the writing area scrolls on its own", async ({
   page,
@@ -274,6 +275,7 @@ test("Color palette tints the interface in light and keeps the document colours"
     palette: "color",
     sections: { manuscript: "blue", fragments: "green", research: "orange" },
   });
+  await closeSettingsDialog(page);
   // Saved check is green.
   await expect(page.locator(".save-status.saved svg")).toHaveCSS("color", "rgb(30, 116, 52)");
   // Section icons carry the tint; Read, Comments, History and Settings stay accent blue.
@@ -293,9 +295,10 @@ test("Color palette tints the interface in light and keeps the document colours"
   await group("research").locator(".group-title").click();
   await expect(group("research").locator(".group-title")).toHaveCSS("color", "rgb(36, 36, 40)");
   await expect(group("research").locator(".group-title")).toHaveCSS("font-weight", "700");
-  await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
-  await expect(group("settings").locator(".group-title")).toHaveCSS("color", "rgb(0, 98, 205)");
-  await expect(group("settings").locator(".group-title")).toHaveCSS("font-weight", "600");
+  // Settings is a popover and never "open"; Comments is a destination, and a bottom row keeps its own look.
+  await page.locator(".group-title").filter({ hasText: /^Comments$/ }).click();
+  await expect(group("comments").locator(".group-title")).toHaveCSS("color", "rgb(0, 98, 205)");
+  await expect(group("comments").locator(".group-title")).toHaveCSS("font-weight", "600");
   // Fragments: a selected fragment bolds its heading in the text colour (W7); its icon keeps the tint.
   await page.getByRole("button", { name: "New fragment", exact: true }).click();
   const title = page.getByLabel("Title", { exact: true });
@@ -331,7 +334,7 @@ test("Color palette tints the interface in light and keeps the document colours"
   await expect(page.locator("html")).toHaveAttribute("data-palette", "color");
 });
 
-test("Color palette fills primary buttons blue; Move to Trash has no confirm and shows Undo", async ({ page }) => {
+test("Color palette fills primary buttons blue; Move to Recently deleted has no confirm and shows Undo", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
   await page.getByRole("button", { name: "Start new project" }).click();
@@ -350,6 +353,7 @@ test("Color palette fills primary buttons blue; Move to Trash has no confirm and
   await resetDialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(resetDialog).toHaveCount(0);
   await expect(page.locator("html")).toHaveAttribute("data-palette", "color");
+  await closeSettingsDialog(page);
   await page.getByRole("button", { name: "Projects", exact: true }).first().click();
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
@@ -360,7 +364,7 @@ test("Color palette fills primary buttons blue; Move to Trash has no confirm and
   await page.getByRole("button", { name: "Delete project Fill check" }).click();
   // The red destructive confirm button is gone with its dialog (MY77): the project goes to Trash at once.
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.locator(".notice")).toContainText("Moved to Trash");
+  await expect(page.locator(".notice")).toContainText("Moved to Recently deleted");
   await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await expect(page.locator(".project-row").filter({ hasText: "Fill check" })).toHaveCount(0);
 });
@@ -369,6 +373,7 @@ test("Color palette in dark uses the dark tints", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await openProject(page, "Color dark");
   await choosePalette(page, "Color");
+  await closeSettingsDialog(page);
   await page.locator('.sidebar-group[data-group="manuscript"] .entry-row .entry-main').first().click();
   await expect(page.locator(".sidebar .entry-row.selected").first()).toHaveCSS("color", "rgb(237, 237, 240)");
   await expect(
@@ -396,6 +401,7 @@ test("Choosing Plain again restores Plain selected text color", async ({ page })
   await expect(page.locator("html")).toHaveAttribute("data-palette", "color");
   await page.getByRole("button", { name: "Plain", exact: true }).click();
   await expect(page.locator("html")).not.toHaveAttribute("data-palette", /.*/);
+  await closeSettingsDialog(page);
   await page.locator('.sidebar-group[data-group="manuscript"] .entry-row .entry-main').first().click();
   await expect(page.locator(".sidebar .entry-row.selected").first()).toHaveCSS("color", "rgb(36, 36, 40)");
   await expect(page.locator('.sidebar-group[data-group="research"] .group-title svg').first()).toHaveCSS(
@@ -435,6 +441,7 @@ for (const mode of [
     await choosePalette(page, "Color");
     // T12: Settings no longer has a Header colours row; the colours live in each header's menu.
     await expect(page.locator(".project-settings").getByText("Header colours", { exact: true })).toHaveCount(0);
+    await closeSettingsDialog(page);
     const heading = page.locator('.sidebar-group[data-group="manuscript"] .group-title');
     await heading.click({ button: "right" });
     await page.getByRole("menu").getByRole("group", { name: "Colour" }).getByRole("menuitemradio", { name: "Purple", exact: true }).click();
@@ -451,6 +458,7 @@ for (const mode of [
     await expect(page.locator("html")).toHaveAttribute("data-tint-manuscript", "purple");
     await expect(heading.locator("svg").first()).toHaveCSS("color", mode.purple);
     await choosePalette(page, "Plain");
+    await closeSettingsDialog(page);
     await expect(heading.locator("svg").first()).toHaveCSS("color", mode.plain);
     await heading.click({ button: "right" });
     await expect(page.getByRole("menu")).toBeVisible();
@@ -532,7 +540,7 @@ test("floating sidebar and research: off by default, sits under the hover row, t
   await page.addInitScript(() =>
     localStorage.setItem("personal-word.restoreTabs", "true"),
   );
-  await openSettings(page, "Floating pref", "Sidebar");
+  await openSettings(page, "Floating pref", "Appearance");
   const row = page.getByLabel("Floating sidebar and research");
   await expect(row).toBeVisible();
   await expect(row).not.toBeChecked();
@@ -556,18 +564,18 @@ test("floating sidebar and research: off by default, sits under the hover row, t
   await expect.poll(async () => (await sidebarPrefs(page)).floating).toBe(true);
   // The reload restores the project tab, not the Settings destination: open it again.
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
-  await page.getByRole("tab", { name: "Sidebar", exact: true }).click();
+  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
   await expect(page.getByLabel("Floating sidebar and research")).toBeChecked();
 });
 
 test("settings has a centered column and a dedicated Sidebar section", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
-  await openSettings(page, "Settings layout", "Sidebar");
-  const pane = page.locator(".workspace");
-  const settings = page.locator(".project-settings");
-  const paneBox = (await pane.boundingBox())!;
+  await openSettings(page, "Settings layout", "Appearance");
+  // Settings is a popover: its column sits in the middle of the window.
+  const settings = page.getByRole("dialog", { name: "Settings" });
   const settingsBox = (await settings.boundingBox())!;
-  expect(Math.abs((settingsBox.x + settingsBox.width / 2) - (paneBox.x + paneBox.width / 2))).toBeLessThanOrEqual(1);
+  const viewport = page.viewportSize()!;
+  expect(Math.abs((settingsBox.x + settingsBox.width / 2) - viewport.width / 2)).toBeLessThanOrEqual(1);
   const sidebar = settings.getByRole("tabpanel");
   await expect(sidebar.getByRole("heading", { name: "Bottom rows", exact: true })).toBeVisible();
   await expect(sidebar.getByLabel("Reveal sidebar on hover")).toBeVisible();
@@ -576,10 +584,11 @@ test("settings has a centered column and a dedicated Sidebar section", async ({ 
   await expect(sidebar.getByLabel("Show Comments")).toBeVisible();
   await expect(sidebar.getByLabel("Show Snapshots & history")).toBeVisible();
 
+  await closeSettingsDialog(page);
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await page.locator(".library-display > .library-settings").click();
   const dialog = page.getByRole("dialog", { name: "Settings" });
-  await dialog.getByRole("tab", { name: "Sidebar", exact: true }).click();
+  await dialog.getByRole("tab", { name: "Appearance", exact: true }).click();
   const dialogSidebar = dialog.getByRole("tabpanel");
   await expect(dialogSidebar.getByLabel("Reveal sidebar on hover")).toBeVisible();
   await expect(dialogSidebar.getByLabel("Floating sidebar and research")).toBeVisible();

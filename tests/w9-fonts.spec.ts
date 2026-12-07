@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { existsSync } from "node:fs";
+import { closeSettings } from "./helpers/settings";
 
 const fontFiles = [
   "/System/Library/Fonts/Supplemental/Trebuchet MS.ttf",
@@ -106,6 +107,7 @@ test("interface and document font choices persist and added styles are shared", 
   await interfaceFont.click();
   await expect(page.getByRole("option", { name: "Trebuchet MS" })).toHaveCount(1);
   await page.keyboard.press("Escape");
+  await closeSettings(page);
 
   await page.locator(".group-title").filter({ hasText: /^Manuscript$/ }).click();
   await expectUiFont(page, "Manuscript workspace (sidebar and toolbar)");
@@ -179,6 +181,7 @@ test("interface and document font choices persist and added styles are shared", 
   await interfaceFont.click();
   await expect(page.getByRole("option", { name: "Trebuchet MS" })).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await closeSettings(page);
   await page.locator(".group-title").filter({ hasText: /^Manuscript$/ }).click();
   await editor.click();
   await fontMenu.click();

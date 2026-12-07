@@ -143,17 +143,9 @@ test("search, rename, editor, and prose preview text remain selectable", async (
     .locator(".sidebar-group")
     .filter({ has: page.getByRole("button", { name: "Manuscript", exact: true }) });
   await manuscriptGroup.hover();
-  await page.getByRole("button", { name: "Show Manuscript cards" }).click();
-  const preview = page.locator(".sidebar .entry-preview").first();
-  await expect(preview).toContainText("Synthetic preview prose");
-  await dragAcross(page, preview);
-  const previewSelection = await selectedText(page, ".sidebar .entry-preview");
-  expect(previewSelection?.text).toContain("Synthetic preview prose");
-  expect(previewSelection?.anchorInside && previewSelection?.focusInside).toBe(
-    true,
-  );
-  // The preview text stays selectable: a press inside it never lifts the row.
-  await expect(preview.locator("xpath=ancestor::*[@data-drag-state]")).toHaveCount(0);
+  // FP37: no card view, so no card/list toggle and no preview text in the sidebar.
+  await expect(page.getByRole("button", { name: "Show Manuscript cards" })).toHaveCount(0);
+  await expect(page.locator(".sidebar .entry-preview")).toHaveCount(0);
 
   await page.getByRole("button", { name: "New section", exact: true }).click();
   await page.getByLabel("Title", { exact: true }).fill("Second preview section");
@@ -331,8 +323,8 @@ test("at the 190 px minimum sidebar width every row stays on one line", async ({
       await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? ""),
     );
   }
-  // Tab order follows the visual order: view toggle, add, then the rightmost chevron.
-  expect(reached).toEqual(["Show Manuscript cards", "New section", "Hide Manuscript"]);
+  // Tab order follows the visual order: add, then the rightmost chevron (no view toggle since FP37).
+  expect(reached.slice(0, 2)).toEqual(["New section", "Hide Manuscript"]);
   const actions = heading.locator(".group-actions");
   expect(await actions.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
 });
@@ -353,17 +345,14 @@ test("bottom rows keep their default order and carry no hover actions", async ({
   await expect(page.getByRole("button", { name: "Move Comments up" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New comment" })).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Show Comments cards" }),
-  ).toHaveCount(0);
-  await expect(
     page.locator('.sidebar-bottom-groups [data-group="comments"]'),
   ).toHaveAttribute("data-drag-index", "1");
-  // A top group still offers its view toggle and add button (no move arrows since wave 5 A2).
+  // A top group still offers its add button (no move arrows since wave 5 A2; no view toggle since FP37).
   await page
     .locator('.sidebar-groups [data-group="manuscript"] .group-heading')
     .hover();
   await expect(page.locator('.sidebar button[aria-label^="Move "]')).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Show Manuscript cards" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Show Manuscript cards" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New section" })).toHaveCount(1);
 });
 
@@ -386,7 +375,7 @@ test("Option+Down on the last top group leaves the order and says it is already 
 test("a hidden feature row leaves the sidebar, survives reload, and stays per project", async ({ page }) => {
   await createProject(page, "Hidden comments");
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
-  await page.getByRole("tab", { name: "Sidebar", exact: true }).click();
+  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
   const toggle = page.getByLabel("Show Comments");
   await expect(toggle).toBeChecked();
   await toggle.uncheck();
@@ -541,10 +530,14 @@ test("W7 Plain: active heading is bold normal text; rows stay regular and reveal
   await expect(first.locator(".entry-main")).toHaveCSS("font-weight", "400");
   await expectHeader(page, "manuscript", true);
 
-  // A destination page (Settings) shows no entry, so no section header is lit.
+  // Settings is a popover over the writing: the open section stays lit, and the Settings row is not left looking open.
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
-  await expectHeader(page, "manuscript", false);
-  await expectEntry(page, "Second section", false);
+  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+  await expectHeader(page, "manuscript", true);
+  await expectEntry(page, "Second section", true);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
+  await expectHeader(page, "manuscript", true);
 });
 
 for (const [label, heading] of [
@@ -851,7 +844,7 @@ test.describe("sidebar row and header geometry (W7 T247)", () => {
     await page.locator(".sidebar-bottom-groups").screenshot({ path: testInfo.outputPath("bottom-rows-dark.png") });
   });
 
-  test("a bottom group's own list stacks below its heading, inside the sidebar", async ({ page }) => {
+  test("the History group lists no versions in the sidebar; a version opens from the History panel", async ({ page }) => {
     await createProject(page, "Bottom lists fixture");
     await page.getByRole("button", { name: "Snapshot", exact: true }).click();
     await page.getByLabel("Snapshot name").fill("A named snapshot");
@@ -859,19 +852,17 @@ test.describe("sidebar row and header geometry (W7 T247)", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     const history = page.locator('.sidebar-bottom-groups [data-group="history"]');
     await history.locator(".group-title").click();
-    await expect(history.locator(".entry-list .entry-row").first()).toBeVisible();
-    const box = await history.evaluate((group) => {
-      const heading = group.querySelector(".group-heading")!.getBoundingClientRect();
-      const list = group.querySelector(".entry-list")!.getBoundingClientRect();
-      return {
-        headingBottom: heading.bottom,
-        listTop: list.top,
-        listRight: list.right,
-        sidebarRight: document.querySelector("aside.sidebar")!.getBoundingClientRect().right,
-      };
-    });
-    expect(box.listTop, "list is below its heading").toBeGreaterThanOrEqual(box.headingBottom - 0.5);
-    expect(box.listRight, "list stays inside the sidebar").toBeLessThanOrEqual(box.sidebarRight + 0.5);
+    // FP3C: no version rows under the heading, and nothing of the group spills outside the sidebar.
+    await expect(history.locator(".entry-list .entry-row")).toHaveCount(0);
+    await expect(page.locator(".sidebar").getByRole("button", { name: /A named snapshot/ })).toHaveCount(0);
+    const box = await history.evaluate((group) => ({
+      groupRight: group.getBoundingClientRect().right,
+      sidebarRight: document.querySelector("aside.sidebar")!.getBoundingClientRect().right,
+    }));
+    expect(box.groupRight, "group stays inside the sidebar").toBeLessThanOrEqual(box.sidebarRight + 0.5);
+    // The version is in the History panel, and opening it shows its pages.
+    await page.locator(".versions").getByRole("button", { name: /A named snapshot/ }).click();
+    await expect(page.locator(".version-pages")).toBeVisible();
   });
 
   test("the split icon keeps one token gap from the rail in every list row", async ({ page }, testInfo) => {

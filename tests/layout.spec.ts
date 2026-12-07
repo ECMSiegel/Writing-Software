@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { closeSettings } from "./helpers/settings";
 import { setPageView } from "./pages-helpers";
 
 async function create(page: Page, title: string, template = "Blank") {
@@ -148,10 +149,11 @@ test("the sidebar starts with the project title and the hover switch lives in Se
   expect(firstTop).toBeGreaterThanOrEqual(-1);
 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Sidebar", exact: true }).click();
+  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
   const hover = page.getByLabel("Reveal sidebar on hover");
   await expect(hover).toBeChecked();
   await hover.uncheck();
+  await closeSettings(page);
   await page.getByRole("button", { name: "Unpin sidebar" }).click();
   await page.mouse.move(700, 400);
   await page.mouse.move(3, 400);
@@ -163,8 +165,11 @@ test("the sidebar starts with the project title and the hover switch lives in Se
   await strip.focus();
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Sidebar", exact: true }).click();
+  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
   await expect(page.getByLabel("Reveal sidebar on hover")).not.toBeChecked();
+  // Escape, not the X: focus goes back to the Settings row, which keeps the revealed sidebar open.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
   // Changing the width afterwards keeps hover off.
   await page.getByRole("separator", { name: "Sidebar width" }).focus();
   await page.keyboard.press("ArrowRight");

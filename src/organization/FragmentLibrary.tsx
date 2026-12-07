@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, Trash2 } from "lucide-react";
 import type { JSONContent } from "@tiptap/react";
 import { storage } from "../storage";
@@ -96,12 +96,9 @@ export function FragmentLibrary({
           entry={e}
           current={p.id === project.id}
           active={!!activeIds?.includes(e.id)}
-          open={expanded[p.id + e.id] ?? scope.length <= 3}
+          open={!!expanded[p.id + e.id]}
           onToggle={() =>
-            setExpanded((x) => ({
-              ...x,
-              [p.id + e.id]: !(x[p.id + e.id] ?? scope.length <= 3),
-            }))
+            setExpanded((x) => ({ ...x, [p.id + e.id]: !x[p.id + e.id] }))
           }
           onOpen={onOpen}
           onCopy={onCopy}
@@ -155,17 +152,11 @@ function FragmentItem({
   sections?: Section[];
   onDelete?: (fragment: Entry) => void;
 }) {
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const [clamped, setClamped] = useState(false);
   const [appendTo, setAppendTo] = useState("");
-  useLayoutEffect(() => {
-    const el = bodyRef.current;
-    setClamped(!open && !!el && el.scrollHeight > el.clientHeight + 1);
-  });
   const target = sections?.some((s) => s.id === appendTo)
     ? appendTo
     : (sections?.[0]?.id ?? "");
-  const editable = current && !active && open;
+  const editable = current && !active;
   const commitTags = (value: string) => {
     const tags = value
       .split(",")
@@ -176,7 +167,16 @@ function FragmentItem({
   return (
     <article className="stack gap-2 fragment-item">
       <div className="row fragment-head">
-        <h2 className="row-label">{entry.title}</h2>
+        <h2 className="row-label">
+          <button
+            type="button"
+            className="fragment-title"
+            aria-expanded={open}
+            onClick={onToggle}
+          >
+            {entry.title}
+          </button>
+        </h2>
         <button
           type="button"
           className="slot row-trail fragment-icon"
@@ -191,41 +191,36 @@ function FragmentItem({
           )}
         </button>
       </div>
-      <small className="fragment-meta">
-        {source.title} --{" "}
-        {entry.uses?.length
-          ? `Used ${entry.uses.length} times`
-          : "Not yet placed"}{" "}
-        -- {entryWords(entry).toLocaleString()} words
-      </small>
-      {active && (
-        <p className="fragment-note">Open in the main editor. Edit it there.</p>
+      {!open && <p className="fragment-preview">{entry.text}</p>}
+      {open && (
+        <>
+          <small className="fragment-meta">
+            {source.title} --{" "}
+            {entry.uses?.length
+              ? `Used ${entry.uses.length} times`
+              : "Not yet placed"}{" "}
+            -- {entryWords(entry).toLocaleString()} words
+          </small>
+          {active && (
+            <p className="fragment-note">
+              Open in the main editor. Edit it there.
+            </p>
+          )}
+          <div className="fragment-body">
+            <FragmentEditor
+              title={entry.title}
+              content={entry.content}
+              editable={editable}
+              onEdit={
+                editable && onEdit
+                  ? (content, text) => onEdit(entry.id, content, text)
+                  : undefined
+              }
+            />
+          </div>
+        </>
       )}
-      <div
-        ref={bodyRef}
-        className={
-          "fragment-body" +
-          (open ? "" : " is-collapsed") +
-          (!open && clamped ? " is-clamped" : "")
-        }
-      >
-        <FragmentEditor
-          title={entry.title}
-          content={entry.content}
-          editable={editable}
-          onEdit={
-            editable && onEdit
-              ? (content, text) => onEdit(entry.id, content, text)
-              : undefined
-          }
-        />
-      </div>
-      {!open && clamped && (
-        <button type="button" className="fragment-link" onClick={onToggle}>
-          Show all
-        </button>
-      )}
-      {current ? (
+      {open && (current ? (
         <>
           <div className="row gap-3 fragment-actions">
             {onInsert && (
@@ -300,7 +295,7 @@ function FragmentItem({
             Copy into this project
           </button>
         </div>
-      )}
+      ))}
     </article>
   );
 }

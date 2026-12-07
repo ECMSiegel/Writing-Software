@@ -15,9 +15,11 @@
    .entry-list; cards view draws no rail and keeps its full width. The gutter is the longest
    line plus one --space-2 gap (UI wave 7 T247), so a row's split icon, which sits on the row's
    right edge, always keeps that gap from the rail. The rail ends on the sidebar's right --edge,
-   under the headings' chevron column (layout-primitives T2). The list is the rail's positioning box. */
+   under the headings' chevron column (layout-primitives T2). The list is the rail's positioning box.
+   The Research panel (FP3B) takes the same gutter while it has a rail (its --edge is 0). */
 .sidebar-group:is([data-group="manuscript"], [data-group-kind="manuscript"], [data-group="fragments"], [data-group="research"]).list-view
-  .entry-list {
+  .entry-list,
+.research-panel.has-rail {
   --rail-line: 16px;
   position: relative;
   padding-right: calc(var(--edge) + var(--rail-line) + var(--space-2));
@@ -121,4 +123,26 @@
   .spy-rail > button.spy-line::before {
     transition: none;
   }
+}
+
+/* The Research panel's rail (FP3B): a zero-height sticky anchor in the scrolling `.research-aside`, so the
+   rail stays at the aside's right edge while the rows scroll; the panel keeps clear of it. A headed group's
+   mark (id "group:...") is wider. */
+.research-rail {
+  position: sticky;
+  top: 0;
+  height: 0;
+  z-index: 1;
+}
+.research-rail-box {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 14px;
+}
+.research-rail-box .spy-rail {
+  right: 0;
+}
+.research-rail .spy-rail > button.spy-line[data-row-id^="group:"] {
+  width: calc(var(--rail-line, 16px) + var(--space-2));
 }

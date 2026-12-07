@@ -36,7 +36,7 @@ test("Reset everything restores a changed setting on another tab and clears save
   await openSettings(page, "Reset everything");
   await seedNewProjectDefaults(page);
   await expect.poll(() => savedDefaults(page)).not.toBeNull();
-  await tab(page, "Sidebar").click();
+  await tab(page, "Appearance").click();
   await page.getByLabel("Reveal sidebar on hover").uncheck();
   await tab(page, "General").click();
   await page.getByRole("button", { name: "Reset everything to defaults", exact: true }).click();
@@ -45,7 +45,7 @@ test("Reset everything restores a changed setting on another tab and clears save
   await dialog.getByRole("button", { name: "Reset everything", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "Every setting is back to its default" })).toBeVisible();
-  await tab(page, "Sidebar").click();
+  await tab(page, "Appearance").click();
   await expect(page.getByLabel("Reveal sidebar on hover")).toBeChecked();
   expect(await savedDefaults(page)).toBeNull();
 });
@@ -53,7 +53,7 @@ test("Reset everything restores a changed setting on another tab and clears save
 test("cancelling the confirm changes nothing", async ({ page }) => {
   await openSettings(page, "Reset cancelled");
   await seedNewProjectDefaults(page);
-  await tab(page, "Sidebar").click();
+  await tab(page, "Appearance").click();
   await page.getByLabel("Reveal sidebar on hover").uncheck();
   await tab(page, "General").click();
   await page.getByRole("button", { name: "Reset everything to defaults", exact: true }).click();
@@ -61,7 +61,7 @@ test("cancelling the confirm changes nothing", async ({ page }) => {
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("Every setting is back to its default")).toHaveCount(0);
-  await tab(page, "Sidebar").click();
+  await tab(page, "Appearance").click();
   await expect(page.getByLabel("Reveal sidebar on hover")).not.toBeChecked();
   expect(await savedDefaults(page)).not.toBeNull();
 });
@@ -95,12 +95,12 @@ test("Reset all settings leaves the saved new-project defaults and the hidden va
   await openSettings(page, "Reset all scope");
   await seedNewProjectDefaults(page);
   await page.evaluate(() => localStorage.setItem("personal-word.splitRatio", "0.7"));
-  await tab(page, "Sidebar").click();
+  await tab(page, "Appearance").click();
   await page.getByLabel("Reveal sidebar on hover").uncheck();
   await tab(page, "General").click();
   await page.getByRole("button", { name: "Reset all settings", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "All settings reset" })).toBeVisible();
-  await tab(page, "Sidebar").click();
+  await tab(page, "Appearance").click();
   await expect(page.getByLabel("Reveal sidebar on hover")).toBeChecked();
   expect(await savedDefaults(page)).toEqual({ templateId: "blank" });
   expect(await page.evaluate(() => localStorage.getItem("personal-word.splitRatio"))).toBe("0.7");
@@ -128,7 +128,7 @@ test("Reset everything puts the sidebar width and pin back on screen at once, an
   await expect(page.getByRole("status").filter({ hasText: "Every setting is back to its default" })).toBeVisible();
   await expect.poll(async () => Math.round(await sidebarWidth(page))).toBeLessThanOrEqual(272);
   expect((await storedSidebar(page)).width).toBe(270);
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Undo", exact: true }).click();
   await expect.poll(async () => Math.round(await sidebarWidth(page))).toBeGreaterThanOrEqual(340);
   expect((await storedSidebar(page)).width).toBe(340);
 });
@@ -155,13 +155,13 @@ test("the Writing tab has one Templates heading", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Templates", exact: true })).toHaveCount(1);
 });
 
-test("a per-project row shows the This project mark, an app-wide row the Every project mark", async ({ page }) => {
+test("a per-project row shows the This project mark, an app-wide row none", async ({ page }) => {
   await openSettings(page, "Reach mark");
-  await tab(page, "Page").click();
+  await tab(page, "Writing").click();
   await expect(page.locator('[data-setting="page.notes"] .settings-reach')).toHaveText("This project");
-  await tab(page, "Sidebar").click();
+  await tab(page, "Appearance").click();
   await expect(page.locator('[data-setting="sidebar.hover"]')).toBeVisible();
-  await expect(page.locator('[data-setting="sidebar.hover"] .settings-reach')).toHaveText("Every project");
+  await expect(page.locator('[data-setting="sidebar.hover"] .settings-reach')).toHaveCount(0);
   await expect(page.locator('[data-setting="sidebar.hover"] button.settings-reset')).toHaveCount(1);
 });
 
@@ -177,7 +177,7 @@ test("a row that holds only file buttons shows no mark and no Reset", async ({ p
 
 test("the tab line starts and ends where the content's lines do", async ({ page }) => {
   await openSettings(page, "Tab line");
-  await tab(page, "Sidebar").click();
+  await tab(page, "Appearance").click();
   const edges = await page.evaluate(() => {
     const strip = document.querySelector(".settings-nav")!.getBoundingClientRect();
     const section = document.querySelector(".settings-panel .settings-section")!.getBoundingClientRect();

@@ -92,3 +92,115 @@ for (const scheme of ["light", "dark"] as const) {
     }
   });
 }
+
+test("FP3A: five issues are flat rows, no card borders, short, still select the words", async ({ page }, testInfo) => {
+  await page.goto("/");
+  await create(page, "Flat issue rows");
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await editor.fill("The the cat. A a dog. To to bird. In in fish. Of of cow.");
+  await showAids(page);
+  await page.getByRole("button", { name: "Prose check", exact: true }).click();
+  await page.getByRole("checkbox", { name: "On", exact: true }).check();
+  const issues = page.getByRole("region", { name: "Prose issues" });
+  const rows = issues.locator(".prose-issue-row");
+  await expect(rows).toHaveCount(5);
+  const info = await issues.evaluate((el) => {
+    const px = (v: string) => parseFloat(v) || 0;
+    const sel = [...el.querySelectorAll<HTMLElement>(".prose-issue-select")].map((b) => {
+      const s = getComputedStyle(b);
+      return { l: px(s.borderLeftWidth), r: px(s.borderRightWidth), t: px(s.borderTopWidth) };
+    });
+    const list = el.querySelector<HTMLElement>(".prose-issues")!;
+    const rs = [...list.querySelectorAll<HTMLElement>(".prose-issue-row")].map((r) => {
+      const s = getComputedStyle(r);
+      return { l: px(s.borderLeftWidth), r: px(s.borderRightWidth), t: px(s.borderTopWidth), b: px(s.borderBottomWidth) };
+    });
+    return { sel, rs, height: list.getBoundingClientRect().height, maxHeight: getComputedStyle(list).maxHeight, scrolls: list.scrollHeight > list.clientHeight };
+  });
+  for (const b of info.sel) expect(b).toEqual({ l: 0, r: 0, t: 0 });
+  for (const [i, b] of info.rs.entries()) {
+    expect([b.l, b.r, b.t]).toEqual([0, 0, 0]);
+    expect(b.b).toBe(i < info.rs.length - 1 ? 1 : 0);
+  }
+  // The old 260 px cap is gone; the list is bounded by the window instead, and five rows do not scroll.
+  expect(info.maxHeight).not.toBe("260px");
+  expect(info.scrolls).toBe(false);
+  // Sidebar-row pitch: the compact row height (28 px) plus the 1 px line under every row but the last.
+  expect(info.height).toBeLessThanOrEqual(5 * 28 + 4 + 1);
+  await page.screenshot({ path: testInfo.outputPath("flat-rows.png") });
+  await rows.nth(1).locator(".prose-issue-select").click();
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("a");
+  await expect(rows.nth(1).getByRole("button", { name: "Dismiss this issue once" })).toBeVisible();
+});
+
+for (const scheme of ["light", "dark"] as const) {
+  for (const width of [900, 1280, 1600]) {
+    test(`FP3A shot: flat issue rows (${scheme}, ${width})`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/");
+      await create(page, "Flat rows shots");
+      await page.getByRole("textbox", { name: "Writing editor" }).fill("The the cat. A a dog. To to bird. In in fish. Of of cow.");
+      await showAids(page);
+      await page.getByRole("button", { name: "Prose check", exact: true }).click();
+      await page.getByRole("checkbox", { name: "On", exact: true }).check();
+      const issues = page.getByRole("region", { name: "Prose issues" });
+      await expect(issues.locator(".prose-issue-row")).toHaveCount(5);
+      await page.screenshot({ path: testInfo.outputPath(`prose-rows-${scheme}-${width}.png`) });
+    });
+  }
+}
+
+// FP3A repair: a long issue list stays inside the window and scrolls inside the list.
+async function openLongList(page: any, title: string) {
+  await page.goto("/");
+  await create(page, title);
+  await page.getByRole("textbox", { name: "Writing editor" }).fill("The the cat sat. ".repeat(40));
+  await showAids(page);
+  await page.getByRole("button", { name: "Prose check", exact: true }).click();
+  await page.getByRole("checkbox", { name: "On", exact: true }).check();
+  const issues = page.getByRole("region", { name: "Prose issues" });
+  await expect(issues.locator(".prose-issue-row").nth(39)).toBeAttached();
+  return issues;
+}
+
+async function expectInsideWindow(page: any, issues: any) {
+  // Wait for the popover's reveal to settle before measuring.
+  await issues.evaluate((el: HTMLElement) => Promise.all(el.closest(".popover")!.getAnimations({ subtree: true }).map((a) => a.finished)));
+  const m = await issues.evaluate((el: HTMLElement) => {
+    const list = el.querySelector<HTMLElement>(".prose-issues")!;
+    // The outermost popover is the box the window holds: at 900 px wide Prose check opens inside More, whose own
+    // window-bounded box scrolls the nested panel.
+    let pop = el.closest<HTMLElement>(".popover")!;
+    for (let up = pop.parentElement?.closest<HTMLElement>(".popover"); up; up = up.parentElement?.closest<HTMLElement>(".popover")) pop = up;
+    return { bottom: pop.getBoundingClientRect().bottom, inner: window.innerHeight, scroll: list.scrollHeight, client: list.clientHeight };
+  });
+  expect(m.bottom, "popover bottom inside the window").toBeLessThanOrEqual(m.inner);
+  expect(m.scroll, "the list scrolls inside itself").toBeGreaterThan(m.client);
+}
+
+test("FP3A: 40 issues stay inside the window; the list scrolls", async ({ page }) => {
+  const issues = await openLongList(page, "Long issue list");
+  await expectInsideWindow(page, issues);
+  // The last issue can be reached by scrolling the list.
+  const last = issues.locator(".prose-issue-row").last();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last.getByRole("button", { name: "Dismiss this issue once" })).toBeInViewport();
+});
+
+for (const scheme of ["light", "dark"] as const) {
+  for (const width of [900, 1600]) {
+    test(`FP3A shot: long issue list (${scheme}, ${width})`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: scheme });
+      const issues = await openLongList(page, "Long list shots");
+      await expectInsideWindow(page, issues);
+      await issues.locator(".prose-issue-row").first().scrollIntoViewIfNeeded();
+      await page.screenshot({ path: testInfo.outputPath(`prose-long-${scheme}-${width}-top.png`) });
+      const last = issues.locator(".prose-issue-row").last();
+      await last.scrollIntoViewIfNeeded();
+      await expect(last.getByRole("button", { name: "Dismiss this issue once" })).toBeInViewport();
+      await page.screenshot({ path: testInfo.outputPath(`prose-long-${scheme}-${width}-end.png`) });
+    });
+  }
+}

@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
+import { closeSettings } from "./helpers/settings";
 
 async function create(page: any, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
@@ -108,6 +109,7 @@ test("prose rules live in Settings and a one-time dismissal expires when text ch
   await settings.getByRole("tab", { name: "Writing", exact: true }).click();
   const repeatedRule = settings.locator('[data-setting="prose.rules"]').getByRole("checkbox", { name: "Repeated words", exact: true });
   await repeatedRule.uncheck();
+  await closeSettings(page);
   await page.locator(".sidebar .entry-main").first().click();
   await showAids(page);
   await page.getByRole("button", { name: "Prose check", exact: true }).click();
@@ -120,6 +122,7 @@ test("prose rules live in Settings and a one-time dismissal expires when text ch
   const returnedSettings = page.locator(".settings-page");
   await returnedSettings.getByRole("tab", { name: "Writing", exact: true }).click();
   await returnedSettings.locator('[data-setting="prose.rules"]').getByRole("checkbox", { name: "Repeated words", exact: true }).check();
+  await closeSettings(page);
   await page.locator(".sidebar .entry-main").first().click();
   await showAids(page);
   await page.getByRole("button", { name: "Prose check", exact: true }).click();

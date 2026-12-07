@@ -3,13 +3,12 @@ import type { Project } from "../model";
 
 export type Reach = "app" | "project";
 export type TabId =
-  | "general" | "appearance" | "writing" | "page" | "sidebar" | "shortcuts" | "goals" | "storage";
+  | "general" | "appearance" | "writing" | "shortcuts" | "goals" | "storage";
 export type Control =
   | { kind: "toggle" }
   | { kind: "choice"; options: { value: string; label: string }[] }
   | { kind: "number"; min: number; max: number; step: number; unit?: string }
   | { kind: "range"; min: number; max: number; step: number }
-  | { kind: "colour" }
   | { kind: "text" }
   | { kind: "custom"; render: (p: { value: unknown; set: (v: unknown) => void }) => ReactNode };
 
@@ -21,6 +20,8 @@ export type SettingDef<T> = {
   label: string;
   tab: TabId;
   group: string;
+  /** A small heading inside a group (Writing > This document). */
+  subgroup?: string;
   order?: number;
   keywords?: string[];
   /** A row that holds only file buttons: no reach mark and no Reset. */

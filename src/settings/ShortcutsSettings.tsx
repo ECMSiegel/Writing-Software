@@ -1,15 +1,27 @@
 import { FilePicker } from "../components/controls/FilePicker";
 import "./shortcuts-settings.css";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { isModifierOnly, formatChord, parseChord } from "../shortcuts/chords";
 import {
   chordFor,
+  listedShortcutActions,
   shortcutActions,
   updateShortcutSet,
   type ActionId,
   type ShortcutOverrides,
 } from "../shortcuts/store";
 import { exportKeySet, importKeySet } from "../actions/keyset";
+
+const OPEN_GROUPS_KEY = "personal-word.shortcuts.openGroups";
+const readOpenGroups = (): string[] => {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(OPEN_GROUPS_KEY) ?? "[]");
+    return Array.isArray(raw) ? raw.filter((g): g is string => typeof g === "string") : [];
+  } catch {
+    return [];
+  }
+};
 
 type Props = {
   overrides: ShortcutOverrides;
@@ -33,6 +45,18 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
   const [messageIsError, setMessageIsError] = useState(false);
   const [messageAction, setMessageAction] = useState<ActionId | null>(null);
   const [query, setQuery] = useState("");
+  const [openGroups, setOpenGroups] = useState<string[]>(readOpenGroups);
+  const toggleGroup = (group: string) => {
+    const next = openGroups.includes(group)
+      ? openGroups.filter((g) => g !== group)
+      : [...openGroups, group];
+    setOpenGroups(next);
+    try {
+      localStorage.setItem(OPEN_GROUPS_KEY, JSON.stringify(next));
+    } catch {
+      // Storage can be unavailable; the groups still fold for this session.
+    }
+  };
 
   useEffect(() => {
     if (!recording) return;
@@ -85,7 +109,8 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
     setMessageAction(null);
   };
 
-  const actions = shortcutActions().filter((action) =>
+  const searching = query.trim() !== "";
+  const actions = listedShortcutActions().filter((action) =>
     `${action.group} ${action.label}`
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
@@ -168,7 +193,22 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
       ) : null}
       {groups.map((group) => (
         <section className="shortcut-group stack gap-2" key={group} aria-label={group}>
-          <h3>{group}</h3>
+          <h3>
+            <button
+              type="button"
+              className="text-button"
+              aria-expanded={searching || openGroups.includes(group)}
+              onClick={() => toggleGroup(group)}
+            >
+              {group}
+              {searching || openGroups.includes(group) ? (
+                <ChevronDown size={14} aria-hidden="true" />
+              ) : (
+                <ChevronRight size={14} aria-hidden="true" />
+              )}
+            </button>
+          </h3>
+          {searching || openGroups.includes(group) ? (
           <ul>
             {actions
               .filter((action) => action.group === group)
@@ -220,6 +260,7 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
                 </li>
               ))}
           </ul>
+          ) : null}
         </section>
       ))}
       <button

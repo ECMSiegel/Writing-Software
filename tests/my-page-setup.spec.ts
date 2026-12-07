@@ -90,57 +90,10 @@ test("six papers and four-side margins shared by screen and export", async ({
     await page.screenshot({ path: testInfo.outputPath(`${shotDir}/page-setup-dark.png`) });
   }
 
-  await page.keyboard.press("Escape");
-  await page
-    .locator(".topbar")
-    .getByRole("button", { name: "Export", exact: true })
-    .click();
-  await page
-    .getByRole("menu", { name: "Export" })
-    .getByRole("menuitem", { name: "Export settings..." })
-    .click();
-  await page.getByRole("tab", { name: "Page", exact: true }).click();
-  const exportPanel = page.locator(".settings-section", {
-    hasText: "Export typeface",
-  });
-  if (process.env.MY_SHOTS) {
-    await page.emulateMedia({ colorScheme: "light" });
-    await expect(exportPanel.getByLabel("Link margins")).toBeVisible();
-    await exportPanel.getByLabel("Link margins").scrollIntoViewIfNeeded();
-    await page.waitForTimeout(350);
-    await page.screenshot({ path: testInfo.outputPath(`${shotDir}/export-margins-light.png`) });
-    await page.emulateMedia({ colorScheme: "dark" });
-    await page.waitForTimeout(350);
-    await page.screenshot({ path: testInfo.outputPath(`${shotDir}/export-margins-dark.png`) });
-  }
-  // Screen and export margins are one set, so the 2 in left margin set above already shows here, unlinked.
-  await expect(exportPanel.getByLabel("Link margins")).not.toBeChecked();
-  const leftExport = exportPanel.getByLabel("left export margin in inches");
-  await expect(leftExport).toHaveValue("2");
-  await expect(leftExport).toHaveAttribute("step", "0.0625");
-  // An export-side change moves the screen: margins are one set.
-  await leftExport.fill("1.5");
-  await expect(leftExport).toHaveValue("1.5");
-  await expect
-    .poll(async () => {
-      const project = await savedProject(page, "Page geometry");
-      return project.pageLayout?.margins?.left ?? null;
-    })
-    .toBe(144);
+  // The Export popover no longer edits margins: Page setup is the one place, and the stored export set follows it.
   const saved = await savedProject(page, "Page geometry");
-  expect(saved.documentSettings.margins).toEqual({
-    top: 1,
-    right: 1,
-    bottom: 1,
-    left: 1.5,
-  });
-  expect(saved.documentSettings.marginInches).toBe(1);
-  expect(saved.pageLayout.margins).toEqual({
-    top: 96,
-    right: 96,
-    bottom: 96,
-    left: 144,
-  });
+  expect(saved.documentSettings.margins.left).toBe(2);
+  expect(saved.pageLayout.margins.left).toBe(192);
 });
 
 test("the Page margins menu sets all four sides and links them", async ({

@@ -42,7 +42,6 @@
   height: 14px;
 }
 .prose-issues {
-  max-height: 260px;
   overflow: auto;
 }
 /* Each issue is a .row button (not .toolbar-text-button, whose fixed 26px height clipped wrapped messages):
@@ -50,7 +49,7 @@
    styles.css `.format-bar button` padding, which loads later. */
 .prose-issues .prose-issue-select {
   padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: 0;
   background: transparent;
   color: var(--text);
@@ -95,13 +94,13 @@
   flex: 1;
   min-width: 0;
 }
-.prose-issue-dismiss {
+.prose-issues .prose-issue-dismiss {
   border: 0;
   background: transparent;
   color: var(--muted);
   font: inherit;
   font-size: var(--type-small);
-  padding: 4px;
+  padding: 0 var(--space-2);
   cursor: pointer;
 }
 .prose-issue-pagination {

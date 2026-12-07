@@ -1,7 +1,6 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Dropdown } from "../components/Dropdown";
-import { ColourInput } from "../components/controls/ColourField";
 import { RangeField } from "../components/controls/RangeField";
 import { resetSetting, useSetting, type SettingDef } from "./store";
 
@@ -51,19 +50,6 @@ function NumberField({ label, value, min, max, step, set }: { label: string; val
   );
 }
 
-/** The colour a default colour row stands for: the writing text colour for the caret, the system highlight for selection. */
-function colourInUse(id: string): string {
-  const probe = document.createElement("span");
-  document.body.appendChild(probe);
-  const selection = id === "selection.colour";
-  if (selection) probe.style.backgroundColor = "Highlight";
-  const surface = document.querySelector<HTMLElement>(".writing-surface") ?? document.body;
-  const rgb = selection ? getComputedStyle(probe).backgroundColor : getComputedStyle(surface).color;
-  probe.remove();
-  const parts = rgb.match(/\d+(\.\d+)?/g)?.slice(0, 3);
-  return parts ? "#" + parts.map((n) => Math.round(Number(n)).toString(16).padStart(2, "0")).join("") : "#000000";
-}
-
 /** One setting, drawn by its control kind, with where it reaches and a Reset that shows on hover or focus. */
 export function SettingRow({ def }: { def: SettingDef<any> }) {
   const [value, set] = useSetting(def);
@@ -87,8 +73,6 @@ export function SettingRow({ def }: { def: SettingDef<any> }) {
     );
   } else if (control.kind === "range") {
     field = <RangeField label={def.label} value={value} min={control.min} max={control.max} step={control.step} set={(v) => set(v)} />;
-  } else if (control.kind === "colour") {
-    field = <ColourInput aria-label={def.label} value={value ? String(value) : colourInUse(def.id)} onChange={(e) => set(e.target.value)} />;
   } else {
     field = <input type="text" aria-label={def.label} value={String(value ?? "")} onChange={(e) => set(e.target.value)} />;
   }
@@ -96,7 +80,7 @@ export function SettingRow({ def }: { def: SettingDef<any> }) {
   const buttonsOnly = def.buttonsOnly === true;
   const trail = (
     <span className="row-trail row gap-3">
-      {!buttonsOnly && <span className="settings-reach">{def.reach === "project" ? "This project" : "Every project"}</span>}
+      {!buttonsOnly && def.reach === "project" && <span className="settings-reach">This project</span>}
       {!buttonsOnly && (
         <button
           type="button"

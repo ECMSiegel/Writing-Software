@@ -1,11 +1,19 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type Locator } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+
+/** Groups start closed: open every one so any row can be reached. */
+async function openAllGroups(section: Locator) {
+  const closed = section.locator('button[aria-expanded="false"]');
+  while ((await closed.count()) > 0) await closed.first().click();
+}
 
 async function openShortcuts(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("tab", { name: "Shortcuts", exact: true }).click();
-  return page.getByRole("region", { name: "Shortcuts" });
+  const section = page.getByRole("region", { name: "Shortcuts" });
+  await openAllGroups(section);
+  return section;
 }
 
 test("rebind Bold, persist the new key, and save/load a key set", async ({

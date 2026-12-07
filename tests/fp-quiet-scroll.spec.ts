@@ -77,6 +77,14 @@ async function keepAsFragment(page: Page, text: string) {
   await expect(editor).not.toContainText(text.split(" ")[0]);
 }
 
+/** Shortcuts groups start closed (FP33): open every one, then go back to the top, so the tab
+ *  overflows as it did when every row was shown. */
+async function openAllGroups(dialog: Locator) {
+  const closed = dialog.getByRole("region", { name: "Shortcuts" }).locator('.shortcut-group h3 button[aria-expanded="false"]');
+  while ((await closed.count()) > 0) await closed.first().click();
+  await dialog.getByRole("tabpanel").evaluate((el) => { el.scrollTop = 0; });
+}
+
 async function rightClickFirstSection(page: Page) {
   // From the keyboard: in a short window the row can sit under the bottom rows, out of the pointer's
   // reach. Just after a project opens the editor can take focus back, so retry until the menu stays.
@@ -92,12 +100,18 @@ async function rightClickFirstSection(page: Page) {
 
 const words = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => `${prefix}${i + 1}`).join(" ");
 
-test("the Settings dialog hides its bar with no fade", async ({ page }) => {
+test("the Settings dialog keeps its frame still and its tab panel hides its bar and fades", async ({ page }) => {
   await page.goto("/");
   await page.locator(".library-display > .library-settings").click();
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await dialog.getByRole("tab", { name: "Shortcuts", exact: true }).click();
-  await expectHiddenNoFade(page, dialog, "Settings dialog");
+  await openAllGroups(dialog);
+  // FP30: the frame does not scroll (it keeps its X in view); the chosen tab's panel inside it does,
+  // with the bar hidden and its cut edge faded.
+  expect((await state(dialog)).overflows, "the Settings frame itself does not scroll").toBe(false);
+  const panel = dialog.getByRole("tabpanel");
+  await panel.evaluate((el) => { el.scrollTop = 0; });
+  await expectQuiet(page, panel, "Settings tab panel");
 });
 
 test("a long right-click menu hides its bar with no fade", async ({ page }) => {
@@ -136,6 +150,8 @@ test("the fragment panel hides its bar and fades", async ({ page }) => {
   await page.locator(".group-title").filter({ hasText: /^Fragments$/ }).click();
   const aside = page.locator(".fragment-aside");
   await expect(aside).toBeVisible();
+  // Fragments start closed (FP39): open this one so its 500 words overflow the panel.
+  await aside.locator('button[aria-expanded="false"]').first().click();
   await expectQuiet(page, aside, "fragment panel");
   await expectKeysScroll(page, aside, "fragment panel");
 });
@@ -152,7 +168,7 @@ test("the Prose issues list hides its bar and fades", async ({ page }) => {
   await expectKeysScroll(page, list, "Prose issues");
 });
 
-test("History: the version preview fades; the Versions panel hides the bar with no fade", async ({ page }) => {
+test("History: the Versions panel hides the bar with no fade; the version pages keep the Mac bar", async ({ page }) => {
   await create(page, "Quiet history");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill(Array.from({ length: 60 }, (_, i) => `Paragraph ${i + 1} of the long snapshot.`).join("\n"));
@@ -168,9 +184,12 @@ test("History: the version preview fades; the Versions panel hides the bar with 
   expect(aside.bar, "Versions panel scrollbar-width").toBe("none");
   expect(aside.top || aside.bottom || aside.mask !== "none", "Versions panel has no fade").toBe(false);
   await versions.getByRole("button", { name: /Long one/ }).click();
-  const content = page.locator(".preview-content");
-  await expectQuiet(page, content, "version preview");
-  await expectKeysScroll(page, content, "version preview");
+  // A version opens as pages in the main area (FP3C): a document surface like Read, so the Mac bar stays.
+  const pages = page.locator(".version-pages");
+  await expect(pages).toBeVisible();
+  const shown = await state(pages);
+  expect(shown.overflows, "version pages scroll").toBe(true);
+  expect(shown.bar, "version pages").toBe("auto");
 });
 
 test("Find in project results hide their bar and fade", async ({ page }) => {
@@ -238,7 +257,8 @@ for (const scheme of ["light", "dark"] as const) {
     await page.locator(".library-display > .library-settings").click();
     const dialog = page.getByRole("dialog", { name: "Settings" });
     await dialog.getByRole("tab", { name: "Shortcuts", exact: true }).click();
-    await three("settings", dialog);
+    await openAllGroups(dialog);
+    await three("settings", dialog.getByRole("tabpanel"));
     await page.keyboard.press("Escape");
     await create(page, `Shots ${scheme}`);
     // The menu first: the "kept in Fragments" notice and saves that follow re-render and close it.

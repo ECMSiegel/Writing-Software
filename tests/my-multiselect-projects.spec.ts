@@ -194,7 +194,7 @@ for (const change of ["deleted", "moved into it"] as const) {
 }
 
 // The row menu on a selection of several holds only the selection's items: the single-row
-// Duplicate, Copy Link and Move to Trash would act on the clicked row alone.
+// Duplicate, Copy Link and Move to Recently deleted would act on the clicked row alone.
 test("the row menu on a selection has no single-row items", async ({ page }) => {
   await seed(page);
   await row(page, "Alpha").locator(".outline-open").click({ modifiers: ["Meta"] });
@@ -202,7 +202,7 @@ test("the row menu on a selection has no single-row items", async ({ page }) => 
   await row(page, "Alpha").click({ button: "right" });
   await expect(menuItem(page, "Move to folder…")).toBeVisible();
   const items = await page.getByRole("menu").getByRole("menuitem").allTextContents();
-  expect(items.map((t) => t.trim())).toEqual(["Move to folder…", "Move 2 to Trash", "Deselect"]);
+  expect(items.map((t) => t.trim())).toEqual(["Move to folder…", "Move 2 to Recently deleted", "Deselect"]);
 });
 
 // MY58b: the selection's Trash row sets every selected project aside, with one notice and one Undo.
@@ -219,11 +219,11 @@ async function trashAlphaAndBravo(page: Page) {
   await row(page, "Alpha").locator(".outline-open").click({ modifiers: ["Meta"] });
   await row(page, "Bravo").locator(".outline-open").click({ modifiers: ["Meta"] });
   await row(page, "Alpha").click({ button: "right" });
-  await menuItem(page, "Move 2 to Trash").click();
+  await menuItem(page, "Move 2 to Recently deleted").click();
   await expect(page.locator(".notice")).toHaveCount(1);
-  await expect(page.locator(".notice")).toContainText("Moved 2 projects to Trash");
+  await expect(page.locator(".notice")).toContainText("Moved 2 projects to Recently deleted");
   await expect(page.locator(".project-row")).toHaveCount(2);
-  await expect(page.getByRole("button", { name: /Trash \(2\)/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Recently deleted \(2\)/ })).toBeVisible();
 }
 
 test("the row menu on a selection moves several projects to the Trash with one Undo", async ({ page }) => {
@@ -239,7 +239,7 @@ test("the row menu on a selection moves several projects to the Trash with one U
   await expect(page.locator(".notice")).toHaveCount(0);
   await expect(page.locator(".project-row")).toHaveCount(4);
   await expect(page.getByText("Could not restore")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Trash \(/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Recently deleted \(/ })).toHaveCount(0);
   expect(await stored(page)).toEqual(libraryBefore);
   expect(await names(page)).toEqual(["Essays", "Delta", "Charlie"]);
   expect(await names(page, "f-essays")).toEqual(["Bravo", "Alpha"]);
@@ -256,7 +256,7 @@ test("Undo of a selection Trash restores the others when one cannot be restored"
     localStorage.setItem("folio.preview.project." + id, set);
   }, A);
   await page.locator(".notice").getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(page.getByText("Could not restore 1 project; it is still in the Trash.")).toBeVisible();
+  await expect(page.getByText("Could not restore 1 project; it is still in Recently deleted.")).toBeVisible();
   const keys = await page.evaluate(() => Object.keys(localStorage));
   expect(keys).toContain("folio.preview.project." + B);
   expect(keys).not.toContain("folio.preview.trash.project." + B);

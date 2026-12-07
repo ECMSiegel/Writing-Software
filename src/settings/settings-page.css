@@ -183,3 +183,10 @@
 .settings-field--dimmed[inert] {
   opacity: 0.5;
 }
+
+/* The small headings inside Writing > This document. */
+.settings-subheading {
+  font-size: var(--type-small);
+  font-weight: 600;
+  color: var(--muted);
+}

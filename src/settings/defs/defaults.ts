@@ -15,15 +15,17 @@ export type NewProjectDefaults = {
 
 /** Every label the file and new-project buttons show (SetupBlock.tsx reads them here). */
 export const SETUP_LABELS = {
-  saveSetup: "Save my setup...",
-  loadSetup: "Load a setup...",
+  saveSetup: "Save...",
+  loadSetup: "Load...",
   setupFileChooser: "Choose setup file",
   undoSetup: "Undo",
-  useThisProject: "Use this project's page and export settings for new projects",
+  useThisProject: "Use this project's settings",
   clearDefaults: "Clear",
   saveLook: "Save this look...",
   loadLook: "Load a look...",
   deleteLook: "Delete this look",
+  lookDeleted: (name: string) => `Deleted the look ${name}`,
+  lookPutBack: (name: string) => `Put back the ${name} look.`,
   lookFileChooser: "Choose look file",
   saveTemplate: "Save template...",
   loadTemplate: "Load a template...",
@@ -71,7 +73,7 @@ function parseDefaults(raw: unknown): NewProjectDefaults | undefined {
 /** The words of the Reset buttons on General: the per-tab "Reset all", and "Reset everything to defaults" with its confirm dialog. */
 export const RESET_LABELS = {
   all: "Reset all settings",
-  allDone: "All settings reset. Your custom looks, saved new-project defaults and every project's own settings were kept.",
+  allDone: "All settings reset.",
   everything: "Reset everything to defaults",
   title: "Reset everything to defaults?",
   body: "Every setting goes back to its default, the hidden ones, the sidebar width and pin, and shortcuts included, and the saved new-project defaults are cleared. Your writing, projects, custom looks, templates and ignored words and phrases are kept.",
@@ -99,7 +101,7 @@ const buttonsOnly = (id: string, label: string, tab: "general" | "appearance" | 
     id, reach: "app", default: null, parse: () => undefined, label, tab, group, order, keywords, buttonsOnly: true,
     control: { kind: "custom", render: block },
   });
-export const setupFileButtons = buttonsOnly("setup.file", "Setup file", "general", "My setup", 10,
+export const setupFileButtons = buttonsOnly("setup.file", "Setup", "general", "My setup", 10,
   ["setup", "save", "load", "backup", "export", "import"], () => createElement(SetupBlock));
 export const lookFileButtons = buttonsOnly("look.file", "Look file", "appearance", "Look", 50,
   ["look", "share", "save", "load", "file"], () => createElement(LookFileButtons));

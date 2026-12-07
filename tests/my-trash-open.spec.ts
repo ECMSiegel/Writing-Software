@@ -24,11 +24,11 @@ async function undoAndReopen(page: Page, title: string, text: string) {
   await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toContainText(text);
 }
 
-test("Move to Trash on an open project keeps its fresh edit through Undo", async ({ page }) => {
+test("Move to Recently deleted on an open project keeps its fresh edit through Undo", async ({ page }) => {
   await typeThenGoToProjects(page, "Trash open menu", "Edit made just before trashing.");
   await rowOf(page, "Trash open menu").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Move to Trash", exact: true }).click();
-  await expect(page.locator(".notice")).toContainText("Moved to Trash");
+  await page.getByRole("menuitem", { name: "Move to Recently deleted", exact: true }).click();
+  await expect(page.locator(".notice")).toContainText("Moved to Recently deleted");
   await expect(rowOf(page, "Trash open menu")).toHaveCount(0);
   await expect(page.locator(".project-tab")).toHaveCount(0);
   // It is set aside, never erased: the preview keeps it under the trash keys.
@@ -40,7 +40,7 @@ test("the row's trash button does the same, with no confirm dialog", async ({ pa
   await typeThenGoToProjects(page, "Trash open button", "Edit before the trash button.");
   await page.getByRole("button", { name: "Delete project Trash open button" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.locator(".notice")).toContainText("Moved to Trash");
+  await expect(page.locator(".notice")).toContainText("Moved to Recently deleted");
   await expect(rowOf(page, "Trash open button")).toHaveCount(0);
   await expect(page.locator(".project-tab")).toHaveCount(0);
   const items = await page.evaluate(() => JSON.parse(localStorage.getItem("folio.preview.trash") ?? "[]"));
@@ -53,7 +53,7 @@ test("the project menu has no Delete item", async ({ page }) => {
   await create(page, "Menu check");
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await rowOf(page, "Menu check").click({ button: "right" });
-  await expect(page.getByRole("menuitem", { name: "Move to Trash", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Move to Recently deleted", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Delete", exact: true })).toHaveCount(0);
 });
 
@@ -63,8 +63,8 @@ test("Undo of a single Trash closes its notice and brings the project back", asy
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await expect(page.locator(".library")).toBeVisible();
   await rowOf(page, "Trash undo notice").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Move to Trash", exact: true }).click();
-  await expect(page.locator(".notice")).toContainText("Moved to Trash");
+  await page.getByRole("menuitem", { name: "Move to Recently deleted", exact: true }).click();
+  await expect(page.locator(".notice")).toContainText("Moved to Recently deleted");
   await page.locator(".notice").getByRole("button", { name: "Undo", exact: true }).click();
   await expect(page.locator(".notice")).toHaveCount(0);
   await expect(rowOf(page, "Trash undo notice")).toHaveCount(1);

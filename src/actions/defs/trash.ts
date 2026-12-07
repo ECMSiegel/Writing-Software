@@ -2,8 +2,8 @@ import { defineAction } from "../core";
 
 defineAction({
   id: "project.delete",
-  label: "Move project to Trash",
-  menuLabel: "Move to Trash",
+  label: "Move project to Recently deleted",
+  menuLabel: "Move to Recently deleted",
   group: "File",
   where: "projects",
   target: "project",
@@ -15,7 +15,7 @@ defineAction({
 
 defineAction({
   id: "projects.showTrash",
-  label: "Show Trash",
+  label: "Show Recently deleted",
   group: "Go",
   where: "projects",
   enabled: (ctx) => ctx.onProjects,

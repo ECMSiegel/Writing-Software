@@ -46,10 +46,12 @@ test("a rebound formatting key runs the action and the palette shows it", async 
   await createProject(page, "Palette rebind format");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("tab", { name: "Shortcuts", exact: true }).click();
+  await page.getByRole("region", { name: "Shortcuts" }).getByRole("button", { name: "Format", exact: true }).click();
   const row = page.getByRole("region", { name: "Shortcuts" }).locator('[data-shortcut="strikethrough"]');
   await row.getByRole("button", { name: "Change" }).click();
   await page.keyboard.press("Meta+Alt+j");
   await expect(row.locator(".shortcut-chord")).toHaveText("⌥⌘J");
+  await page.keyboard.press("Escape"); // Settings is a dialog now: close it before using the page
   await page.getByRole("button", { name: "Manuscript", exact: true }).first().click();
   await editor(page).click();
   await page.keyboard.type("struck");

@@ -1,0 +1,15 @@
+/* A footnote's text in the page margin while the pointer rests on its number (FP3D). Bare text: no
+   background, border, shadow or buttons; the citation card stays the only floating thing with a surface.
+   No transition, so it appears and goes the same way with Reduce Motion. No spacing of its own. */
+.note-peek {
+  position: fixed;
+  z-index: var(--layer-card);
+  pointer-events: none;
+  color: var(--muted);
+  font-size: var(--type-small);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.note-peek-number {
+  font-variant-numeric: tabular-nums;
+}
