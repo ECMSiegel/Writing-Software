@@ -50,10 +50,9 @@ function WhatsNew() {
 
   if (!open || !notes) return null;
   return (
-    <ModalFrame title={`What's new in Personal Word ${version}`} onCancel={() => setOpen(false)}>
+    <ModalFrame title={`What's new in Personal Word ${version}`} focusClose onCancel={() => setOpen(false)}>
       <Notes text={notes} highlights={highlights} />
-      <div className="dialog-actions">
-        <button type="button" className="settings-button" onClick={() => setOpen(false)}>Close</button>
+      <div className="dialog-actions cluster gap-4">
         <button type="button" className="settings-button" onClick={() => { void openExternal(CHANGE_LOG_URL).catch(() => {}); }}>Full change log</button>
       </div>
     </ModalFrame>

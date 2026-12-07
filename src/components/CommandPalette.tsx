@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { MOTION_MS, prefersReducedMotion } from "../motion";
 import "./command-palette.css";
+import { watchScrollFade } from "./scrollFade";
 
 // Shape follows the command palette pattern (search combobox driving a
 // grouped listbox, active option named by aria-activedescendant) seen in the
@@ -143,6 +144,8 @@ export function CommandPalette({ open, commands, onClose, animateIn = false }: C
     }
   }
 
+  // The list exists only while the palette is mounted.
+  useEffect(() => (mounted && list.current ? watchScrollFade(list.current) : undefined), [mounted]);
   if (!mounted && !open) return null;
 
   let index = -1;

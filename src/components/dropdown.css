@@ -46,11 +46,14 @@
   width: max-content;
   min-width: max(100%, 150px);
   max-width: min(320px, calc(100vw - 16px));
-  max-height: min(320px, calc(100vh - 16px));
+  max-height: calc(100vh - 16px);
   background: var(--elevation-raised);
   box-shadow: var(--shadow-raised);
   font-family: var(--ui-font);
   font-size: var(--type-small);
+}
+.dropdown-menu.dropdown-capped {
+  max-height: min(320px, calc(100vh - 16px));
 }
 .dropdown-option {
   white-space: normal;

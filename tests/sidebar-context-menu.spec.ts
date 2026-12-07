@@ -374,6 +374,93 @@ test("the menu stays inside the window near its edges", async ({ page }) => {
   await expect(menu(page)).toHaveCount(0);
 });
 
+// FP25: a context menu fits its content. Only a window too short for it scrolls.
+test("FP25: the longest menu fits an 800 px window at the top and at the bottom, without scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 800 });
+  await createProject(page, "Fit menu");
+  const first = (await rowTitles(page, "manuscript"))[0];
+  const row = mainRow(page, "manuscript", first);
+  for (const where of ["top", "bottom"] as const) {
+    await page.keyboard.press("Escape");
+    await expect(menu(page)).toHaveCount(0);
+    const y = where === "top" ? 40 : 800 - 20;
+    await row.evaluate(
+      (el, clientY) =>
+        el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY })),
+      y,
+    );
+    await expect(menu(page)).toBeVisible();
+    await expect(menu(page)).toHaveAttribute("data-shown", "");
+    const fit = await menu(page).evaluate(async (el) => {
+      await Promise.all(el.getAnimations().map((a) => a.finished));
+      const r = el.getBoundingClientRect();
+      const open = el.querySelector('[role="menuitem"]');
+      const rows = el.querySelectorAll('[role="menuitem"]');
+      const last = rows[rows.length - 1];
+      const inside = (node: Element | null) => {
+        if (!node) return false;
+        const b = node.getBoundingClientRect();
+        return b.top >= 0 && b.bottom <= innerHeight;
+      };
+      return {
+        scrolls: el.scrollHeight - el.clientHeight,
+        top: r.top,
+        bottom: r.bottom,
+        openInside: inside(open),
+        lastInside: inside(last),
+        openText: open?.textContent?.trim() ?? "",
+      };
+    });
+    expect(fit.scrolls, `${where}: menu should not scroll`).toBe(0);
+    expect(fit.top).toBeGreaterThanOrEqual(0);
+    expect(fit.bottom).toBeLessThanOrEqual(800);
+    expect(fit.openText.startsWith("Open")).toBe(true);
+    expect(fit.openInside, `${where}: first row inside window`).toBe(true);
+    expect(fit.lastInside, `${where}: last row inside window`).toBe(true);
+  }
+});
+
+test("FP25: in a 300 px window the menu scrolls and still sits inside the window", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 300 });
+  await createProject(page, "Short menu");
+  const row = mainRow(page, "manuscript", (await rowTitles(page, "manuscript"))[0]);
+  await row.evaluate((el) =>
+    el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 40 })),
+  );
+  await expect(menu(page)).toBeVisible();
+  await expect(menu(page)).toHaveAttribute("data-shown", "");
+  const box = await menuBox(page);
+  const scrolls = await menu(page).evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(scrolls).toBeGreaterThan(0);
+  expect(box.top).toBeGreaterThanOrEqual(0);
+  expect(box.bottom).toBeLessThanOrEqual(300);
+});
+
+// FP25b: a long shared Dropdown really stops at 320 px as drawn; a context menu is capped by the window only.
+test("FP25: a long Dropdown stops at 320 px as drawn; a context menu does not", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 800 });
+  await createProject(page, "Cap check");
+  // Settings > Appearance > Interface font opens below its button (edge placement), the case the inline max-height broke.
+  await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
+  await page.getByRole("button", { name: "Interface font", exact: true }).click();
+  const dropdown = page.locator(".dropdown-menu").filter({ has: page.getByRole("option") }).first();
+  await expect(dropdown).toBeVisible();
+  await expect(dropdown).toHaveClass(/dropdown-capped/);
+  const shown = await dropdown.evaluate(async (el) => {
+    await Promise.all(el.getAnimations().map((a) => a.finished));
+    return { height: el.getBoundingClientRect().height, scrolls: el.scrollHeight - el.clientHeight };
+  });
+  expect(shown.scrolls, "the list is long enough to scroll").toBeGreaterThan(0);
+  expect(shown.height).toBeLessThanOrEqual(320);
+  await page.keyboard.press("Escape");
+  const row = mainRow(page, "manuscript", (await rowTitles(page, "manuscript"))[0]);
+  await rightClick(page, row);
+  await expect(menu(page)).toBeVisible();
+  await expect(menu(page)).not.toHaveClass(/dropdown-capped/);
+  expect(await menu(page).evaluate((el) => { (el as HTMLElement).style.maxHeight = ""; return getComputedStyle(el).maxHeight; })).toBe("784px");
+});
+
 test("a right-click in the editor gets no sidebar menu", async ({ page }) => {
   await createProject(page, "Editor right-click");
   const editor = page.getByRole("textbox", { name: "Writing editor" });

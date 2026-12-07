@@ -1,0 +1,15 @@
+/* One checkbox row (CheckboxListRow). Spacing comes from the .cluster and .gap-2 classes in the markup. */
+.checkbox-list-row {
+  min-width: 0;
+  color: var(--text);
+}
+.checkbox-list-row.is-draggable {
+  cursor: grab;
+}
+.checkbox-list-row.is-draggable[data-drag-state="lifted"] {
+  cursor: grabbing;
+}
+.checkbox-list-row:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}

@@ -18,8 +18,11 @@ export const BUILT_IN_FONTS = [
   { label: "Times New Roman", stack: '"Times New Roman", serif' },
 ];
 
+/** The interface font when nothing is chosen: the System entry. */
+export const DEFAULT_FONT = BUILT_IN_FONTS.find((font) => font.label === "System")!.stack;
+
 const PREF_KEY = "folio.workspace.interfaceFont";
-const FALLBACK = BUILT_IN_FONTS[0]!.stack;
+const FALLBACK = DEFAULT_FONT;
 let fonts: UserFont[] = [];
 let systems: string[] = [];
 let listeners = new Set<() => void>();

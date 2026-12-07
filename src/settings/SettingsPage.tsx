@@ -5,7 +5,7 @@ import { watchScrollFade } from "../components/scrollFade";
 import { Tabs } from "../components/Tabs";
 import { ModalFrame } from "../app/ProjectDialogs";
 import { ExportPanel } from "../export/ExportPanel";
-import { BUILT_IN_FONTS, setInterfaceFont } from "../fonts/registry";
+import { DEFAULT_FONT, setInterfaceFont } from "../fonts/registry";
 import type { Project } from "../model";
 import type { CitationCheckIssue } from "../research/citationCheck";
 import { changedSettings, exportSettings } from "../research/documentSettingsDefaults";
@@ -19,6 +19,7 @@ import { StorageSettings, ThemeSettings } from "./GeneralSettings";
 import { SettingRow, drawsRow } from "./SettingRow";
 import { ShortcutsSettings } from "./ShortcutsSettings";
 import { appearance as appearanceSetting } from "./defs/appearance";
+import { DateField } from "../components/controls/DateField";
 import { RESET_LABELS } from "./defs/defaults";
 import { allSettings, readSetting, resetSetting, useSetting, writeSetting, type SettingDef, type TabId } from "./store";
 // Loads every file in ./defs, so the whole list exists in the running app.
@@ -157,7 +158,7 @@ export default function SettingsPage({
     const before = defs.map((def) => [def, readSetting(def)] as const);
     const font = document.documentElement.style.getPropertyValue("--ui-font");
     for (const def of defs) resetSetting(def);
-    setInterfaceFont(BUILT_IN_FONTS[0]!.stack);
+    setInterfaceFont(DEFAULT_FONT);
     undo.current = () => {
       for (const [def, value] of before) {
         if (value === null) resetSetting(def);
@@ -180,7 +181,7 @@ export default function SettingsPage({
     // The sidebar's width and pin sit in the sidebar's own stored object (not a setting); the open sidebar is told.
     const priorSidebar = readSidebarPreferences(localStorage);
     for (const def of defs) resetSetting(def);
-    setInterfaceFont(BUILT_IN_FONTS[0]!.stack);
+    setInterfaceFont(DEFAULT_FONT);
     onShortcuts({});
     const setSidebar = (width: number, pinned: boolean) => {
       writeSidebarPreferences(localStorage, { width, pinned });
@@ -281,8 +282,8 @@ export default function SettingsPage({
           {goalTrail(goalMode === "local", () => onPatchGoalPreference("dayMode", "local"))}
         </div>
         <div className="settings-field row gap-3"><span className="settings-label">Deadline</span>
-          <input type="date" aria-label="Deadline" value={project.goals?.deadline ?? ""}
-            onChange={(event) => onPatchGoal("deadline", event.target.value)} />
+          <DateField label="Deadline" value={project.goals?.deadline ?? ""}
+            set={(iso) => onPatchGoal("deadline", iso)} />
           {goalTrail(!project.goals?.deadline, () => onPatchGoal("deadline", ""))}
         </div>
       </div>

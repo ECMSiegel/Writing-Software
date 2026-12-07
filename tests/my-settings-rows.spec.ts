@@ -90,7 +90,7 @@ test("at 800 px each Rules label is one line high", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 900 });
   await openSettings(page, "Narrow rules");
   await tab(page, "Writing");
-  const labels = page.locator('[data-setting="prose.rules"] label.settings-check');
+  const labels = page.locator('[data-setting="prose.rules"] label');
   const count = await labels.count();
   expect(count, "every Rules checkbox is there").toBe(7);
   for (let i = 0; i < count; i++) {

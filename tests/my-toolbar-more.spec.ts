@@ -25,31 +25,40 @@ for (const reduced of [true, false]) {
     });
 
     test("clicking three More-menu buttons works", async ({ page }) => {
-      let menu = await openMore(page);
-      await menu.getByRole("button", { name: "Align center", exact: true }).click();
-      await expect(page.getByRole("dialog", { name: "More formatting" })).toHaveCount(0);
-      menu = await openMore(page);
-      await expect(menu.getByRole("button", { name: "Align center", exact: true })).toHaveAttribute("aria-pressed", "true");
-      await menu.getByRole("button", { name: "Justify", exact: true }).click();
-      menu = await openMore(page);
-      await expect(menu.getByRole("button", { name: "Justify", exact: true })).toHaveAttribute("aria-pressed", "true");
+      const pick = async (name: string) => {
+        const menu = await openMore(page);
+        await menu.getByRole("button", { name: "Align", exact: true }).click();
+        await page.getByRole("menu", { name: "Align" }).getByRole("menuitemradio", { name, exact: true }).click();
+      };
+      const check = async (name: string) => {
+        const menu = await openMore(page);
+        await menu.getByRole("button", { name: "Align", exact: true }).click();
+        await expect(page.getByRole("menu", { name: "Align" }).getByRole("menuitemradio", { name, exact: true })).toHaveAttribute("aria-checked", "true");
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+      };
+      await pick("Align center");
+      await check("Align center");
+      await pick("Justify");
+      await check("Justify");
+      const menu = await openMore(page);
       await menu.getByRole("button", { name: "Page view", exact: true }).click();
       await expect(page.locator(".is-continuous").first()).toBeVisible();
     });
 
-    test("pressing Enter on three More-menu buttons works", async ({ page }) => {
-      const press = async (name: string) => {
-        const menu = await openMore(page);
-        await menu.getByRole("button", { name, exact: true }).focus();
-        await page.keyboard.press("Enter");
-      };
-      await press("Align right");
+    test("pressing Enter on More-menu buttons works", async ({ page }) => {
       let menu = await openMore(page);
-      await expect(menu.getByRole("button", { name: "Align right", exact: true })).toHaveAttribute("aria-pressed", "true");
-      await menu.getByRole("button", { name: "Justify", exact: true }).focus();
+      await menu.getByRole("button", { name: "Align", exact: true }).focus();
+      await page.keyboard.press("Enter");
+      const align = page.getByRole("menu", { name: "Align" });
+      await align.getByRole("menuitemradio", { name: "Align right", exact: true }).focus();
       await page.keyboard.press("Enter");
       menu = await openMore(page);
-      await expect(menu.getByRole("button", { name: "Justify", exact: true })).toHaveAttribute("aria-pressed", "true");
+      await menu.getByRole("button", { name: "Align", exact: true }).click();
+      await expect(page.getByRole("menu", { name: "Align" }).getByRole("menuitemradio", { name: "Align right", exact: true })).toHaveAttribute("aria-checked", "true");
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      menu = await openMore(page);
       await menu.getByRole("button", { name: "Page view", exact: true }).focus();
       await page.keyboard.press("Enter");
       await expect(page.locator(".is-continuous").first()).toBeVisible();
@@ -71,7 +80,7 @@ for (const reduced of [true, false]) {
   });
 }
 
-// T469 (owner answer 2026-12-02 (25)): at about 1600 px with the sidebar pinned, Headings folds into More formatting
+// T469 (owner answer 2026-12-02 (25)): at about 1500 px with the sidebar pinned, Headings folds into More formatting
 // before Alignment, so Alignment stays on the bar. Where everything fits, both stay on the bar.
 const PINNED_SIDEBAR = { width: 270, pinned: true, hover: true, floating: false };
 
@@ -86,11 +95,11 @@ test.describe("Headings folds before Alignment (T469)", () => {
     }, PINNED_SIDEBAR);
   });
 
-  test("at 1600 px Alignment and Page view stay on the bar and Headings and Text colour are inside More formatting", async ({ page }) => {
-    await page.setViewportSize({ width: 1600, height: 900 });
-    await create(page, "Fold order 1600");
+  test("at 1500 px Alignment and Page view stay on the bar and Headings and Text colour are inside More formatting", async ({ page }) => {
+    await page.setViewportSize({ width: 1500, height: 900 });
+    await create(page, "Fold order 1500");
     const bar = page.locator(".format-bar");
-    await expect(bar.getByRole("button", { name: "Align left", exact: true })).toBeVisible();
+    await expect(bar.getByRole("button", { name: "Align", exact: true })).toBeVisible();
     await expect(bar.getByRole("button", { name: "Page view", exact: true })).toBeVisible();
     await expect(bar.getByRole("button", { name: "Headings", exact: true })).toHaveCount(0);
     await expect(bar.getByRole("button", { name: "Text colour and highlight", exact: true })).toHaveCount(0);
@@ -100,7 +109,7 @@ test.describe("Headings folds before Alignment (T469)", () => {
 
     const dir = join(process.cwd(), "node_modules/.cache/personal-word-beta/T469-shots");
     mkdirSync(dir, { recursive: true });
-    for (const width of [1600, 1500] as const) {
+    for (const width of [1500, 1400] as const) {
       await page.setViewportSize({ width, height: 900 });
       for (const scheme of ["light", "dark"] as const) {
         await page.keyboard.press("Escape");
@@ -114,7 +123,7 @@ test.describe("Headings folds before Alignment (T469)", () => {
     await page.setViewportSize({ width: 2400, height: 900 });
     await create(page, "Fold order 2400");
     const bar = page.locator(".format-bar");
-    await expect(bar.getByRole("button", { name: "Align left", exact: true })).toBeVisible();
+    await expect(bar.getByRole("button", { name: "Align", exact: true })).toBeVisible();
     await expect(bar.getByRole("button", { name: "Headings", exact: true })).toBeVisible();
   });
 });

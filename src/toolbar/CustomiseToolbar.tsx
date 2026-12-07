@@ -1,9 +1,8 @@
-import { GripVertical } from "lucide-react";
+import { CheckboxListRow } from "../components/CheckboxListRow";
 import { useDragReorder } from "../components/useDragReorder";
 import { mergedGroupIds } from "./registry";
 import { toolbarHidden, toolbarOrder } from "../settings/defs/toolbar";
 import { useSetting } from "../settings/store";
-import "../components/drag-reorder.css";
 import "./toolbar-extra.css";
 
 export const LABELS: Record<string, string> = {
@@ -50,55 +49,37 @@ export function CustomiseToolbar() {
   });
 
   return (
-    <div className="toolbar-customise stack gap-2" role="region" aria-label="Customise toolbar">
-      <div className="toolbar-customise-list stack gap-2" role="list">
+    <div className="toolbar-customise stack gap-1" role="region" aria-label="Customise toolbar">
+      <div className="toolbar-customise-list stack gap-1" role="list">
         {order.map((id, index) => {
-          const row = drag.rowProps(index);
           const label = groupLabel(id);
           return (
-            <div
+            <CheckboxListRow
               key={id}
-              role="listitem"
-              className="toolbar-group-setting row gap-3"
-              data-toolbar-setting-group={id}
-              data-drag-index={row["data-drag-index"]}
-              data-drag-state={row["data-drag-state"]}
-              data-drag-edge={row["data-drag-edge"]}
-              style={row.style}
-              tabIndex={0}
-              aria-label={`${label} toolbar group`}
-              onPointerDown={(event) => {
-                if ((event.target as HTMLElement).closest("input, label")) return;
-                row.onPointerDown(event);
+              label={label}
+              checkboxLabel={`Show ${label}`}
+              checked={!hidden.includes(id)}
+              disabled={FIXED_VISIBLE.has(id)}
+              onChange={(checked) => setHidden(checked ? hidden.filter((value) => value !== id) : [...hidden, id])}
+              drag={drag.rowProps(index)}
+              grip="show"
+              rowProps={{
+                ...({ "data-toolbar-setting-group": id } as object),
+                tabIndex: 0,
+                "aria-label": `${label} toolbar group`,
+                onKeyDown: (event) => {
+                  if (!event.altKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
+                  event.preventDefault();
+                  const to = index + (event.key === "ArrowUp" ? -1 : 1);
+                  if (to < 0 || to >= order.length) return;
+                  const next = [...order];
+                  const [moved] = next.splice(index, 1);
+                  if (moved) next.splice(to, 0, moved);
+                  setOrder(next);
+                  requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-toolbar-setting-group="${CSS.escape(id)}"]`)?.focus());
+                },
               }}
-              onPointerMove={row.onPointerMove}
-              onPointerUp={row.onPointerUp}
-              onPointerCancel={row.onPointerCancel}
-              onKeyDown={(event) => {
-                if (!event.altKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
-                event.preventDefault();
-                const to = index + (event.key === "ArrowUp" ? -1 : 1);
-                if (to < 0 || to >= order.length) return;
-                const next = [...order];
-                const [moved] = next.splice(index, 1);
-                if (moved) next.splice(to, 0, moved);
-                setOrder(next);
-                requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-toolbar-setting-group="${CSS.escape(id)}"]`)?.focus());
-              }}
-            >
-              <GripVertical size={16} aria-hidden="true" />
-              <span className="toolbar-group-setting-label">{label}</span>
-              <label className="toolbar-group-setting-toggle cluster gap-2">
-                <input
-                  type="checkbox"
-                  aria-label={`Show ${label}`}
-                  checked={!hidden.includes(id)}
-                  disabled={FIXED_VISIBLE.has(id)}
-                  onChange={(event) => setHidden(event.target.checked ? hidden.filter((value) => value !== id) : [...hidden, id])}
-                />
-                Show
-              </label>
-            </div>
+            />
           );
         })}
       </div>

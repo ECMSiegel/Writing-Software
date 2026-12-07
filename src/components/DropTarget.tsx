@@ -1,3 +1,4 @@
+import { FilePicker } from "./controls/FilePicker";
 import { useEffect, useReducer, useRef } from "react";
 import type { DragEvent, ReactNode } from "react";
 import "./drop-target.css";
@@ -193,17 +194,7 @@ export function DropTarget(props: {
           {props.selectLabel ?? "Select files"}
         </button>
       )}
-      <input
-        ref={picker}
-        type="file"
-        multiple
-        hidden
-        tabIndex={-1}
-        onChange={(e) => {
-          take([...(e.target.files ?? [])]);
-          e.target.value = "";
-        }}
-      />
+      <FilePicker label="Choose files" multiple inputRef={picker} onFiles={take}>{() => null}</FilePicker>
       {state !== "idle" && (
         <span className="drop-target-label" role="status">
           {state === "reject" ? reason : props.label}

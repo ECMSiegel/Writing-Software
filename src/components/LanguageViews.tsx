@@ -4,6 +4,7 @@ import type { LanguageViewsRequest, LanguageViewsResponse } from "../derived/pro
 import { computeLanguageViews } from "../derived/prose.worker";
 import { proseIgnore, proseProjectIgnore } from "../settings/defs/prose";
 import { readSetting } from "../settings/store";
+import { scrollFadeRef } from "./scrollFade";
 
 /** The strip: each sentence is a button this tall and this wide (in px); the bar is drawn inside it. The width is
  *  one value on purpose: the owner may want it wider (24 px hit areas). */
@@ -104,8 +105,8 @@ export function LanguageViews({ editor }: { editor: Editor }) {
     bars.current[next]?.focus();
   };
 
-  if (!result) return <section className="language-views stack" aria-label="Language views"><span className="toolbar-field-title">Counting…</span></section>;
-  return <section className="language-views stack gap-3" role="region" aria-label="Language views">
+  if (!result) return <section className="language-views stack" aria-label="Language views" ref={scrollFadeRef}><span className="toolbar-field-title">Counting…</span></section>;
+  return <section className="language-views stack gap-3" role="region" aria-label="Language views" ref={scrollFadeRef}>
     <div className="stack gap-1">
       <div className="toolbar-field-title">Common words</div>
       {result.words.length === 0 && <span className="toolbar-field-title">No words yet.</span>}

@@ -1,0 +1,77 @@
+import type { CSSProperties, HTMLAttributes, PointerEvent as ReactPointerEvent } from "react";
+import { GripVertical } from "lucide-react";
+import "./drag-reorder.css";
+import "./checkbox-list-row.css";
+
+/** What `useDragReorder().rowProps(index)` returns. */
+type DragProps = {
+  onPointerDown: (e: ReactPointerEvent<HTMLElement>) => void;
+  onPointerMove: (e: ReactPointerEvent<HTMLElement>) => void;
+  onPointerUp: () => void;
+  onPointerCancel: (e: ReactPointerEvent<HTMLElement>) => void;
+  style: CSSProperties | undefined;
+  "data-drag-index": number;
+  "data-drag-state"?: "lifted" | "shifted";
+  "data-drag-edge"?: "top" | "bottom";
+};
+
+/**
+ * One row of a checkbox list: dots, checkbox, name. Used by the footer items, the toolbar groups and the Prose
+ * check rules, so all three line up. A press anywhere on the row except the checkbox may start a drag; a click on
+ * the name toggles the checkbox. `grip: "reserve"` keeps the first column empty so the checkboxes still line up.
+ */
+export function CheckboxListRow({
+  label,
+  checkboxLabel,
+  checked,
+  disabled,
+  onChange,
+  drag,
+  grip,
+  rowProps,
+}: {
+  label: string;
+  checkboxLabel?: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+  drag?: DragProps;
+  grip: "show" | "reserve";
+  rowProps?: HTMLAttributes<HTMLDivElement>;
+}) {
+  const dragAttrs = drag
+    ? {
+        "data-drag-index": drag["data-drag-index"],
+        "data-drag-state": drag["data-drag-state"],
+        "data-drag-edge": drag["data-drag-edge"],
+        style: drag.style,
+        onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
+          if ((event.target as HTMLElement).closest("input")) return;
+          drag.onPointerDown(event);
+        },
+        onPointerMove: drag.onPointerMove,
+        onPointerUp: drag.onPointerUp,
+        onPointerCancel: drag.onPointerCancel,
+      }
+    : {};
+  return (
+    <div
+      role="listitem"
+      {...rowProps}
+      {...dragAttrs}
+      className={`checkbox-list-row cluster gap-2${drag ? " is-draggable" : ""}`}
+    >
+      <GripVertical size={16} aria-hidden="true" style={grip === "reserve" ? { visibility: "hidden" } : undefined} />
+      <label className="cluster gap-2">
+        <input
+          type="checkbox"
+          aria-label={checkboxLabel}
+          checked={checked}
+          disabled={disabled}
+          onChange={(event) => onChange(event.currentTarget.checked)}
+        />
+        {label}
+      </label>
+    </div>
+  );
+}

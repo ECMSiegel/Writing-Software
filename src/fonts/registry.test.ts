@@ -67,13 +67,13 @@ describe("initFonts saved interface font", () => {
     expect(localStorage.getItem(KEY)).toBe(MENLO);
   });
 
-  it("resets to Futura when the list loaded and the font is truly absent", async () => {
+  it("resets to System when the list loaded and the font is truly absent", async () => {
     localStorage.setItem(KEY, MENLO);
     vi.mocked(listUserFonts).mockResolvedValue([]);
     vi.mocked(listSystemFamilies).mockResolvedValue(["Georgia"]);
     await initFonts();
-    expect(localStorage.getItem(KEY)).toMatch(/^Futura/);
-    expect(uiFont()).toMatch(/^Futura/);
+    expect(localStorage.getItem(KEY)).toMatch(/^-apple-system/);
+    expect(uiFont()).toMatch(/^-apple-system/);
   });
 });
 

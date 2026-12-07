@@ -36,17 +36,29 @@ async function start(page: Page, scheme: "light" | "dark") {
   return editor;
 }
 
-// The alignment buttons sit on the bar when it is wide enough; on a narrower bar the Headings group
-// and Text colour fold first and can push Alignment into "More formatting". Returns the button wherever it is, opening More first.
-async function alignButton(page: Page, name: string) {
-  const onBar = page.locator(".format-bar").getByRole("button", { name, exact: true });
+// FP26: one "Align" dropdown. It sits on the bar when wide enough; on a narrower bar it can fold into "More formatting".
+async function alignTrigger(page: Page) {
+  const onBar = page.locator(".format-bar").getByRole("button", { name: "Align", exact: true });
   if (await onBar.isVisible()) return onBar;
   const menu = page.getByRole("dialog", { name: "More formatting" });
   if (!(await menu.isVisible())) {
     await page.mouse.move(640, 500); // the icon dock magnifies under a resting pointer
     await page.getByRole("button", { name: "More formatting", exact: true }).click();
   }
-  return menu.getByRole("button", { name, exact: true });
+  return menu.getByRole("button", { name: "Align", exact: true });
+}
+async function openAlign(page: Page) {
+  await (await alignTrigger(page)).click();
+  return page.getByRole("menu", { name: "Align" });
+}
+async function pickAlign(page: Page, name: string) {
+  const menu = await openAlign(page);
+  await menu.getByRole("menuitemradio", { name, exact: true }).click();
+}
+async function expectAlign(page: Page, name: string) {
+  const menu = await openAlign(page);
+  await expect(menu.getByRole("menuitemradio", { name, exact: true })).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
 }
 
 for (const scheme of ["light", "dark"] as const) {
@@ -59,8 +71,8 @@ for (const scheme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Text colour red" }).click();
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/panel-${scheme}.png` });
     await page.keyboard.press("Escape");
-    await (await alignButton(page, "Justify")).click();
-    await expect(await alignButton(page, "Justify")).toHaveAttribute("aria-pressed", "true");
+    await pickAlign(page, "Justify");
+    await expectAlign(page, "Justify");
     await expect(editor.locator("p").first()).toHaveCSS("text-align", "justify");
     await expect(editor.locator('span[data-highlight="yellow"]')).toHaveText("quick");
     await expect(editor.locator('span[data-colour="red"]')).toHaveText("quick");
@@ -109,15 +121,106 @@ for (const scheme of ["light", "dark"] as const) {
   });
 }
 
-test("Align left clears a justified paragraph; the buttons show the current alignment", async ({ page }) => {
+test("Align left clears a justified paragraph; the Align menu shows the current alignment", async ({ page }) => {
   const editor = await start(page, "light");
-  await (await alignButton(page, "Align center")).click();
+  await pickAlign(page, "Align center");
   await expect(editor.locator("p").first()).toHaveCSS("text-align", "center");
-  await expect(await alignButton(page, "Align center")).toHaveAttribute("aria-pressed", "true");
-  await (await alignButton(page, "Align left")).click();
-  await expect(await alignButton(page, "Align left")).toHaveAttribute("aria-pressed", "true");
-  await expect(await alignButton(page, "Align center")).toHaveAttribute("aria-pressed", "false");
+  await expectAlign(page, "Align center");
+  await pickAlign(page, "Align left");
+  await expectAlign(page, "Align left");
+  const menu = await openAlign(page);
+  await expect(menu.getByRole("menuitemradio", { name: "Align center", exact: true })).toHaveAttribute("aria-checked", "false");
+  await page.keyboard.press("Escape");
 });
+
+test("the Align trigger's icon follows the caret from a centred paragraph to a left one", async ({ page }) => {
+  const editor = await start(page, "light");
+  await editor.press("Enter");
+  await editor.pressSequentially("second");
+  await pickAlign(page, "Align center");
+  const icon = async () => (await alignTrigger(page)).locator("svg").getAttribute("class");
+  expect(await icon()).toContain("lucide-align-center");
+  await editor.locator("p").first().click();
+  await expect.poll(icon).toContain("lucide-align-left");
+});
+
+// FP26 repair: the Align menu keeps Dropdown's keys. Home/End go to the first/last row; Tab closes the menu.
+test("in the Align menu Home and End go to the first and last rows, and Tab closes it", async ({ page }) => {
+  await start(page, "light");
+  const menu = await openAlign(page);
+  const row = (name: string) => menu.getByRole("menuitemradio", { name, exact: true });
+  await expect(row("Align left")).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(row("Justify")).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(row("Align left")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(menu).toBeHidden();
+});
+
+// On the bar, ArrowDown or ArrowUp on the closed trigger opens the menu on the current row, as Dropdown does.
+test("ArrowDown and ArrowUp on the closed Align trigger open the menu on the current row", async ({ page }) => {
+  await start(page, "light");
+  await pickAlign(page, "Align center");
+  const trigger = page.locator(".format-bar").getByRole("button", { name: "Align", exact: true });
+  const menu = page.getByRole("menu", { name: "Align" });
+  const current = menu.getByRole("menuitemradio", { name: "Align center", exact: true });
+  for (const key of ["ArrowDown", "ArrowUp"]) {
+    await trigger.focus();
+    await expect(menu).toBeHidden();
+    await page.keyboard.press(key);
+    await expect(current).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+  }
+});
+
+// Inside More formatting the Align menu's row names start where the More rows' names do (within 1 px).
+for (const width of [900, 1280]) {
+  test(`inside More at ${width} px the Align menu's names line up with the More rows' names`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await start(page, "light");
+    const align = await openAlign(page);
+    await expect(align).toBeVisible();
+    const more = page.getByRole("dialog", { name: "More formatting" });
+    const moreName = await more.getByRole("button", { name: "Align", exact: true }).locator(".toolbar-label").boundingBox();
+    const rowName = await align.getByRole("menuitemradio", { name: "Align left", exact: true }).locator(".row-label").boundingBox();
+    expect(Math.abs(rowName!.x - moreName!.x)).toBeLessThanOrEqual(1);
+  });
+}
+
+// The four align actions have no default key in this build (formatMore.ts), so "still works" is checked
+// through the command palette, which runs the same action ids.
+test("each align action still runs from the palette", async ({ page }) => {
+  const editor = await start(page, "light");
+  const rows: [string, string][] = [
+    ["Align center", "center"],
+    ["Align right", "right"],
+    ["Justify", "justify"],
+    ["Align left", "start"],
+  ];
+  for (const [label, css] of rows) {
+    await editor.click();
+    await page.keyboard.press("Meta+Shift+p");
+    await page.keyboard.type(label);
+    await page.keyboard.press("Enter");
+    await expect(editor.locator("p").first()).toHaveCSS("text-align", css);
+  }
+});
+
+for (const scheme of ["light", "dark"] as const) {
+  for (const width of [900, 1280]) {
+    test(`Align menu open, ${width} px, ${scheme} (screenshot)`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 800 });
+      const editor = await start(page, scheme);
+      await editor.click();
+      await openAlign(page);
+      await expect(page.getByRole("menu", { name: "Align" })).toBeVisible();
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: testInfo.outputPath(`align-${width}-${scheme}.png`) });
+    });
+  }
+}
 
 // T423: Clear highlight takes the highlight off and leaves the text colour alone.
 test("Clear highlight removes the highlight and keeps the text colour", async ({ page }) => {

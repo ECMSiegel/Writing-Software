@@ -31,3 +31,59 @@
   -webkit-mask-image: linear-gradient(to right, transparent, var(--text) var(--space-4), var(--text) calc(100% - var(--space-4)), transparent);
   mask-image: linear-gradient(to right, transparent, var(--text) var(--space-4), var(--text) calc(100% - var(--space-4)), transparent);
 }
+
+/* Quiet scrolling (FP23): these surfaces hide the Mac scroll bar and fade the cut edge instead
+   (the fade comes from useScrollFade or scrollFadeRef in the component that owns the scroller).
+   Framed surfaces get no fade, because the mask would fade their own border, background and
+   shadow: .dialog, .popover, .dropdown-menu, the context menu, .is-more, .versions,
+   .import-preview-text, .time-slider-preview. The writing page
+   (.writer-scroll), Read (.manuscript-read), Bibliography (.bibliography-page) and the Projects
+   list (.library) keep their bar. */
+:is(
+  .dialog,
+  .preview-content,
+  .import-preview-text,
+  .time-slider-preview,
+  .popover,
+  .dropdown-menu,
+  .command-palette-list,
+  .writer .toolbar-popover.is-more,
+  .citation-card-body,
+  .feature-panel,
+  .versions,
+  .research-aside,
+  .prose-issues,
+  .prose-check-panel .language-views,
+  .entry-list,
+  .proximity-nav,
+  .sidebar-groups,
+  .find-hits,
+  .settings-page .tabs-set > .tabs-panel,
+  div.project-settings
+) {
+  scrollbar-width: none;
+}
+:is(
+  .dialog,
+  .preview-content,
+  .import-preview-text,
+  .time-slider-preview,
+  .popover,
+  .dropdown-menu,
+  .command-palette-list,
+  .writer .toolbar-popover.is-more,
+  .citation-card-body,
+  .feature-panel,
+  .versions,
+  .research-aside,
+  .prose-issues,
+  .prose-check-panel .language-views,
+  .entry-list,
+  .proximity-nav,
+  .sidebar-groups,
+  .find-hits,
+  .settings-page .tabs-set > .tabs-panel,
+  div.project-settings
+)::-webkit-scrollbar {
+  display: none;
+}

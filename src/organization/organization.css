@@ -173,10 +173,6 @@
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-width: none;
-}
-.find-hits::-webkit-scrollbar {
-  display: none;
 }
 .find-hits + .sidebar-groups {
   flex: 1 1 auto;

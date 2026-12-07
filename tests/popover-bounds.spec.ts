@@ -32,6 +32,8 @@ async function lastItemBottom(page: any) {
     .evaluate((el: Element) => {
       const items = [...el.querySelectorAll("[data-popover-item], [role=option]")];
       const last = items[items.length - 1];
+      // A menu taller than its 320 px cap scrolls; the last item only has to be reachable.
+      last?.scrollIntoView({ block: "nearest" });
       return {
         lastBottom: last ? last.getBoundingClientRect().bottom : null,
         menuBottom: el.getBoundingClientRect().bottom,
@@ -186,6 +188,7 @@ test("toolbar popovers keep their recorded untouched-tree placement", async ({
       "tests/fixtures/popover-baseline-rects.json",
     );
   // owner decision 2026-12-01 (9): Page view folds into More at 1440; Prose check and Page setup x moved left 37 px (fixture x only). Prose check height 257 -> 113: owner answers 2026-12-01 (2) item 1 moved the prose options to Settings, so the popover is shorter (MY75). Prose check height 113 -> 169: the Checks and Views tab strip (MY53, 56 px; nothing else moved). Page setup height 291 -> 471 (x, y, width unchanged; panel ends at y 584.5 of 900): MY26 four margin fields, Link margins box and presets dropdown.
+  // FP24 (2026-12-07): the System interface font changes text widths (Paragraph style width, Page setup x and width) and the Font family list gains the current 'System' row (+32 px).
   const baseline = JSON.parse(readFileSync(baselinePath, "utf8")) as Record<
     string,
     { x: number; y: number; width: number; height: number }
@@ -229,4 +232,30 @@ test("toolbar popovers keep their recorded untouched-tree placement", async ({
     await page.waitForTimeout(300);
   }
   expect(seen).toEqual(Object.keys(baseline));
+});
+
+test("a Dropdown that fits its content does not scroll (FP25d)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await create(page, "Popover fits");
+  const scrolls = () =>
+    page.locator(".popover:visible").last().evaluate((el: Element) => ({
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+    }));
+  // A short status dropdown in the sidebar.
+  await page.locator('.sidebar-group[data-group="manuscript"] > .group-heading').hover();
+  await page.getByRole("button", { name: "Show Manuscript cards" }).click();
+  await page.locator(".entry-status").first().locator("button").click();
+  await expect(page.locator(".popover:visible").last()).toBeVisible();
+  await page.waitForTimeout(300);
+  const status = await scrolls();
+  expect(status.scrollHeight).toBeLessThanOrEqual(status.clientHeight);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+  // The toolbar Font family list (taller, but under its 320 px cap at 900 px).
+  await page.getByRole("button", { name: "Font family" }).first().click();
+  await expect(page.locator(".popover:visible").last()).toBeVisible();
+  await page.waitForTimeout(300);
+  const font = await scrolls();
+  expect(font.scrollHeight).toBeLessThanOrEqual(font.clientHeight);
 });

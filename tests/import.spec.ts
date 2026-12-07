@@ -40,6 +40,9 @@ test("import dialog keeps focus inside, cancels on Escape, and never fetches sou
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Import", exact: true }).focus();
   await page.keyboard.press("Tab");
+  // The X is the last control in the dialog, so Tab goes to it first and then wraps to the title.
+  await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(dialog.getByLabel("Project title")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);

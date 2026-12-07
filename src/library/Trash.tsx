@@ -64,9 +64,6 @@ export function Trash({ onClose }: { onClose: () => void }) {
           ))}
         </ul>
       )}
-      <div className="dialog-actions cluster gap-4">
-        <button type="button" disabled={busy} onClick={onClose}>Close</button>
-      </div>
     </ModalFrame>
   );
 }

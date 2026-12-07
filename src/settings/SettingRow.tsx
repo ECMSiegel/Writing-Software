@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Dropdown } from "../components/Dropdown";
+import { ColourInput } from "../components/controls/ColourField";
+import { RangeField } from "../components/controls/RangeField";
 import { resetSetting, useSetting, type SettingDef } from "./store";
 
 /** Whether a setting draws a row at all: a custom control that renders nothing is declared only. */
@@ -49,26 +51,6 @@ function NumberField({ label, value, min, max, step, set }: { label: string; val
   );
 }
 
-/** A slider (native range input, so arrows, Home and End work) with its value written beside it. */
-function RangeField({ label, value, min, max, step, set }: { label: string; value: unknown; min: number; max: number; step: number; set: (v: number) => void }) {
-  const places = (String(step).split(".")[1] ?? "").length;
-  const current = typeof value === "number" && Number.isFinite(value) ? value : min;
-  return (
-    <>
-      <input
-        type="range"
-        aria-label={label}
-        min={min}
-        max={max}
-        step={step}
-        value={current}
-        onChange={(e) => set(Number(Number(e.target.value).toFixed(places)))}
-      />
-      <span className="settings-value">{current.toFixed(places)}</span>
-    </>
-  );
-}
-
 /** The colour a default colour row stands for: the writing text colour for the caret, the system highlight for selection. */
 function colourInUse(id: string): string {
   const probe = document.createElement("span");
@@ -106,7 +88,7 @@ export function SettingRow({ def }: { def: SettingDef<any> }) {
   } else if (control.kind === "range") {
     field = <RangeField label={def.label} value={value} min={control.min} max={control.max} step={control.step} set={(v) => set(v)} />;
   } else if (control.kind === "colour") {
-    field = <input type="color" aria-label={def.label} value={value ? String(value) : colourInUse(def.id)} onChange={(e) => set(e.target.value)} />;
+    field = <ColourInput aria-label={def.label} value={value ? String(value) : colourInUse(def.id)} onChange={(e) => set(e.target.value)} />;
   } else {
     field = <input type="text" aria-label={def.label} value={String(value ?? "")} onChange={(e) => set(e.target.value)} />;
   }

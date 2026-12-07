@@ -1,5 +1,6 @@
+import { FilePicker } from "../components/controls/FilePicker";
 import "./shortcuts-settings.css";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { isModifierOnly, formatChord, parseChord } from "../shortcuts/chords";
 import {
   chordFor,
@@ -32,7 +33,6 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
   const [messageIsError, setMessageIsError] = useState(false);
   const [messageAction, setMessageAction] = useState<ActionId | null>(null);
   const [query, setQuery] = useState("");
-  const keyFile = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!recording) return;
@@ -153,20 +153,13 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
         <button type="button" onClick={() => void saveKeys()}>
           Save key set...
         </button>
-        <button type="button" onClick={() => keyFile.current?.click()}>
-          Load key set...
-        </button>
-        <input
-          ref={keyFile}
-          className="shortcut-file"
-          type="file"
-          accept=".pwkeys,application/json"
-          aria-label="Choose key set file"
-          onChange={(e) => {
-            void loadKeys(e.target.files?.[0]);
-            e.currentTarget.value = "";
-          }}
-        />
+        <FilePicker label="Choose key set file" accept=".pwkeys,application/json" className="shortcut-file" onFiles={([file]) => void loadKeys(file)}>
+          {(open) => (
+            <button type="button" onClick={open}>
+              Load key set...
+            </button>
+          )}
+        </FilePicker>
       </div>
       {message ? (
         <p role="status" className={messageIsError ? "shortcut-error" : ""}>

@@ -1,7 +1,8 @@
 import { safeFontFamily } from "../model";
+import { DEFAULT_FONT } from "../fonts/registry";
 // The CSS font stack for a project's document typeface setting.
 // "sans" means the interface font chosen in Settings; serif and mono are fixed.
-const SANS_FALLBACK = "Futura, system-ui, sans-serif";
+const SANS_FALLBACK = DEFAULT_FONT;
 
 export function documentFontStack(
   font: "serif" | "sans" | "mono" | (string & {}) | undefined,

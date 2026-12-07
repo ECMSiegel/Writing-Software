@@ -3,6 +3,7 @@ import type { Entry, Project, Version } from "../model";
 import { RevisionComparison } from "../organization/RevisionComparison";
 import type { RestorePatch } from "../organization/revisionDiff";
 import { TimeSlider } from "./TimeSlider";
+import { scrollFadeRef } from "../components/scrollFade";
 
 type Props = {
   project: Project | null;
@@ -86,7 +87,7 @@ export function HistoryPreview({ project, preview, previewName, onClosePreview, 
         </div>
         <h2>{previewName}</h2>
         <p>Restoring keeps a safety snapshot of your current writing.</p>
-        <div className="preview-content">
+        <div className="preview-content" ref={scrollFadeRef}>
           {project && <RevisionComparison before={preview} current={project} onRestore={onRestoreEntry} />}
           {[
             ...preview.order.map((id) => preview.entries.find((e) => e.id === id)!),

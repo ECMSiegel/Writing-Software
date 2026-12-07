@@ -60,3 +60,7 @@ export function watchScrollFade(el: HTMLElement, axis: "y" | "x" = "y"): () => v
 export function useScrollFade(ref: RefObject<HTMLElement | null>, axis: "y" | "x" = "y"): void {
   useEffect(() => (ref.current ? watchScrollFade(ref.current, axis) : undefined), [ref, axis]);
 }
+
+/** The same, as a ref callback, for a region that comes and goes with its owner's state (React 19
+ *  runs the returned cleanup when the element leaves). One stable function, so it attaches once. */
+export const scrollFadeRef = (el: HTMLElement | null) => (el ? watchScrollFade(el) : undefined);

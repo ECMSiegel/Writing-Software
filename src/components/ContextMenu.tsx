@@ -136,6 +136,7 @@ export function ContextMenu({
     if (!el) return;
     // Untransformed size and the containing block's padding-box origin, so the
     // fade's starting transform cannot skew the measurement.
+    el.style.maxHeight = "";
     const w = el.offsetWidth;
     const h = el.offsetHeight;
     const parent = el.offsetParent;
@@ -149,7 +150,18 @@ export function ContextMenu({
     let left = x + w > vw - MARGIN ? x - w : x;
     let top = y + h > vh - MARGIN ? y - h : y;
     left = Math.max(MARGIN, Math.min(left, vw - MARGIN - w));
-    top = Math.max(MARGIN, Math.min(top, vh - MARGIN - h));
+    // Stay MARGIN below the top of the nearest box that clips the menu (the sidebar's box under the
+    // tab strip; main.library on the Projects page) and of the window.
+    let clip: Element | null = parent;
+    while (clip) {
+      const s = getComputedStyle(clip);
+      if (s.overflowX !== "visible" || s.overflowY !== "visible") break;
+      clip = clip.parentElement;
+    }
+    const clipTop = clip ? clip.getBoundingClientRect().top + clip.clientTop : 0;
+    top = Math.max(MARGIN, clipTop + MARGIN, Math.min(top, vh - MARGIN - h));
+    // A menu taller than what is left below that top scrolls instead of running off the window.
+    if (top + h > vh - MARGIN) el.style.maxHeight = vh - MARGIN - top + "px";
     el.style.left = left - origin.left + "px";
     el.style.top = top - origin.top + "px";
     el.focus({ preventScroll: true });

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 
 // MY58c (T491): a long context menu must stay open while the user scrolls inside
 // it, but a scroll of the page or sidebar behind it still closes it.
@@ -22,18 +22,35 @@ async function addSection(page: Page, title: string) {
 
 const menu = (page: Page) => page.getByRole("menu");
 
+/** Right-clicks the row 30 px in from its left edge, after checking that nothing covers that point
+ *  (T567: in a 300 px window the bottom feature rows covered it, and the click opened the two-row
+ *  "Read manuscript actions" menu instead of the section's). */
+async function rightClickRow(page: Page, row: Locator) {
+  const box = (await row.boundingBox())!;
+  const at = { x: box.x + 30, y: box.y + box.height / 2 };
+  const onRow = await row.evaluate((el, p) => el.contains(document.elementFromPoint(p.x, p.y)), at);
+  expect(onRow, `nothing covers the row at ${at.x}, ${at.y}`).toBe(true);
+  await page.mouse.click(at.x, at.y, { button: "right" });
+}
+
 test("a long menu stays open when scrolled inside, and a scroll behind it still closes it", async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 420 });
+  // FP25: a right-click menu may use the whole window height, so it only scrolls in a short window.
+  // T567: 340 px, not 300: the section menu (about 339 px) still has to scroll, and the bottom
+  // feature rows (130 px) leave the first section row uncovered.
+  await page.setViewportSize({ width: 900, height: 340 });
   await createProject(page, "Menu scroll");
   await addSection(page, "Second section");
   const row = page.locator('[data-group="manuscript"] .entry-main').first();
-  const box = (await row.boundingBox())!;
-  await page.mouse.click(box.x + 30, box.y + box.height / 2, { button: "right" });
+  await rightClickRow(page, row);
   await expect(menu(page)).toBeVisible();
 
-  // The menu must be taller than its visible space so that it scrolls.
-  const scrollable = await menu(page).evaluate((el) => el.scrollHeight > el.clientHeight);
-  expect(scrollable).toBe(true);
+  // The menu must be taller than its visible space so that it scrolls, and still end inside the window.
+  const sizes = await menu(page).evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { label: el.getAttribute("aria-label"), items: el.querySelectorAll('[role^="menuitem"]').length, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, top: Math.round(r.top), bottom: Math.round(r.bottom), window: window.innerHeight };
+  });
+  expect(sizes.scrollHeight > sizes.clientHeight, `menu: ${JSON.stringify(sizes)}`).toBe(true);
+  expect(sizes.bottom, `menu: ${JSON.stringify(sizes)}`).toBeLessThanOrEqual(sizes.window);
 
   // Scroll inside the menu: it stays open and its last item can be clicked.
   const m = (await menu(page).boundingBox())!;
@@ -47,7 +64,7 @@ test("a long menu stays open when scrolled inside, and a scroll behind it still 
   await expect(menu(page)).toHaveCount(0);
 
   // Reopen, then scroll the sidebar behind it: the menu closes.
-  await page.mouse.click(box.x + 30, box.y + box.height / 2, { button: "right" });
+  await rightClickRow(page, row);
   await expect(menu(page)).toBeVisible();
   // Scroll the sidebar's own scroll container, and check that it really moved.
   const moved = await page.evaluate(() => {
@@ -81,8 +98,7 @@ test("a long menu stays open when scrolled inside, and a scroll behind it still 
   await row.scrollIntoViewIfNeeded();
   // The scroll event arrives a frame later and would close a menu opened before it (gate T414 race).
   await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
-  const again = (await row.boundingBox())!;
-  await page.mouse.click(again.x + 30, again.y + again.height / 2, { button: "right" });
+  await rightClickRow(page, row);
   await expect(menu(page)).toBeVisible();
   await page.keyboard.press("End");
   await expect(menu(page).locator("[data-highlighted]")).toHaveText(await enabledRows.last().innerText());

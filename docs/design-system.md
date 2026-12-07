@@ -40,7 +40,7 @@ Added 2026-12-01 (Make it yours, task MY01; [plan](agent-work/2026-12-01-make-it
 - **High contrast day text (ruling, 2026-12-01).** The High contrast look's day version uses pure black text: a named exception to rule 5's token colours. Under Paper or Sepia, which fix the mode, the Theme row is dimmed with opacity 0.5 and cannot be used; whether it should stay dimmed is an open owner question.
 - **Several sidebar rows selected (MY47, Decision 17).** Picked rows are marked by colour only (the section tint, or `--accent`), at regular weight and with no fill, so a pick never looks like the bold "on screen" heading.
 - **The Mac menu bar leaves out find-bar buttons (owner answer 33, 2026-12-02).** Match case, Whole word, Replace (show row), Replace one, Replace all and Close find stay on the find bar and in the palette while the bar is open, but are not in the menu bar (`src/actions/menuModel.ts` keeps the skip list). Edit lists Find, Find next, Find previous, Find and replace, then Replace in project (owner answer 39).
-- **Toolbar fold order (owner answer 26, 2026-12-02).** When the bar runs out of room, groups go into More formatting in this order: Headings, Text colour and highlight, Alignment, Page view, then the older groups as before. At 1440 px the bar shows what it showed before these groups existed.
+- **Toolbar fold order (owner answer 26, 2026-12-02).** When the bar runs out of room, groups go into More formatting in this order: Headings, Text colour and highlight, Alignment, Page view, then the older groups as before. At 1440 px every button the bar showed before these groups existed is still on it.
 
 ## Type scale
 

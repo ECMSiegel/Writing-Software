@@ -1,3 +1,5 @@
+import { FilePicker } from "../../components/controls/FilePicker";
+import type { ChangeEvent } from "react";
 import { Image as ImageIcon, Table as TableIcon } from "lucide-react";
 import { Popover } from "../../components/Popover";
 import { defineToolbarGroup } from "../core";
@@ -10,15 +12,12 @@ defineToolbarGroup({
     const { editor, ic, mp, lab, panel: panelButton, setPanel, tableActive, fileInputRef, imageButtonRef, altInputRef, pendingFile, altText, setAltText, isInsertingImage, handleFileChange, handleCancelImage, handleCommitImage } = t;
     return (
       <>
-        <input
-          ref={fileInputRef}
-          type="file"
+        <FilePicker
+          label="Insert image file"
           accept="image/png,image/jpeg"
-          style={{ display: "none" }}
-          aria-hidden="true"
-          tabIndex={-1}
-          onChange={handleFileChange}
-        />
+          inputRef={fileInputRef}
+          onFiles={(files) => handleFileChange({ target: { files } } as unknown as ChangeEvent<HTMLInputElement>)}
+        >{() => null}</FilePicker>
         <span className="toolbar-anchor" data-toolbar-panel="">
           <button
             ref={imageButtonRef}

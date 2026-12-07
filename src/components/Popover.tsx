@@ -191,11 +191,12 @@ export function Popover({
       // Measure the un-clamped menu first so the flip decision uses its natural
       // width, and so a later resize does not measure the already-clamped width.
       popup.style.maxWidth = "";
+      popup.style.maxHeight = "";
       popup.removeAttribute("data-bounded");
       const natural = placePopover({
         trigger: t,
         popupWidth: popup.getBoundingClientRect().width,
-        popupHeight: popup.scrollHeight,
+        popupHeight: popup.scrollHeight + popup.offsetHeight - popup.clientHeight,
         viewport,
         boundary: box,
         align,
@@ -212,14 +213,18 @@ export function Popover({
       const out = placePopover({
         trigger: t,
         popupWidth: popup.getBoundingClientRect().width,
-        popupHeight: popup.scrollHeight,
+        popupHeight: popup.scrollHeight + popup.offsetHeight - popup.clientHeight,
         viewport,
         boundary: box,
         align,
       });
       // Panels that let nested menus spill out (overflow: visible) keep their height.
-      if (getComputedStyle(popup).overflowY !== "visible")
-        popup.style.maxHeight = `${out.maxHeight}px`;
+      const style = getComputedStyle(popup);
+      if (style.overflowY !== "visible") {
+        // Only ever shorten the menu: keep the stylesheet's own cap (320 px for a Dropdown).
+        const cssMaxHeight = parseFloat(style.maxHeight);
+        popup.style.maxHeight = `${Math.min(out.maxHeight, Number.isFinite(cssMaxHeight) ? cssMaxHeight : Infinity)}px`;
+      }
       up.current = out.up;
       setPlace((p) =>
         p.end === natural.end && p.up === out.up

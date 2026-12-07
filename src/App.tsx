@@ -40,6 +40,7 @@ import { SplitDivider } from "./components/SplitDivider";
 import "./components/split.css";
 import "./components/pane-footer.css";
 import { PaneFooter } from "./components/PaneFooter";
+import { scrollFadeRef } from "./components/scrollFade";
 import { easedScrollTo, previewText, useReadSpy, useWriteProgress } from "./components/scrollspy";
 import { FLOAT_GAP, useMarginFit } from "./components/floating";
 import { CitationCard } from "./research/CitationCard";
@@ -3088,7 +3089,7 @@ export default function App() {
                 </div>
               </header>
               {mode === "read" && sections.length > 1 && (
-                <nav className="proximity-nav" aria-label="Manuscript sections">
+                <nav className="proximity-nav" aria-label="Manuscript sections" ref={scrollFadeRef}>
                   {sections.map((section) => (
                     <button
                       key={section.id}
@@ -3573,6 +3574,7 @@ export default function App() {
             {destination === "fragments" && (
               <aside
                 className="research-aside fragment-aside"
+                ref={scrollFadeRef}
                 style={{ width: asideWidth }}
               >
                 <header>

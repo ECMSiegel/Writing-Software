@@ -3,19 +3,19 @@
     "x": 359,
     "y": 109.5,
     "width": 150,
-    "height": 168
+    "height": 170
   },
   "Paragraph style": {
     "x": 442,
     "y": 109.5,
-    "width": 167.734375,
-    "height": 104
+    "width": 158.03125,
+    "height": 106
   },
   "Font family": {
     "x": 555,
     "y": 109.5,
     "width": 150,
-    "height": 232
+    "height": 266
   },
   "Line and paragraph spacing": {
     "x": 1172,
@@ -30,9 +30,9 @@
     "height": 169
   },
   "Page setup": {
-    "x": 1036.5625,
+    "x": 1031.40625,
     "y": 113.5,
-    "width": 265.4375,
+    "width": 270.59375,
     "height": 471
   }
 }

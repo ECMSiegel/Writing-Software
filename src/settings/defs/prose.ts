@@ -4,6 +4,7 @@ import {
   PROSE_RULES,
   type ProseRules,
 } from "../../editor/proseCheck";
+import { CheckboxListRow } from "../../components/CheckboxListRow";
 import { defineSetting } from "../store";
 
 function parseRules(raw: unknown): ProseRules | undefined {
@@ -43,20 +44,16 @@ function RuleOptions({
   };
   return createElement(
     "div",
-    { className: "stack gap-2" },
+    { className: "stack gap-1", role: "list" },
     ...PROSE_RULES.map((rule) =>
-      createElement(
-        "label",
-        { className: "settings-check cluster gap-2", key: rule },
-        createElement("input", {
-          type: "checkbox",
-          "aria-label": labels[rule],
-          checked: value[rule],
-          onChange: (event: { currentTarget: { checked: boolean } }) =>
-            set({ ...value, [rule]: event.currentTarget.checked }),
-        }),
-        labels[rule],
-      ),
+      createElement(CheckboxListRow, {
+        key: rule,
+        label: labels[rule],
+        checkboxLabel: labels[rule],
+        checked: value[rule],
+        grip: "reserve",
+        onChange: (checked: boolean) => set({ ...value, [rule]: checked }),
+      }),
     ),
   );
 }

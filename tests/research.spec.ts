@@ -56,7 +56,7 @@ test("research panel has Sources and Notes tabs in the app font", async ({
   const family = await page
     .locator(".research-panel")
     .evaluate((el) => getComputedStyle(el).fontFamily);
-  expect(family).toMatch(/^(Futura|"Avenir Next")/);
+  expect(family).toMatch(/^-apple-system/);
   await page.getByRole("button", { name: "Notes", exact: true }).click();
   await expect(
     page.getByText(

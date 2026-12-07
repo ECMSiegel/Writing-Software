@@ -1,0 +1,21 @@
+/* The one frame every dialog uses: three widths and an X at the top right. */
+.dialog {
+  position: relative;
+}
+.dialog-normal {
+  width: 420px;
+}
+.dialog-medium {
+  width: 560px;
+}
+.dialog-wide {
+  width: min(920px, calc(100vw - 80px));
+}
+.dialog > h2 {
+  max-width: calc(100% - var(--space-5));
+}
+.dialog-close {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+}

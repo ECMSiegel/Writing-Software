@@ -125,15 +125,15 @@ for (const width of [1440, 1280]) {
   }
 }
 
-// At 1600px (sidebar pinned, as my-format uses) Headings and Text colour fold into More formatting
+// At 1500px (sidebar pinned, as my-format uses) Headings and Text colour fold into More formatting
 // (owner answer 2026-12-02 (26)); the Alignment buttons and Page view stay on the bar.
-const ALIGN_BUTTONS = ["Align left", "Align center", "Align right", "Justify"];
+const ALIGN_BUTTONS = ["Align"];
 const MOVES_TO_MORE = ["Headings", "Text colour and highlight"];
-test("at 1600px Headings and Text colour fold into More, and Alignment and Page view stay on the bar", async ({ page, browser }) => {
+test("at 1500px Headings and Text colour fold into More, and Alignment and Page view stay on the bar", async ({ page, browser }) => {
   const other = await browser.newPage();
-  const before = await barButtons(other, 1600, false, true);
+  const before = await barButtons(other, 1500, false, true);
   await other.close();
-  const now = await barButtons(page, 1600, false, false);
+  const now = await barButtons(page, 1500, false, false);
   expect(before).not.toContain("Headings");
   const folded = before.filter((name) => !now.includes(name));
   expect(folded, `folded: ${folded.join(", ")}`).toEqual(["Text colour and highlight"]);

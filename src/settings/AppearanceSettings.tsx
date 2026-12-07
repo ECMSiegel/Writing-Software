@@ -1,10 +1,11 @@
 // Interface font and added fonts in Settings.
+import { FilePicker } from "../components/controls/FilePicker";
 import type { JSX } from "react";
 import { useMemo, useRef, useState } from "react";
 import { Dropdown } from "../components/Dropdown";
 import { addUserFont, removeUserFont } from "../fonts/store";
 import { fontValue } from "../fonts/names";
-import { BUILT_IN_FONTS, refreshFonts, setInterfaceFont, useInterfaceFont, useSystemFamilies, useUserFonts } from "../fonts/registry";
+import { BUILT_IN_FONTS, DEFAULT_FONT, refreshFonts, setInterfaceFont, useInterfaceFont, useSystemFamilies, useUserFonts } from "../fonts/registry";
 
 export function AppearanceSettings(): JSX.Element | null {
   const userFonts = useUserFonts();
@@ -45,7 +46,7 @@ export function AppearanceSettings(): JSX.Element | null {
     try {
       for (const font of userFonts.filter((item) => item.family === family)) await removeUserFont(font.id);
       await refreshFonts();
-      if (current.toLowerCase().startsWith(`"${family.toLowerCase()}"`)) setInterfaceFont(BUILT_IN_FONTS[0]!.stack);
+      if (current.toLowerCase().startsWith(`"${family.toLowerCase()}"`)) setInterfaceFont(DEFAULT_FONT);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not remove that font"); }
   };
 
@@ -54,7 +55,7 @@ export function AppearanceSettings(): JSX.Element | null {
     <div className="appearance-fonts__row">
       <Dropdown label="Interface font" value={current} options={options} onChange={setInterfaceFont} className="appearance-fonts__menu" />
       <button className="settings-button" type="button" onClick={() => void chooseFiles()}>Add font...</button>
-      <input ref={input} type="file" accept=".ttf,.otf" multiple hidden onChange={(event) => { void addFiles(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = ""; }} />
+      <FilePicker label="Font files" accept=".ttf,.otf" multiple inputRef={input} onFiles={(files) => void addFiles(files)}>{() => null}</FilePicker>
     </div>
     {userFonts.length > 0 && <ul className="appearance-fonts__list">{Array.from(new Set(userFonts.map(({ family }) => family))).map((family) => {
       const styleLabels = { regular: "Regular", bold: "Bold", italic: "Italic", boldItalic: "Bold italic" };

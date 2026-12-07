@@ -1,4 +1,6 @@
 {
+  "src/app/modal-frame.css": 0,
+  "src/components/checkbox-list-row.css": 0,
   "src/components/command-palette.css": 2,
   "src/components/context-menu.css": 0,
   "src/components/drag-reorder.css": 2,

@@ -1,6 +1,5 @@
-import { GripVertical } from "lucide-react";
+import { CheckboxListRow } from "../components/CheckboxListRow";
 import { useDragReorder } from "../components/useDragReorder";
-import "../components/drag-reorder.css";
 
 /**
  * Settings > Writing > Footer. The chosen items come first, in the order they show in the footer, and can be
@@ -51,48 +50,34 @@ export function FooterItemsList<T extends string>({
   };
 
   return (
-    <div className="stack footer-items" role="list">
-      {chosen.map((id, index) => {
-        const row = drag.rowProps(index);
-        return (
-          <div
-            key={id}
-            role="listitem"
-            className="footer-item row gap-3"
-            data-footer-item={id}
-            data-drag-index={row["data-drag-index"]}
-            data-drag-state={row["data-drag-state"]}
-            data-drag-edge={row["data-drag-edge"]}
-            style={{ ...row.style, cursor: row["data-drag-state"] === "lifted" ? undefined : "grab" }}
-            onPointerDown={(event) => {
-              if ((event.target as HTMLElement).closest("input")) return;
-              row.onPointerDown(event);
-            }}
-            onPointerMove={row.onPointerMove}
-            onPointerUp={row.onPointerUp}
-            onPointerCancel={row.onPointerCancel}
-            onKeyDown={(event) => {
+    <div className="stack gap-1 footer-items" role="list">
+      {chosen.map((id, index) => (
+        <CheckboxListRow
+          key={id}
+          label={labels[id]}
+          checked
+          onChange={() => toggle(id)}
+          drag={drag.rowProps(index)}
+          grip="show"
+          rowProps={{
+            ...({ "data-footer-item": id } as object),
+            onKeyDown: (event) => {
               if (!event.altKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
               event.preventDefault();
               moveBy(index, event.key === "ArrowUp" ? -1 : 1);
-            }}
-          >
-            <GripVertical size={16} aria-hidden="true" />
-            <label className="cluster gap-2">
-              <input type="checkbox" checked onChange={() => toggle(id)} />
-              {labels[id]}
-            </label>
-          </div>
-        );
-      })}
+            },
+          }}
+        />
+      ))}
       {off.map((id) => (
-        <div key={id} role="listitem" className="footer-item row gap-3" data-footer-item={id}>
-          <GripVertical size={16} aria-hidden="true" style={{ visibility: "hidden" }} />
-          <label className="cluster gap-2">
-            <input type="checkbox" checked={false} onChange={() => toggle(id)} />
-            {labels[id]}
-          </label>
-        </div>
+        <CheckboxListRow
+          key={id}
+          label={labels[id]}
+          checked={false}
+          onChange={() => toggle(id)}
+          grip="reserve"
+          rowProps={{ ...({ "data-footer-item": id } as object) }}
+        />
       ))}
     </div>
   );

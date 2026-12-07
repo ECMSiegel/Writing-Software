@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { getSchema } from "@tiptap/core";
+import { scrollFadeRef } from "../components/scrollFade";
 import type { Annotation, Entry, Project } from "../model";
 import { documentExtensions } from "../editor/extensions";
 import {
@@ -35,7 +36,7 @@ export function CommentsPanel({
   const visible = items.filter((annotation) => all || !annotation.resolved);
 
   return (
-    <section className="stack gap-5 feature-panel">
+    <section className="stack gap-5 feature-panel" ref={scrollFadeRef}>
       <header className="cluster gap-4">
         <h1>Comments & tasks</h1>
         <button onClick={onAdd}>Add task</button>

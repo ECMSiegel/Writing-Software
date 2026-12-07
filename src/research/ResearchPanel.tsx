@@ -1,3 +1,4 @@
+import { FilePicker } from "../components/controls/FilePicker";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { Project } from "../model";
 import { useLookup } from "./useLookup";
@@ -586,15 +587,11 @@ export function ResearchPanel({
         />
       ) : tab === "sources" ? (
         <>
-          <input
-            ref={importFile}
-            type="file"
+          <FilePicker
+            inputRef={importFile}
             accept=".json,application/json,.bib,.bibtex,text/x-bibtex,.ris,.enw,.xml,application/xml,text/xml"
-            hidden
-            aria-label="Zotero CSL JSON file, BibTeX, RIS or EndNote file"
-            onChange={async (event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = "";
+            label="Zotero CSL JSON file, BibTeX, RIS or EndNote file"
+            onFiles={async ([file]) => {
               if (!file) return;
               try {
                 if (file.size > MAX_MANUSCRIPT_BYTES) throw new Error("Choose a file no larger than 5 MB.");
@@ -637,7 +634,7 @@ export function ResearchPanel({
                 );
               }
             }}
-          />
+          >{() => null}</FilePicker>
           <div className="research-add stack gap-2">
             <div className="research-lookup" style={{ position: "relative" }}>
               <input
@@ -689,23 +686,18 @@ export function ResearchPanel({
                 Import file
               </button>
             </div>
-            <input
-              ref={pdfFile}
-              type="file"
+            <FilePicker
+              inputRef={pdfFile}
               accept=".pdf,application/pdf"
-              hidden
-              tabIndex={-1}
-              aria-label="PDF file"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
+              label="PDF file"
+              onFiles={([file]) => {
                 if (!file) return;
                 const reason = acceptPdf({ name: file.name, size: file.size, type: file.type });
                 if (reason) return notify(reason, true);
                 notify("");
                 void onUploadPdf?.(file);
               }}
-            />
+            >{() => null}</FilePicker>
             <div className="zotero-refresh-section" style={{ marginTop: 8, position: "relative" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 {!zoteroConnected ? (

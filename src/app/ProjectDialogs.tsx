@@ -1,16 +1,21 @@
 import { useEffect, useLayoutEffect, useRef, useId, type ReactNode } from "react";
+import { X } from "lucide-react";
+import "./modal-frame.css";
 
 export type NameDialog = { title: string; label: string; value: string; action: (name: string) => Promise<void> | void };
 export type ChoiceDialog = { title: string; body: string; actions: { label: string; run: () => Promise<void> | void; primary?: boolean; destructive?: boolean; keep?: boolean }[] };
 
 /** Owns dialog focus only; project mutations and asynchronous state remain in App. */
-export function ModalFrame({ title, busy = false, onCancel, children }: { title: string; busy?: boolean; onCancel: () => void; children: ReactNode }) {
+export function ModalFrame({ title, busy = false, size = "normal", focusClose = false, onCancel, children }: { title: string; busy?: boolean; size?: "normal" | "medium" | "wide"; focusClose?: boolean; onCancel: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const previous = useRef<HTMLElement | null>(document.activeElement as HTMLElement);
   const label = useId();
   useLayoutEffect(() => {
     const prior = previous.current;
-    const focus = box.current?.querySelector<HTMLElement>("input:not([disabled]), button:not([disabled]), [tabindex='0']");
+    // First focus goes to the first control in the body; the X only when asked for or when nothing else can take it.
+    const focus = (focusClose ? box.current?.querySelector<HTMLElement>(".dialog-close") : null)
+      ?? box.current?.querySelector<HTMLElement>("input:not([disabled]), button:not([disabled]):not(.dialog-close), [tabindex='0']")
+      ?? box.current?.querySelector<HTMLElement>(".dialog-close:not([disabled])");
     (focus ?? box.current)?.focus();
     return () => { if (prior?.isConnected) prior.focus(); };
   }, []);
@@ -28,7 +33,7 @@ export function ModalFrame({ title, busy = false, onCancel, children }: { title:
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
-  return <div className="modal-backdrop"><div className="dialog stack gap-5" ref={box} role="dialog" aria-modal="true" aria-labelledby={label} tabIndex={-1}
+  return <div className="modal-backdrop"><div className={`dialog dialog-${size} stack gap-5`} ref={box} role="dialog" aria-modal="true" aria-labelledby={label} tabIndex={-1}
     onKeyDown={(event) => {
       if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); if (!busy) onCancel(); }
       if (event.key !== "Tab") return;
@@ -38,7 +43,10 @@ export function ModalFrame({ title, busy = false, onCancel, children }: { title:
       else if (event.shiftKey && (document.activeElement === first || document.activeElement === box.current)) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     }}>
-    <div className="eyebrow">PERSONAL WORD</div><h2 id={label}>{title}</h2>{children}
+    <div className="eyebrow">PERSONAL WORD</div>
+    <h2 id={label}>{title}</h2>{children}
+    {/* Last in the tab order, so Tab still starts on the dialog's own first control; drawn at the top right. */}
+    <button type="button" className="dialog-close icon-grow" aria-label="Close" disabled={busy} onClick={onCancel}><X size={16} aria-hidden="true" /></button>
   </div></div>;
 }
 

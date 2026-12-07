@@ -215,8 +215,8 @@ describe("repair 1 (T349 review)", () => {
     expect(readSetting(documentSettings, current)).toEqual({ fontSize: 12 });
     bindProject(null, null);
   });
-  it("interface font: nothing stored gives the Futura stack, stored text comes back as is", () => {
-    expect(readSetting(interfaceFont)).toBe('Futura, "Avenir Next", -apple-system, BlinkMacSystemFont, sans-serif');
+  it("interface font: nothing stored gives the System stack, stored text comes back as is", () => {
+    expect(readSetting(interfaceFont)).toBe("-apple-system, BlinkMacSystemFont, sans-serif");
     use({ "folio.workspace.interfaceFont": "Georgia, serif" });
     expect(readSetting(interfaceFont)).toBe("Georgia, serif");
   });

@@ -1,3 +1,4 @@
+import { FilePicker } from "../components/controls/FilePicker";
 import { useRef, useState } from "react";
 import { Dropdown } from "../components/Dropdown";
 import { setInterfaceFont } from "../fonts/registry";
@@ -38,25 +39,17 @@ async function saveFile(filename: string, data: string): Promise<boolean> {
 
 /** A button that opens a file chooser; the chosen file's text goes to `onText`, or `onRefused` says why it was not read. */
 function LoadButton({ label, accept, fileLabel, onText, onRefused }: { label: string; accept: string; fileLabel: string; onText: (text: string) => void; onRefused: (text: string) => void }) {
-  const input = useRef<HTMLInputElement>(null);
   return (
-    <>
-      <button type="button" className="settings-button" onClick={() => input.current?.click()}>{label}</button>
-      <input
-        ref={input}
-        hidden
-        type="file"
-        accept={accept}
-        aria-label={fileLabel}
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.currentTarget.value = "";
-          if (!file) return;
-          if (file.size > MAX_FILE_BYTES) return onRefused(TOO_LARGE);
-          file.text().then(onText, () => onRefused(UNREADABLE));
-        }}
-      />
-    </>
+    <FilePicker
+      label={fileLabel}
+      accept={accept}
+      onFiles={([file]) => {
+        if (file!.size > MAX_FILE_BYTES) return onRefused(TOO_LARGE);
+        file!.text().then(onText, () => onRefused(UNREADABLE));
+      }}
+    >
+      {(open) => <button type="button" className="settings-button" onClick={open}>{label}</button>}
+    </FilePicker>
   );
 }
 

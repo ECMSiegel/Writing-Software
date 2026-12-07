@@ -220,7 +220,7 @@ export function Dropdown<T extends string>({
         highlight={itemRank}
         onKeyDown={onMenuKeyDown}
         ref={menu}
-        className={"dropdown-menu menu" + (cover ? " dropdown-menu-cover" : "")}
+        className={"dropdown-menu dropdown-capped menu" + (cover ? " dropdown-menu-cover" : "")}
       >
         {options.map((option, index) =>
           option.kind === "separator" ? (

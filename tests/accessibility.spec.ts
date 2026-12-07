@@ -35,11 +35,12 @@ test("dropdown listbox owns keyboard focus and returns it on Escape or selection
   await expect(listbox).toBeFocused();
   await expect(listbox).toHaveAttribute("aria-activedescendant", /.+/);
   const initial = await listbox.getAttribute("aria-activedescendant");
-  await listbox.press("ArrowDown");
+  // The document's own font (the System font by default) is the last row and starts highlighted.
+  await listbox.press("ArrowUp");
   await expect(listbox).not.toHaveAttribute("aria-activedescendant", initial ?? "");
   await listbox.press("End");
   let active = await listbox.getAttribute("aria-activedescendant");
-  await expect(page.locator(`[id="${active}"]`)).toHaveText("Courier New");
+  await expect(page.locator(`[id="${active}"]`)).toHaveText("System");
   await listbox.press("Home");
   active = await listbox.getAttribute("aria-activedescendant");
   await expect(page.locator(`[id="${active}"]`)).toHaveText("Futura");
@@ -52,7 +53,7 @@ test("dropdown listbox owns keyboard focus and returns it on Escape or selection
 
   await font.press("Enter");
   await expect(listbox).toBeFocused();
-  await listbox.press("ArrowDown");
+  await listbox.press("ArrowUp");
   await listbox.press("Enter");
   await expect(listbox).toHaveCount(0);
   await expect(font).toHaveAttribute("aria-expanded", "false");

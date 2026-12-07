@@ -87,6 +87,8 @@ test("Font family dropdown opens from the keyboard and changes the font", async 
   await expect(
     page.getByRole("listbox", { name: "Font family" }),
   ).toBeVisible();
+  // FP24: the list opens on the current font, now the System row at the end, so start from the top.
+  await font.press("Home");
   for (let i = 0; i < 4; i++) await font.press("ArrowDown");
   await font.press("Enter");
   await expect(font).toContainText("Georgia");

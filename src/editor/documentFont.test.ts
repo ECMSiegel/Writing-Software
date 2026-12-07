@@ -13,9 +13,9 @@ describe("documentFontStack", () => {
     expect(primaryFamily(stack)).toBe("Source Sans 3");
     expect(stack).toMatch(/sans-serif$/);
   });
-  it("sans with an empty interface font falls back to Futura", () => {
-    expect(primaryFamily(documentFontStack("sans", ""))).toBe("Futura");
-    expect(primaryFamily(documentFontStack(undefined, "  "))).toBe("Futura");
+  it("sans with an empty interface font falls back to the System font", () => {
+    expect(primaryFamily(documentFontStack("sans", ""))).toBe("-apple-system");
+    expect(primaryFamily(documentFontStack(undefined, "  "))).toBe("-apple-system");
   });
   it("serif and mono do not change", () => {
     expect(documentFontStack("serif", "Verdana, sans-serif")).toBe("Times New Roman, serif");

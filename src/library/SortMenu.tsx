@@ -165,7 +165,7 @@ export function SortMenu({
         highlight={highlight}
         onKeyDown={onMenuKeyDown}
         ref={menu}
-        className="dropdown-menu menu"
+        className="dropdown-menu dropdown-capped menu"
       >
         {groups.map((group, g) => (
           <div key={group} role="group" aria-label={group}>

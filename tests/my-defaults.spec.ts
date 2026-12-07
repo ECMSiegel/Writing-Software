@@ -143,7 +143,23 @@ test("editor font and a fresh project's page", async ({ page }) => {
     };
   });
   expect({ type, paper }).toEqual({
-    type: { family: 'Futura, "Avenir Next", -apple-system, "system-ui", sans-serif', size: "16px" },
+    type: { family: '-apple-system, "system-ui", sans-serif', size: "16px" },
     paper: { sheetWidth: 816, marginLeft: "96px", marginTop: "96px" },
   });
+});
+
+// FP24: the interface font defaults to the system font; the logo keeps Futura; a chosen font survives a reload.
+test("the interface defaults to the System font, the logo keeps Futura, and a chosen Futura stays", async ({ page }) => {
+  await create(page, "System font check");
+  const family = (selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).fontFamily);
+  expect(await family(".sidebar-groups .entry-row"), "a sidebar row").toMatch(/^-apple-system/);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
+  await page.getByLabel("Interface font", { exact: true }).click();
+  await page.getByRole("option", { name: "Futura", exact: true }).click();
+  await page.reload();
+  expect(await family(".library"), "Projects page after choosing Futura and reloading").toMatch(/^Futura/);
+  await page.evaluate(() => localStorage.setItem("folio.workspace.interfaceFont", '"Georgia", serif'));
+  await page.reload();
+  expect(await family(".brand"), "the logo while the interface is Georgia").toMatch(/^Futura/);
 });

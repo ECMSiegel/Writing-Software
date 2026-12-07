@@ -1,3 +1,4 @@
+import { ColourInput } from "./controls/ColourField";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useNewFragmentRow } from "../research/snipMotion";
 import {
@@ -37,7 +38,7 @@ import { bottomRows, groupOf, groupTitle, isManuscriptGroup, manuscriptGroupOrde
 import { prune as pruneSelection, range as selectionRange, reorderSelection, toggle as toggleSelection } from "../organization/selection";
 import { useSpyDock } from "./scrollspy";
 import { SpyRail, type RailItem } from "./SpyRail";
-import { watchScrollFade } from "./scrollFade";
+import { scrollFadeRef, watchScrollFade } from "./scrollFade";
 import "./drag-reorder.css";
 import "./scrollspy.css";
 import "./floating.css";
@@ -1442,7 +1443,7 @@ export function ProjectSidebar(props: Props) {
         </div>
         <div className="stack gap-4 sidebar-body">
         {findHits.length > 0 && (
-          <div className="stack gap-0 find-hits" aria-label="Find in project results">
+          <div className="stack gap-0 find-hits" aria-label="Find in project results" ref={scrollFadeRef}>
             <button
               type="button"
               className="find-hit row"
@@ -1522,7 +1523,7 @@ export function ProjectSidebar(props: Props) {
             onClose={closeMenu}
           />
         )}
-        <input ref={customInput} type="color" className="visually-hidden" aria-label="Choose custom colour" tabIndex={-1} defaultValue="#000000" />
+        <ColourInput ref={customInput} className="visually-hidden" aria-label="Choose custom colour" tabIndex={-1} defaultValue="#000000" />
         <div className="visually-hidden" role="status" aria-live="polite">
           {announcement}
         </div>

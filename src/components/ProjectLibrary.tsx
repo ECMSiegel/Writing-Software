@@ -1,3 +1,4 @@
+import { FilePicker } from "./controls/FilePicker";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, FolderPlus, Search, Settings } from "lucide-react";
 import type { Summary } from "../model";
@@ -1246,45 +1247,27 @@ export function ProjectLibrary({
       <span id="import-project-label" className="visually-hidden">
         Recover from a project.json file
       </span>
-      <input
-        ref={projectInput}
+      <FilePicker
+        inputRef={projectInput}
         id="import-project-json"
-        className="visually-hidden"
-        type="file"
+        label="Recover from a project.json file"
         accept=".json"
-        aria-labelledby="import-project-label"
-        tabIndex={-1}
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) onImport(file);
-        }}
-      />
+        onFiles={([file]) => { if (file) onImport(file); }}
+      >{() => null}</FilePicker>
       <span id="import-writing-label" className="visually-hidden">
         Import writing -- text or Markdown (up to 5 MB), Word, HTML or Markdown bundle (.zip) (up to 20 MB)
       </span>
-      <input
-        ref={writingInput}
+      <FilePicker
+        inputRef={writingInput}
         id="import-writing-text"
-        className="visually-hidden"
-        type="file"
+        label="Import writing -- text or Markdown (up to 5 MB), Word, HTML or Markdown bundle (.zip) (up to 20 MB)"
         accept=".txt,.md,.markdown,.zip,.docx,.html,.htm,text/plain,application/zip,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/html"
-        aria-labelledby="import-writing-label"
-        tabIndex={-1}
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) onImportWriting(file);
-          e.currentTarget.value = "";
-        }}
-      />
+        onFiles={([file]) => { if (file) onImportWriting(file); }}
+      >{() => null}</FilePicker>
       {settingsOpen && settings && (
-        <ModalFrame title="Settings" onCancel={() => setSettingsOpen(false)}>
+        <ModalFrame title="Settings" size="medium" onCancel={() => setSettingsOpen(false)}>
           <div className="project-settings library-settings-body">
             {settings}
-          </div>
-          <div className="dialog-actions cluster gap-4">
-            <button type="button" onClick={() => setSettingsOpen(false)}>
-              Close
-            </button>
           </div>
         </ModalFrame>
       )}

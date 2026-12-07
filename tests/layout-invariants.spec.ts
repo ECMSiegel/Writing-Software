@@ -542,12 +542,10 @@ test.describe("dialogs, forms, Settings, versions (T6)", () => {
     expect(Math.abs(s.right), `${label}: last button ${s.right} px from the right content edge`).toBeLessThanOrEqual(1);
   }
 
-  test("T6: Capture quote, Import preview and Projects Settings keep their buttons 16 apart at the right", async ({ page }) => {
-    // Projects page Settings modal.
+  test("T6: Capture quote and Import preview keep their buttons 16 apart at the right", async ({ page }) => {
+    // The Projects-page Settings dialog lost its bottom Close button in FP22 (the X at the top right closes it),
+    // so it has no action row left to check here.
     await page.goto("/");
-    await page.locator(".library-display > .library-settings").click();
-    await expectActionsAtEnd(page.getByRole("dialog", { name: "Settings" }), "Projects Settings");
-    await page.keyboard.press("Escape");
     // Import preview: the "Project title" label sits 8 px above its input.
     await page.locator("#import-writing-text").setInputFiles({ name: "Draft.md", mimeType: "text/markdown", buffer: Buffer.from("# A heading\n\nSome writing.") });
     const preview = page.getByRole("dialog", { name: "Import writing" });
