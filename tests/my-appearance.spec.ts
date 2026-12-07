@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create, para, seedBlocks } from "./pages-helpers";
 
-test("appearance controls override the selected look and restore its defaults", async ({ page }) => {
+test("appearance controls override the selected look and restore its defaults", async ({ page }, testInfo) => {
   await page.emulateMedia({ colorScheme: "light" });
   await create(page, "MY17 appearance controls");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
@@ -43,12 +43,12 @@ test("appearance controls override the selected look and restore its defaults", 
   await pick("Interface text size", "Largest");
   await expect.poll(() => token("--type-scale")).toBe("1.2");
 
-  const evidence = "docs/agent-work/2026-12-01-make-it-yours/notes/MY17-shots";
+  const evidence = "MY17-shots";
   await pick("Interface text size", "Default");
   await expect(page.locator('[data-setting="page.colour"]')).toHaveCSS("opacity", "1");
   await expect(page.locator(".popover")).toHaveCount(0);
   const shot = async (name: string) => {
-    if (process.env.MY_SHOTS) await page.screenshot({ path: `${evidence}/${name}.png`, fullPage: true });
+    if (process.env.MY_SHOTS) await page.screenshot({ path: testInfo.outputPath(`${evidence}/${name}.png`), fullPage: true });
   };
   await shot("roomy-dark");
   await pick("Interface density", "Compact");
@@ -139,7 +139,7 @@ for (const [name, scheme, settings] of [
   ["a dark page colour in light mode", "light", { "page.colour": "#222222" }],
   ["keep the page white in dark mode", "dark", { "page.whiteInDark": true }],
 ] as const) {
-  test(`page text stays readable: ${name}`, async ({ page }) => {
+  test(`page text stays readable: ${name}`, async ({ page }, testInfo) => {
     await page.addInitScript((map) => localStorage.setItem("folio.workspace.settings", JSON.stringify(map)), settings);
     await page.emulateMedia({ colorScheme: scheme });
     await create(page, "MY17 page text");
@@ -165,7 +165,7 @@ for (const [name, scheme, settings] of [
     // The interface outside the sheet keeps its own scheme.
     await expect.poll(() => page.locator("html").evaluate((el) => el.style.colorScheme)).toBe("");
     if (process.env.MY_SHOTS) {
-      await page.screenshot({ path: `docs/agent-work/2026-12-01-make-it-yours/notes/MY17-shots/page-${scheme}-${Object.keys(settings)[0]}.png` });
+      await page.screenshot({ path: testInfo.outputPath(`MY17-shots/page-${scheme}-${Object.keys(settings)[0]}.png`) });
     }
   });
 }

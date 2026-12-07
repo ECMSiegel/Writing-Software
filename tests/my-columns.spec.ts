@@ -51,7 +51,7 @@ async function seed(page: Page) {
   await expect(page.locator(".project-row")).toHaveCount(3);
 }
 
-test("property columns edit, sort, filter, resize, reorder and survive reload", async ({ page }) => {
+test("property columns edit, sort, filter, resize, reorder and survive reload", async ({ page }, testInfo) => {
   await seed(page);
   const nameHeading = page.locator(".outline-heading.col-name");
   await nameHeading.getByRole("button", { name: "Name", exact: true }).click({ button: "right" });
@@ -110,9 +110,9 @@ test("property columns edit, sort, filter, resize, reorder and survive reload", 
   expect(rights.length).toBe(6);
   for (const right of rights) expect(Math.abs(right - rights[0])).toBeLessThanOrEqual(0.5);
   await page.emulateMedia({ colorScheme: "light" });
-  await page.screenshot({ path: "docs/agent-work/2026-12-01-make-it-yours/notes/my14-projects-light.png" });
+  await page.screenshot({ path: testInfo.outputPath("my14-projects-light.png") });
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.screenshot({ path: "docs/agent-work/2026-12-01-make-it-yours/notes/my14-projects-dark.png" });
+  await page.screenshot({ path: testInfo.outputPath("my14-projects-dark.png") });
   await page.locator('.outline-heading[data-prop]').getByRole("button", { name: /^Status/ }).click({ button: "right" });
   await chooseColumnMenuItem(page, "Remove column Status");
   await expect(page.locator(".notice[role=status]")).toContainText("Removed Status");

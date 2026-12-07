@@ -3,7 +3,7 @@ import { openProjectWithEntry } from "./layout-helpers";
 import { setPageView, setZoom } from "./pages-helpers";
 
 test.use({ viewport: { width: 1440, height: 900 } });
-const SHOTS = process.env.MY_SHOTS ? "docs/agent-work/2026-12-01-make-it-yours/notes/my12-shots" : "";
+const SHOTS = process.env.MY_SHOTS ? "my12-shots" : "";
 
 test("toolbar settings reorder and hide groups, and selection mode formats selected text", async ({ page }) => {
   const editor = await openProjectWithEntry(page, "Toolbar options");
@@ -61,7 +61,7 @@ test("the More menu closes after a row action", async ({ page }) => {
 });
 
 for (const scheme of ["light", "dark"] as const) {
-  test(`toolbar controls fit the ${scheme} appearance`, async ({ page }) => {
+  test(`toolbar controls fit the ${scheme} appearance`, async ({ page }, testInfo) => {
     await page.emulateMedia({ colorScheme: scheme });
     await page.addInitScript(() => {
       localStorage.setItem("folio.workspace.settings", JSON.stringify({ "toolbar.mode": "selection" }));
@@ -74,7 +74,7 @@ for (const scheme of ["light", "dark"] as const) {
     // Bring the newest rows (Text colour, Alignment) into view for the picture.
     await customise.getByText("Alignment", { exact: true }).scrollIntoViewIfNeeded();
     await expect(customise.getByText("Text colour", { exact: true })).toBeInViewport();
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/customise-${scheme}.png` });
+    if (SHOTS) await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/customise-${scheme}.png`) });
     await page.locator(".sidebar .entry-main").first().click();
     await editor.selectText("opening paragraph");
     const selectionBar = page.getByRole("toolbar", { name: "Selection formatting" });
@@ -82,7 +82,7 @@ for (const scheme of ["light", "dark"] as const) {
     await selectionBar.evaluate(async (element) => {
       await Promise.all(element.getAnimations().map((animation) => animation.finished.catch(() => {})));
     });
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/selection-${scheme}.png` });
+    if (SHOTS) await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/selection-${scheme}.png`) });
   });
 }
 
@@ -119,7 +119,7 @@ test("the selection bar follows its selection and hides when it scrolls out of v
 // The bar never covers its selection and never leaves the writing area, with the
 // selection near the top, in the middle and near the bottom of the visible area.
 for (const [view, zoom] of [["page", 100], ["page", 150], ["flow", 100], ["flow", 150]] as const) {
-  test(`the selection bar never covers its selection: ${view} view at ${zoom}%`, async ({ page }) => {
+  test(`the selection bar never covers its selection: ${view} view at ${zoom}%`, async ({ page }, testInfo) => {
     const editor = await openProjectWithEntry(page, `Selection bar ${view} ${zoom}`);
     await editor.evaluate((el) => {
       const filler = Array.from({ length: 80 }, (_, i) => `<p>Filler line ${i}.</p>`).join("");
@@ -179,7 +179,7 @@ for (const [view, zoom] of [["page", 100], ["page", 150], ["flow", 100], ["flow"
       if (SHOTS && view === "page" && zoom === 100 && where === "top") {
         for (const scheme of ["light", "dark"] as const) {
           await page.emulateMedia({ colorScheme: scheme });
-          await page.screenshot({ path: `${SHOTS}/selection-neartop-${scheme}.png` });
+          await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/selection-neartop-${scheme}.png`) });
         }
         await page.emulateMedia({ colorScheme: "light" });
       }

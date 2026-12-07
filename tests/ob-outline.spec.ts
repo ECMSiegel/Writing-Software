@@ -73,7 +73,7 @@ const order = (page: Page) =>
     rows.map((r) => r.querySelector(".folder-name, .project-name")!.textContent!.trim()),
   );
 
-const NOTES = "docs/agent-work/2026-11-22-projects-outline/notes/ob2-shots";
+const NOTES = "ob2-shots";
 
 test("sibling names share a left edge at every depth; a child starts one slot right of its parent", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -237,7 +237,7 @@ test("at 600 px the header is hidden and rows show Name and Edited only", async 
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test("screenshots: three-level tree, light and dark, 1280 and 600 wide", async ({ page }) => {
+test("screenshots: three-level tree, light and dark, 1280 and 600 wide", async ({ page }, testInfo) => {
   // Rewrites the reviewed PNGs, so it runs only when asked for (OB2_SHOTS=1).
   test.skip(!process.env.OB2_SHOTS, "set OB2_SHOTS=1 to refresh the task screenshots");
   for (const width of [1280, 600]) {
@@ -246,7 +246,7 @@ test("screenshots: three-level tree, light and dark, 1280 and 600 wide", async (
       await page.setViewportSize({ width, height: 640 });
       await seed(page);
       await page.mouse.move(0, 0);
-      await page.screenshot({ path: `${NOTES}/outline-${width}-${scheme}.png` });
+      await page.screenshot({ path: testInfo.outputPath(`${NOTES}/outline-${width}-${scheme}.png`) });
     }
   }
   // A hovered project row: the trash shows at the row's end edge.
@@ -254,7 +254,7 @@ test("screenshots: three-level tree, light and dark, 1280 and 600 wide", async (
   await page.setViewportSize({ width: 1280, height: 640 });
   await seed(page);
   await page.locator(`[data-project-id="${ESSAY}"] .project-name`).hover();
-  await page.screenshot({ path: `${NOTES}/outline-1280-light-hover.png` });
+  await page.screenshot({ path: testInfo.outputPath(`${NOTES}/outline-1280-light-hover.png`) });
 });
 
 const menu = (page: Page) => page.getByRole("menu");

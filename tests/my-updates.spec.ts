@@ -6,7 +6,7 @@ const RELEASE_API =
 
 test("shows this version's bundled changelog once for an existing install, but not a first install", async ({
   page,
-}) => {
+}, testInfo) => {
   await page.goto("/");
   await expect
     .poll(() =>
@@ -42,7 +42,7 @@ test("shows this version's bundled changelog once for an existing install, but n
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.screenshot({
-        path: `docs/agent-work/2026-12-01-make-it-yours/notes/my37-whatsnew-${scheme}.png`,
+        path: testInfo.outputPath(`my37-whatsnew-${scheme}.png`),
       });
     }
   }
@@ -55,7 +55,7 @@ test("shows this version's bundled changelog once for an existing install, but n
 
 test("checks GitHub only on request and shows a plain-text release disclosure", async ({
   page,
-}) => {
+}, testInfo) => {
   let calls = 0;
   await page.route(RELEASE_API, async (route) => {
     calls++;
@@ -95,7 +95,7 @@ test("checks GitHub only on request and shows a plain-text release disclosure", 
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.screenshot({
-        path: `docs/agent-work/2026-12-01-make-it-yours/notes/my37-updates-${scheme}.png`,
+        path: testInfo.outputPath(`my37-updates-${scheme}.png`),
         fullPage: true,
       });
     }

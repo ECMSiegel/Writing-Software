@@ -39,7 +39,7 @@ function expectSquare(styles: Awaited<ReturnType<typeof checkboxStyles>>, where:
   }
 }
 
-test("checkboxes in project Settings (Writing tab) are square 14px boxes that fill with the accent", async ({ page }) => {
+test("checkboxes in project Settings (Writing tab) are square 14px boxes that fill with the accent", async ({ page }, testInfo) => {
   await openProjectSettings(page);
   await page.getByRole("tab", { name: "Writing", exact: true }).click();
   expectSquare(await checkboxStyles(page, ".project-settings"), "project settings");
@@ -62,7 +62,7 @@ test("checkboxes in project Settings (Writing tab) are square 14px boxes that fi
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.locator(".project-settings").first().screenshot({
-      path: `docs/agent-work/2026-11-11-home-stretch/notes/HS3-${scheme}.png`,
+      path: testInfo.outputPath(`HS3-${scheme}.png`),
     });
   }
 });

@@ -1,4 +1,4 @@
-# Colours for the mark, and the top-left logo -- options, nothing chosen
+# Colours for the mark, and the top-left logo -- chosen: icon set A, top-left logo 4 (see Result below)
 
 The mark is 18a (`../mark.svg`, chosen by the owner on 2026-12-06). The owner said "Yes, draw
 colours" the same day. This is the picture work of plan card FP04, done early at the owner's word;

@@ -158,9 +158,9 @@ for (const width of [1280, 1000]) {
   });
 }
 
-const MY40_SHOTS = process.env.MY_SHOTS ? "docs/agent-work/2026-12-01-make-it-yours/notes" : "";
+const MY40_SHOTS = process.env.MY_SHOTS ? "notes" : "";
 for (const scheme of ["light", "dark"] as const) {
-  test(`Settings > Writing prose rules screenshot at 1280 px (${scheme})`, async ({ page }) => {
+  test(`Settings > Writing prose rules screenshot at 1280 px (${scheme})`, async ({ page }, testInfo) => {
     test.skip(!MY40_SHOTS, "set MY_SHOTS to save screenshots");
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -168,6 +168,6 @@ for (const scheme of ["light", "dark"] as const) {
     await create(page, `Prose rule shots ${scheme}`);
     const settings = await writingSettings(page);
     await settings.locator('[data-setting="prose.rules"]').scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `${MY40_SHOTS}/my40-settings-${scheme}.png` });
+    await page.screenshot({ path: testInfo.outputPath(`${MY40_SHOTS}/my40-settings-${scheme}.png`) });
   });
 }

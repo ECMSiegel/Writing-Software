@@ -604,7 +604,7 @@ test.describe("dialogs, forms, Settings, versions (T6)", () => {
 
 // --- T7 (board T311): research panel and citation card ---
 test.describe("research panel and citation card (T7)", () => {
-  test("T7: research tabs are a 40 px bar; source rows are even; sources start at the tab edge", async ({ page }) => {
+  test("T7: research tabs are a 40 px bar; source rows are even; sources start at the tab edge", async ({ page }, testInfo) => {
     await openProjectWithEntry(page, "Layout research");
     await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
     const panel = page.locator(".research-panel");
@@ -627,11 +627,11 @@ test.describe("research panel and citation card (T7)", () => {
     expect(Math.min(...heights)).toBeGreaterThanOrEqual(32);
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
-      await page.locator(".research-aside").screenshot({ path: "docs/agent-work/2026-11-12-layout-primitives/notes/T7-panel-" + scheme + ".png" });
+      await page.locator(".research-aside").screenshot({ path: testInfo.outputPath("T7-panel-" + scheme + ".png") });
     }
   });
 
-  test("T7: citation card text starts at one edge and the close icon ends at the matching edge", async ({ page }) => {
+  test("T7: citation card text starts at one edge and the close icon ends at the matching edge", async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.addInitScript(() => {
       localStorage.setItem("personal-word.restoreTabs", "true");
@@ -651,7 +651,7 @@ test.describe("research panel and citation card (T7)", () => {
     await expectSlots(card.getByRole("button", { name: "Close citation card" }), 24, 24);
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
-      await card.screenshot({ path: "docs/agent-work/2026-11-12-layout-primitives/notes/T7-card-" + scheme + ".png" });
+      await card.screenshot({ path: testInfo.outputPath("T7-card-" + scheme + ".png") });
     }
     const box = (await card.boundingBox())!;
     const close = await ink(card.getByRole("button", { name: "Close citation card" }));
@@ -829,27 +829,26 @@ test.describe("comments, fragments, revisions (T8)", () => {
 
   test.describe("T8 screenshots", () => {
     test.skip(!process.env.T8_SHOTS, "set T8_SHOTS=1 to write screenshots");
-    const dir = "docs/agent-work/2026-11-12-layout-primitives/notes";
     for (const scheme of ["light", "dark"] as const) {
-      test(`T8: comments ${scheme}`, async ({ page }) => {
+      test(`T8: comments ${scheme}`, async ({ page }, testInfo) => {
         await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
         await seedComments(page);
-        await page.screenshot({ path: `${dir}/T8-comments-${scheme}.png` });
+        await page.screenshot({ path: testInfo.outputPath(`T8-comments-${scheme}.png`) });
       });
-      test(`T8: fragments ${scheme}`, async ({ page }) => {
+      test(`T8: fragments ${scheme}`, async ({ page }, testInfo) => {
         await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
         await seedFragments(page);
-        await page.screenshot({ path: `${dir}/T8-fragments-${scheme}.png` });
+        await page.screenshot({ path: testInfo.outputPath(`T8-fragments-${scheme}.png`) });
         await page.locator(".fragment-library .fragment-item").first().getByRole("button", { name: /^Expand / }).click();
-        await page.screenshot({ path: `${dir}/T8-fragment-open-${scheme}.png` });
+        await page.screenshot({ path: testInfo.outputPath(`T8-fragment-open-${scheme}.png`) });
       });
-      test(`T8: revision and read ${scheme}`, async ({ page }) => {
+      test(`T8: revision and read ${scheme}`, async ({ page }, testInfo) => {
         await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
         await seedRevision(page);
-        await page.screenshot({ path: `${dir}/T8-revision-${scheme}.png` });
+        await page.screenshot({ path: testInfo.outputPath(`T8-revision-${scheme}.png`) });
         await page.goto("/");
         await page.getByRole("button", { name: "Read manuscript" }).click().catch(() => undefined);
-        await page.screenshot({ path: `${dir}/T8-read-${scheme}.png` });
+        await page.screenshot({ path: testInfo.outputPath(`T8-read-${scheme}.png`) });
       });
     }
   });

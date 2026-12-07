@@ -357,14 +357,14 @@ test("pinned top rows cannot step with Move up / Move down", async ({ page }) =>
 
 // Review screenshots (OB6_SHOTS=1): a band holding one pinned folder (expanded) and one pinned
 // project that lives in another folder, light and dark.
-test("screenshots: the band", async ({ page }) => {
+test("screenshots: the band", async ({ page }, testInfo) => {
   test.skip(!process.env.OB6_SHOTS, "set OB6_SHOTS=1 to save the review screenshots");
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await seed(page, tree(["f:f-essays", `p:${F1}`]));
     await expect(band(page)).toHaveCount(1);
     await page.screenshot({
-      path: `docs/agent-work/2026-11-22-projects-outline/notes/ob6-shots/band-${scheme}.png`,
+      path: testInfo.outputPath(`ob6-shots/band-${scheme}.png`),
     });
     await page.evaluate(() => localStorage.clear());
   }
@@ -373,9 +373,9 @@ test("screenshots: the band", async ({ page }) => {
 // OB10 review shots (OB10_SHOTS=1): a long pinned name with its pin; the column chooser; three pins
 // with one inside a pinned folder. Light and dark.
 for (const scheme of ["light", "dark"] as const) {
-  test(`OB10 screenshots (${scheme})`, async ({ page }) => {
+  test(`OB10 screenshots (${scheme})`, async ({ page }, testInfo) => {
     test.skip(!process.env.OB10_SHOTS, "set OB10_SHOTS=1 to write the review screenshots");
-    const dir = "docs/agent-work/2026-11-22-projects-outline/notes/ob10-shots";
+    const dir = "ob10-shots";
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 1100, height: 700 });
     await seed(page, tree([`p:${F1}`, "f:f-essays", `p:${E1}`]));
@@ -386,13 +386,13 @@ for (const scheme of ["light", "dark"] as const) {
     await page.reload();
     await expect(pinIcon(page)).toHaveCount(3);
     await page.mouse.move(2, 2);
-    await page.screenshot({ path: `${dir}/band-long-name-inner-pin-${scheme}.png` });
+    await page.screenshot({ path: testInfo.outputPath(`${dir}/band-long-name-inner-pin-${scheme}.png`) });
     await page.setViewportSize({ width: 600, height: 700 });
-    await page.screenshot({ path: `${dir}/band-600-${scheme}.png` });
+    await page.screenshot({ path: testInfo.outputPath(`${dir}/band-600-${scheme}.png`) });
     await page.setViewportSize({ width: 1100, height: 700 });
     await page.locator(".outline-header").click({ button: "right", position: { x: 500, y: 20 } });
     await page.waitForTimeout(400);
-    await page.screenshot({ path: `${dir}/columns-${scheme}.png` });
+    await page.screenshot({ path: testInfo.outputPath(`${dir}/columns-${scheme}.png`) });
     await page.keyboard.press("Escape");
   });
 }

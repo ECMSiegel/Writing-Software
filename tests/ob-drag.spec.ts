@@ -113,7 +113,7 @@ const TOP = 0.2;
 const BOTTOM = 0.85;
 const MIDDLE = 0.5;
 
-const SHOTS = "docs/agent-work/2026-11-22-projects-outline/notes/ob5-shots";
+const SHOTS = "ob5-shots";
 
 test("rule A: under Name, a drag moves one row inside the owner's saved order (old key shape) and switches to Custom", async ({ page }) => {
   // The owner's file today: a hand-made order in the old `order.root` key, no `items:` key.
@@ -403,24 +403,24 @@ test("Folders on top offers no before/after of the other kind; Mixed with projec
 });
 
 // Review screenshots (OB5_SHOTS=1): mid-drag for each kind of drop, light and dark.
-test("screenshots: before, into and end mid-drag", async ({ page }) => {
+test("screenshots: before, into and end mid-drag", async ({ page }, testInfo) => {
   test.skip(!process.env.OB5_SHOTS, "set OB5_SHOTS=1 to save the review screenshots");
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await seed(page, { lib: tree(), prefs: { sort: "name" } });
     await drag(page, project(page, "Delta"), project(page, "Essay two"), TOP, async () => {
       await expect(project(page, "Essay two")).toHaveAttribute("data-drag-edge", "start");
-      await page.screenshot({ path: `${SHOTS}/before-${scheme}.png` });
+      await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/before-${scheme}.png`) });
       await page.keyboard.press("Escape");
     });
     await drag(page, project(page, "Delta"), folder(page, "f-fiction"), MIDDLE, async () => {
       await expect(folder(page, "f-fiction")).toHaveAttribute("data-drop-into", "");
-      await page.screenshot({ path: `${SHOTS}/into-${scheme}.png` });
+      await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/into-${scheme}.png`) });
       await page.keyboard.press("Escape");
     });
     await drag(page, project(page, "Essay one"), null, "below", async () => {
       await expect(page.locator("[data-drop-end]")).toHaveCount(1);
-      await page.screenshot({ path: `${SHOTS}/end-${scheme}.png` });
+      await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/end-${scheme}.png`) });
       await page.keyboard.press("Escape");
     });
     await page.evaluate(() => localStorage.clear());

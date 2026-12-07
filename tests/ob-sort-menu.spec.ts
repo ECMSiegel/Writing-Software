@@ -67,7 +67,7 @@ const checkedIn = (page: Page, group: string) =>
   menu(page).getByRole("group", { name: group }).locator('[aria-checked="true"]').allInnerTexts();
 const arrow = (page: Page) => page.locator(".outline-sort[data-active] .outline-sort-arrow").innerText();
 
-const SHOTS = "docs/agent-work/2026-11-22-projects-outline/notes/ob4-shots";
+const SHOTS = "ob4-shots";
 
 test("the old arrow button is gone; the menu has three groups with one check each", async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 800 });
@@ -164,21 +164,21 @@ test("the header's right-click chooser hides Added everywhere and survives a rel
 });
 
 for (const scheme of ["light", "dark"] as const) {
-  test(`screenshots of the open sort menu and the column chooser (${scheme})`, async ({ page }) => {
+  test(`screenshots of the open sort menu and the column chooser (${scheme})`, async ({ page }, testInfo) => {
     test.skip(!process.env.OB4_SHOTS, "set OB4_SHOTS=1 to rewrite the reviewed screenshots");
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 1100, height: 800 });
     await seed(page);
     await openSort(page);
-    await page.screenshot({ path: `${SHOTS}/sort-menu-${scheme}.png` });
+    await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/sort-menu-${scheme}.png`) });
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Words", exact: true }).click({ button: "right" });
     await page.waitForTimeout(400);
-    await page.screenshot({ path: `${SHOTS}/columns-${scheme}.png` });
+    await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/columns-${scheme}.png`) });
     await page.keyboard.press("Escape");
     await openSort(page);
     await pick(page, "Custom");
-    await page.screenshot({ path: `${SHOTS}/sort-menu-custom-${scheme}.png` });
+    await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/sort-menu-custom-${scheme}.png`) });
   });
 }
 
@@ -256,7 +256,7 @@ test("L-new-2: Home and End in a cut-off sort menu bring the first and last grou
 
 // OB10b review shots (OB10B_SHOTS=1): the header focus ring on Name and Edited, light and dark.
 for (const scheme of ["light", "dark"] as const) {
-  test(`OB10b header focus ring screenshots (${scheme})`, async ({ page }) => {
+  test(`OB10b header focus ring screenshots (${scheme})`, async ({ page }, testInfo) => {
     test.skip(!process.env.OB10B_SHOTS, "set OB10B_SHOTS=1 to write the review screenshots");
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 1100, height: 600 });
@@ -264,7 +264,7 @@ for (const scheme of ["light", "dark"] as const) {
     for (const name of ["Name", "Edited"]) {
       await page.keyboard.press("Tab");
       await page.locator(`.outline-heading.col-${name.toLowerCase()}`).getByRole("button", { name, exact: true }).focus();
-      await page.locator(".outline-header").screenshot({ path: `docs/agent-work/2026-11-22-projects-outline/notes/ob10b-shots/focus-${name.toLowerCase()}-${scheme}.png` });
+      await page.locator(".outline-header").screenshot({ path: testInfo.outputPath(`ob10b-shots/focus-${name.toLowerCase()}-${scheme}.png`) });
     }
   });
 }

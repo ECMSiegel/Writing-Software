@@ -262,7 +262,7 @@ test("hovering a card with body text moves no other card", async ({ page }) => {
 // in Project.groups[].colour. The app-wide appearance value is only a legacy fallback, never written.
 const swatchRow = (page: Page) => menu(page).getByRole("group", { name: "Colour", exact: true });
 const swatch = (page: Page, name: string) => swatchRow(page).getByRole("menuitemradio", { name, exact: true });
-const T12_NOTES = "docs/agent-work/2026-11-12-layout-primitives/notes";
+const T12_NOTES = "notes";
 const colourAppearance = (sections: Record<string, string>) => {
   const value = JSON.stringify({ theme: "system", palette: "color", sections });
   return (page: Page) => page.addInitScript((v) => localStorage.setItem("folio.workspace.appearance", v), value);
@@ -284,7 +284,7 @@ async function settledMenu(page: Page) {
   });
 }
 
-test("a custom header's colour is picked from its menu by mouse and keyboard and survives a reload", async ({ page }) => {
+test("a custom header's colour is picked from its menu by mouse and keyboard and survives a reload", async ({ page }, testInfo) => {
   await page.emulateMedia({ colorScheme: "light" });
   await colourAppearance({ manuscript: "blue", fragments: "green", research: "orange" })(page);
   await createProject(page, "Header colour");
@@ -303,9 +303,9 @@ test("a custom header's colour is picked from its menu by mouse and keyboard and
   await expect(swatch(page, "Blue")).toHaveAttribute("aria-checked", "true");
   await expect(swatch(page, "Purple")).toHaveAttribute("aria-checked", "false");
   await settledMenu(page);
-  await page.screenshot({ path: `${T12_NOTES}/T12-custom-menu-light.png`, clip: { x: 0, y: 0, width: 520, height: 680 } });
+  await page.screenshot({ path: testInfo.outputPath(`${T12_NOTES}/T12-custom-menu-light.png`), clip: { x: 0, y: 0, width: 520, height: 680 } });
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.screenshot({ path: `${T12_NOTES}/T12-custom-menu-dark.png`, clip: { x: 0, y: 0, width: 520, height: 680 } });
+  await page.screenshot({ path: testInfo.outputPath(`${T12_NOTES}/T12-custom-menu-dark.png`), clip: { x: 0, y: 0, width: 520, height: 680 } });
   await page.emulateMedia({ colorScheme: "light" });
   // The swatch square is the colour the icon is drawn in.
   const purple = await swatchColour(page, "purple");
@@ -344,7 +344,7 @@ test("a custom header's colour is picked from its menu by mouse and keyboard and
   await expect(custom(page).locator(".group-title svg").first()).toHaveCSS("color", await swatchColour(page, "orange"));
 });
 
-test("a built-in header's colour is per project, follows the tab and falls back to the app-wide value", async ({ page }) => {
+test("a built-in header's colour is per project, follows the tab and falls back to the app-wide value", async ({ page }, testInfo) => {
   await page.emulateMedia({ colorScheme: "light" });
   // Legacy app-wide value: Fragments teal. A project with no headerColours shows it.
   await colourAppearance({ manuscript: "blue", fragments: "teal", research: "orange" })(page);
@@ -356,9 +356,9 @@ test("a built-in header's colour is per project, follows the tab and falls back 
   await fragments.locator(".group-title").click({ button: "right" });
   await expect(swatch(page, "Teal")).toHaveAttribute("aria-checked", "true");
   await settledMenu(page);
-  await page.screenshot({ path: `${T12_NOTES}/T12-builtin-menu-light.png`, clip: { x: 0, y: 0, width: 520, height: 560 } });
+  await page.screenshot({ path: testInfo.outputPath(`${T12_NOTES}/T12-builtin-menu-light.png`), clip: { x: 0, y: 0, width: 520, height: 560 } });
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.screenshot({ path: `${T12_NOTES}/T12-builtin-menu-dark.png`, clip: { x: 0, y: 0, width: 520, height: 560 } });
+  await page.screenshot({ path: testInfo.outputPath(`${T12_NOTES}/T12-builtin-menu-dark.png`), clip: { x: 0, y: 0, width: 520, height: 560 } });
   await page.emulateMedia({ colorScheme: "light" });
   await swatch(page, "Purple").click();
   await expect(menu(page)).toHaveCount(0);

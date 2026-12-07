@@ -34,7 +34,7 @@ async function addSearchableSections(page: import("@playwright/test").Page, quer
   }, { query, count });
 }
 
-test("Projects page connects text search, find, peek and Trash", async ({ page }) => {
+test("Projects page connects text search, find, peek and Trash", async ({ page }, testInfo) => {
   const scheme = process.env.MY48_SCHEME === "dark" ? "dark" : "light";
   await page.emulateMedia({ colorScheme: scheme });
   const title = "Searchable project";
@@ -52,7 +52,7 @@ test("Projects page connects text search, find, peek and Trash", async ({ page }
   await expect(page.getByRole("dialog", { name: `Peek at ${title}` })).toContainText(bodyOnly);
   if (process.env.MY_SHOTS)
     await page.getByRole("dialog", { name: `Peek at ${title}` }).screenshot({
-      path: `docs/agent-work/2026-12-01-make-it-yours/notes/my48-peek-v2-${scheme}.png`,
+      path: testInfo.outputPath(`my48-peek-v2-${scheme}.png`),
     });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: `Peek at ${title}` })).toHaveCount(0);
@@ -67,7 +67,7 @@ test("Projects page connects text search, find, peek and Trash", async ({ page }
   await expect(page.locator(".search-results .search-result")).toHaveCount(100);
   await expect(page.getByText("Showing the first 100 results.", { exact: true })).toBeVisible();
   if (process.env.MY_SHOTS)
-    await page.screenshot({ path: `docs/agent-work/2026-12-01-make-it-yours/notes/my48-search-${scheme}.png`, fullPage: true });
+    await page.screenshot({ path: testInfo.outputPath(`my48-search-${scheme}.png`), fullPage: true });
   // A letter typed and deleted inside the 150 ms debounce must bring the same results back.
   const searchbox = page.getByRole("searchbox", { name: "Filter projects by title" });
   await searchbox.press("s");
@@ -86,7 +86,7 @@ test("Projects page connects text search, find, peek and Trash", async ({ page }
   const trash = page.getByRole("dialog", { name: "Trash" });
   await expect(trash).toContainText(title);
   if (process.env.MY_SHOTS)
-    await page.screenshot({ path: `docs/agent-work/2026-12-01-make-it-yours/notes/my48-trash-${scheme}.png`, fullPage: true });
+    await page.screenshot({ path: testInfo.outputPath(`my48-trash-${scheme}.png`), fullPage: true });
   await expect(page.getByRole("dialog", { name: "Trash" })).toHaveCount(1);
   await trash.getByRole("button", { name: "Restore" }).click();
   await expect(page.locator(".project-row").filter({ hasText: title })).toBeVisible();

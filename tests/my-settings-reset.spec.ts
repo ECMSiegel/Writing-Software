@@ -4,7 +4,7 @@ import { create } from "./pages-helpers";
 // MY09c (T421): "Reset everything to defaults" on General (asks first; clears the saved new-project
 // defaults), the "This project" mark on per-project rows only, and the tab line lined up with the content.
 
-const SHOTS = process.env.MY_SHOTS ? "docs/agent-work/2026-12-01-make-it-yours/notes" : "";
+const SHOTS = process.env.MY_SHOTS ? "notes" : "";
 const SETTINGS_KEY = "folio.workspace.settings";
 
 async function openSettings(page: Page, title: string) {
@@ -187,14 +187,14 @@ test("the tab line starts and ends where the content's lines do", async ({ page 
   expect(Math.abs(edges.stripRight - edges.sectionRight)).toBeLessThanOrEqual(0.5);
 });
 
-test("General tab screenshots, light and dark", async ({ page }) => {
+test("General tab screenshots, light and dark", async ({ page }, testInfo) => {
   test.skip(!SHOTS, "set MY_SHOTS=1 to save the General tab screenshots");
   for (const width of [1440, 800] as const)
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.setViewportSize({ width, height: 900 });
       await openSettings(page, `Shots ${scheme} ${width}`);
-      await page.screenshot({ path: `${SHOTS}/my09c-general-${scheme}${width === 1440 ? "" : "-" + width}.png`, fullPage: false });
+      await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/my09c-general-${scheme}${width === 1440 ? "" : "-" + width}.png`), fullPage: false });
       await page.goto("/");
     }
 });

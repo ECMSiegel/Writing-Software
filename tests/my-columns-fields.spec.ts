@@ -5,7 +5,7 @@ const ROOT = "dddd0001-0000-4000-8000-000000000001";
 const FIRST = "dddd0002-0000-4000-8000-000000000002";
 const DEEP = "dddd0003-0000-4000-8000-000000000003";
 const LIBRARY = "folio.preview.library";
-const SHOTS = "docs/agent-work/2026-12-01-make-it-yours/notes/my14b-shots";
+const SHOTS = "my14b-shots";
 const projects = [
   {
     id: ROOT,
@@ -121,15 +121,15 @@ test("date and choice cells use accessible app controls and keep their stored va
 
 test("date, choice, and Add-column controls are styled and keyboard-operable", async ({
   page,
-}) => {
+}, testInfo) => {
   await seed(page);
-  mkdirSync(SHOTS, { recursive: true });
+  mkdirSync(testInfo.outputPath(SHOTS), { recursive: true });
   const date = page.getByRole("textbox", { name: "Due for Root draft" });
   const choice = page.getByRole("button", { name: "Status for Root draft" });
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await date.focus();
-    await page.screenshot({ path: `${SHOTS}/date-row-${scheme}.png` });
+    await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/date-row-${scheme}.png`) });
     await choice.focus();
     await choice.press("Enter");
     await expect(
@@ -141,7 +141,7 @@ test("date, choice, and Add-column controls are styled and keyboard-operable", a
       ),
     ).toBe("visible");
     await page.waitForTimeout(250);
-    await page.screenshot({ path: `${SHOTS}/choice-row-${scheme}.png` });
+    await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/choice-row-${scheme}.png`) });
     await page.keyboard.press("Escape");
   }
 
@@ -168,6 +168,6 @@ test("date, choice, and Add-column controls are styled and keyboard-operable", a
     .fill("Draft\nFinal");
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
-    await page.screenshot({ path: `${SHOTS}/add-column-${scheme}.png` });
+    await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/add-column-${scheme}.png`) });
   }
 });

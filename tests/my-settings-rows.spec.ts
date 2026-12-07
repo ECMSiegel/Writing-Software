@@ -315,8 +315,8 @@ test("probe: Settings row geometry at 1440, 1000 and 800 px", async ({ page }) =
   (await import("node:fs")).writeFileSync(process.env.MY_PROBE!, JSON.stringify(out, null, 1));
 });
 
-const SHOTS = process.env.MY_SHOTS ? "docs/agent-work/2026-12-01-make-it-yours/notes" : "";
-test("full-page Settings screenshots: every tab at 800 px, General, Page, Shortcuts and Goals at 1440 px, light and dark", async ({ page }) => {
+const SHOTS = process.env.MY_SHOTS ? "notes" : "";
+test("full-page Settings screenshots: every tab at 800 px, General, Page, Shortcuts and Goals at 1440 px, light and dark", async ({ page }, testInfo) => {
   test.skip(!SHOTS, "set MY_SHOTS=1 to save the screenshots");
   for (const [width, prefix, only] of [[800, "narrow", null], [1440, "wide", ["General", "Page", "Shortcuts", "Goals"]]] as const)
     for (const scheme of ["light", "dark"] as const) {
@@ -330,14 +330,14 @@ test("full-page Settings screenshots: every tab at 800 px, General, Page, Shortc
         // The tab panel scrolls on its own: grow the window until the whole panel shows.
         const extra = await page.locator(".settings-page .tabs-panel").evaluate((el) => el.scrollHeight - el.clientHeight);
         if (extra > 0) await page.setViewportSize({ width, height: 900 + extra });
-        await page.screenshot({ path: `${SHOTS}/my69-${prefix}-${name.toLowerCase().replace(/\s+/g, "-")}-${scheme}.png` });
+        await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/my69-${prefix}-${name.toLowerCase().replace(/\s+/g, "-")}-${scheme}.png`) });
       }
       await page.goto("/");
     }
 });
 
 
-test("Settings tab screenshots at 1440 and 800, light and dark", async ({ page }) => {
+test("Settings tab screenshots at 1440 and 800, light and dark", async ({ page }, testInfo) => {
   test.skip(!SHOTS, "set MY_SHOTS=1 to save the screenshots");
   for (const width of [1440, 800] as const)
     for (const scheme of ["light", "dark"] as const) {
@@ -346,7 +346,7 @@ test("Settings tab screenshots at 1440 and 800, light and dark", async ({ page }
       await openSettings(page, `Shots ${scheme} ${width}`);
       for (const name of ["General", "Writing", "Page", "Storage"]) {
         await tab(page, name);
-        await page.screenshot({ path: `${SHOTS}/my69-${name.toLowerCase()}-${scheme}-${width}.png` });
+        await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/my69-${name.toLowerCase()}-${scheme}-${width}.png`) });
       }
       await page.goto("/");
     }

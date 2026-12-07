@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { create } from "./pages-helpers";
 
-const shotDir = "docs/agent-work/2026-12-01-make-it-yours/notes/MY26-shots";
+const shotDir = "MY26-shots";
 
 async function openPageSetup(page: Page) {
   const more = page.getByRole("button", {
@@ -28,15 +28,15 @@ test.use({ viewport: { width: 1440, height: 900 } });
 
 test("six papers and four-side margins shared by screen and export", async ({
   page,
-}) => {
+}, testInfo) => {
   await create(page, "Page geometry");
   const setup = await openPageSetup(page);
   if (process.env.MY_SHOTS) {
-    mkdirSync(shotDir, { recursive: true });
+    mkdirSync(testInfo.outputPath(shotDir), { recursive: true });
     await page.emulateMedia({ colorScheme: "light" });
     await expect(setup.getByLabel("Link margins")).toBeVisible();
     await page.waitForTimeout(350);
-    await page.screenshot({ path: `${shotDir}/page-setup-light.png` });
+    await page.screenshot({ path: testInfo.outputPath(`${shotDir}/page-setup-light.png`) });
   }
   await setup.getByRole("button", { name: "Paper size" }).click();
   for (const name of ["Letter", "A4", "Legal", "A5", "B5", "Executive"])
@@ -87,7 +87,7 @@ test("six papers and four-side margins shared by screen and export", async ({
   if (process.env.MY_SHOTS) {
     await page.emulateMedia({ colorScheme: "dark" });
     await page.waitForTimeout(350);
-    await page.screenshot({ path: `${shotDir}/page-setup-dark.png` });
+    await page.screenshot({ path: testInfo.outputPath(`${shotDir}/page-setup-dark.png`) });
   }
 
   await page.keyboard.press("Escape");
@@ -108,10 +108,10 @@ test("six papers and four-side margins shared by screen and export", async ({
     await expect(exportPanel.getByLabel("Link margins")).toBeVisible();
     await exportPanel.getByLabel("Link margins").scrollIntoViewIfNeeded();
     await page.waitForTimeout(350);
-    await page.screenshot({ path: `${shotDir}/export-margins-light.png` });
+    await page.screenshot({ path: testInfo.outputPath(`${shotDir}/export-margins-light.png`) });
     await page.emulateMedia({ colorScheme: "dark" });
     await page.waitForTimeout(350);
-    await page.screenshot({ path: `${shotDir}/export-margins-dark.png` });
+    await page.screenshot({ path: testInfo.outputPath(`${shotDir}/export-margins-dark.png`) });
   }
   // Screen and export margins are one set, so the 2 in left margin set above already shows here, unlinked.
   await expect(exportPanel.getByLabel("Link margins")).not.toBeChecked();

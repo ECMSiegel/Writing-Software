@@ -161,7 +161,7 @@ for (const [name, settings, before, after] of [
 }
 
 // Screenshots for the notes file; run with MY27_EDITOR_SHOTS=1.
-test("editor screenshots: Endnotes with restarting numbers, light and dark", async ({ page }) => {
+test("editor screenshots: Endnotes with restarting numbers, light and dark", async ({ page }, testInfo) => {
   test.skip(!process.env.MY27_EDITOR_SHOTS, "only when asked for screenshots");
   await create(page, "Notes shots");
   await seedTwoSections(page, { notes: "end", noteNumbering: "per-section" });
@@ -170,6 +170,6 @@ test("editor screenshots: Endnotes with restarting numbers, light and dark", asy
   await expect(page.getByRole("region", { name: "Notes", exact: true })).toBeVisible();
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
-    await page.screenshot({ path: `docs/agent-work/2026-12-01-make-it-yours/notes/my27-notes-${scheme}.png` });
+    await page.screenshot({ path: testInfo.outputPath(`my27-notes-${scheme}.png`) });
   }
 });

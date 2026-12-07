@@ -110,3 +110,11 @@ In the owner's words: "You can commit and post the plan but do not join the boar
 - **Icon colour: "A -- navy, white letters".** Navy `#0a1a4a` tile, both letters white. Drawing: `logo/colours/icon-A.svg`.
 - **Top-left logo: "4 -- letters only".** Just the W and S in the text colour, no tile and no words (the owner did not take the recommended "words alone").
 - These are plan FP04's two answers, given before the plan starts. PLAN.md (FP04, FP40 and open question 4) was updated to say so; that edit is not committed.
+
+## The four looks from FP03 (owner, 2026-12-07, by buttons; pictures in `options/`)
+- (a) Export popover: **neither** a-1 nor a-2. Owner: "That can be much more compact. Neither." A new round of compact pictures is made by FP03b (board task) before FP34 builds it; FP34's "size wide" and "wider than 800 px" give way to the owner's pick.
+- (b) Writing > "This document": **b-2**, three small headings (Type, Page numbers and notes, Contents). FP31 builds it.
+- (c) Wide popover: **c-1**, 920 px. FP22/FP30 build it.
+- (d) Shared heading style: **d-1**, 15 px semibold. FP38 builds it.
+- (a) Export, second round (owner, 2026-12-07, by button; pictures in `options-export/`): **e-2**, a 320 px popover under the top-bar Export button, export actions first as menu rows, then a thin line, then Font size, Line spacing, First-line indent and Include bibliography one line each. Export stays in the top-right corner (the owner chose this knowing note 13 had asked to move it). FP34 builds it.
+- (a) Export, changed (owner, 2026-12-07, minutes later): **e-1** instead of e-2: the same 320 px popover under the Export button, settings first (Font size, Line spacing, First-line indent, Include bibliography), a thin line, then the export actions as menu rows. FP34 builds e-1.
