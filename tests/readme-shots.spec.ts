@@ -90,7 +90,8 @@ async function settle(page: Page) {
 
 /** Moves the pointer onto plain page background and takes the PNG: no hover, tooltip or open menu. */
 async function shot(page: Page, name: string, clip?: { x: number; y: number; width: number; height: number }) {
-  await page.keyboard.press("Escape");
+  // FP30: Escape would close the Settings popover itself, so it is not pressed while Settings is the picture.
+  if (!(await page.getByRole("dialog", { name: "Settings" }).count())) await page.keyboard.press("Escape");
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()); // no focus ring on a sidebar row
   await page.mouse.move(720, 899);
   await settle(page);
@@ -268,7 +269,10 @@ test.describe("README screenshots", () => {
 
     // Settings, General: appearance, palette, interface font and sidebar options.
     await page.getByRole("button", { name: "Settings", exact: true }).click();
-    await expect(page.locator(".project-settings .settings-nav")).toBeVisible();
+    // FP30: Settings opens as one popover with tabs; the README caption describes the Appearance tab.
+    await expect(page.getByRole("tablist", { name: "Settings tabs" })).toBeVisible();
+    await page.getByRole("tab", { name: "Appearance", exact: true }).click();
+    await settle(page);
     await shot(page, "customise-light");
     await closeSettings(page);
 
