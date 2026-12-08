@@ -73,3 +73,23 @@ test("Import writing: one X at the top right", async ({ page }, testInfo) => {
   await close.click();
   await expect(dialog).toHaveCount(0);
 });
+
+// Owner, 2026-12-07: dialogs show the logo (small, in the muted grey) where the words "WRITING SOFTWARE" were.
+test("Dialogs show the small grey logo, not the words WRITING SOFTWARE", async ({ page }) => {
+  await page.goto("/");
+  await page.locator(".library-display > .library-settings").click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  const logo = dialog.getByRole("img", { name: "Writing Software" });
+  await expect(logo).toBeVisible();
+  await expect(logo.locator("svg")).toHaveAttribute("height", "16");
+  await expect(dialog).not.toContainText("WRITING SOFTWARE");
+  const colour = await logo.evaluate((el) => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--muted)";
+    document.body.append(probe);
+    const muted = getComputedStyle(probe).color;
+    probe.remove();
+    return { logo: getComputedStyle(el.querySelector("svg")!).color, muted };
+  });
+  expect(colour.logo).toBe(colour.muted);
+});

@@ -205,6 +205,22 @@ export function ProjectLibrary({
   // MY58: the selected rows (item keys) and the row a Shift-click counts from.
   const [picked, setPicked] = useState<string[]>([]);
   const pickAnchor = useRef<string | null>(null);
+  // Escape clears the picks. It listens on the document: macOS WebKit leaves focus on the page body
+  // after a click (FP44), so a handler on <main> never heard it. Focus elsewhere, a key already
+  // handled, an open menu or an open dialog leave the picks alone.
+  const libraryRoot = useRef<HTMLElement>(null);
+  const hasPicks = picked.length > 0;
+  useEffect(() => {
+    if (!hasPicks || menu) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector('[role="dialog"]')) return;
+      const at = document.activeElement;
+      if (at && at !== document.body && !libraryRoot.current?.contains(at)) return;
+      setPicked([]);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [hasPicks, menu]);
   const menuSeq = useRef(0);
   const menuFocus = useRef<string | null>(null);
   menuFocus.current = menu?.focus ?? null;
@@ -908,13 +924,7 @@ export function ProjectLibrary({
     if (refocus) searchButton.current?.focus();
   };
   return (
-    <main
-      className="library"
-      aria-label="Projects"
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && picked.length && !menu) setPicked([]);
-      }}
-    >
+    <main ref={libraryRoot} className="library" aria-label="Projects">
       <div className="brand" role="img" aria-label="Writing Software">
         <LogoMark />
       </div>
@@ -1257,9 +1267,13 @@ export function ProjectLibrary({
         onFiles={([file]) => { if (file) onImportWriting(file); }}
       >{() => null}</FilePicker>
       <p className="storage-note">
-        {desktop
-          ? "Your writing stays on this Mac."
-          : "Browser preview -- writing is stored in this browser only."}
+        <span>
+          {desktop
+            ? "Your writing stays on this Mac."
+            : "Browser preview -- writing is stored in this browser only."}
+        </span>
+        {/* The maker's credit, right-aligned on the same line (owner, 2026-12-07). */}
+        <em className="row-trail">ECMS</em>
       </p>
     </main>
   );

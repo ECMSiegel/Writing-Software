@@ -24,6 +24,35 @@ const FORMATS: { format: ExportFormat; label: string }[] = [
   { format: "plain", label: "Plain text" },
 ];
 
+/** Font size, typed freely (FP44): a whole number from 8 to 36 applies as it is typed; leaving the box
+ *  or pressing Return clamps what is there (an empty box keeps the size). */
+function FontSizeField({ value, onChange }: { value: number; onChange: (size: number) => void }) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => setDraft(String(value)), [value]);
+  const commit = () => {
+    const n = Math.round(Number(draft));
+    const size = draft.trim() === "" || !Number.isFinite(n) ? value : Math.min(36, Math.max(8, n));
+    setDraft(String(size));
+    if (size !== value) onChange(size);
+  };
+  return (
+    <input
+      type="number"
+      aria-label="Font size"
+      min="8"
+      max="36"
+      value={draft}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        const n = Number(e.target.value);
+        if (e.target.value.trim() !== "" && Number.isInteger(n) && n >= 8 && n <= 36 && n !== value) onChange(n);
+      }}
+      onBlur={commit}
+      onKeyDown={(e) => { if (e.key === "Enter") commit(); }}
+    />
+  );
+}
+
 /** The header's Export menu. `open` is controlled so the Cmd+Shift+E shortcut
  * and the command palette (App.tsx) can open it. */
 export function ExportMenu({
@@ -187,16 +216,7 @@ export function ExportMenu({
             <label className="row">
               <span className="row-label">Font size</span>
               <span className="row-trail" style={{ width: 112 }}>
-                <input
-                  type="number"
-                  aria-label="Font size"
-                  min="8"
-                  max="36"
-                  value={s.fontSize}
-                  onChange={(e) =>
-                    onSettingsChange({ fontSize: Math.min(36, Math.max(8, Number(e.target.value) || 12)) })
-                  }
-                />
+                <FontSizeField value={s.fontSize} onChange={(fontSize) => onSettingsChange({ fontSize })} />
               </span>
             </label>
             <div className="row">

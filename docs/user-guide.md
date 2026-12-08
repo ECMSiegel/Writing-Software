@@ -138,7 +138,7 @@ Deleting a section, several sections, a header, a source or a text-only footnote
 
 ### Recently deleted
 
-**Move to Recently deleted** sets a project aside; it never erases it. The Projects page then shows a **Recently deleted (n)** row that opens a list with each project's name, when it was deleted and its words, and its **Restore** and **Delete now** buttons. Settings > Storage > **Keep in Recently deleted for** is 30 days by default (Never, 7, 30 or 90 days); after that the project is handed to the Mac's Trash the next time the app starts. Projects deleted before this build are counted too: they go to the Mac's Trash 30 days after the new build first runs. **Never** keeps them.
+**Move to Recently deleted** sets a project aside; it never erases it. The Projects page then shows a **Recently deleted (n)** row that opens a list with each project's name, when it was deleted and its words, and its **Restore** and **Delete now** buttons. **Delete now** asks first, in its row: **Delete** hands the project to the Mac's Trash at once; **Cancel** or Escape leaves it. Settings > Storage > **Keep in Recently deleted for** is 30 days by default (Never, 7, 30 or 90 days); after that the project is handed to the Mac's Trash the next time the app starts. Projects deleted before this build are counted too: they go to the Mac's Trash 30 days after the new build first runs. **Never** keeps them.
 
 ### Templates and defaults for new projects
 
@@ -164,7 +164,7 @@ Sidebar **History** > **Recovery history**: slide through your automatic saves. 
 
 ### On the Mac
 
-- **Updates.** Settings > General > **Updates** > **Check for updates** asks GitHub for the latest release; if there is one, **What changed** shows its notes and **Open the download page** opens it. Nothing is checked unless you press the button. After an update, a "What's new in Writing Software" note shows once for that version.
+- **Updates.** Settings > General > **Updates** > **Check for updates** asks GitHub for the latest release; if there is one, **What changed** shows its notes and **Open the download page** opens it. Nothing is checked unless you press the button. After an update, a "What's new in Writing Software" note shows once for that version; **What's new**, beside Check for updates, shows it again at any time.
 - **Dock icon.** Settings > Appearance > **App icon** > **Dock icon**: Default, Dark, Cream, Blue or Green.
 - **Open Recent and the Dock list.** File > **Open Recent** lists up to eight projects, with **Clear Menu**; right-click the Dock icon for the same list.
 - **Window position.** The window opens where you left it, at the same size, kept on a screen that is still connected. Full screen is not restored.

@@ -104,7 +104,8 @@ export function CommandPalette({ open, commands, onClose, animateIn = false }: C
     const range = caret.current;
     caret.current = null;
     if (el && el.isConnected && !moved) {
-      el.focus();
+      // preventScroll: macOS WebKit scrolled the editor to its top when it was focused again (FP44).
+      el.focus({ preventScroll: true });
       if (range && range.startContainer.isConnected) {
         const sel = window.getSelection();
         sel?.removeAllRanges();

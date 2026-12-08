@@ -72,6 +72,8 @@
   --layer-popover: 45;
   --layer-overlay: 60;
   --layer-modal: 70;
+  /* A dialog opened from inside another dialog (What's new from Settings). */
+  --layer-modal-over: 71;
   --header-gap: var(--space-2);
   --icon-size: 16px;
   --icon-chevron: 14px;
@@ -1100,8 +1102,14 @@ p {
   padding: 0;
 }
 .storage-note {
+  display: flex;
+  align-items: baseline;
   font-size: var(--type-small);
   margin-top: var(--space-6);
+}
+/* A dialog opened while another is open draws above it, wherever each sits in the page. */
+.modal-backdrop.modal-over {
+  z-index: var(--layer-modal-over);
 }
 .modal-backdrop {
   position: fixed;

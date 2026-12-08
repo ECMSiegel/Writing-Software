@@ -11,6 +11,18 @@
 .dialog-wide {
   width: min(920px, calc(100vw - 80px));
 }
+/* What's new: each point starts with a dash, flush with the title. */
+.whats-new-list > [role="listitem"]::before {
+  content: "– ";
+}
+/* The change-log link: the accent colour, visited or not. */
+.whats-new-more a {
+  color: var(--accent);
+}
+/* The logo above the title: a flex box, so the mark sits on no text baseline. */
+.dialog-brand {
+  display: flex;
+}
 .dialog > h2 {
   max-width: calc(100% - var(--space-5));
 }

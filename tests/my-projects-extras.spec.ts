@@ -99,10 +99,29 @@ test("Projects page connects text search, find, peek and Trash", async ({ page }
   await afterSecondDelete.click();
   const emptiedTrash = page.getByRole("dialog", { name: "Recently deleted" });
   await emptiedTrash.getByRole("button", { name: "Delete now" }).click();
+  await emptiedTrash.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(emptiedTrash).toContainText("The Mac's Trash is only available in the Writing Software app.");
   await page.evaluate(() => {
     localStorage.setItem("folio.preview.trash", "[]");
     window.dispatchEvent(new Event("personal-word:trash-changed"));
   });
   await expect(page.getByRole("button", { name: /Recently deleted \(1\)/ })).toHaveCount(0);
+});
+
+// Owner, 2026-12-07: an italic "ECMS" credit, right-aligned on the storage note's line, in its font.
+test("The storage note carries an italic ECMS credit at the right of the same line", async ({ page }) => {
+  await page.goto("/");
+  const note = page.locator(".storage-note");
+  const credit = note.locator("em");
+  await expect(credit).toHaveText("ECMS");
+  const [n, c] = [(await note.boundingBox())!, (await credit.boundingBox())!];
+  expect(Math.abs(c.y + c.height - (n.y + n.height)), "same line").toBeLessThan(3);
+  expect(n.height, "one line").toBeLessThan(c.height * 1.6);
+  expect(Math.abs(n.x + n.width - (c.x + c.width)), "right-aligned").toBeLessThan(1);
+  const style = await credit.evaluate((el) => {
+    const s = getComputedStyle(el), p = getComputedStyle(el.closest(".storage-note")!);
+    return { italic: s.fontStyle, same: s.fontFamily === p.fontFamily && s.fontSize === p.fontSize && s.color === p.color };
+  });
+  expect(style.italic).toBe("italic");
+  expect(style.same, "same font, size and colour as the note").toBe(true);
 });

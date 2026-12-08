@@ -3,7 +3,7 @@ import { allActions } from "../actions/registry";
 import { chordProblem, getShortcutOverrides, setShortcutOverrides, type ShortcutOverrides } from "../shortcuts/store";
 import { isChord } from "../shortcuts/chords";
 import { BUILT_IN_LOOKS } from "../looks/builtin";
-import { customLooks, deleteCustomLook, parseLook, saveCustomLook, type Look } from "../looks/looks";
+import { customLooks, deleteCustomLook, parseLook, saveCustomLook, storedCustomLooks, type Look } from "../looks/looks";
 import { MAX_FILE_BYTES } from "../templates/templateFile";
 import { lookId } from "./defs/look";
 
@@ -22,7 +22,7 @@ export function exportSetup(): string {
   const settings: Record<string, unknown> = {};
   for (const def of setupSettings()) settings[def.id] = readSetting(def) ?? null;
   return JSON.stringify(
-    { format: FORMAT, version: 1, settings, shortcuts: getShortcutOverrides(), looks: customLooks() },
+    { format: FORMAT, version: 1, settings, shortcuts: getShortcutOverrides(), looks: storedCustomLooks() },
     null,
     2,
   );
@@ -74,7 +74,8 @@ export function importSetup(text: string): SetupResult {
 
   // A look whose id the person already uses for a different look is kept under a fresh id; an identical one is skipped.
   const looks: Look[] = [];
-  const have = [...customLooks()];
+  // As stored: a look the list shows as "<name> 2" still matches the same look in an older setup file.
+  const have = [...storedCustomLooks()];
   const remap = new Map<string, string>();
   for (const raw of parsed.looks) {
     const look = parseLook(raw);

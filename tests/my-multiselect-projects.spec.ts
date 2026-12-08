@@ -326,3 +326,16 @@ test("screenshots of a selection at two widths (MY_SHOTS)", async ({ page }) => 
     await page.emulateMedia({ colorScheme: "light" });
   }
 });
+
+// FP44 FAIL 3: macOS WebKit does not focus what a click lands on, so focus stays on the page body and a
+// key handler on <main> never hears Escape. With focus on the body, Escape must still clear the picks.
+test("Escape clears the picks when focus is on the page body", async ({ page }) => {
+  await seed(page);
+  await row(page, "Alpha").locator(".outline-open").click({ modifiers: ["Meta"] });
+  await row(page, "Bravo").locator(".outline-open").click({ modifiers: ["Meta"] });
+  expect(await selected(page)).toEqual(["Alpha", "Bravo"]);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  await page.keyboard.press("Escape");
+  expect(await selected(page)).toEqual([]);
+});

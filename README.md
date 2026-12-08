@@ -2,82 +2,59 @@
 
 **Free, open-source writing software for writers.** Organize a book, build a paper around your sources, and take your draft all the way to Word or PDF — on your own Mac.
 
-I wanted writing software built for writing. Docs excels in collaborative environments, but stopped meeting my needs for long term projects. The other prominent options had a prominent cost barrier. I built Writing Software to make a focused writing workspace freely available. Writing Software is easy to personalize; change the interface based to help with your goals, not mine. No subscription or account: the source is here to inspect, change, and share under the GPL.
+I wanted writing software built for writing. Docs excels in collaborative environments, but stopped meeting my needs for long term projects. The other prominent options had a prominent cost barrier. I built Writing Software to make a focused writing workspace freely available. Writing Software is easy to personalize; change the interface to help with your goals, not mine. No subscription or account: the source is here to inspect, change, and share under the GPL.
 
 Built with AI, not for AI.
 
-[Download for Mac](https://github.com/ECMSiegel/Writing-Software/releases/latest) · [Getting started](#quick-start) · [User guide](docs/user-guide.md) · [Contribute](CONTRIBUTING.md)
+[Download for Mac](https://github.com/ECMSiegel/Writing-Software/releases/latest) · [Quick start](#quick-start) · [User guide](docs/user-guide.md) · [Contribute](CONTRIBUTING.md)
 
 ![Two sections of one paper open side by side, with the sidebar on the left](docs/evidence/readme/split-light.png)
 
-## Features
+## What it does
 
-### Up to three panes, side by side
-- **Split view.** Two or three sections open next to each other, each pane editing its own section and keeping its own footer with page count and word count.
-- **Third pane.** While two panes are open, Open beside adds a third; each pane has its own close button. A third pane opens only if every pane would be at least 420 px wide (about a 1,530 px window with the sidebar pinned).
-- **Open beside.** A section, a fragment or a source's PDF opens in a second pane from the **Open beside** button on its sidebar row, from its right-click menu, or with Cmd+click.
-- **A source beside the draft.** An attached or uploaded PDF reads in the right pane while the draft stays editable in the left.
-- **A fragment beside a section.** A fragment opens next to the section being written, ready to copy back.
-- **Adjustable divider.** Dragging the divider changes the split, and the ratio is remembered for the next two-pane split.
-- **Steady panes.** Opening or closing a pane keeps the other panes' undo history and scroll position, and panes line their pages up under matching title bars.
+### Write long pieces in sections
+![The sidebar with coloured headers and the draft open on a page](docs/evidence/readme/writing-light.png)
+- **Sections, not one long file.** The manuscript is a list of sections in the sidebar; open one, drag to reorder.
+- **Headers.** Manuscript, Fragments and Research come built in, and you can add your own beside Manuscript (say, "Part two"). Read and every export follow the sidebar order.
+- **Fragments.** A passage you cut goes to Fragments instead of disappearing.
+- **Up to three panes.** Open two or three sections side by side, a fragment next to the section it came from, or a source's PDF beside the draft. Each pane keeps its own footer, undo and scroll.
+- **Pages when you want them.** Page view lays a section out as pages, with rulers, paper size, margins and footnotes. Page breaks in the editor and in exports come from different layout engines, so they can differ.
 
-### Built for long pieces
-![The sidebar with coloured headers and the draft open in one pane](docs/evidence/readme/writing-light.png)
-- **Write in sections.** The manuscript is a list of sections in the sidebar. A section opens on its own, and dragging reorders it.
-- **Headers.** Manuscript, Fragments and Research are headers, and more can be added beside Manuscript (for example "Part two"). Sections inside a header stay part of the manuscript, so Read and exports follow the sidebar order.
-- **Fragments.** A passage cut from a section goes to Fragments instead of disappearing.
-- **Real pages when needed.** Page view stacks a section as pages, with indents on the ruler, paper size and margins, and footnotes below the page text. Editor pages and exported pagination use different layout engines, so page breaks can differ.
-
-### Research next to the writing
+### Research beside the writing
 ![A source open in the research panel beside the draft](docs/evidence/readme/research-light.png)
-- **Sources in the same window.** A DOI, ISBN, PubMed link or web address is looked up for the source's details. Sources can also be entered by hand or imported from Zotero (CSL JSON or BibTeX).
-- **Note peek.** Rest the pointer on a footnote number in a wide window and the note shows in the margin, as plain text beside the number, without covering the writing.
-- **Chicago footnotes.** "Cite here" drops a numbered footnote in Chicago 18 form. Later citations of the same source shorten automatically, and the bibliography builds itself.
-- **Quotes with their page numbers.** "Capture quote" saves a passage with its page and inserts the quotation and the citation together.
-- **PDFs.** A standalone PDF can be uploaded, or one attached to a source, then opened beside the draft.
+- **Sources in the same window.** Paste a DOI, ISBN, PubMed link or web address and the details are looked up, or enter them by hand, or import from Zotero (CSL JSON or BibTeX).
+- **Chicago footnotes.** "Cite here" adds a numbered footnote in Chicago 18 form; later citations of the same source shorten themselves, and the bibliography builds itself.
+- **Quotes keep their pages.** "Capture quote" saves a passage with its page number and inserts the quotation and the citation together.
+- **Note peek.** Rest the pointer on a footnote number in a wide window and the note shows in the margin.
+- **PDFs.** Upload a PDF, or attach one to a source, and read it beside the draft.
 
-### Made to be adjusted
-![Settings, a popover with tabs, showing appearance, palette, interface font and sidebar options](docs/evidence/readme/customise-light.png)
-- **Highly Customizable.** Change the interface font, colors, spacing, and organization according to your needs, instead of being locked in to what works for me.
-- **Interface font.** The Mac's system font by default. Any font installed on the Mac, or added from `.ttf` and `.otf` files, can set the font of the whole interface.
-- **Appearance.** System, Light or Dark; Cmd+Shift+L switches between Light and Dark.
-- **Palette.** Plain, or Color, which tints the sidebar icons and buttons without changing the document area.
-- **Headers.** Every header takes its own icon colour, per project, from a row of swatches in its right-click menu (Color palette). Headers can also be renamed and moved up or down, and added ones deleted.
-- **Sidebar.** Resizable and pinnable, a plain list for each group, optional reveal on hover, and an optional floating mode that places the sidebar and the citation card in the page margins when they are wide enough.
-- **Toggle-able focus mode.** Dims everything but the current paragraph and hides the toolbar until it is needed.
-
-**The page**
-- **Page setup.** Paper size, page margins and page numbers, plus a top ruler and a side ruler that can each be switched on or off.
-- **Type and spacing.** Typeface, size, line spacing, space after paragraphs and zoom.
-- **Reading view.** Read manuscript has its own font, size and line spacing, separate from export formatting.
-- **Templates.** Blank, Chicago and Screenplay set the starting page layout.
-
-**Working habits**
-- **Goals.** A word goal for the manuscript, a daily goal and a deadline.
-- **Prose check.** An optional on-device check with a switch for each rule.
-- **Shortcuts.** Rebindable keyboard shortcuts, listed in Settings, and a command palette (Cmd+Shift+P) for finding any action.
-- **Launch.** Open project tabs can be restored at launch, or the app can open on the Projects screen.
-
-### Safe with the work
-- **Saves while typing**, with crash recovery.
-- **Snapshots and history.** A snapshot before a big revision can be compared side by side, and one section or a single paragraph restored. A past version opens as pages in the main window, and Back returns you to the draft.
-- **Local only.** No account, no subscription, no cloud. It reaches the internet only when you ask: a citation lookup (DOI, ISBN, PubMed or web address), or **Check for updates** when you press it. The optional Zotero refresh talks only to Zotero on the same Mac.
-- **Undo and Recently deleted.** Deleting shows a notice with **Undo** instead of a confirm dialog. Deleted projects wait in "Recently deleted" on the Projects screen, and go to the Mac's Trash after 30 days by default (changeable). Projects deleted before this build go to the Mac's Trash 30 days after the new build first runs; "Never" keeps them.
-- **Easy to get out.** Word (with real footnotes), PDF, Markdown and plain text exports, plus a full-project backup file.
+### Make it yours
+![Settings, a popover with six tabs, open on Appearance](docs/evidence/readme/customise-light.png)
+- **Settings in one popover**, with six tabs: General, Appearance, Writing, Shortcuts, Goals and Storage.
+- **Look.** System, Light or Dark (Cmd+Shift+L switches), a Plain or Color palette, and any installed font, or a `.ttf` or `.otf` you add, for the whole interface. Looks can be saved and shared as files.
+- **The page.** Typeface, size, line spacing, paper, margins and page numbers; Read manuscript has its own display settings, separate from export formatting.
+- **Habits.** Word, daily and deadline goals; an on-device prose check with a switch for each rule; focus mode; rebindable shortcuts and a command palette (Cmd+Shift+P).
+- **Templates.** Blank, Chicago and Screenplay set the starting layout.
 
 ![Page view in dark mode](docs/evidence/readme/writing-dark.png)
 
-### Project library
+### Safe with the work
+- **Saves as you type**, with crash recovery.
+- **Snapshots and history.** Take a snapshot before a big revision, compare it side by side, and restore one section or a single paragraph. A past version opens as pages in the main area.
+- **Recently deleted.** Deleting shows **Undo** instead of a confirm dialog. Deleted projects wait in "Recently deleted" and go to the Mac's Trash after 30 days by default (changeable, or "Never").
+- **Local only.** No account, no subscription, no cloud. It reaches the internet only when you ask: a citation lookup, or **Check for updates**. The optional Zotero refresh talks only to Zotero on your Mac.
+- **Easy to get out.** Word (with real footnotes), PDF, Markdown and plain text, plus a full-project backup file.
 
-![The Projects screen listing three projects](docs/evidence/readme/projects-light.png)
+### All your projects on one page
+![The Projects page listing three projects](docs/evidence/readme/projects-light.png)
 
-Separate writing projects live together on one screen, searchable and sortable, as one outline list with folders, sortable columns and up to three pinned items.
+One outline list with folders, sortable columns, search, and up to three pinned projects or folders.
 
 ## Quick start
 
 **You need a Mac running macOS 15 or later.**
 
-**Download it.** Get the `.dmg` from the [latest release](https://github.com/ECMSiegel/Writing-Software/releases/latest), open it, and drag **Writing Software** into Applications. The download is built for Intel; on Apple silicon it needs Rosetta, and I haven't tested that yet. The app isn't signed by Apple yet, so macOS blocks it the first time. Try to open it, then go to **System Settings > Privacy & Security** and choose **Open Anyway**.
+**Download it.** Get the `.dmg` from the [latest release](https://github.com/ECMSiegel/Writing-Software/releases/latest), open it, and drag **Writing Software** into Applications. The download is built for Intel; on Apple silicon it needs Rosetta, and I haven't tested that yet. The app isn't signed by Apple yet, so macOS blocks it the first time: try to open it, then go to **System Settings > Privacy & Security** and choose **Open Anyway**.
 
 **Or build it from source:**
 
@@ -105,25 +82,22 @@ Separate writing projects live together on one screen, searchable and sortable, 
    open src-tauri/target/release/bundle/macos
    ```
 
-   Drag **Writing Software.app** into Applications. It isn't signed by Apple yet, so the first time you open it macOS may warn you. If it does, allow it under **System Settings > Privacy & Security**.
+   Drag **Writing Software.app** into Applications. If macOS warns you the first time, allow it under **System Settings > Privacy & Security**.
 
 The [user guide](docs/user-guide.md) walks through a whole paper: projects, sections, sources, citations, snapshots and export.
 
 ## Good to know
 
-- **It's beta.** I use it for real writing, but keep your own backups. The download icon at the top right saves a complete copy of a project. Known gaps are listed in [Limitations](docs/limitations.md).
+- **It's beta.** I use it for real writing, but keep your own backups: the download icon at the top right saves a complete copy of a project. Known gaps are in [Limitations](docs/limitations.md).
 - **Mac only.** Windows, Linux, iPad and phones are not supported.
-- **Where it keeps your writing:** each project is a folder in the Mac's app-data area (look under `com.folio.writing`). **Settings > Storage > Show path** shows the exact folder. To back up, quit the app and copy the folder.
+- **Where your writing lives:** each project is a folder in the Mac's app-data area (under `com.folio.writing`). **Settings > Storage > Show path** shows the exact folder. To back up by hand, quit the app and copy the folder.
+- **Coming from Personal Word?** It is the same app under a new name. Your projects and settings come with it; keep only one of the two apps in Applications.
 - **What it isn't:** a full replacement for Microsoft Word. There are no tracked changes or live collaboration.
 
 ## For developers
 
-Tauri 2, React, TypeScript, the Tiptap editor, and Rust with SQLite. How to run the tests, the architecture and how saving works are in [Developing Writing Software](docs/development.md). See also [Contributing](CONTRIBUTING.md), the [changelog](docs/changelog.md) and the [validation record](docs/validation.md).
-
-## Open source, and open to contributions
-
-Writing Software is free software under **GPL-3.0-only**. You can study the code, adapt it, and redistribute it under that license. Bug reports, writing-workflow feedback, documentation, and code contributions all help; start with [Contributing](CONTRIBUTING.md).
+Tauri 2, React, TypeScript, the Tiptap editor, and Rust with SQLite. Running the tests, the architecture and how saving works are in [Developing Writing Software](docs/development.md). See also [Contributing](CONTRIBUTING.md), the [changelog](docs/changelog.md) and the [validation record](docs/validation.md).
 
 ## License
 
-Free and open source under GPL-3.0-only. See [LICENSE](LICENSE) and the [third-party notices](THIRD_PARTY.md).
+Free and open source under **GPL-3.0-only**: study the code, adapt it, and share it under that license. Bug reports, feedback on how you write, documentation and code all help; start with [Contributing](CONTRIBUTING.md). See [LICENSE](LICENSE) and the [third-party notices](THIRD_PARTY.md).

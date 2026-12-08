@@ -170,6 +170,7 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
         Filter shortcuts
         <input
           type="search"
+          className="settings-search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />

@@ -324,3 +324,14 @@ describe("setup file saved before general.launch (legacy general.restoreTabs)", 
     expect(readSetting(launch)).toBe("projects");
   });
 });
+
+describe("a custom look shown under a free name (native fixes, 2026-12-07)", () => {
+  it("a setup file holding a stored look named like a built-in one imports without adding a copy", () => {
+    saveCustomLook({ id: "default-2", name: "Default", base: "auto", tokens: {} });
+    expect(customLooks().map((l) => l.name)).toEqual(["Default 2"]);
+    const text = exportSetup();
+    expect(JSON.parse(text).looks[0].name).toBe("Default");
+    expect(loadSetup(text).ok).toBe(true);
+    expect(customLooks().map((l) => l.id)).toEqual(["default-2"]);
+  });
+});

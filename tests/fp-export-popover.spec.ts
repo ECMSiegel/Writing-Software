@@ -199,3 +199,25 @@ for (const width of [900, 1280]) {
     }
   });
 }
+
+// FP44 FAIL 1: the box clamped on every key, so "1" became 8 and "13" became 36.
+test("Font size can be typed one digit at a time; a value out of range is clamped when the box is left", async ({ page }) => {
+  await createProject(page, "Export typed size");
+  await exportButton(page).click();
+  const size = popover(page).getByLabel("Font size");
+  await size.selectText();
+  await page.keyboard.type("13");
+  await expect(size).toHaveValue("13");
+  const stored = () =>
+    page.evaluate(() => {
+      const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
+      return (JSON.parse(localStorage.getItem(key)!).documentSettings ?? {}).fontSize;
+    });
+  await expect.poll(stored).toBe(13);
+  await size.selectText();
+  await page.keyboard.type("5");
+  await expect(size).toHaveValue("5");
+  await size.evaluate((el) => (el as HTMLInputElement).blur());
+  await expect(size).toHaveValue("8");
+  await expect.poll(stored).toBe(8);
+});

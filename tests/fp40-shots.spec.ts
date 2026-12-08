@@ -20,7 +20,8 @@ test("Projects page, About, What's new and a dialog say Writing Software", async
   }
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText("WRITING SOFTWARE");
+  // Dialogs now show the small logo where "WRITING SOFTWARE" was (owner, 2026-12-07).
+  await expect(page.getByRole("dialog").getByRole("img", { name: "Writing Software" })).toBeVisible();
   for (const scheme of SCHEMES) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.screenshot({ path: testInfo.outputPath(`fp40-dialog-${scheme}.png`) });

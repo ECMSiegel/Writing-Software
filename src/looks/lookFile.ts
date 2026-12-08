@@ -1,5 +1,5 @@
 import { BUILT_IN_LOOKS } from "./builtin";
-import { customLooks, parseLook, saveCustomLook, type Look } from "./looks";
+import { customLooks, freeLookName, parseLook, saveCustomLook, type Look } from "./looks";
 import { MAX_FILE_BYTES, type FileResult } from "../templates/templateFile";
 
 const FORMAT = "personal-word-look";
@@ -33,9 +33,7 @@ export function loadLookFile(text: string): FileResult<{ look: Look }> {
   let id = read.look.id;
   for (let n = 2; taken.has(id); n++) id = `${read.look.id.slice(0, 58)}-${n}`;
   // A name that is taken (any case) becomes "<name> 2", "<name> 3" ... so the list never shows two the same.
-  const names = new Set(all.map((l) => l.name.toLowerCase()));
-  let name = read.look.name;
-  for (let n = 2; names.has(name.toLowerCase()); n++) name = `${read.look.name.slice(0, 40 - String(n).length - 1)} ${n}`;
+  const name = freeLookName(read.look.name, new Set(all.map((l) => l.name.toLowerCase())));
   const look = { ...read.look, id, name };
   if (!saveCustomLook(look)) return { ok: false, reason: "That look could not be saved." };
   return { ok: true, look };

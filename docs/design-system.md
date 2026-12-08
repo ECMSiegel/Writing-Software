@@ -48,6 +48,7 @@ Added 2026-12-01 (Make it yours, task MY01; [plan](agent-work/2026-12-01-make-it
 - **Several sidebar rows selected (MY47, Decision 17).** Picked rows are marked by colour only (the section tint, or `--accent`), at regular weight and with no fill, so a pick never looks like the bold "on screen" heading.
 - **The Mac menu bar leaves out find-bar buttons (owner answer 33, 2026-12-02).** Match case, Whole word, Replace (show row), Replace one, Replace all and Close find stay on the find bar and in the palette while the bar is open, but are not in the menu bar (`src/actions/menuModel.ts` keeps the skip list). Edit lists Find, Find next, Find previous, Find and replace, then Replace in project (owner answer 39).
 - **Toolbar fold order (owner answer 26, 2026-12-02).** When the bar runs out of room, groups go into More formatting in this order: Headings, Text colour and highlight, Alignment, Page view, then the older groups as before. At 1440 px every button the bar showed before these groups existed is still on it.
+- **The dialog logo and the maker's credit (owner, 2026-12-07).** Every dialog shows the `LogoMark` at 16 px in `--muted` where the words "WRITING SOFTWARE" were (the logo stays a drawing, never text). The Projects page's storage line ends with an italic "ECMS", right-aligned on the same line in the same type. A dialog opened over another draws on `--layer-modal-over` (71), and Escape with focus outside every dialog closes only the newest one.
 
 ## Type scale
 

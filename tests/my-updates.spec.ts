@@ -108,8 +108,8 @@ test("checks GitHub only on request and shows a plain-text release disclosure", 
   }
 });
 
-// FP1A: a version section with "### Highlights" shows those bullets and a "Full change log" link instead of the long text.
-test("What's new shows the highlights and a Full change log link when the section has them", async ({ page }) => {
+// FP1A: a version section with "### Highlights" shows those points and a change-log link instead of the long text.
+test("What's new shows the highlights, flush left with dashes, and a change-log link when the section has them", async ({ page }) => {
   let swapped = 0;
   await page.route("**/assets/*.js", async (route) => {
     const response = await route.fetch();
@@ -130,7 +130,15 @@ test("What's new shows the highlights and a Full change log link when the sectio
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("listitem")).toHaveText(["Stand-in highlight one", "Stand-in highlight two"]);
   await expect(dialog).not.toContainText("Final polish (2026-12-06");
-  const link = dialog.getByRole("button", { name: "Full change log", exact: true });
+  // Owner, 2026-12-07: the points start at the title's left edge, each after a dash, and "here" links the change log.
+  const title = (await dialog.getByRole("heading").boundingBox())!;
+  for (const item of await dialog.getByRole("listitem").all()) {
+    expect(Math.abs((await item.boundingBox())!.x - title.x), "flush with the title").toBeLessThan(1);
+    expect(await item.evaluate((el) => getComputedStyle(el, "::before").content)).toBe('"– "');
+  }
+  await expect(dialog).toContainText("Find all the changes here");
+  await expect(dialog.getByRole("button", { name: "Full change log" })).toHaveCount(0);
+  const link = dialog.getByRole("link", { name: "here", exact: true });
   await expect(link).toBeVisible();
   await link.click();
   await expect(dialog).toBeVisible();
@@ -150,7 +158,7 @@ test("What's new keeps the whole section, and still offers the link, when it has
   const dialog = page.getByRole("dialog", { name: "What's new in Writing Software 0.5.0" });
   await expect(dialog).toContainText("Final polish (2026-12-06");
   await expect(dialog.getByRole("listitem")).toHaveCount(0);
-  await expect(dialog.getByRole("button", { name: "Full change log", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "here", exact: true })).toBeVisible();
 });
 
 // FP1A repair: Close keeps the first focus, so Enter closes What's new and does not open the change log.
@@ -187,4 +195,37 @@ test("FP42 shots: What's new at 900, 1280 and 1600", async ({ page }, testInfo) 
       await page.screenshot({ path: testInfo.outputPath(`whatsnew-${scheme}-${width}.png`) });
     }
   }
+});
+
+// Owner, 2026-12-07: Settings > General > Updates has a "What's new" button beside "Check for updates".
+test("Settings > Updates: What's new opens this version's notes over Settings", async ({ page }) => {
+  await page.goto("/");
+  await page.locator(".library-display > .library-settings").click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  const updates = settings.getByRole("region", { name: "Updates" });
+  const check = updates.getByRole("button", { name: "Check for updates" });
+  const button = updates.getByRole("button", { name: "What's new" });
+  await expect(button).toBeVisible();
+  const [a, b] = [(await check.boundingBox())!, (await button.boundingBox())!];
+  expect(Math.abs(a.y - b.y), "same line as Check for updates").toBeLessThan(2);
+  const notes = page.getByRole("dialog", { name: "What's new in Writing Software 0.5.0" });
+  await button.click();
+  await expect(notes).toBeVisible();
+  // Drawn on top of Settings, not behind it.
+  const onTop = await notes.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  });
+  expect(onTop, "What's new is on top of Settings").toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(notes).toHaveCount(0);
+  await expect(settings).toBeVisible();
+  await expect(button).toBeFocused();
+  // macOS WebKit may leave focus on the page body: Escape still closes only the top dialog.
+  await button.click();
+  await expect(notes).toBeVisible();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("Escape");
+  await expect(notes).toHaveCount(0);
+  await expect(settings).toBeVisible();
 });

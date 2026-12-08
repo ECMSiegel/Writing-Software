@@ -1,15 +1,21 @@
-import { useEffect, useLayoutEffect, useRef, useId, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useId, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { LogoMark } from "../components/LogoMark";
 import "./modal-frame.css";
 
 export type NameDialog = { title: string; label: string; value: string; action: (name: string) => Promise<void> | void };
 export type ChoiceDialog = { title: string; body: string; actions: { label: string; run: () => Promise<void> | void; primary?: boolean; destructive?: boolean; keep?: boolean }[] };
+
+/** The open dialogs, oldest first: with focus outside every dialog, Escape closes only the newest one. */
+const openFrames: HTMLElement[] = [];
 
 /** Owns dialog focus only; project mutations and asynchronous state remain in App. */
 export function ModalFrame({ title, busy = false, size = "normal", focusClose = false, onCancel, children }: { title: string; busy?: boolean; size?: "normal" | "medium" | "wide"; focusClose?: boolean; onCancel: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const previous = useRef<HTMLElement | null>(document.activeElement as HTMLElement);
   const label = useId();
+  // Opened while another dialog is open: drawn above it.
+  const [over] = useState(() => openFrames.length > 0);
   useLayoutEffect(() => {
     const prior = previous.current;
     // First focus goes to the first control in the body; the X only when asked for or when nothing else can take it.
@@ -17,7 +23,12 @@ export function ModalFrame({ title, busy = false, size = "normal", focusClose = 
       ?? box.current?.querySelector<HTMLElement>("input:not([disabled]), button:not([disabled]):not(.dialog-close), [tabindex='0']")
       ?? box.current?.querySelector<HTMLElement>(".dialog-close:not([disabled])");
     (focus ?? box.current)?.focus();
-    return () => { if (prior?.isConnected) prior.focus(); };
+    const self = box.current;
+    if (self) openFrames.push(self);
+    return () => {
+      if (self) openFrames.splice(openFrames.indexOf(self), 1);
+      if (prior?.isConnected) prior.focus();
+    };
   }, []);
   // Escape must close the dialog even when focus has left it (a click on the backdrop drops focus to the page).
   const cancelRef = useRef(onCancel);
@@ -27,13 +38,14 @@ export function ModalFrame({ title, busy = false, size = "normal", focusClose = 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || box.current?.contains(document.activeElement)) return;
+      if (openFrames.at(-1) !== box.current) return;
       event.preventDefault();
       if (!busyRef.current) cancelRef.current();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
-  return <div className="modal-backdrop"><div className={`dialog dialog-${size} stack gap-5`} ref={box} role="dialog" aria-modal="true" aria-labelledby={label} tabIndex={-1}
+  return <div className={over ? "modal-backdrop modal-over" : "modal-backdrop"}><div className={`dialog dialog-${size} stack gap-5`} ref={box} role="dialog" aria-modal="true" aria-labelledby={label} tabIndex={-1}
     onKeyDown={(event) => {
       if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); if (!busy) onCancel(); }
       if (event.key !== "Tab") return;
@@ -43,7 +55,8 @@ export function ModalFrame({ title, busy = false, size = "normal", focusClose = 
       else if (event.shiftKey && (document.activeElement === first || document.activeElement === box.current)) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     }}>
-    <div className="eyebrow">WRITING SOFTWARE</div>
+    {/* The logo, small and in the muted grey, where the words "WRITING SOFTWARE" were (owner, 2026-12-07). */}
+    <div className="eyebrow dialog-brand" role="img" aria-label="Writing Software"><LogoMark height={16} /></div>
     <h2 id={label}>{title}</h2>{children}
     {/* Last in the tab order, so Tab still starts on the dialog's own first control; drawn at the top right. */}
     <button type="button" className="dialog-close icon-grow" aria-label="Close" disabled={busy} onClick={onCancel}><X size={16} aria-hidden="true" /></button>

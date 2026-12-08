@@ -100,8 +100,25 @@ const custom = defineSetting<Look[]>({
     write: (value) => JSON.stringify(value),
   },
 });
-export function customLooks(): Look[] {
+/** `name`, or "<name> 2", "<name> 3" ... until it is not in `taken` (lower-cased names); at most 40 letters. */
+export function freeLookName(name: string, taken: ReadonlySet<string>): string {
+  let free = name;
+  for (let n = 2; taken.has(free.toLowerCase()); n++) free = `${name.slice(0, 40 - String(n).length - 1)} ${n}`;
+  return free;
+}
+/** The custom looks exactly as stored (names not adjusted): for comparing with a look from a file. */
+export function storedCustomLooks(): Look[] {
   return readSetting(custom);
+}
+/** The custom looks. One whose name a built-in look or an earlier custom look already uses (any case;
+ *  an older app could keep a second "Default") reads as "<name> 2" and so on; what is stored is not rewritten. */
+export function customLooks(): Look[] {
+  const taken = new Set(BUILT_IN_LOOKS.map((l) => l.name.toLowerCase()));
+  return readSetting(custom).map((look) => {
+    const name = freeLookName(look.name, taken);
+    taken.add(name.toLowerCase());
+    return name === look.name ? look : { ...look, name };
+  });
 }
 /** False (nothing stored) when the look is invalid or its id belongs to a built-in look. */
 export function saveCustomLook(look: Look): boolean {

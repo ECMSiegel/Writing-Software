@@ -26,6 +26,19 @@ describe("floating margin fit", () => {
       selector === ".manuscript-read .editor-paper" ? sheet : selector === ".manuscript-read .read-prose" ? prose : null } as unknown as ParentNode;
     expect(documentEdges(root, { mode: "read", paged: false, split: false })?.left).toBe(142);
   });
+  it("starts the floating sidebar under the open Find bar, not over it", () => {
+    const rect = (top: number, bottom: number) => ({ getBoundingClientRect: () => ({ left: 300, right: 1000, top, bottom }) });
+    const parts: Record<string, unknown> = {
+      ".writing-surface": rect(140, 900),
+      ".format-bar": rect(40, 80),
+      ".pane-footer": rect(880, 900),
+    };
+    const root = { querySelector: (selector: string) => parts[selector] ?? null } as unknown as ParentNode;
+    const ctx = { mode: "write" as const, paged: false, split: false };
+    expect(documentEdges(root, ctx)?.top).toBe(80);
+    parts[".find-bar"] = rect(80, 150);
+    expect(documentEdges(root, ctx)?.top).toBe(150);
+  });
   it("defines the reveal band from CSS variables and accepts a chosen sidebar width", () => {
     expect(FOCUS_REVEAL_BAND).toBe("calc(var(--control-height) + 2 * var(--space-1))");
     expect(marginFit("left", 312, 200)).toEqual({ fits: true, width: 200 });

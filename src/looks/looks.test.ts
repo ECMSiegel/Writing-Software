@@ -248,6 +248,25 @@ describe("looks with a day and a night version", () => {
   });
 });
 
+describe("custom looks never show a name that is already used", () => {
+  it("reads a stored custom look named like a built-in one as \"<name> 2\", and leaves the stored name alone", () => {
+    // An older app could keep a second "Default" (owner's screenshot, 2026-12-07).
+    const store = fakeStorage();
+    useStorage(store);
+    expect(saveCustomLook({ id: "default-2", name: "Default", base: "auto", tokens: {} })).toBe(true);
+    expect(customLooks().map((l) => l.name)).toEqual(["Default 2"]);
+    expect(resolveLook("default-2").name).toBe("Default 2");
+    expect(JSON.parse(store.getItem("folio.workspace.looks") ?? "[]")[0].name).toBe("Default");
+  });
+  it("renames a later custom look that repeats an earlier one, in any case", () => {
+    saveCustomLook(good as Look);
+    saveCustomLook({ ...(good as Look), id: "again", name: "MINE" });
+    expect(customLooks().map((l) => l.name)).toEqual(["Mine", "MINE 2"]);
+    deleteCustomLook("again");
+    expect(customLooks().map((l) => l.name)).toEqual(["Mine"]);
+  });
+});
+
 describe("loading a look file gives it a free name", () => {
   const file = (name: string) => JSON.stringify({ format: "personal-word-look", version: 1, look: { ...good, name } });
   const names = () => customLooks().map((l) => l.name);

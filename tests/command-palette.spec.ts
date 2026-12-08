@@ -254,3 +254,24 @@ for (const scheme of ["light", "dark"] as const)
         path: `${SHOTS}/palette-${scheme}-${palettePick.toLowerCase()}.png`,
       });
     });
+
+// FP44 FAIL 4 (macOS WebKit): focusing the editor again scrolled it to the top. The palette must hand focus
+// back with preventScroll, so the scroll stays put (Chromium does not scroll here, so the option is checked).
+test("closing the palette gives focus back to the editor without scrolling", async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = HTMLElement.prototype.focus;
+    (window as unknown as { editorFocus: unknown[] }).editorFocus = [];
+    HTMLElement.prototype.focus = function (this: HTMLElement, options?: FocusOptions) {
+      if (this.classList.contains("ProseMirror")) (window as unknown as { editorFocus: unknown[] }).editorFocus.push(options ?? null);
+      return original.call(this, options);
+    };
+  });
+  await createProject(page, "Palette scroll");
+  await openPalette(page);
+  await page.evaluate(() => { (window as unknown as { editorFocus: unknown[] }).editorFocus = []; });
+  await page.keyboard.press("Escape");
+  await expect(editor(page)).toBeFocused();
+  const calls = await page.evaluate(() => (window as unknown as { editorFocus: unknown[] }).editorFocus);
+  expect(calls.length).toBeGreaterThan(0);
+  expect(calls.every((c) => (c as FocusOptions | null)?.preventScroll === true)).toBe(true);
+});

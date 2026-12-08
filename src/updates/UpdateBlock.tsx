@@ -2,6 +2,7 @@ import { useState } from "react";
 import packageInfo from "../../package.json";
 import { openExternal } from "../native/shell";
 import { checkForUpdate, type UpdateResult } from "./check";
+import { hasWhatsNew, showWhatsNew } from "../app/overlays/WhatsNew";
 
 export function UpdateBlock() {
   const [result, setResult] = useState<UpdateResult | null>(null);
@@ -34,6 +35,7 @@ export function UpdateBlock() {
             <button type="button" className="settings-button" disabled={checking} onClick={() => void runCheck()}>
               {checking ? "Checking…" : "Check for updates"}
             </button>
+            {hasWhatsNew() && <button type="button" className="settings-button" onClick={showWhatsNew}>What's new</button>}
           </span>
         </div>
         {!result && <p className="settings-status" role="status">Not checked yet</p>}

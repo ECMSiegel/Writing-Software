@@ -109,7 +109,7 @@ function readColumn(root: ParentNode) {
 
 /** Measured elements: .editor-paper (paged), .writing-surface (continuous),
  * .read-prose (ReadDocument text column, App.tsx:2424) inside .manuscript-read (the reading area,
- * whose top is Read's top edge), .format-bar and .pane-footer. */
+ * whose top is Read's top edge), .format-bar, .find-bar (when open) and .pane-footer. */
 export function documentEdges(root: ParentNode, ctx: FloatContext) {
   if (ctx.split || ctx.documentOnScreen === false) return null;
   const doc = ctx.mode === "read"
@@ -127,7 +127,9 @@ export function documentEdges(root: ParentNode, ctx: FloatContext) {
   const writer = focus?.getBoundingClientRect();
   const band = focus ? parseFloat(getComputedStyle(focus).getPropertyValue("--control-height")) +
     2 * parseFloat(getComputedStyle(focus).getPropertyValue("--space-1")) : 0;
-  const top = focus && writer ? writer.top + band : barBottom;
+  // The Find bar opens under the format bar: the sidebar starts under it, not over it.
+  const findBottom = ctx.mode === "read" ? undefined : root.querySelector<HTMLElement>(".find-bar")?.getBoundingClientRect().bottom;
+  const top = Math.max(focus && writer ? writer.top + band : barBottom, findBottom ?? -Infinity);
   const bottom = footer?.getBoundingClientRect().top ?? (typeof window === "undefined" ? 0 : window.innerHeight);
   const zoom = totalZoom(doc);
   const unzoomed = zoom !== 1 && reportsUnzoomedRects();
@@ -197,6 +199,9 @@ export function useMarginFit(
     observer.observe(host);
     const target = ctx.mode === "read" ? readColumn(host) : host.querySelector(ctx.paged ? ".editor-paper" : ".writing-surface");
     if (target) observer.observe(target);
+    // Opening or closing the Find bar changes the scroll area's height (and the sidebar's top).
+    const scroller = host.querySelector(".writer-scroll");
+    if (scroller) observer.observe(scroller);
     window.addEventListener("resize", schedule);
     measure();
     return () => { observer.disconnect(); window.removeEventListener("resize", schedule); if (frame) cancelAnimationFrame(frame); };

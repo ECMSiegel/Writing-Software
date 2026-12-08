@@ -120,3 +120,47 @@ test("Recently deleted: a 560 px popover whose Restore and Delete now columns li
   }
   await expect(dialog.getByText("Trash", { exact: false })).toHaveCount(0);
 });
+
+// FP44 FAIL 5: Delete now acted at once, and the rows slid up under the pointer. It now asks in the row first.
+test("Recently deleted: Delete now asks in its row first; Cancel or Escape goes back without closing", async ({ page }) => {
+  for (const title of ["Ask one", "Ask two"]) {
+    await create(page, title);
+    await page.getByRole("button", { name: "Projects", exact: true }).click();
+    await page.getByRole("button", { name: `Delete project ${title}` }).click();
+  }
+  await page.getByRole("button", { name: /Recently deleted \(2\)/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Recently deleted" });
+  const rows = dialog.getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  const first = rows.first();
+  const before = await first.getByRole("button", { name: "Delete now" }).boundingBox();
+  await first.getByRole("button", { name: "Delete now" }).click();
+  await expect(first).toContainText("to the Mac's Trash?");
+  await expect(first.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  const confirm = first.getByRole("button", { name: "Delete", exact: true });
+  // The question takes the same place: the button under the pointer does not move.
+  expect(Math.round((await confirm.boundingBox())!.x)).toBe(Math.round(before!.x));
+  await expect(rows).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  // A double-click on Delete now asks; its second click does not answer (Delete is drawn where Delete now was).
+  await first.getByRole("button", { name: "Delete now" }).dblclick();
+  await expect(first.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
+  await expect(rows).toHaveCount(2);
+  await expect(dialog).not.toContainText("only available in the Writing Software app");
+  // macOS WebKit leaves focus on the page after the second click: Escape must still only cancel the question.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(first.getByRole("button", { name: "Delete now" })).toBeVisible();
+  await first.getByRole("button", { name: "Delete now" }).click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(first.getByRole("button", { name: "Delete now" })).toBeVisible();
+  await first.getByRole("button", { name: "Delete now" }).click();
+  await first.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Delete now" })).toHaveCount(2);
+  await first.getByRole("button", { name: "Delete now" }).click();
+  await first.getByRole("button", { name: "Delete", exact: true }).click();
+  // The browser preview has no Mac Trash: the action runs and reports that.
+  await expect(dialog).toContainText("The Mac's Trash is only available in the Writing Software app.");
+});

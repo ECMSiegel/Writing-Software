@@ -274,3 +274,15 @@ for (const scheme of ["light", "dark"] as const) {
     });
   }
 }
+
+// FP44 FAIL 6: the filter field was about 46 px tall beside the 30 px Search settings box.
+test("the Shortcuts filter field is as tall as the Search settings box", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("tab", { name: "Shortcuts", exact: true }).click();
+  const section = page.getByRole("region", { name: "Shortcuts" });
+  const filter = (await section.getByLabel("Filter shortcuts").boundingBox())!;
+  const search = (await page.getByRole("searchbox", { name: "Search settings" }).boundingBox())!;
+  expect(Math.round(filter.height)).toBe(Math.round(search.height));
+});
