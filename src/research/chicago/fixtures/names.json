@@ -1,0 +1,126 @@
+[
+  {
+    "id": "F02",
+    "group": "names",
+    "rules": ["O1", "M12"],
+    "confidence": "LOW",
+    "from": "R8 Part D F02; rules O1, M12 ([official], [from memory, unverified] from the R8 rule register); confidence is the lower of the R8 pair (O1 HIGH, M12 LOW); expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F02",
+      "kind": "book",
+      "title": "Salt Gardens",
+      "authors": [],
+      "creators": [
+        { "role": "author", "given": "Ana", "family": "Reyes" },
+        { "role": "author", "given": "Tomas", "family": "Weil" }
+      ],
+      "publisher": "Tern Press",
+      "year": "2019"
+    },
+    "cases": [
+      {
+        "locator": "44",
+        "full": "Ana Reyes and Tomas Weil, *Salt Gardens* (Tern Press, 2019), 44.",
+        "short": "Reyes and Weil, *Salt Gardens*, 44.",
+        "bibliography": "Reyes, Ana, and Tomas Weil. *Salt Gardens*. Tern Press, 2019."
+      }
+    ]
+  },
+  {
+    "id": "F03",
+    "group": "names",
+    "rules": ["O1", "O2"],
+    "confidence": "HIGH",
+    "from": "R8 Part D F03; rules O1, O2 ([official] from the R8 rule register); expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F03",
+      "kind": "book",
+      "title": "Salt Gardens",
+      "authors": [],
+      "creators": [
+        { "role": "author", "given": "Ana", "family": "Reyes" },
+        { "role": "author", "given": "Tomas", "family": "Weil" },
+        { "role": "author", "given": "Ines", "family": "Koch" }
+      ],
+      "publisher": "Tern Press",
+      "year": "2019"
+    },
+    "cases": [
+      {
+        "locator": "44",
+        "full": "Ana Reyes et al., *Salt Gardens* (Tern Press, 2019), 44.",
+        "short": "Reyes et al., *Salt Gardens*, 44.",
+        "bibliography": "Reyes, Ana, Tomas Weil, and Ines Koch. *Salt Gardens*. Tern Press, 2019."
+      }
+    ]
+  },
+  {
+    "id": "F04",
+    "group": "names",
+    "rules": ["O2", "M12"],
+    "confidence": "LOW",
+    "from": "R8 Part D F04; rules O2, M12 ([official], [from memory, unverified] from the R8 rule register); confidence is the lower of the R8 pair (O2 HIGH, form M12 LOW); expected text transcribed, not confirmed by the Chicago manual; regression trap for the bibliography and-before-et-al. bug",
+    "verified": false,
+    "source": {
+      "id": "F04",
+      "kind": "book",
+      "title": "Salt Gardens",
+      "authors": [],
+      "creators": [
+        { "role": "author", "given": "Ana", "family": "Reyes" },
+        { "role": "author", "given": "Tomas", "family": "Weil" },
+        { "role": "author", "given": "Ines", "family": "Koch" },
+        { "role": "author", "given": "Pau", "family": "Diaz" },
+        { "role": "author", "given": "Eli", "family": "Rhee" },
+        { "role": "author", "given": "Su", "family": "Park" },
+        { "role": "author", "given": "Jo", "family": "Lund" }
+      ],
+      "publisher": "Tern Press",
+      "year": "2019"
+    },
+    "cases": [
+      {
+        "locator": "44",
+        "full": "Ana Reyes et al., *Salt Gardens* (Tern Press, 2019), 44.",
+        "short": "Reyes et al., *Salt Gardens*, 44.",
+        "bibliography": "Reyes, Ana, Tomas Weil, Ines Koch, et al. *Salt Gardens*. Tern Press, 2019."
+      }
+    ]
+  },
+  {
+    "id": "F23",
+    "group": "names",
+    "rules": ["O1", "O2"],
+    "confidence": "HIGH",
+    "from": "R8 Part D F23; rules O1, O2 ([official] from the R8 rule register); expected text transcribed, not confirmed by the Chicago manual; the full and bibliography cells are expanded from F21 (same article, four authors)",
+    "verified": false,
+    "source": {
+      "id": "F23",
+      "kind": "journal",
+      "title": "Salt Tolerance in Reeds",
+      "authors": [],
+      "creators": [
+        { "role": "author", "given": "Wen", "family": "Adair" },
+        { "role": "author", "given": "Mei", "family": "Lund" },
+        { "role": "author", "given": "Ben", "family": "Ode" },
+        { "role": "author", "given": "Tara", "family": "Voss" }
+      ],
+      "journal": "Wetland Letters",
+      "volume": "8",
+      "issue": "5",
+      "year": "2022",
+      "pages": "40-52",
+      "doi": "10.5555/wl.8.5"
+    },
+    "cases": [
+      {
+        "locator": "41",
+        "full": "Wen Adair et al., “Salt Tolerance in Reeds,” *Wetland Letters* 8, no. 5 (2022): 41, https://doi.org/10.5555/wl.8.5.",
+        "short": "Adair et al., “Salt Tolerance in Reeds,” 41.",
+        "bibliography": "Adair, Wen, Mei Lund, Ben Ode, and Tara Voss. “Salt Tolerance in Reeds.” *Wetland Letters* 8, no. 5 (2022): 40–52. https://doi.org/10.5555/wl.8.5."
+      }
+    ]
+  }
+]

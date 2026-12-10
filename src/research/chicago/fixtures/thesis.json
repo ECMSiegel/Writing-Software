@@ -1,0 +1,87 @@
+[
+  {
+    "id": "F29",
+    "group": "thesis",
+    "rules": ["S2"],
+    "confidence": "MEDIUM",
+    "from": "R8 Part D F29; rules S2 ([secondary] from the R8 rule register); shortTitle set to \"Listening\" because the expected short note prints \"Listening\" and shortTitle(title) would print \"Listening to Cities\"; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F29",
+      "kind": "thesis",
+      "title": "Listening to Cities",
+      "shortTitle": "Listening",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Rafael", "family": "Ortiz" }],
+      "genre": "PhD diss.",
+      "institution": "Lakeside University",
+      "year": "2024",
+      "archive": "ProQuest",
+      "archiveLocation": "9876543"
+    },
+    "cases": [
+      {
+        "locator": "17",
+        "full": "Rafael Ortiz, “Listening to Cities” (PhD diss., Lakeside University, 2024), 17, ProQuest (9876543).",
+        "short": "Ortiz, “Listening,” 17.",
+        "bibliography": "Ortiz, Rafael. “Listening to Cities.” PhD diss., Lakeside University, 2024. ProQuest (9876543)."
+      }
+    ]
+  },
+  {
+    "id": "F30",
+    "group": "thesis",
+    "rules": ["S2", "M11"],
+    "confidence": "LOW",
+    "from": "R8 Part D F30; rules S2, M11 ([secondary], [from memory, unverified] from the R8 rule register); confidence is the lower of the R8 pair (S2 MEDIUM, M11 LOW); shortTitle set to \"Heron Colonies\" because the expected short note prints \"Heron Colonies\"; URL kept as typed; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F30",
+      "kind": "thesis",
+      "title": "Heron Colonies and Tide Cycles",
+      "shortTitle": "Heron Colonies",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Imre", "family": "Solano" }],
+      "genre": "master's thesis",
+      "institution": "Lakeview College",
+      "year": "2020",
+      "url": "https://example.org/solano"
+    },
+    "cases": [
+      {
+        "locator": "22",
+        "full": "Imre Solano, “Heron Colonies and Tide Cycles” (master's thesis, Lakeview College, 2020), 22, https://example.org/solano.",
+        "short": "Solano, “Heron Colonies,” 22.",
+        "bibliography": "Solano, Imre. “Heron Colonies and Tide Cycles.” Master's thesis, Lakeview College, 2020. https://example.org/solano."
+      }
+    ]
+  },
+  {
+    "id": "F31",
+    "group": "thesis",
+    "rules": ["M10"],
+    "confidence": "LOW",
+    "from": "R8 Part D F31; rules M10 ([from memory, unverified] from the R8 rule register); unpublished set true; shortTitle set to \"Heron Colonies\" because the expected short note prints \"Heron Colonies\"; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F31",
+      "kind": "thesis",
+      "title": "Heron Colonies and Tide Cycles",
+      "shortTitle": "Heron Colonies",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Imre", "family": "Solano" }],
+      "genre": "PhD diss.",
+      "institution": "Lakeview College",
+      "year": "2020",
+      "unpublished": true
+    },
+    "cases": [
+      {
+        "locator": "22",
+        "full": "Imre Solano, “Heron Colonies and Tide Cycles” (PhD diss., Lakeview College, 2020), 22.",
+        "short": "Solano, “Heron Colonies,” 22.",
+        "bibliography": "Solano, Imre. “Heron Colonies and Tide Cycles.” PhD diss., Lakeview College, 2020."
+      }
+    ]
+  }
+]

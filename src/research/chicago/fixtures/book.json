@@ -1,0 +1,283 @@
+[
+  {
+    "id": "F01",
+    "group": "book",
+    "rules": ["O3"],
+    "confidence": "HIGH",
+    "from": "R8 Part D F01; rules O3 ([official] from the R8 rule register); expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F01",
+      "kind": "book",
+      "title": "Salt Gardens",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Ana", "family": "Reyes" }],
+      "publisher": "Tern Press",
+      "year": "2019"
+    },
+    "cases": [
+      {
+        "locator": "44",
+        "full": "Ana Reyes, *Salt Gardens* (Tern Press, 2019), 44.",
+        "short": "Reyes, *Salt Gardens*, 44.",
+        "bibliography": "Reyes, Ana. *Salt Gardens*. Tern Press, 2019."
+      }
+    ]
+  },
+  {
+    "id": "F05",
+    "group": "book",
+    "rules": ["M5"],
+    "confidence": "LOW",
+    "from": "R8 Part D F05; rules M5 ([from memory, unverified] from the R8 rule register); expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F05",
+      "kind": "book",
+      "title": "Salt Gardens",
+      "edition": "2",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Ana", "family": "Reyes" }],
+      "publisher": "Tern Press",
+      "year": "2019"
+    },
+    "cases": [
+      {
+        "locator": "44",
+        "full": "Ana Reyes, *Salt Gardens*, 2nd ed. (Tern Press, 2019), 44.",
+        "short": "Reyes, *Salt Gardens*, 44.",
+        "bibliography": "Reyes, Ana. *Salt Gardens*. 2nd ed. Tern Press, 2019."
+      }
+    ]
+  },
+  {
+    "id": "F06",
+    "group": "book",
+    "rules": ["M4", "M6"],
+    "confidence": "LOW",
+    "from": "R8 Part D F06; rules M4, M6 ([from memory, unverified] from the R8 rule register); expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F06",
+      "kind": "book",
+      "title": "Salt Gardens",
+      "authors": [],
+      "creators": [
+        { "role": "author", "given": "Ana", "family": "Reyes" },
+        { "role": "editor", "given": "Ola", "family": "Dube" },
+        { "role": "translator", "given": "Kim", "family": "Ross" }
+      ],
+      "publisher": "Tern Press",
+      "year": "2019"
+    },
+    "cases": [
+      {
+        "locator": "44",
+        "full": "Ana Reyes, *Salt Gardens*, ed. Ola Dube, trans. Kim Ross (Tern Press, 2019), 44.",
+        "short": "Reyes, *Salt Gardens*, 44.",
+        "bibliography": "Reyes, Ana. *Salt Gardens*. Edited by Ola Dube. Translated by Kim Ross. Tern Press, 2019."
+      }
+    ]
+  },
+  {
+    "id": "F07",
+    "group": "book",
+    "rules": ["M4"],
+    "confidence": "LOW",
+    "from": "R8 Part D F07; rules M4 ([from memory, unverified] from the R8 rule register); expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F07",
+      "kind": "book",
+      "title": "Salt Gardens",
+      "authors": [],
+      "creators": [
+        { "role": "author", "given": "Ana", "family": "Reyes" },
+        { "role": "translator", "given": "Kim", "family": "Ross" }
+      ],
+      "publisher": "Tern Press",
+      "year": "2019"
+    },
+    "cases": [
+      {
+        "locator": "44",
+        "full": "Ana Reyes, *Salt Gardens*, trans. Kim Ross (Tern Press, 2019), 44.",
+        "short": "Reyes, *Salt Gardens*, 44.",
+        "bibliography": "Reyes, Ana. *Salt Gardens*. Translated by Kim Ross. Tern Press, 2019."
+      }
+    ]
+  },
+  {
+    "id": "F08",
+    "group": "book",
+    "rules": [],
+    "confidence": "MEDIUM",
+    "from": "R8 Part D F08; rules none listed (R8 cites the current code, `:284`, and gives MEDIUM); expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F08",
+      "kind": "book",
+      "title": "Harbor Voices",
+      "authors": [],
+      "creators": [{ "role": "editor", "given": "Ola", "family": "Dube" }],
+      "publisher": "Tern Press",
+      "year": "2019"
+    },
+    "cases": [
+      {
+        "locator": "12",
+        "full": "Ola Dube, ed., *Harbor Voices* (Tern Press, 2019), 12.",
+        "short": "Dube, *Harbor Voices*, 12.",
+        "bibliography": "Dube, Ola, ed. *Harbor Voices*. Tern Press, 2019."
+      }
+    ]
+  },
+  {
+    "id": "F09",
+    "group": "book",
+    "rules": [],
+    "confidence": "MEDIUM",
+    "from": "R8 Part D F09; rules none listed (R8: today passes, MEDIUM); expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F09",
+      "kind": "book",
+      "title": "Salt Gardens",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Ana", "family": "Reyes" }],
+      "publisher": "Tern Press",
+      "year": "2019",
+      "doi": "10.5555/sg.1"
+    },
+    "cases": [
+      {
+        "locator": "44",
+        "full": "Ana Reyes, *Salt Gardens* (Tern Press, 2019), 44, https://doi.org/10.5555/sg.1.",
+        "short": "Reyes, *Salt Gardens*, 44.",
+        "bibliography": "Reyes, Ana. *Salt Gardens*. Tern Press, 2019. https://doi.org/10.5555/sg.1."
+      }
+    ]
+  },
+  {
+    "id": "F10",
+    "group": "book",
+    "rules": [],
+    "confidence": "HIGH",
+    "from": "R8 Part D F10; rules none listed (R8: today passes, citations.test.ts:95-102, HIGH); expected text transcribed, not confirmed by the Chicago manual; the short note is as R8 prints it, without a closing full stop",
+    "verified": false,
+    "source": {
+      "id": "F10",
+      "kind": "book",
+      "title": "Whose Marsh?",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Ana", "family": "Reyes" }],
+      "publisher": "Tern Press",
+      "year": "2019"
+    },
+    "cases": [
+      {
+        "locator": "",
+        "full": "Ana Reyes, *Whose Marsh?* (Tern Press, 2019).",
+        "short": "Reyes, *Whose Marsh?*",
+        "bibliography": "Reyes, Ana. *Whose Marsh?* Tern Press, 2019."
+      }
+    ]
+  },
+  {
+    "id": "F11",
+    "group": "book",
+    "rules": [],
+    "confidence": "HIGH",
+    "from": "R8 Part D F11; rules none listed (R8: today passes, existing fixture, HIGH); expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F11",
+      "kind": "book",
+      "title": "Tide Tables",
+      "authors": [],
+      "creators": [{ "role": "author", "literal": "Harbor Trust", "organization": true }],
+      "publisher": "Tern Press",
+      "year": "2021"
+    },
+    "cases": [
+      {
+        "locator": "",
+        "full": "Harbor Trust, *Tide Tables* (Tern Press, 2021).",
+        "short": "Harbor Trust, *Tide Tables*.",
+        "bibliography": "Harbor Trust. *Tide Tables*. Tern Press, 2021."
+      }
+    ]
+  },
+  {
+    "id": "F12",
+    "group": "book",
+    "rules": [],
+    "confidence": "HIGH",
+    "from": "R8 Part D F12; rules none listed (R8: today passes, citations.test.ts:135-139, HIGH); expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F12",
+      "kind": "book",
+      "title": "Plain Notes",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Jon Q.", "family": "Park", "suffix": "Jr." }],
+      "publisher": "Tern Press",
+      "year": "2017"
+    },
+    "cases": [
+      {
+        "locator": "3",
+        "full": "Jon Q. Park Jr., *Plain Notes* (Tern Press, 2017), 3.",
+        "short": "Park, *Plain Notes*, 3.",
+        "bibliography": "Park, Jon Q., Jr. *Plain Notes*. Tern Press, 2017."
+      }
+    ]
+  },
+  {
+    "id": "F13",
+    "group": "book",
+    "rules": [],
+    "confidence": "MEDIUM",
+    "from": "R8 Part D F13; rules none listed (R8: today passes, MY34e, MEDIUM); legacy author goes in authors, creators empty; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F13",
+      "kind": "book",
+      "title": "Salt Gardens",
+      "authors": ["Ana Reyes"],
+      "creators": []
+    },
+    "cases": [
+      {
+        "locator": "44",
+        "full": "Ana Reyes, *Salt Gardens*, 44.",
+        "short": "Reyes, *Salt Gardens*, 44.",
+        "bibliography": "Reyes, Ana. *Salt Gardens*."
+      }
+    ]
+  },
+  {
+    "id": "F14",
+    "group": "book",
+    "rules": ["M16"],
+    "confidence": "LOW",
+    "from": "R8 Part D F14; rules M16 ([from memory, unverified] from the R8 rule register); expected text transcribed, not confirmed by the Chicago manual; regression trap for the n.d. bug; the bibliography cell is as R8 prints it, without a closing full stop",
+    "verified": false,
+    "source": {
+      "id": "F14",
+      "kind": "book",
+      "title": "Salt Gardens",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Ana", "family": "Reyes" }],
+      "publisher": "Tern Press"
+    },
+    "cases": [
+      {
+        "locator": "44",
+        "full": "Ana Reyes, *Salt Gardens* (Tern Press, n.d.), 44.",
+        "short": "Reyes, *Salt Gardens*, 44.",
+        "bibliography": "Reyes, Ana. *Salt Gardens*. Tern Press, n.d."
+      }
+    ]
+  }
+]

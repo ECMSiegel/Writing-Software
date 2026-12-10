@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openSettings } from "./helpers/settings";
 
 async function newProject(page: Page, text: string) {
   await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
@@ -204,4 +205,129 @@ test("FP13d: a sidebar delete after Replace all is undone first, then the replac
   await page.keyboard.press("ControlOrMeta+z");
   await expect(editor).toContainText("The cat sat. The cat ran.");
   await expect(rows.filter({ hasText: "Other" })).toHaveCount(1);
+});
+
+// ED-3: a click on a bar button must not strand Escape, and Replace puts the cursor in "Replace with".
+const findBox = (page: Page) => page.getByRole("textbox", { name: "Find", exact: true });
+const blurPage = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+
+test("Escape closes the bar after clicking the Replace toggle with focus lost", async ({ page }) => {
+  const editor = await newProject(page, "one two one");
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.getByRole("button", { name: "Replace", exact: true }).click();
+  await blurPage(page);
+  await page.keyboard.press("Escape");
+  await expect(findBox(page)).toHaveCount(0);
+  await expect(editor).toBeFocused();
+});
+
+test("Escape closes the bar after clicking Match case with focus lost", async ({ page }) => {
+  const editor = await newProject(page, "one two one");
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.getByRole("button", { name: /match case/i }).click();
+  await blurPage(page);
+  await page.keyboard.press("Escape");
+  await expect(findBox(page)).toHaveCount(0);
+});
+
+test("Escape closes the bar after clicking the text and then Whole word", async ({ page }) => {
+  const editor = await newProject(page, "one two one");
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+f");
+  await editor.click();
+  await page.getByRole("button", { name: "Whole word", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(findBox(page)).toHaveCount(0);
+});
+
+test("opening Replace with the mouse puts the cursor in Replace with", async ({ page }) => {
+  const editor = await newProject(page, "one two one");
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.getByRole("button", { name: "Replace", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Replace with" })).toBeFocused();
+});
+
+test("Escape with Settings open closes Settings and leaves the bar", async ({ page }) => {
+  const editor = await newProject(page, "one two one");
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+f");
+  await openSettings(page);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
+  await expect(findBox(page)).toHaveCount(1);
+});
+
+// ED-3 repair: Escape from anywhere else is left to that place's own handler first.
+async function addSection(page: Page, title: string, text: string) {
+  await page.getByRole("button", { name: "New section", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill(title);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("textbox", { name: "Writing editor" }).fill(text);
+}
+
+test("Escape in an open toolbar dropdown closes the dropdown and leaves the bar", async ({ page }) => {
+  const editor = await newProject(page, "one two one");
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+f");
+  await expect(findBox(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "Font family", exact: true }).click();
+  await expect(page.getByRole("listbox", { name: "Font family" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("listbox", { name: "Font family" })).toHaveCount(0);
+  await expect(findBox(page)).toHaveCount(1);
+});
+
+test("split view: Escape typed in the other pane leaves this pane's bar open and focus where it was", async ({ page }) => {
+  await newProject(page, "Left words.");
+  await addSection(page, "Right", "Right evidence.");
+  await page.locator(".sidebar .entry-main").filter({ hasText: /^Opening/ }).click();
+  await page.locator(".sidebar .entry-main").filter({ hasText: /^Right/ }).click({ modifiers: ["ControlOrMeta"] });
+  const left = page.locator('.split-pane[data-side="left"]');
+  const rightEd = page.locator('.split-pane[data-side="right"]').getByRole("textbox", { name: "Writing editor" });
+  await left.getByRole("textbox", { name: "Writing editor" }).click();
+  await page.keyboard.press("ControlOrMeta+f");
+  await expect(left.getByRole("textbox", { name: "Find", exact: true })).toHaveCount(1);
+  await rightEd.click();
+  await page.keyboard.press("Escape");
+  await expect(left.getByRole("textbox", { name: "Find", exact: true })).toHaveCount(1);
+  await expect(rightEd).toBeFocused();
+});
+
+test("Escape in the sidebar with two rows picked clears the picks and leaves the bar", async ({ page }) => {
+  const editor = await newProject(page, "one two one");
+  await addSection(page, "Second", "Second words.");
+  const opening = page.locator('[data-group="manuscript"] .entry-row').filter({ hasText: "Opening" }).locator(".entry-main");
+  const second = page.locator('[data-group="manuscript"] .entry-row').filter({ hasText: "Second" }).locator(".entry-main");
+  await opening.click();
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+f");
+  await expect(findBox(page)).toHaveCount(1);
+  await opening.click();
+  await second.click({ modifiers: ["Shift"] });
+  await expect(opening).toHaveAttribute("aria-selected", "true");
+  await expect(second).toHaveAttribute("aria-selected", "true");
+  await expect(findBox(page)).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(opening).toHaveAttribute("aria-selected", "false");
+  await expect(second).toHaveAttribute("aria-selected", "false");
+  await expect(findBox(page)).toHaveCount(1);
+});
+
+// ED-3b: with a dialog open and focus fallen to the page, Escape is the dialog's, not the bar's.
+test("Escape with a dialog open and focus on the page closes the dialog and leaves the bar", async ({ page }) => {
+  const editor = await newProject(page, "one two one");
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+f");
+  await expect(findBox(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "New section", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New section" });
+  await expect(dialog).toBeVisible();
+  await page.locator(".modal-backdrop").click({ position: { x: 4, y: 4 } });
+  await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(findBox(page)).toHaveCount(1);
 });

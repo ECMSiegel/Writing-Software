@@ -13,6 +13,7 @@ import { createEndnoteBlocks } from "../document/notes";
 import { tocEntries } from "../document/toc";
 import type { PdfFontFamily } from "../fonts";
 import { defaultFontSource, type ExportFontSource } from "../fontSource";
+import { projectLayout } from "../../layoutTraits";
 import { pageFooter, pageLabel, pageNumberingOf, romanNumeral } from "../pageLabel";
 import { frontMatterBlockCount } from "../frontMatter";
 import { loadFonts, pdfTypefaceVerdict, withDocumentFont, type PdfFontBytes } from "./fonts";
@@ -32,6 +33,7 @@ export async function exportPdf(
   assets: Map<AssetId, PendingAsset> = new Map(),
   fontSource: ExportFontSource = defaultFontSource(),
 ): Promise<Blob> {
+  const layout = projectLayout(project);
   const d = documentBlocks(project, assets),
     s = d.settings,
     // Endnotes go after the body under a Notes heading; footnotes stay at each page's foot.
@@ -151,8 +153,8 @@ export async function exportPdf(
     }
     if (entries.length && tocEntries([b]).length) headLines.push(made[0] as Line);
     lines.push(...made);
-    if (b.kind === "pageBreak" && project.templateId === "chicago" && !insertAt) insertAt = lines.length;
-    if (i === 0 && project.templateId !== "chicago" && project.title.trim()) insertAt = lines.length;
+    if (b.kind === "pageBreak" && layout.titlePage && !insertAt) insertAt = lines.length;
+    if (i === 0 && !layout.titlePage && project.title.trim()) insertAt = lines.length;
   });
   if (d.bibliography.length) {
     lines.push("break", ...wrap(segment({ text: "Bibliography", bold: true })));
@@ -197,7 +199,7 @@ export async function exportPdf(
     const label = (page: number, laidOut: { lines: Line[] }[]) => {
       const front = frontPagesIn(laidOut);
       if (front) return page < front ? romanNumeral(page + 1) : String(page - front + 1);
-      return project.templateId === "chicago" ? (page ? String(page) : "") : String(page + 1);
+      return layout.titlePageUnnumbered ? (page ? String(page) : "") : String(page + 1);
     };
     const place = (numbers: string[]) =>
       paginate(
@@ -259,8 +261,8 @@ export async function exportPdf(
       y -= line.height;
     }
     if (p.notes.length) drawNotes(page, p.notes);
-    const pageText = pageLabel(s, project.templateId, index, { style: numbering.style, frontPages, total: pages.length });
-    const footerText = pageFooter(s, project.templateId, index, numbering.footerText);
+    const pageText = pageLabel(s, layout, index, { style: numbering.style, frontPages, total: pages.length });
+    const footerText = pageFooter(s, layout, index, numbering.footerText);
     if (footerText !== null)
       drawFooterText(page, footerText, s, paperWidth, {
         top: topMargin,

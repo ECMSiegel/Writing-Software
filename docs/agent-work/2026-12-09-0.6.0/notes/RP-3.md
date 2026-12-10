@@ -1,0 +1,49 @@
+# RP-3 notes (T622, wk-RP-3)
+CLAIMED, not VERIFIED. Chromium only; not seen in the Mac app's WebKit.
+
+## What changed
+A bulleted or numbered list that reaches a page bottom now breaks between two items, the way Word does it. The break is a `div.page-spacer` inside the `ul`/`ol` (a sibling of the `li`); nothing is added to the document. An item stays whole (RP-4 splits inside items); a list item with a nested list is one unit.
+
+- `src/editor/pageUnitsList.ts`: the real `collectList`; `listSwitch.items = true` (card step 5). For a `bulletList`/`orderedList` with the switch on it descends, and each `listItem` is a unit (depth 1; the first item of a list has `pos` = the list's own position, so a break before item 1 is an ordinary top-level spacer before the list).
+- `src/editor/pageUnits.ts` (D3, in `measureUnits`): now in four steps. (1) the walk only LISTS the units (no layout read); (2) with every spacer still showing, for each block spacer that sits directly above a unit: the unit below it (when nested) gets `mt` = distance from the spacer's bottom to its top, and the unit above it (when nested) gets `mb` = distance from its bottom to the spacer's top (unzoomed px); (3) every element carrying `data-measure-hide` (the nested spacers) is set to `display:none`; (4) the units are measured as before, `spacer` is false for a unit behind a hidden spacer. Top-level units keep computed margins and today's behaviour; a document with no nested spacer pays nothing new.
+- `src/editor/pagination.ts` (`measure`, `computeBoundaries`): `measure` now calls `restore()` in a `finally` AFTER planning and the line search (paragraph line boxes are read lazily, so the nested spacers must stay hidden until then); `computeBoundaries` also saves and restores `scrollTop` when a `[data-measure-hide]` element exists (it did so only for stale inline spacers); a boundary is marked `nested: true` when its position resolves inside another node (depth > 0).
+- Tests: `tests/rp-lists.spec.ts` (new, 11 tests), `src/editor/pageUnitsList.test.ts` (new, 6), `src/editor/pageUnits.test.ts` (edited, see below).
+
+## Card vs code (Decision 9) -- differences, none stops a step
+1. `measureUnits` returns one more field, `restore: () => void`, that callers MUST call in a `finally` after planning (card says it hides and shows inside `measureUnits`; that cannot work because the glyph/line functions run later, in `planPages` and the line search). RP-5, RP-7, RP-9, RP-11 and RP-14 call `measureUnits` / read its result: they need to know. Coordinator told by message.
+2. `nested` on a boundary comes from the position's depth in the document (`doc.resolve(pos).depth > 0`), not from the unit's `depth` as step 3 says: the first item's unit has depth 1 but its break is the top-level spacer before the list, which the card also says is ordinary and not nested.
+3. D3 reads `mb` for the nested unit above a spacer even when the unit BELOW is top-level (a paragraph or heading after a list): the last item carries the list's own bottom margin (16 px, `ul` default). Found by an advisor review; it failed (page start 16 px off, case (k) below) before the fix and passes after. It is still a measured distance, not a margin-collapse rule.
+4. Card (c) says call `paginate` directly. `paginate` is not reachable from a spec that imports nothing from `src`, so (c) types a character and deletes it (the plugin measures again) and checks the drawn breaks are identical.
+5. Card (h) says "300 lists of 8"; the spec uses 240 lists of 8 (more than 40 page breaks; the card's own "60 page" wording). `pageStartsOk` worst values and zoom are below.
+6. `src/editor/pageUnits.test.ts` (RP-2's file) had to be edited (Decision 7: the task owns the tests it breaks): its `beforeEach` now sets `listSwitch.items = false` (those tests look at the walker with a list as one unit), `afterEach` sets it back to true, and the "has all switches off" test keeps its meaning. Path added to the task (`files add`).
+7. RP-2's note says the doc "stub collector returns true" check did not fail; not mine.
+8. The card says (a) "fails now because the list never splits": it did (see below).
+
+## Fail-first
+- `tests/rp-lists.spec.ts` (a) on the untouched tree (build made before any source edit): `Error: expect(received).toBeGreaterThanOrEqual(expected)  Expected: >= 1  Received: 0` (nested spacers), `1 failed` (log `v6/RP-3-logs/failfirst.log`).
+- `pageUnitsList.test.ts`: written before the collector; with the stub: `Tests 2 failed | 2 passed` ("makes one unit per list item", "keeps an item with a nested list as one unit": `expected [] to have a length of 5`). The "hides the spacer" test fails when the hiding line is commented out: `expected undefined to be 'none'`, `1 failed | 5 passed`; restored.
+- Case (k) (block after a list) with the `mb` read for a top-level block below switched off (doctored build, restored right after): `Error: paragraph after a list, 31 empty lines: worst 16 ... Expected: true Received: false` (`v6/RP-3-logs/k-fail.log`). With the fix: passes for a paragraph (31 empty lines) and a heading (29), `ul` margin-bottom 16 px.
+
+## Checks (final tree, one slot run, workers=1, load average about 8: log `v6/RP-3-logs/final.log`, `final.json`)
+- TSC `npx tsc -b`: no output.
+- PAGEUNIT: the five existing unit files + `pageSpacers.test.ts`, `pageUnits.test.ts`, `pageUnitsList.test.ts`, BUDGET and GUARDS files: 12 files, 103 tests passed (`npm test -- ...`). Existing five files unchanged: 48 tests as in RP-1's baseline.
+- E2E (one run, 39 passed, 0 failed, 0 skipped): `tests/rp-lists.spec.ts` 11, `tests/rp-units.spec.ts` 2 (snapshot unchanged), PAGESPEC (`pages` 6, `pages-gap` 10, `pages-zoom` 1, `fb-paged-read` 2, `hs8-page-numbers` 1 = 20, equal to RP-1's baseline), `tests/performance.spec.ts` 6. `performance.spec.ts` page view 90-page section: start median 14.5 / p95 20.4 ms, middle 15.1 / 21.6 (budget 25 / 50).
+- Case (h) (240 lists of 8, 200 keystrokes at the start and the middle): final run median 19.1 / p95 22.0 (start), 20.8 / 22.8 (middle). IT IS LOAD-SENSITIVE: five earlier runs under load averages of 14 to 80: failed p95 58.4 (load 83), then (load 14) start median 22.5 p95 63.1 / middle 22.9 / 34.5 (failed), then two runs of the same code: run 1 start 28.3 / 105.6 and middle 24.0 / 53.9 (failed), run 2 passed with 20.0 / 29.6 and 22.0 / 24.5. A control build with `listSwitch.items = false` (lists whole, as before RP-3) on the same document: run 1 24.0 / 89.9 and 25.2 / 69.8 (failed), run 2 passed 20.8 / 29.3 and 22.3 / 25.1. So with the switch off the same document shows the same load-driven spread; I read the p95 failures as machine load, not the change. The honest line: passes on a quiet machine, flaky above load 10.
+- (b) `pageStartsOk` (every spacer's next element within 1 px of its page's text top), at the 1240 px viewport: toolbar 100 (paper zoom 1): worst 0; 50 (0.5): 0; 75 (0.75): 0; 125 (paper zoom 1.13971, fit-scaled): 0; 150 (1.1299): 0. Note the fit zoom here is 1.14, not the 1.1495 the card names (the pane width differs). Case (j): a list whose first item starts a page, and a break between items 1 and 2: both found by scanning 22 to 36 empty lines before the list; `pageStartsOk` held at each.
+- Case (f) Right Arrow from the last character of an item above the break lands on the first character of the next item (not in the spacer), Left Arrow back; (g) a click in the gap just above the spacer's `data-split` puts the caret at the end of the upper item, just below at the start of the lower item; (e) SAME-DOC (a) to (e) passed (the saved entry contains the typed "Itxem" so it is not a vacuous equality); (d) one `ol`, 40 `li`, no `start` attribute, the browser counts on (see screenshots).
+- BUDGET and GUARDS passed (inside the 103).
+- `git diff --stat`: `staticPagination.ts`, `PagedSheet.tsx`, `Writer.tsx` untouched. No file outside the registered paths changed. `pagination.ts` is now 488 lines.
+
+## Screenshots (light and dark; copied to a folder Playwright does not empty)
+`node_modules/.cache/personal-word-beta/v6/RP-3-shots/`: `rp3-bullets-light.png`, `rp3-bullets-dark.png` (page 1's last items, the gap, page 2 starting at item 26), `rp3-numbers-light.png`, `rp3-numbers-dark.png` (numbering continues 13 to 14 across the break). Originals also in `v6/RP-3/rp-lists-shots-*/` until the next run empties it.
+
+## Mac-only check (for the hand-test sheet)
+- A bullet list and a numbered list that reach the bottom of a page continue on the next page, item by item: the last item on page 1 is whole, the first item of page 2 sits on the page's first text line, numbers keep counting.
+- Arrow Right/Left across the break lands in the neighbouring item; a click in the grey gap goes to the nearest item; typing, undo, copy of a selection over the break behave like page view off.
+- A list item taller than the space left moves whole to the next page (items do not split yet: RP-4).
+- CLAIMED in Chromium only; not seen in the Mac app's WebKit. Under WebKit zoom the rects are read in different units (`reportsUnzoomedRects`): the Mac app is where `mt` / `mb` measured from the spacer at zoom ≠ 100 % must be confirmed.
+
+## Document lines
+- `docs/limitations.md` (FIN): drop any line saying a list is never split across a page in page view; add "A list item is never cut: an item that does not fit the rest of the page moves whole to the next page (items split inside from RP-4). Read and Bibliography still keep a list whole."
+- `docs/architecture.md` (FIN): "A break inside a list is a `div.page-spacer[data-nested]` between two `li`; while the pages are measured every `[data-measure-hide]` element is hidden and shown again by `measureUnits().restore()`, and the margins around a nested spacer are read from the layout (plan D3)."
+- Chicago output lines: none (page view only; no exporter touched).

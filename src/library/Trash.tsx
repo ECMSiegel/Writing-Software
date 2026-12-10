@@ -91,8 +91,8 @@ export function Trash({ onClose }: { onClose: () => void }) {
                 role="listitem"
                 key={item.id}
               >
-                <span className="trash-name trash-item-title" id={asked ? questionId : undefined}>
-                  {asked ? `Send \u201c${item.title}\u201d to the Mac's Trash?` : item.title}
+                <span className="trash-name trash-item-title" title={item.title} id={asked ? questionId : undefined}>
+                  {asked ? "Send to the Mac's Trash?" : item.title}
                 </span>
                 <span className="trash-date trash-item-meta">
                   {item.deletedAt ? new Date(item.deletedAt).toLocaleDateString() : "Not recorded"}

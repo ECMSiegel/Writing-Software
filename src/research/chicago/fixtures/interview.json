@@ -1,0 +1,123 @@
+[
+  {
+    "id": "F42",
+    "group": "interview",
+    "rules": ["S8"],
+    "confidence": "MEDIUM",
+    "from": "R8 Part D F42; rules S8 ([secondary] from the R8 rule register); expected text as today's test (citationFixtures.test.ts:142-157 source, pinned at :209-242), renamed; the short note \"Bell, interview.\" is R8's own cell (the test pins no short note without a locator); expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F42",
+      "kind": "interview",
+      "title": "Listening to the Harbor",
+      "authors": [],
+      "creators": [
+        { "role": "author", "given": "Nora", "family": "Bell" },
+        { "role": "interviewer", "given": "Eli", "family": "Park" }
+      ],
+      "container": "Civic Hour",
+      "publisher": "Public Radio",
+      "publishedDate": "2025-05-06",
+      "medium": "audio",
+      "duration": "37:58",
+      "url": "https://example.org/audio"
+    },
+    "cases": [
+      {
+        "locator": "",
+        "full": "Nora Bell, “Listening to the Harbor,” interview by Eli Park, *Civic Hour*, Public Radio, May 6, 2025, audio, 37:58, https://example.org/audio.",
+        "short": "Bell, interview.",
+        "bibliography": "Bell, Nora. “Listening to the Harbor.” Interview by Eli Park. *Civic Hour*, Public Radio, May 6, 2025. Audio, 37:58. https://example.org/audio."
+      }
+    ]
+  },
+  {
+    "id": "F43",
+    "group": "interview",
+    "rules": ["M8"],
+    "confidence": "LOW",
+    "from": "R8 Part D F43; rules M8 ([from memory, unverified] from the R8 rule register); as F42 with locator \"at 4:12\"; the full note is F42's with the locator inserted, the bibliography is R8's 'same as F42 B'; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F43",
+      "kind": "interview",
+      "title": "Listening to the Harbor",
+      "authors": [],
+      "creators": [
+        { "role": "author", "given": "Nora", "family": "Bell" },
+        { "role": "interviewer", "given": "Eli", "family": "Park" }
+      ],
+      "container": "Civic Hour",
+      "publisher": "Public Radio",
+      "publishedDate": "2025-05-06",
+      "medium": "audio",
+      "duration": "37:58",
+      "url": "https://example.org/audio"
+    },
+    "cases": [
+      {
+        "locator": "at 4:12",
+        "full": "Nora Bell, “Listening to the Harbor,” interview by Eli Park, *Civic Hour*, Public Radio, May 6, 2025, audio, 37:58, at 4:12, https://example.org/audio.",
+        "short": "Bell, interview, at 4:12.",
+        "bibliography": "Bell, Nora. “Listening to the Harbor.” Interview by Eli Park. *Civic Hour*, Public Radio, May 6, 2025. Audio, 37:58. https://example.org/audio."
+      }
+    ]
+  },
+  {
+    "id": "F44",
+    "group": "interview",
+    "rules": ["S8", "S9", "M15"],
+    "confidence": "LOW",
+    "from": "R8 Part D F44; rules S8, S9, M15 ([secondary], [secondary], [from memory, unverified] from the R8 rule register); confidence LOW as R8 gives it; unpublished interview done by the writer: no interviewer creator, so the text says \"interview by author\"; the title is stored but not printed (PLAN-CH-chicago.md Defaults taken, 'Interview title when unpublished', R8 F44), so the stored title is not R8 wording; whether the bibliography entry prints is an R8 owner question (R8 owner Q4; the plan's default prints it); expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F44",
+      "kind": "interview",
+      "title": "Interview with Bela Quist",
+      "authors": [],
+      "creators": [
+        { "role": "author", "given": "Bela", "family": "Quist" }
+      ],
+      "unpublished": true,
+      "eventPlace": "Riverton, OR",
+      "publishedDate": "2025-03-03"
+    },
+    "cases": [
+      {
+        "locator": "",
+        "full": "Bela Quist, interview by author, Riverton, OR, March 3, 2025.",
+        "short": "Quist, interview.",
+        "bibliography": "Quist, Bela. Interview by author. Riverton, OR, March 3, 2025."
+      }
+    ]
+  },
+  {
+    "id": "F45",
+    "group": "interview",
+    "rules": ["S8", "S4"],
+    "confidence": "LOW",
+    "from": "R8 Part D F45; rules S8, S4 ([secondary] from the R8 rule register); confidence LOW as R8 gives the pair; printed in a magazine: periodicalKind magazine; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F45",
+      "kind": "interview",
+      "title": "A Life on Piers",
+      "authors": [],
+      "creators": [
+        { "role": "author", "given": "Nora", "family": "Bell" },
+        { "role": "interviewer", "given": "Eli", "family": "Park" }
+      ],
+      "container": "Tidewater Monthly",
+      "periodicalKind": "magazine",
+      "publishedDate": "2023-02"
+    },
+    "cases": [
+      {
+        "locator": "40",
+        "full": "Nora Bell, “A Life on Piers,” interview by Eli Park, *Tidewater Monthly*, February 2023, 40.",
+        "short": "Bell, “A Life on Piers,” 40.",
+        "bibliography": "Bell, Nora. “A Life on Piers.” Interview by Eli Park. *Tidewater Monthly*, February 2023."
+      }
+    ]
+  }
+]

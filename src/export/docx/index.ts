@@ -11,6 +11,7 @@ import {
   TextRun,
 } from "docx";
 import type { AssetId, PendingAsset } from "../../assets/types";
+import { projectLayout } from "../../layoutTraits";
 import { documentBlocks, type ExportProject } from "../document";
 import { defaultFontSource, type ExportFontSource } from "../fontSource";
 import {
@@ -35,6 +36,7 @@ export async function exportDocx(
   assets: Map<AssetId, PendingAsset> = new Map(),
   fontSource: ExportFontSource = defaultFontSource(),
 ): Promise<Blob> {
+  const layout = projectLayout(project);
   const d = documentBlocks(project, assets),
     s = d.settings;
   const fonts = await embeddedFonts(d.blocks, d.notes, fontSource);
@@ -51,7 +53,7 @@ export async function exportDocx(
   const numbering = pageNumberingOf(project);
   // "of Y": Word's own page count (NUMPAGES) is right with native endnotes, but it counts the roman front pages and
   // Chicago's unnumbered title page too, so those cases keep a bookmark on the last paragraph (PAGEREF).
-  const totalPages = !numbering.frontMatterEnd && project.templateId !== "chicago";
+  const totalPages = !numbering.frontMatterEnd && !layout.titlePageUnnumbered;
   const labelWidth = Math.round((paperPt(project.pageLayout?.paper).width - (exportMargins(s).left + exportMargins(s).right) * 72) * 20);
   const { footer, header } = createPageLabels(s, { ...numbering, totalPages }, labelWidth);
   // Roman front pages read "ii", never "page ii of 6": the PDF does the same.
@@ -96,7 +98,7 @@ export async function exportDocx(
     const children = blocks.map((block) => blockToDocx(block, false));
     if (!contents.length || !first) return children;
     const at =
-      project.templateId === "chicago"
+      layout.titlePage
         ? blocks.findIndex((block) => block.kind === "pageBreak") + 1
         : project.title.trim() ? 1 : 0;
     return [...children.slice(0, at), ...contents, ...children.slice(at)];
@@ -127,7 +129,7 @@ export async function exportDocx(
           : {}),
         titlePage:
           index === 0 &&
-          (project.templateId === "chicago" || !!s.pageFirstDifferent),
+          (layout.titlePageUnnumbered || !!s.pageFirstDifferent),
         // Page numbers start once, in the first Word section; the others carry on.
         page: sectionPage(project, s, { first: index === 0, role }),
         ...(s.notes === "end" && !gathered

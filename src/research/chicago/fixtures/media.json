@@ -1,0 +1,116 @@
+[
+  {
+    "id": "F46",
+    "group": "media",
+    "rules": ["S5"],
+    "confidence": "MEDIUM",
+    "from": "R8 Part D F46; rules S5 ([secondary] from the R8 rule register); expected text as today's test (citationFixtures.test.ts:158-175 source, pinned at :209-242), renamed; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F46",
+      "kind": "media",
+      "title": "Tidal Futures",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Ilan", "family": "Mercer" }],
+      "event": "TED Talk",
+      "eventPlace": "Boston, MA",
+      "eventDate": "2025-04",
+      "medium": "video",
+      "duration": "9 min., 15 sec.",
+      "url": "https://example.org/talk"
+    },
+    "cases": [
+      {
+        "locator": "",
+        "full": "Ilan Mercer, “Tidal Futures,” TED Talk, Boston, MA, April 2025, 9 min., 15 sec., https://example.org/talk.",
+        "short": "Mercer, “Tidal Futures.”",
+        "bibliography": "Mercer, Ilan. “Tidal Futures.” TED Talk, Boston, MA, April 2025. Video, 9 min., 15 sec. https://example.org/talk."
+      }
+    ]
+  },
+  {
+    "id": "F47",
+    "group": "media",
+    "rules": ["M8"],
+    "confidence": "LOW",
+    "from": "R8 Part D F47; rules M8 ([from memory, unverified] from the R8 rule register); as F46 with locator \"at 6:09\"; the full note is F46's with the locator inserted, the bibliography is R8's 'same as F46 B'; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F47",
+      "kind": "media",
+      "title": "Tidal Futures",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Ilan", "family": "Mercer" }],
+      "event": "TED Talk",
+      "eventPlace": "Boston, MA",
+      "eventDate": "2025-04",
+      "medium": "video",
+      "duration": "9 min., 15 sec.",
+      "url": "https://example.org/talk"
+    },
+    "cases": [
+      {
+        "locator": "at 6:09",
+        "full": "Ilan Mercer, “Tidal Futures,” TED Talk, Boston, MA, April 2025, 9 min., 15 sec., at 6:09, https://example.org/talk.",
+        "short": "Mercer, “Tidal Futures,” at 6:09.",
+        "bibliography": "Mercer, Ilan. “Tidal Futures.” TED Talk, Boston, MA, April 2025. Video, 9 min., 15 sec. https://example.org/talk."
+      }
+    ]
+  },
+  {
+    "id": "F48",
+    "group": "media",
+    "rules": ["S6"],
+    "confidence": "MEDIUM",
+    "from": "R8 Part D F48; rules S6 ([secondary] from the R8 rule register); film: the platform is in container and the company in publisher; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F48",
+      "kind": "media",
+      "title": "Night Ferry",
+      "authors": [],
+      "creators": [{ "role": "director", "given": "Dana", "family": "Whitcomb" }],
+      "publisher": "Harbor Films",
+      "year": "2018",
+      "container": "Reel Archive",
+      "medium": "film"
+    },
+    "cases": [
+      {
+        "locator": "",
+        "full": "Dana Whitcomb, dir., *Night Ferry* (Harbor Films, 2018), Reel Archive.",
+        "short": "Whitcomb, *Night Ferry*.",
+        "bibliography": "Whitcomb, Dana, dir. *Night Ferry*. Harbor Films, 2018. Reel Archive."
+      }
+    ]
+  },
+  {
+    "id": "F49",
+    "group": "media",
+    "rules": ["S7"],
+    "confidence": "MEDIUM",
+    "from": "R8 Part D F49; rules S7 ([secondary] from the R8 rule register); podcast: show in container, episode title in title, host is a creator with role host, release date in publishedDate; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F49",
+      "kind": "media",
+      "title": "Soil You Can Trust",
+      "authors": [],
+      "creators": [{ "role": "host", "given": "Tessa", "family": "Lindgren" }],
+      "container": "The Dirt Hour",
+      "season": "2",
+      "episode": "41",
+      "publishedDate": "2020-02-03",
+      "medium": "podcast",
+      "url": "https://example.org/dirt41"
+    },
+    "cases": [
+      {
+        "locator": "",
+        "full": "Tessa Lindgren, host, *The Dirt Hour*, podcast, season 2, episode 41, “Soil You Can Trust,” February 3, 2020, https://example.org/dirt41.",
+        "short": "Lindgren, “Soil You Can Trust.”",
+        "bibliography": "Lindgren, Tessa, host. *The Dirt Hour*. Podcast. Season 2, episode 41, “Soil You Can Trust.” February 3, 2020. https://example.org/dirt41."
+      }
+    ]
+  }
+]

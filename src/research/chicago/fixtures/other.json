@@ -1,0 +1,53 @@
+[
+  {
+    "id": "F50",
+    "group": "other",
+    "rules": ["M14"],
+    "confidence": "LOW",
+    "from": "R8 Part D F50; rules M14 ([from memory, unverified] from the R8 rule register; R8's own suggestion as the fallback); expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F50",
+      "kind": "other",
+      "title": "Notes on Tidal Charts",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Rita", "family": "Voss" }],
+      "publisher": "Harbor Archive",
+      "year": "1998"
+    },
+    "cases": [
+      {
+        "locator": "4",
+        "full": "Rita Voss, *Notes on Tidal Charts* (Harbor Archive, 1998), 4.",
+        "short": "Voss, *Notes on Tidal Charts*, 4.",
+        "bibliography": "Voss, Rita. *Notes on Tidal Charts*. Harbor Archive, 1998."
+      }
+    ]
+  },
+  {
+    "id": "F51",
+    "group": "other",
+    "rules": ["M14", "O9"],
+    "confidence": "LOW",
+    "from": "R8 Part D F51; rules M14, O9 ([from memory, unverified], [official] from the R8 rule register); confidence LOW as R8 gives the pair; O9 says such a work is usually left out of the bibliography, but the app lists all in-scope sources (R8 owner question 4), so the bibliography cell is transcribed as R8 gives it; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F51",
+      "kind": "other",
+      "title": "Notes on Tidal Charts",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Rita", "family": "Voss" }],
+      "genre": "unpublished manuscript",
+      "archive": "Harbor Archive",
+      "year": "1998"
+    },
+    "cases": [
+      {
+        "locator": "",
+        "full": "Rita Voss, “Notes on Tidal Charts,” unpublished manuscript, 1998, Harbor Archive.",
+        "short": "Voss, “Notes on Tidal Charts.”",
+        "bibliography": "Voss, Rita. “Notes on Tidal Charts.” Unpublished manuscript, 1998. Harbor Archive."
+      }
+    ]
+  }
+]

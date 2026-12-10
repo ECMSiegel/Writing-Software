@@ -47,6 +47,19 @@ describe("find plugin state", () => {
     expect(getFind(e).matches).toHaveLength(1);
   });
 
+  it("finds the plain-I word when the same paragraph holds a dotted capital I", () => {
+    const e = make(doc(p(t("\u0130stanbul and Istanbul"))));
+    setFind(e, { query: "istanbul" });
+    expect(getFind(e).matches).toHaveLength(1);
+    expect(e.state.doc.textBetween(getFind(e).matches[0].from, getFind(e).matches[0].to)).toBe("Istanbul");
+  });
+
+  it("whole word on a query that starts with punctuation follows the bar's rule", () => {
+    const e = make(doc(p(t("a-foo b"))));
+    setFind(e, { query: "-foo", wholeWord: true });
+    expect(getFind(e).matches).toHaveLength(1);
+  });
+
   it("steps forward and back around the ends and selects the match", () => {
     const e = make(doc(p(t("x one x two x"))));
     setFind(e, { query: "x" });

@@ -37,6 +37,21 @@ describe("findRanges", () => {
   });
 });
 
+describe("find and replace agree with the bar", () => {
+  it("replaces in a paragraph that holds a dotted capital I, and every match beside it", () => {
+    const content = doc(para(txt("\u0130stanbul and Istanbul and istanbul")));
+    const out = replaceInContent(content, "istanbul", "Rome", plain);
+    expect(out.count).toBe(2);
+    expect(out.content.content?.[0].content).toEqual([txt("\u0130stanbul and Rome and Rome")]);
+  });
+
+  it("whole word with a punctuation-edged query uses the bar's rule", () => {
+    const content = doc(para(txt("a-foo b")));
+    const out = replaceInContent(content, "-foo", "-bar", { caseSensitive: false, wholeWord: true });
+    expect(out.count).toBe(1);
+  });
+});
+
 describe("replaceInContent", () => {
   it("replaces in every paragraph and keeps the marks of the matched text", () => {
     const content = doc(

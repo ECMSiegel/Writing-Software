@@ -12,6 +12,7 @@ import {
 import { Image } from "./media";
 import { tableExtensions } from "./tables";
 import { PageBreakKeys } from "./pageBreakKeys";
+import { DocumentEnds } from "./documentEnds";
 /**
  * Select-all must always take effect. When state is already an AllSelection and
  * a click has since moved the DOM caret (its selectionchange not yet read),
@@ -100,6 +101,7 @@ export function documentExtensions(opts?: { smart?: boolean }) {
   return [
     StarterKit.configure({ link: { openOnClick: false } }),
     PageBreakKeys,
+    DocumentEnds,
     SelectAllSync,
     NodeSelectionCaretKeys,
     ...(smart ? [Typography] : []),

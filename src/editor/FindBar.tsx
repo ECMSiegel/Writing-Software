@@ -10,6 +10,7 @@ import "./find.css";
 export function FindBar({ editor }: { editor: Editor }) {
   const [, render] = useState(0);
   const queryRef = useRef<HTMLInputElement>(null);
+  const replaceRef = useRef<HTMLInputElement>(null);
   const find = getFind(editor);
   useEffect(() => {
     const update = () => render((n) => n + 1);
@@ -19,6 +20,44 @@ export function FindBar({ editor }: { editor: Editor }) {
   useEffect(() => {
     if (find.open) { queryRef.current?.focus(); queryRef.current?.select(); }
   }, [find.open, find.nonce]);
+  useEffect(() => {
+    if (find.open && find.replace) replaceRef.current?.focus();
+  }, [find.open, find.replace]);
+  useEffect(() => {
+    if (!find.open) return;
+    const closeOn = (event: KeyboardEvent) => {
+      event.preventDefault();
+      closeFind(editor);
+      editor.view.focus();
+    };
+    const isLost = (target: Element | null) => target === document.body || target === document.documentElement;
+    // Focus fell out of an open dialog (a click on its backdrop): that Escape is the dialog's.
+    const dialogOwns = (target: Element | null) => isLost(target) && !!document.querySelector('[role="dialog"][aria-modal="true"]');
+    // Capture phase, only for this bar's own editor or lost focus: prosemirror-view marks
+    // every Escape in the editor as handled (preventDefault) before a bubble listener sees it.
+    const onCapture = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const target = event.target as Element | null;
+      if (!isLost(target) && !(target && editor.view.dom.contains(target))) return;
+      if (dialogOwns(target)) return;
+      if (target?.closest?.('[role="dialog"], [role="menu"], .find-bar, input, textarea, select')) return;
+      closeOn(event);
+    };
+    // Bubble phase for every other target, after its own Escape handler had its turn.
+    const onBubble = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const target = event.target as Element | null;
+      if (dialogOwns(target)) return;
+      if (target?.closest?.('[role="dialog"], [role="menu"], [role="listbox"], .find-bar, .ProseMirror, input, textarea, select')) return;
+      closeOn(event);
+    };
+    document.addEventListener("keydown", onCapture, true);
+    document.addEventListener("keydown", onBubble);
+    return () => {
+      document.removeEventListener("keydown", onCapture, true);
+      document.removeEventListener("keydown", onBubble);
+    };
+  }, [editor, find.open]);
   if (!find.open) return null;
 
   const close = () => { closeFind(editor); editor.view.focus(); };
@@ -26,7 +65,7 @@ export function FindBar({ editor }: { editor: Editor }) {
   const label = (id: string) => getAction(id)?.label ?? "";
   const icon = (id: string, Icon: typeof X, extra: { pressed?: boolean; disabled?: boolean } = {}) => (
     <button type="button" className="toolbar-icon icon-grow" title={label(id)} aria-label={label(id)} aria-pressed={extra.pressed} disabled={extra.disabled}
-      onClick={() => runAction(id, ctx)}><Icon size={16} aria-hidden="true" /></button>
+      onMouseDown={(e) => e.preventDefault()} onClick={() => runAction(id, ctx)}><Icon size={16} aria-hidden="true" /></button>
   );
   const none = find.matches.length === 0;
   const count = find.query === "" ? "" : find.matches.length === 0 ? "No matches" : `${find.current + 1} of ${find.matches.length}`;
@@ -62,6 +101,7 @@ export function FindBar({ editor }: { editor: Editor }) {
       {find.replace && (
         <div className="bar bar-compact bar-main">
           <input
+            ref={replaceRef}
             type="text"
             className="toolbar-input find-input"
             aria-label="Replace with"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { entry, newProject, validateProject } from "./model";
-import { goalStatus, manuscriptWords, goalDate, goalBaselineKey } from "./goals";
+import { goalStatus, manuscriptWords, goalDate, goalBaselineKey, chooseBaseline } from "./goals";
 
 function project() {
   const p = newProject("Goals");
@@ -72,4 +72,48 @@ it("validates opt-in goal enums without losing old project defaults", () => {
   expect(()=>validateProject({...p,goals:{scope:"manuscript-and-fragments",dayMode:"utc"}})).not.toThrow();
   expect(()=>validateProject({...p,goals:{scope:"everything"} as any})).toThrow(/scope/i);
   expect(()=>validateProject({...p,goals:{dayMode:"solar"} as any})).toThrow(/day mode/i);
+});
+
+describe("chooseBaseline", () => {
+  const base = {
+    saved: { date: "2026-10-18", words: 40, timeZone: "America/New_York" },
+    projectId: "p1", context: "a", previous: { projectId: "p1", context: "a" },
+    dayMode: "local" as const, zone: "America/New_York", day: "2026-10-18", currentWords: 100,
+  };
+  const fresh = { date: "2026-10-18", words: 100 };
+  it("keeps the saved words when saved today and the profile is unchanged", () => {
+    expect(chooseBaseline(base)).toEqual({ date: "2026-10-18", words: 40 });
+  });
+  it("starts fresh when saved on another day", () => {
+    expect(chooseBaseline({ ...base, saved: { ...base.saved, date: "2026-10-17" } })).toEqual(fresh);
+  });
+  it("starts fresh when nothing was saved", () => {
+    expect(chooseBaseline({ ...base, saved: null })).toEqual(fresh);
+    expect(chooseBaseline({ ...base, saved: undefined })).toEqual(fresh);
+  });
+  it("resets when the context changes inside the same project", () => {
+    expect(chooseBaseline({ ...base, context: "b" })).toEqual(fresh);
+  });
+  it("keeps when the context differs but the previous project was another one", () => {
+    expect(chooseBaseline({ ...base, context: "b", previous: { projectId: "p0", context: "a" } })).toEqual({ date: "2026-10-18", words: 40 });
+  });
+  it("a null previous never counts as a changed profile", () => {
+    expect(chooseBaseline({ ...base, previous: null })).toEqual({ date: "2026-10-18", words: 40 });
+  });
+  it("resets for a different zone in local mode", () => {
+    expect(chooseBaseline({ ...base, zone: "Asia/Tokyo" })).toEqual(fresh);
+  });
+  it("keeps when the saved zone is missing", () => {
+    expect(chooseBaseline({ ...base, saved: { date: "2026-10-18", words: 40 }, zone: "Asia/Tokyo" })).toEqual({ date: "2026-10-18", words: 40 });
+  });
+  it("ignores a differing zone in utc mode", () => {
+    expect(chooseBaseline({ ...base, dayMode: "utc", zone: "Asia/Tokyo" })).toEqual({ date: "2026-10-18", words: 40 });
+  });
+  it("resets for negative, fractional or non-number words", () => {
+    for (const words of [-1, 1.5, NaN, "40" as unknown as number])
+      expect(chooseBaseline({ ...base, saved: { ...base.saved, words } })).toEqual(fresh);
+  });
+  it("keeps a saved zero", () => {
+    expect(chooseBaseline({ ...base, saved: { ...base.saved, words: 0 } })).toEqual({ date: "2026-10-18", words: 0 });
+  });
 });

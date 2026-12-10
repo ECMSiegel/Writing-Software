@@ -6,11 +6,17 @@ import type { AppContext } from "../actions/context";
 export type UndoEntry = { label: string; before: Project; after: number; at: number };
 
 // Passed to mutate for an undo restore: the change is taken as it is (no comment remapping).
+// A change that was undone and can come back. `project` is the project as it stood just before the
+// undo; `expect` is the revision the project must be at for Redo to be safe, so a redo can never
+// put an old project back over writing done since.
+export type RedoEntry = { label: string; project: Project; expect: number; at: number };
+
 export type RestoreOptions = { label?: string; undo?: boolean; restore?: boolean };
 
 const LIMIT = 20;
 const FOLD_MS = 1000;
 const entries: UndoEntry[] = [];
+const redoEntries: RedoEntry[] = [];
 const editorAt = new Map<string, number>();
 // contentChanged: some section's text differs between the project before and after the undo, so
 // every open editor (both split panes) must reload from the restored project.
@@ -30,12 +36,19 @@ export function lastEditorTransactionAt(entryId?: string | null): number {
   return entryId ? editorAt.get(entryId) ?? 0 : 0;
 }
 
+export function clearRedo(): void {
+  redoEntries.length = 0;
+}
+
 export function clearUndo(): void {
   entries.length = 0;
+  clearRedo();
   editorAt.clear();
 }
 
 export function pushUndo(entry: UndoEntry): void {
+  // Any new undoable change ends redo.
+  clearRedo();
   const previous = entries.at(-1);
   if (
     previous &&
@@ -62,39 +75,30 @@ export function canUndo(projectId?: string, revision?: number): boolean {
   return !!last && !!projectId && last.before.id === projectId && (revision === undefined || last.after === revision);
 }
 
-export function undoLast(ctx: AppContext): boolean {
-  const entry = entries.at(-1);
-  if (!entry) return false;
-  if (!ctx.project || ctx.project.id !== entry.before.id || ctx.project.revision !== entry.after) {
-    clearUndo();
-    return false;
-  }
+// Puts `target` back as the project (an undo or a redo), moves the open editor onto its text and
+// tells the listeners. `onRestored` runs right after mutate, before the editor and the listeners.
+function restoreProject(ctx: AppContext, target: Project, onRestored?: (restoredRevision: number) => void): number {
+  const current = ctx.project!;
   const currentEntry = ctx.activeEntryId
-    ? ctx.project.entries.find((candidate) => candidate.id === ctx.activeEntryId)
+    ? current.entries.find((candidate) => candidate.id === ctx.activeEntryId)
     : undefined;
   const restoredEntry = ctx.activeEntryId
-    ? entry.before.entries.find((candidate) => candidate.id === ctx.activeEntryId)
+    ? target.entries.find((candidate) => candidate.id === ctx.activeEntryId)
     : undefined;
   const restoreEditor =
     currentEntry && restoredEntry &&
     JSON.stringify(currentEntry.content) !== JSON.stringify(restoredEntry.content);
-  const contentChanged = entry.before.entries.some((restored) => {
-    const now = ctx.project!.entries.find((candidate) => candidate.id === restored.id);
+  const contentChanged = target.entries.some((restored) => {
+    const now = current.entries.find((candidate) => candidate.id === restored.id);
     return !!now && now.content !== restored.content &&
       JSON.stringify(now.content) !== JSON.stringify(restored.content);
   });
-  entries.pop();
   // The app's mutate always moves the revision on by one.
-  const restoredRevision = ctx.project.revision + 1;
-  // A restore puts back exactly what entry.before held, comments included: no comment remapping.
+  const restoredRevision = current.revision + 1;
+  // A restore puts back exactly what target held, comments included: no comment remapping.
   const restore: RestoreOptions = { restore: true };
-  ctx.mutate((project) => ({ ...entry.before, revision: project.revision }), restore);
-  // The project now holds exactly entry.before, the state the entry below ended in. That entry
-  // stays undoable only if nothing happened between the two changes; otherwise the chain ends here.
-  const below = entries.at(-1);
-  if (below && below.before.id === entry.before.id && below.after === entry.before.revision)
-    entries[entries.length - 1] = { ...below, after: restoredRevision };
-  else entries.length = 0;
+  ctx.mutate((project) => ({ ...target, revision: project.revision }), restore);
+  onRestored?.(restoredRevision);
   if (restoreEditor && restoredEntry && ctx.editor) {
     ctx.editor
       .chain()
@@ -106,5 +110,51 @@ export function undoLast(ctx: AppContext): boolean {
       .run();
   }
   for (const listener of listeners) listener({ contentChanged });
+  return restoredRevision;
+}
+
+export function canRedo(projectId?: string, revision?: number): boolean {
+  const top = redoEntries.at(-1);
+  return !!top && !!projectId && top.project.id === projectId && (revision === undefined || top.expect === revision);
+}
+
+export function undoLast(ctx: AppContext): boolean {
+  const entry = entries.at(-1);
+  if (!entry) return false;
+  if (!ctx.project || ctx.project.id !== entry.before.id || ctx.project.revision !== entry.after) {
+    clearUndo();
+    return false;
+  }
+  entries.pop();
+  const undoneFrom = ctx.project;
+  restoreProject(ctx, entry.before, (restoredRevision) => {
+    redoEntries.push({ label: entry.label, project: undoneFrom, expect: restoredRevision, at: Date.now() });
+    if (redoEntries.length > LIMIT) redoEntries.splice(0, redoEntries.length - LIMIT);
+    // The project now holds exactly entry.before, the state the entry below ended in. That entry
+    // stays undoable only if nothing happened between the two changes; otherwise the chain ends here.
+    const below = entries.at(-1);
+    if (below && below.before.id === entry.before.id && below.after === entry.before.revision)
+      entries[entries.length - 1] = { ...below, after: restoredRevision };
+    else entries.length = 0;
+  });
+  return true;
+}
+
+export function redoLast(ctx: AppContext): boolean {
+  const top = redoEntries.at(-1);
+  if (!top) return false;
+  if (!ctx.project || ctx.project.id !== top.project.id || ctx.project.revision !== top.expect) {
+    clearRedo();
+    return false;
+  }
+  redoEntries.pop();
+  const redoneFrom = ctx.project;
+  restoreProject(ctx, top.project, (restoredRevision) => {
+    const next = redoEntries.at(-1);
+    if (next) redoEntries[redoEntries.length - 1] = { ...next, expect: restoredRevision };
+    // Added straight to the undo list: it neither folds with the entry below nor clears redo.
+    entries.push({ label: top.label, before: redoneFrom, after: restoredRevision, at: Date.now() });
+    if (entries.length > LIMIT) entries.splice(0, entries.length - LIMIT);
+  });
   return true;
 }

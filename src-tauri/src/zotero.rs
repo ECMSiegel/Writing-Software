@@ -130,6 +130,35 @@ fn read_capped(reader: impl Read, max: u64) -> Result<Vec<u8>, String> {
     Ok(body)
 }
 
+/// The words shown when a read from Zotero fails: a refused connection means Zotero is not
+/// running, a 403 or 404 means it runs with its local API off.
+fn zotero_failure_text(error: &ureq::Error) -> String {
+    match error {
+        ureq::Error::Status(403 | 404, _) => "Zotero is running but its local API is off. In Zotero, enable the local API in Settings > Advanced, then try again.".into(),
+        ureq::Error::Status(code, _) => format!("Zotero answered with HTTP {code}"),
+        ureq::Error::Transport(_) if connection_refused(error) => {
+            "Zotero is not running. Open Zotero, then try again.".into()
+        }
+        ureq::Error::Transport(_) => format!(
+            "Could not reach Zotero on 127.0.0.1:23119 ({error}). Make sure Zotero is running."
+        ),
+    }
+}
+
+/// True when the error chain holds an operating-system "connection refused".
+fn connection_refused(error: &(dyn std::error::Error + 'static)) -> bool {
+    let mut next = Some(error);
+    while let Some(current) = next {
+        if let Some(io) = current.downcast_ref::<std::io::Error>() {
+            if io.kind() == std::io::ErrorKind::ConnectionRefused {
+                return true;
+            }
+        }
+        next = current.source();
+    }
+    false
+}
+
 /// GET an already validated URL. Separate from `execute_zotero_read` so tests can
 /// point it at an ephemeral loopback port instead of Zotero's 23119.
 fn fetch_zotero(
@@ -144,14 +173,7 @@ fn fetch_zotero(
 
     let response = match req.call() {
         Ok(resp) => resp,
-        Err(ureq::Error::Status(code, _)) => {
-            return Err(format!("Zotero answered with HTTP {code}"));
-        }
-        Err(e) => {
-            return Err(format!(
-                "Could not reach Zotero on 127.0.0.1:23119 ({e}). Make sure Zotero is running."
-            ));
-        }
+        Err(e) => return Err(zotero_failure_text(&e)),
     };
 
     // ureq only turns >= 400 into an error, so 304 and redirects arrive here.
@@ -233,7 +255,8 @@ pub async fn zotero_read(request: ZoteroReadRequest) -> Result<ZoteroReadRespons
 #[cfg(test)]
 mod tests {
     use super::{
-        build_agent, fetch_zotero, read_capped, validate_zotero_url, MAX_BYTES, TIMEOUT,
+        build_agent, fetch_zotero, read_capped, validate_zotero_url, zotero_failure_text,
+        MAX_BYTES, TIMEOUT,
     };
     use std::io::{BufRead, BufReader, Cursor, Write};
     use std::net::TcpListener;
@@ -400,6 +423,55 @@ mod tests {
         assert!(error.contains("HTTP 302"), "{error}");
         thread::sleep(Duration::from_millis(200));
         assert_eq!(hits.load(Ordering::SeqCst), 1, "the redirect was followed");
+    }
+
+    #[test]
+    fn a_403_or_404_says_the_local_api_is_off() {
+        let off = "Zotero is running but its local API is off. In Zotero, enable the local API in Settings > Advanced, then try again.";
+        for (code, text) in [(403, "Forbidden"), (404, "Not Found")] {
+            let error = ureq::Error::Status(code, ureq::Response::new(code, text, "").unwrap());
+            assert_eq!(zotero_failure_text(&error), off);
+        }
+    }
+
+    #[test]
+    fn any_other_status_keeps_the_http_text() {
+        let error = ureq::Error::Status(500, ureq::Response::new(500, "Server Error", "").unwrap());
+        assert_eq!(zotero_failure_text(&error), "Zotero answered with HTTP 500");
+    }
+
+    #[test]
+    fn a_refused_connection_says_zotero_is_not_running() {
+        // Bind to get a free port, then free it: nothing listens there any more.
+        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let error = ureq::get(&format!("http://127.0.0.1:{port}/")).call().unwrap_err();
+        assert_eq!(
+            zotero_failure_text(&error),
+            "Zotero is not running. Open Zotero, then try again."
+        );
+        // The same text comes back through fetch_zotero, the function the commands use.
+        let result = fetch_zotero(
+            &build_agent(TIMEOUT),
+            &format!("http://127.0.0.1:{port}/api/users/0/items"),
+            None,
+        );
+        assert_eq!(result.unwrap_err(), "Zotero is not running. Open Zotero, then try again.");
+    }
+
+    #[test]
+    fn other_transport_failures_keep_the_could_not_reach_text() {
+        // A server that accepts and never answers gives a timeout, not a refusal.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        thread::spawn(move || {
+            let held: Vec<_> = listener.incoming().take(1).collect();
+            thread::sleep(Duration::from_secs(3));
+            drop(held);
+        });
+        let error = build_agent(Duration::from_millis(300)).get(&base).call().unwrap_err();
+        let text = zotero_failure_text(&error);
+        assert!(text.starts_with("Could not reach Zotero on 127.0.0.1:23119 ("), "{text}");
+        assert!(text.ends_with("). Make sure Zotero is running."), "{text}");
     }
 
     #[test]

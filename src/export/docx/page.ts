@@ -1,4 +1,5 @@
 import { AlignmentType, Footer, Header, NumberFormat, PageNumber, PageReference, Paragraph, TabStopType, TextRun } from "docx";
+import { projectLayout } from "../../layoutTraits";
 import { paperPt } from "../../page/paper";
 import { exportMargins } from "../../page/margins";
 import type { ExportProject } from "../document";
@@ -94,7 +95,7 @@ export const sectionPage = (
         : role === "body"
           ? undefined
           : first
-            ? { start: project.templateId === "chicago" ? 0 : 1 }
+            ? { start: projectLayout(project).titlePageUnnumbered ? 0 : 1 }
             : undefined;
   return {
     ...(pageNumbers ? { pageNumbers } : {}),

@@ -1,0 +1,80 @@
+[
+  {
+    "id": "F26",
+    "group": "website",
+    "rules": [],
+    "confidence": "MEDIUM",
+    "from": "R8 Part D F26; rules none listed (R8: today passes, MEDIUM); expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F26",
+      "kind": "website",
+      "title": "Pond Edge Planting",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Pia", "family": "Lund" }],
+      "website": "Cairn Guides",
+      "publishedDate": "2025-03-04",
+      "url": "https://example.org/pond"
+    },
+    "cases": [
+      {
+        "locator": "",
+        "full": "Pia Lund, “Pond Edge Planting,” Cairn Guides, March 4, 2025, https://example.org/pond.",
+        "short": "Lund, “Pond Edge Planting.”",
+        "bibliography": "Lund, Pia. “Pond Edge Planting.” Cairn Guides, March 4, 2025. https://example.org/pond."
+      }
+    ]
+  },
+  {
+    "id": "F27",
+    "group": "website",
+    "rules": ["M7"],
+    "confidence": "LOW",
+    "from": "R8 Part D F27; rules M7 ([from memory, unverified] from the R8 rule register); no date, accessed 2026-05-02; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F27",
+      "kind": "website",
+      "title": "Pond Edge Planting",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Pia", "family": "Lund" }],
+      "website": "Cairn Guides",
+      "accessed": "2026-05-02",
+      "url": "https://example.org/pond"
+    },
+    "cases": [
+      {
+        "locator": "",
+        "full": "Pia Lund, “Pond Edge Planting,” Cairn Guides, accessed May 2, 2026, https://example.org/pond.",
+        "short": "Lund, “Pond Edge Planting.”",
+        "bibliography": "Lund, Pia. “Pond Edge Planting.” Cairn Guides. Accessed May 2, 2026. https://example.org/pond."
+      }
+    ]
+  },
+  {
+    "id": "F28",
+    "group": "website",
+    "rules": [],
+    "confidence": "LOW",
+    "from": "R8 Part D F28; rules none listed (R8: LOW; Chicago normally credits the site as author, today starts with the title in all three forms); no author; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F28",
+      "kind": "website",
+      "title": "Pond Edge Planting",
+      "authors": [],
+      "creators": [],
+      "website": "Cairn Guides",
+      "publishedDate": "2025-03-04",
+      "url": "https://example.org/pond"
+    },
+    "cases": [
+      {
+        "locator": "",
+        "full": "“Pond Edge Planting,” Cairn Guides, March 4, 2025, https://example.org/pond.",
+        "short": "“Pond Edge Planting.”",
+        "bibliography": "Cairn Guides. “Pond Edge Planting.” March 4, 2025. https://example.org/pond."
+      }
+    ]
+  }
+]

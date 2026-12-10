@@ -4,6 +4,7 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { closeHistory } from "@tiptap/pm/history";
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { LEAF, findTextRanges } from "../organization/findCore";
 
 export type FindMatch = { from: number; to: number };
 export type FindState = {
@@ -26,14 +27,10 @@ export type FindState = {
 export const findKey = new PluginKey<FindState>("find");
 
 const EMPTY: FindState = { query: "", caseSensitive: false, wholeWord: false, matches: [], current: -1, open: false, replace: false, replacement: "", nonce: 0 };
-// Stands in for a footnote, citation or other non-text inline node, so a match can never span one.
-const LEAF = "\n";
-const WORD = /[\p{L}\p{N}_]/u;
 
 /** Every match in the document. A match lies inside one text block and may span marks, never a non-text node. */
 export function findMatches(doc: ProseMirrorNode, query: string, caseSensitive: boolean, wholeWord: boolean): FindMatch[] {
   if (!query || query.includes(LEAF)) return [];
-  const needle = caseSensitive ? query : query.toLowerCase();
   const found: FindMatch[] = [];
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return true;
@@ -44,16 +41,7 @@ export function findMatches(doc: ProseMirrorNode, query: string, caseSensitive: 
       for (let i = 0; i < part.length; i++) starts.push(pos + 1 + offset + (child.isText ? i : 0));
       text += part;
     });
-    const haystack = caseSensitive ? text : text.toLowerCase();
-    if (haystack.length !== text.length) return false; // a case change that moves offsets: skip rather than mis-place
-    let at = haystack.indexOf(needle);
-    while (at !== -1) {
-      const end = at + needle.length;
-      const okStart = !wholeWord || at === 0 || !WORD.test(text[at - 1]) || !WORD.test(text[at]);
-      const okEnd = !wholeWord || end === text.length || !WORD.test(text[end]) || !WORD.test(text[end - 1]);
-      if (okStart && okEnd) found.push({ from: starts[at], to: starts[end - 1] + 1 });
-      at = haystack.indexOf(needle, end);
-    }
+    for (const [from, to] of findTextRanges(text, query, { caseSensitive, wholeWord })) found.push({ from: starts[from], to: starts[to - 1] + 1 });
     return false;
   });
   return found;

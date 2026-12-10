@@ -1,0 +1,79 @@
+[
+  {
+    "id": "F32",
+    "group": "report",
+    "rules": ["M2"],
+    "confidence": "LOW",
+    "from": "R8 Part D F32; rules M2 ([from memory, unverified] from the R8 rule register); reportNumber is a new field (CH-1); expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F32",
+      "kind": "report",
+      "title": "State of the Estuary",
+      "authors": [],
+      "creators": [{ "role": "author", "literal": "Harbor Trust", "organization": true }],
+      "reportNumber": "21-04",
+      "publisher": "Greenway Institute",
+      "year": "2022"
+    },
+    "cases": [
+      {
+        "locator": "18",
+        "full": "Harbor Trust, *State of the Estuary*, Report no. 21-04 (Greenway Institute, 2022), 18.",
+        "short": "Harbor Trust, *State of the Estuary*, 18.",
+        "bibliography": "Harbor Trust. *State of the Estuary*. Report no. 21-04. Greenway Institute, 2022."
+      }
+    ]
+  },
+  {
+    "id": "F33",
+    "group": "report",
+    "rules": ["M2"],
+    "confidence": "LOW",
+    "from": "R8 Part D F33; rules M2 ([from memory, unverified] from the R8 rule register); no report number; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F33",
+      "kind": "report",
+      "title": "Heat in Gardens",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Dana", "family": "Whit" }],
+      "publisher": "Greenway Institute",
+      "year": "2021",
+      "url": "https://example.org/heat"
+    },
+    "cases": [
+      {
+        "locator": "5",
+        "full": "Dana Whit, *Heat in Gardens* (Greenway Institute, 2021), 5, https://example.org/heat.",
+        "short": "Whit, *Heat in Gardens*, 5.",
+        "bibliography": "Whit, Dana. *Heat in Gardens*. Greenway Institute, 2021. https://example.org/heat."
+      }
+    ]
+  },
+  {
+    "id": "F34",
+    "group": "report",
+    "rules": ["M2"],
+    "confidence": "LOW",
+    "from": "R8 Part D F34; rules M2 ([from memory, unverified] from the R8 rule register); the institution is the only publisher-like field, so it prints as publisher; R8 says its fallback rule is R8's own suggestion; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F34",
+      "kind": "report",
+      "title": "Heat in Gardens",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Dana", "family": "Whit" }],
+      "institution": "Greenway Institute",
+      "year": "2021"
+    },
+    "cases": [
+      {
+        "locator": "5",
+        "full": "Dana Whit, *Heat in Gardens* (Greenway Institute, 2021), 5.",
+        "short": "Whit, *Heat in Gardens*, 5.",
+        "bibliography": "Whit, Dana. *Heat in Gardens*. Greenway Institute, 2021."
+      }
+    ]
+  }
+]

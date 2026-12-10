@@ -1,19 +1,13 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import type { Transaction } from "@tiptap/pm/state";
 import { invoke } from "@tauri-apps/api/core";
 import {
-  History,
-  PanelLeftClose,
   X,
-  Check,
   AlertCircle,
-  Download,
-  Trash2,
 } from "lucide-react";
 import {
   entry,
-  isValidGoalDeadline,
   newProject,
   now,
   textOf,
@@ -35,48 +29,43 @@ import {
   scanJournals,
   type SaveStatus,
 } from "./save-queue";
-import { Writer } from "./Writer";
-import { SplitDivider } from "./components/SplitDivider";
 import "./components/split.css";
 import "./components/pane-footer.css";
 import { PaneFooter } from "./components/PaneFooter";
-import { scrollFadeRef } from "./components/scrollFade";
-import { easedScrollTo, previewText, useReadSpy, useWriteProgress } from "./components/scrollspy";
+import { easedScrollTo, useReadSpy, useWriteProgress } from "./components/scrollspy";
 import { FLOAT_GAP, useMarginFit } from "./components/floating";
 import { CitationCard } from "./research/CitationCard";
 import {
   activeOf,
-  canClose,
   closePane,
-  focusPane,
   openBeside,
-  pdfHolderIds,
   prune,
   select,
   setDivider,
-  shares,
   MIN_PANE_WIDTH,
   thirdPaneFits,
   wouldAddPane,
   type PaneContent,
   type Split,
 } from "./split";
-import { goalStatus, goalWords, goalDate, goalBaselineKey } from "./goals";
+import { useGoals } from "./app/useGoals";
+import { useProjectAssets } from "./app/useProjectAssets";
+import { useGlobalKeys } from "./app/useGlobalKeys";
+import { renderPaneWriter } from "./app/paneWriter";
+import { WritingGoals } from "./components/WritingGoals";
 import { createProjectIndex } from "./derived/projectIndex";
 import { footnoteLocations } from "./derived/footnoteLocations";
 import { removeFootnoteMarkers, removeTextOnlyFootnote } from "./research/removeFootnote";
 import { removeSource } from "./research/citationActions";
 import { applyRestorePatch, type RestorePatch } from "./organization/revisionDiff";
 import { recoveredProject } from "./organization/duplicate";
-import { addGroup, addSectionEntry, bottomRows, deleteGroup, groupTitle, moveEntryToGroup, normalized, renameGroup, reorderInGroup, setGroupColour, setHeaderColour } from "./organization/groups";
+import { addGroup, addSectionEntry, deleteGroup, groupTitle, moveEntryToGroup, normalized, renameGroup, reorderInGroup, setGroupColour, setHeaderColour } from "./organization/groups";
 import { ProjectLibrary } from "./components/ProjectLibrary";
 import { ProjectSidebar } from "./components/ProjectSidebar";
 import { moveWithin, reorder as reorderList, reorderKind } from "./components/dragReorder";
-import { ReadDocument } from "./components/ReadDocument";
-import { PagedSheet } from "./components/PagedSheet";
+import { ReadView } from "./app/ReadView";
+import { EditorArea } from "./app/EditorArea";
 import { defaultPageLayout } from "./editor/formatting";
-import { clearReplaceAllPending, replaceAllAt, replaceAllPending } from "./editor/find";
-import { Dropdown } from "./components/Dropdown";
 import { fileProject, parseLibrary } from "./library/folders";
 import {
   SWATCHES,
@@ -84,45 +73,34 @@ import {
   type Swatch,
   nextTheme,
 } from "./appearance";
-import { resolveChord, setShortcutOverrides, useShortcutOverrides, type ShortcutOverrides } from "./shortcuts/store";
-import { allActions, getAction, hintFor, runAction } from "./actions/registry";
+import { setShortcutOverrides, useShortcutOverrides, type ShortcutOverrides } from "./shortcuts/store";
 import { trashInOrder } from "./actions/trashOrder";
 import { projectSelectionLabels } from "./actions/defs/projectSelection";
 import { restoreProject, setAsideProject } from "./native/trash";
 import { AppContextProvider, type AppContext, type WriterCommands } from "./actions/context";
 import Notice, { type NoticeAction } from "./components/Notice";
 import {
-  canUndo,
   clearUndo,
-  lastEditorTransactionAt,
-  lastUndoAt,
   onUndone,
   pushUndo,
   recordEditorTransaction,
   undoLast,
 } from "./undo/stack";
 import { OverlayHost } from "./app/OverlayHost";
-import { CommandPalette, type PaletteCommand } from "./components/CommandPalette";
-import { footnoteParts, footnoteText } from "./research/citations";
-import { NotePeekHost, type PeekNote } from "./research/NotePeek.tsx";
-import { resolveCitationContext, type SectionReferences } from "./research/noteForms";
+import { CommandPalette } from "./components/CommandPalette";
 import { positionAfterOuterQuote } from "./editor/insertQuote";
 import { buildQuoteInsertion, createCommentAnchor, migrateLegacyCommentAnchor, resolveCommentAnchor, withCommentRevisions } from "./editor/commentAnchors";
 import { CslImportPreview, type SourceFieldUpdate } from "./research/CslImportPreview";
 import type { CslImportResult } from "./research/cslImport";
 import { mergeSourceFields, validateSourceMergeUpdates } from "./research/sourceMerge";
 import { ProjectTabs } from "./components/ProjectTabs";
-import { ResearchPanel, sourceSummary } from "./research/ResearchPanel";
-import { PdfPane } from "./research/PdfPane";
+import { ResearchAside } from "./app/ResearchAside";
 import { createPendingPdf } from "./assets/pdf";
 import { BibliographyPage } from "./research/BibliographyPage";
-import { bibliographyItems } from "./research/bibliography";
-import { type ResearchPdf, type Source } from "./research/types";
-import { editorSettings, exportSettings } from "./research/documentSettingsDefaults";
+import { exportSettings } from "./research/documentSettingsDefaults";
 import { writingTemplates, type WritingTemplate } from "./templates";
-import { ExportMenu } from "./export/ExportMenu";
 import { CommentsPanel } from "./organization/CommentsPanel";
-import { FragmentLibrary } from "./organization/FragmentLibrary";
+import { FragmentAside } from "./app/FragmentAside";
 import { HistoryAside } from "./history/HistoryPanel";
 import { VersionPages } from "./history/VersionPages";
 import type { ManuscriptPreview } from "./import/manuscript";
@@ -132,13 +110,8 @@ import { ProjectDialogs, type NameDialog, type ChoiceDialog } from "./app/Projec
 import "./organization/organization.css";
 import "./history/history.css";
 import {
-  copyFragmentAssets,
-  importFragment,
   mergeMissingResearch,
 } from "./organization/operations";
-import { setImageSourceResolver } from "./editor/media";
-import { createPendingAsset } from "./assets/assets";
-import type { PendingAsset } from "./assets/types";
 import { createProjectArchive, readProjectArchive } from "./projectArchive";
 import SettingsPage, { openSettingsTab } from "./settings/SettingsPage";
 import { SettingsDialog } from "./settings/SettingsDialog";
@@ -146,7 +119,8 @@ import { bindProject, readSetting, useSetting } from "./settings/store";
 import { appearance as appearanceSetting } from "./settings/defs/appearance";
 import { launch as launchSetting } from "./settings/defs/launch";
 import { footerItems } from "./settings/defs/footer";
-import { HealthPopover } from "./app/HealthPopover";
+import { Topbar } from "./app/Topbar";
+import { ReadSectionNav } from "./app/ReadSectionNav";
 import { markSetAside } from "./app/setAside";
 import { applyNewProjectDefaults, newProjectTemplateId } from "./settings/defs/defaults";
 import { sidebarFloating as floatingSetting, sidebarHover as hoverSetting } from "./settings/defs/sidebar";
@@ -156,112 +130,24 @@ import { asideWidth as asideWidthSetting, splitRatio as splitRatioSetting } from
 import { backupFolder as backupFolderSetting, backupKeep as backupKeepSetting } from "./settings/defs/backup";
 import { backupOpenProjectsOnQuit } from "./native/backup";
 import {
-  appStorage, forgetLastProject, hasJournal, lastProject, loadSplit, readGoalBaseline, readTabs,
-  readTemplates, recoveryEntries, rememberLastProject, saveSplit, writeGoalBaseline, writeTabs, writeTemplates,
+  appStorage, forgetLastProject, hasJournal, lastProject, loadSplit, readTabs,
+  readTemplates, recoveryEntries, rememberLastProject, saveSplit, writeTabs, writeTemplates,
 } from "./app/sessionState";
+import { AsideResizer, clampAside } from "./app/asideResizer";
+import { buildPaletteCommands } from "./app/paletteCommands";
+import type { PaneName } from "./app/panes";
+import { useCitations } from "./app/useCitations";
+import { showBibliography } from "./research/showBibliography";
+import { sidebarCollections } from "./organization/sidebarCollections";
+import { researchPdfHolderIds, standalonePdfSource } from "./research/pdfHolders";
+import { selectFootnoteMarker } from "./editor/selectFootnoteMarker";
 import { useResearchAsideEntrance } from "./research/asideMotion";
 import { useProjectSwapMotion } from "./research/pageMotion";
 import { turnScissors } from "./research/snipMotion";
 
-const asideMin = 260;
-const asideMax = 720;
 /** The sidebar's resize clamp (ProjectSidebar.tsx): C3 renders min(prefs.width, floatFit.width). */
 const SIDEBAR_MAX = 520;
-/** Ids a split PDF pane can point at: sources (their own PDF) and standalone Research PDFs. */
-function researchPdfHolderIds(p: Project): string[] {
-  return pdfHolderIds(p.research);
-}
-/** PdfPane reads a source's pdf; a standalone PDF is shown through a bare stand-in. */
-function standalonePdfSource(pdf: ResearchPdf | undefined): Source | undefined {
-  return pdf ? { id: pdf.id, kind: "book", title: "", authors: [], pdf: { assetId: pdf.assetId, name: pdf.name, byteLength: pdf.byteLength } } : undefined;
-}
-/** What each pane is called (its data-side and its labels), left to right. */
-type PaneName = "left" | "middle" | "right";
-const paneNames = (count: number): PaneName[] => (count >= 3 ? ["left", "middle", "right"] : ["left", "right"]);
 const ONE_PAGE = { current: 1, total: 1 };
-/** Selects the footnote marker with this id in the editor, scrolled into view. */
-function selectFootnoteMarker(editor: Editor, footnoteId: string) {
-  let at = -1;
-  editor.state.doc.descendants((node, pos) => {
-    if (at < 0 && node.type.name === "footnoteReference" && node.attrs.id === footnoteId) at = pos;
-    return at < 0;
-  });
-  if (at >= 0) editor.chain().focus().setNodeSelection(at).scrollIntoView().run();
-}
-
-// The last few palette commands run, newest first, listed at the top of the palette.
-const RECENT_ACTIONS_KEY = "personal-word.palette.recent";
-function readRecentActions(): string[] {
-  try {
-    const raw: unknown = JSON.parse(appStorage().getItem(RECENT_ACTIONS_KEY) ?? "[]");
-    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string").slice(0, 5) : [];
-  } catch {
-    return [];
-  }
-}
-function rememberAction(id: string) {
-  try {
-    appStorage().setItem(RECENT_ACTIONS_KEY, JSON.stringify([id, ...readRecentActions().filter((x) => x !== id)].slice(0, 5)));
-  } catch {
-    // The recent list is a convenience.
-  }
-}
-const rank = (recent: string[], paletteId: string) => {
-  const i = recent.indexOf(paletteId.replace(/^action:/, ""));
-  return i < 0 ? 99 : i;
-};
-
-function showBibliography(project: Project): boolean {
-  return (
-    project.templateId === "chicago" ||
-    (project.research?.sources.length ?? 0) > 0 ||
-    (project.research?.footnotes ?? []).some((n) => n.sourceId)
-  );
-}
-
-function clampAside(width: number) {
-  return Math.max(asideMin, Math.min(asideMax, Math.round(width)));
-}
-function AsideResizer({
-  width,
-  onWidth,
-}: {
-  width: number;
-  onWidth: (width: number) => void;
-}) {
-  const drag = useRef<{ x: number; width: number } | null>(null);
-  return (
-    <div
-      className="aside-resizer"
-      role="separator"
-      aria-label="Resize side panel"
-      aria-orientation="vertical"
-      aria-valuemin={asideMin}
-      aria-valuemax={asideMax}
-      aria-valuenow={width}
-      tabIndex={0}
-      onPointerDown={(event) => {
-        event.currentTarget.setPointerCapture(event.pointerId);
-        drag.current = { x: event.clientX, width };
-      }}
-      onPointerMove={(event) => {
-        if (drag.current)
-          onWidth(drag.current.width + drag.current.x - event.clientX);
-      }}
-      onPointerUp={() => {
-        drag.current = null;
-      }}
-      onPointerCancel={() => {
-        drag.current = null;
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-        event.preventDefault();
-        onWidth(width + (event.key === "ArrowLeft" ? 16 : -16));
-      }}
-    />
-  );
-}
 export default function App() {
   const [editorEpoch, setEditorEpoch] = useState(0);
   // Raised in the same tick as a restore; an editor mounted under an older number may not write.
@@ -441,137 +327,7 @@ export default function App() {
   const changeShortcuts = (next: ShortcutOverrides) => setShortcutOverrides(next);
   const [focusMode, setFocusMode] = useSetting(focusModeSetting);
   const [proseCheck, setProseCheck] = useSetting(proseCheckSetting);
-  const goalMode = project?.goals?.dayMode ?? "local";
-  const goalScope = project?.goals?.scope ?? "manuscript";
-  const [goalClockTick, setGoalClockTick] = useState(0);
-  const [goalZone, setGoalZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
-  // Resolve the loaded preference and its day together. A local-day state
-  // initialized before an UTC project opens can overwrite its saved baseline.
-  const goalDay = useMemo(() => goalDate(new Date(), goalMode, goalZone),
-    [goalMode, goalScope, goalZone, goalClockTick, project?.id]);
-  const goalContext = project ? `${project.id}:${goalScope}:${goalMode}:${goalMode === "local" ? goalZone : "UTC"}` : "";
-  const previousGoalContext = useRef<{projectId: string; context: string} | null>(null);
-  const [goalBaseline, setGoalBaseline] = useState<{ projectId: string; context: string; date: string; words: number } | null>(null);
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const refresh = () => {
-      setGoalZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
-      setGoalClockTick((tick) => tick + 1);
-    };
-    const schedule = () => {
-      refresh();
-      const date = new Date();
-      const midnight = goalMode === "utc"
-        ? new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1))
-        : new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
-      timer = setTimeout(schedule, Math.min(60_000, midnight.getTime() - date.getTime() + 50));
-    };
-    const onFocus = () => { clearTimeout(timer); schedule(); };
-    schedule();
-    window.addEventListener("focus", onFocus);
-    return () => { clearTimeout(timer); window.removeEventListener("focus", onFocus); };
-  }, [goalMode]);
-  useEffect(() => {
-    if (!project) { setGoalBaseline(null); previousGoalContext.current = null; return; }
-    const key = goalBaselineKey(project);
-    const saved = readGoalBaseline(key);
-    const changedProfile = previousGoalContext.current?.projectId === project.id && previousGoalContext.current.context !== goalContext;
-    const sameZone = goalMode === "utc" || saved?.timeZone === undefined || saved.timeZone === goalZone;
-    const baseline = !changedProfile && sameZone && saved?.date === goalDay && Number.isSafeInteger(saved.words) && saved.words >= 0
-      ? saved : { date: goalDay, words: goalWords(project) };
-    writeGoalBaseline(key, {...baseline,timeZone: goalMode === "utc" ? "UTC" : goalZone});
-    previousGoalContext.current = {projectId: project.id,context: goalContext};
-    setGoalBaseline({ projectId: project.id, context: goalContext, ...baseline });
-    // Capture only on opening/day/profile changes, never on each writing edit.
-  }, [project?.id, goalDay, goalContext]);
   const current = useRef<Project | null>(null);
-  const imageCache = useRef<Map<string, string>>(new Map());
-  const createdBlobUrls = useRef<Set<string>>(new Set());
-  const assetBytesCache = useRef<Map<string, PendingAsset>>(new Map());
-
-  useEffect(() => {
-    if (!project?.id) {
-      setImageSourceResolver(null);
-      return;
-    }
-
-    const projectId = project.id;
-    const resolver = async (assetId: string): Promise<string | null> => {
-      try {
-        const asset =
-          assetBytesCache.current.get(assetId) ??
-          (await storage.readAsset(projectId, assetId));
-        assetBytesCache.current.set(assetId, asset);
-        const url = URL.createObjectURL(
-          new Blob([asset.bytes as unknown as BlobPart], { type: asset.meta.mime }),
-        );
-        createdBlobUrls.current.add(url);
-        imageCache.current.set(assetId, url);
-        return url;
-      } catch {
-        return null;
-      }
-    };
-
-    setImageSourceResolver(resolver);
-
-    return () => {
-      setImageSourceResolver(null);
-      for (const url of createdBlobUrls.current) {
-        try {
-          URL.revokeObjectURL(url);
-        } catch {
-          // ignore
-        }
-      }
-      createdBlobUrls.current.clear();
-      imageCache.current.clear();
-      assetBytesCache.current.clear();
-    };
-  }, [project?.id]);
-
-  const resolveAsset = useCallback(
-    async (assetId: string): Promise<string | null> => {
-      if (!current.current?.id) return null;
-      const projectId = current.current.id;
-      try {
-        const asset =
-          assetBytesCache.current.get(assetId) ??
-          (await storage.readAsset(projectId, assetId));
-        assetBytesCache.current.set(assetId, asset);
-        const url = URL.createObjectURL(
-          new Blob([asset.bytes as unknown as BlobPart], { type: asset.meta.mime }),
-        );
-        createdBlobUrls.current.add(url);
-        imageCache.current.set(assetId, url);
-        return url;
-      } catch {
-        return null;
-      }
-    },
-    [],
-  );
-
-  const onInsertImage = useCallback(async (file: File) => {
-    if (!current.current?.id) return null;
-    const projectId = current.current.id;
-    try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const pendingAsset = await createPendingAsset(bytes);
-      await storage.stageAssets(projectId, [pendingAsset]);
-      assetBytesCache.current.set(pendingAsset.id, pendingAsset);
-      return {
-        assetId: pendingAsset.id,
-        alt: "",
-        width: pendingAsset.meta.width,
-        height: pendingAsset.meta.height,
-      };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setError(msg);
-      throw err;
-    }
-  }, []);
   const [library, setLibrary] = useState<Summary[]>([]);
   // True after the first successful project listing; until then an empty list means "not loaded".
   const [libraryListed, setLibraryListed] = useState(false);
@@ -592,6 +348,7 @@ export default function App() {
   const [storedAsideWidth, setAsideWidth] = useSetting(asideWidthSetting);
   const asideWidth = clampAside(storedAsideWidth);
   const [error, setError] = useState("");
+  const { resolveAsset, onInsertImage } = useProjectAssets(current, project, setError);
   const [mirrorError, setMirrorError] = useState("");
   const [notice, setNoticeState] = useState<{ text: string; action?: NoticeAction } | null>(null);
   const undoNoticeRevision = useRef<number | null>(null);
@@ -1084,57 +841,7 @@ export default function App() {
     });
     download(p.title + ".json", archive, "application/json");
   };
-  // App-scope keys run through the actions list. Editor-scope keys (focus mode and the like) run
-  // from the editor's own key handler, so they are not run twice here.
-  useEffect(() => {
-    const handler = (event: KeyboardEvent) => {
-      const id = resolveChord(event, shortcuts);
-      const action = id ? getAction(id) : undefined;
-      if (!action || action.where === "editor" || action.fixedChord) return;
-      if (runAction(action.id, appCtx())) event.preventDefault();
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  });
-  // Undo alone runs before the editor's own keymap, so a project change (a delete, a ruler move)
-  // is undone ahead of an older typing step. It only takes the key while the stack has an entry that
-  // is still current; otherwise the editor undoes its own typing as usual.
-  useEffect(() => {
-    const handler = (event: KeyboardEvent) => {
-      const id = resolveChord(event, shortcuts);
-      if (id !== "edit.undo") return;
-      const editorTarget = event.target instanceof Node && editorRef.current?.view.dom.contains(event.target);
-      // Right after Replace all, Cmd+Z in the find bar (a box or a button) takes the replacement back;
-      // so does Cmd+Z on the page itself while the bar shows (macOS WebKit does not focus a clicked button).
-      const onPage = event.target === document.body || event.target === document.documentElement;
-      if (event.target instanceof Element && (event.target.closest(".find-bar") || (onPage && document.querySelector(".find-bar"))) &&
-        replaceAllPending(editorRef.current) && lastUndoAt() <= replaceAllAt()) {
-        clearReplaceAllPending();
-        editorRef.current?.commands.undo();
-        event.preventDefault();
-        event.stopPropagation();
-        return;
-      }
-      // A text field outside the editor (a toolbar panel's "Page header text") keeps its own undo.
-      if (!editorTarget && event.target instanceof Element &&
-        event.target.closest('input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"]), textarea, [contenteditable]:not([contenteditable="false"])')) return;
-      const layoutTarget = event.target instanceof Element &&
-        !!event.target.closest('[role="slider"], [data-toolbar-panel]');
-      const stackCanUndo = canUndo(current.current?.id, current.current?.revision);
-      const editorCanUndo = !!editorRef.current?.can().undo();
-      const editorIsNewer = lastEditorTransactionAt(active) > lastUndoAt();
-      // Focus on the page, a sidebar row or a button (after a delete or duplicate from the sidebar) also
-      // takes the key while the stack's entry is still current, except behind an open dialog.
-      const elsewhere = !editorTarget && !layoutTarget && !(event.target instanceof Element && event.target.closest('[role="dialog"], [role="menu"]'));
-      if (!(editorTarget || elsewhere ? stackCanUndo : layoutTarget && (stackCanUndo || (editorCanUndo && editorIsNewer)))) return;
-      if (runAction("edit.undo", appCtx())) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    };
-    window.addEventListener("keydown", handler, true);
-    return () => window.removeEventListener("keydown", handler, true);
-  });
+  useGlobalKeys({ shortcuts, getCtx: () => appCtx(), editorRef, current, active });
   useEffect(() => {
     if (project) {
       locations.current[project.id] = { active, mode, destination };
@@ -1154,17 +861,8 @@ export default function App() {
       setDestination("manuscript");
   }, [project, destination]);
   const item = project?.entries.find((e) => e.id === active);
-  // One bibliography for the page, the reader and the Research panel; built
-  // only where it is shown so typing elsewhere does not rebuild it.
-  const showsBibliography =
-    destination === "bibliography" || destination === "research" || mode === "read";
-  const bibliography = useMemo(
-    () =>
-      project && showsBibliography
-        ? bibliographyItems(project, project.documentSettings)
-        : [],
-    [project, showsBibliography],
-  );
+  const { bibliography, footnoteNumbers, citationContext, peekNote, insertFootnote, writerFootnotes } =
+    useCitations({ project, projectSummary, destination, mode, editorRef });
   useEffect(() => {
     if (project) saveSplit(project.id, split);
   }, [split, project?.id]);
@@ -2056,14 +1754,6 @@ export default function App() {
     await queue.flush();
     setNotice(updates.length ? "Source choices applied with a checked safety snapshot." : "Selected sources added.");
   };
-  const insertFootnote = (id: string) => {
-    const editor = editorRef.current;
-    if (!editor) return;
-    // Focus now, not through chain().focus(): that waits a frame, and on a slow frame it would
-    // pull focus out of the note field the writer is already typing in.
-    editor.view.focus();
-    editor.chain().insertContent({ type: "footnoteReference", attrs: { id } }).scrollIntoView().run();
-  };
   const saveTemplate = () =>
     setNameDialog({
       title: "Save reusable template",
@@ -2087,27 +1777,6 @@ export default function App() {
         ]);
       },
     });
-  const footnoteNumbers: Record<string, number> = useMemo(() => Object.fromEntries(
-    (projectSummary?.referenceOrder ?? []).map((id, index) => [id, index + 1]),
-  ), [projectSummary?.referenceOrder]);
-  // Reuse the previous per-section reference list while it is unchanged, so
-  // typing does not recompute the citation context.
-  const sectionRefs = useRef<SectionReferences>([]);
-  const citationSections = useMemo(() => {
-    const next: SectionReferences = project && projectSummary
-      ? project.order.flatMap((id) => project.entries.some((e) => e.id === id && e.kind === "section")
-        ? [{ sectionId: id, ids: projectSummary.entries.get(id)?.referenceOrder ?? [] }]
-        : [])
-      : [];
-    const previous = sectionRefs.current;
-    if (next.length !== previous.length || next.some((s, i) => s.sectionId !== previous[i].sectionId ||
-      s.ids.length !== previous[i].ids.length || s.ids.some((id, j) => id !== previous[i].ids[j])))
-      sectionRefs.current = next;
-    return sectionRefs.current;
-  }, [project, projectSummary]);
-  const citationContext = useMemo(() => project
-    ? resolveCitationContext({ order: project.order, entries: project.entries, research: project.research }, citationSections)
-    : {}, [citationSections, project?.research]);
   const insertResearchNote = (note: { kind: string; text: string; sourceId?: string; locator?: string }) => {
     const editor = editorRef.current;
     if (!editor) return;
@@ -2144,18 +1813,9 @@ export default function App() {
     project?.order
       .map((id) => project.entries.find((e) => e.id === id)!)
       .filter(Boolean) ?? [];
-  const scopedWords = goalScope === "manuscript-and-fragments" ? projectSummary?.allWords ?? 0 : projectSummary?.manuscriptWords ?? 0;
-  const goals = project ? goalStatus(project, goalDay,
-    goalBaseline?.projectId === project.id && goalBaseline.context === goalContext && goalBaseline.date === goalDay
-      ? goalBaseline.words : scopedWords, scopedWords) : {};
-  const hasGoals = Boolean(goals.daily || goals.total || goals.daysLeft !== undefined);
-  const goalsNode = (
-    <span className="writing-goals" aria-label="Writing goals">
-                  {goals.daily && <span className="goal-daily">{goals.daily.done.toLocaleString()} of {goals.daily.target.toLocaleString()} today</span>}
-                  {goals.total && <span className="goal-total">{goals.total.done.toLocaleString()} of {goals.total.target.toLocaleString()}</span>}
-                  {goals.daysLeft !== undefined && <span className="goal-deadline">{goals.daysLeft} {goals.daysLeft === 1 ? "day" : "days"} left{goals.perDayNeeded !== undefined ? `, ${goals.perDayNeeded.toLocaleString()} a day` : ""}</span>}
-                </span>
-  );
+  const { goalScope, goalMode, goalDay, goalBaseline, scopedWords, goals, hasGoals, patchGoal, patchGoalPreference } =
+    useGoals({ project, projectSummary, mutate, setNotice, setError });
+  const goalsNode = <WritingGoals goals={goals} />;
   const paneFooter = (entry: Entry, side: PaneName, first: boolean) => (
     <PaneFooter
       side={side}
@@ -2167,234 +1827,15 @@ export default function App() {
       sessionWords={sessionWordsOf(project)}
     />
   );
-  const patchGoalPreference = (key: "scope" | "dayMode", value: string) => {
-    if (key === "scope" && value !== "manuscript" && value !== "manuscript-and-fragments") return;
-    if (key === "dayMode" && value !== "local" && value !== "utc") return;
-    mutate((p) => ({ ...p, goals: { ...p.goals, [key]: value } }));
-    setNotice("Goal settings changed -- daily progress starts from the current word count.");
-  };
-  const patchGoal = (key: "totalWords" | "dailyWords" | "deadline", value: string) => {
-    if (key === "deadline" && value && !isValidGoalDeadline(value)) {
-      setError("Enter a valid deadline date.");
-      return;
-    }
-    if (key !== "deadline" && value && (!Number.isSafeInteger(Number(value)) || Number(value) <= 0)) {
-      setError("Writing goals must be positive whole numbers.");
-      return;
-    }
-    mutate((p) => {
-      const next = { ...p.goals };
-      if (!value) delete next[key];
-      else if (key === "deadline") next.deadline = value;
-      else next[key] = Number(value);
-      return { ...p, goals: Object.keys(next).length ? next : undefined };
-    });
-  };
-  // The note a footnote number shows when the pointer rests on it: the same words the citation card and the exports print.
-  const peekNote: PeekNote = (id) => {
-    const note = project?.research?.footnotes.find((n) => n.id === id);
-    const number = footnoteNumbers[id];
-    return note && number ? { number, parts: footnoteParts(note, project!.research!, citationContext[id]?.form, citationContext[id]?.locator) } : null;
-  };
   // `pane` is set for a writer inside the split: its place from the left and how many panes there are.
-  const renderWriter = (entry: Entry, pane?: { index: number; count: number }) => {
-    const mountEpoch = editorEpoch;
-    return project && (
-      <Writer
-        key={project.id + ":" + entry.id + ":" + editorEpoch}
-        shortcuts={shortcuts}
-        focusMode={focusMode}
-        proseCheck={proseCheck}
-        onToggleFocusMode={() => setFocusMode((value) => !value)}
-        onToggleProseCheck={() => setProseCheck((value) => !value)}
-        item={entry}
-        resolveAsset={resolveAsset}
-        onInsertImage={onInsertImage}
-        documentSettings={project.documentSettings}
-        templateId={project.templateId}
-        footnoteNumbers={footnoteNumbers}
-        peekNote={peekNote}
-        footnotes={(project.research?.footnotes ?? [])
-          .filter((n) => footnoteNumbers[n.id])
-          .map((n) => ({
-            id: n.id,
-            number: footnoteNumbers[n.id],
-            text: n.text,
-            citation: footnoteText(n, project.research!, citationContext[n.id]?.form, citationContext[n.id]?.locator),
-            editable: true,
-            sourced: !!n.sourceId,
-          }))}
-        onFootnoteTextChange={(id, text) => {
-          if (mountEpoch !== editorEpochRef.current) return;
-          if (current.current?.id !== project.id) return; // this editor's project is no longer the open one
-          mutate((p) => ({
-            ...p,
-            research: p.research && {
-              ...p.research,
-              footnotes: p.research.footnotes.map((n) =>
-                n.id === id ? { ...n, text } : n,
-              ),
-            },
-          }));
-        }}
-        onFootnoteDelete={(id) => {
-          if (mountEpoch !== editorEpochRef.current) return;
-          if (current.current?.id !== project.id) return;
-          // The marker and the empty record must leave in one
-          // revision, so the record removal rides on the content
-          // change the Writer dispatches right after this call.
-          const amendment = {
-            projectId: project.id,
-            entryId: entry.id,
-            undoLabel: "Delete footnote",
-            amend: (p: Project): Project => ({
-              ...p,
-              research: p.research && {
-                ...p.research,
-                footnotes: p.research.footnotes.filter(
-                  (n) => n.id !== id || n.text !== "" || n.sourceId,
-                ),
-              },
-            }),
-          };
-          pendingContentChange.current = amendment;
-          // Safety net: if the content change never reached
-          // onEdit, drop the amendment instead of applying it to
-          // a later, unrelated edit.
-          queueMicrotask(() => {
-            if (pendingContentChange.current === amendment)
-              pendingContentChange.current = null;
-          });
-        }}
-        onFootnote={(id) => {
-          if (cardFits) {
-            openCard(id);
-            setDestination("research");
-            return;
-          }
-          setFullResearch(true);
-          setFocusFootnote(id);
-          setFocusSource(undefined);
-          setResearchEpoch((n) => n + 1);
-          setResearchTab("sources");
-          setDestination("research");
-        }}
-        layout={project.pageLayout}
-        onDocumentSettingsChange={(patch) => {
-          if (mountEpoch !== editorEpochRef.current) return;
-          if (current.current?.id !== project.id) return;
-          // Every caller is a Page setup row (Page numbers, Page header text, Different first page,
-          // Position): each is one undo step. Typing in Page header text keeps one label, so the
-          // undo stack folds the keystrokes into a single step.
-          const label = "pageHeaderText" in patch
-            ? "Page header text"
-            : `Page setup: ${Object.keys(patch).join(", ")} ${JSON.stringify(patch)}`;
-          mutate((p) => ({
-            ...p,
-            documentSettings: { ...p.documentSettings, ...patch },
-          }), undefined, { label, undo: true });
-        }}
-        onLayoutChange={(pageLayout, exported) => {
-          if (mountEpoch !== editorEpochRef.current) return;
-          if (current.current?.id !== project.id) return;
-          const before = current.current;
-          const previous = before?.pageLayout ?? {
-            ...defaultPageLayout,
-            margin: editorSettings(before?.documentSettings).marginInches * 96,
-          };
-          const changed = Object.keys(pageLayout).filter((key) =>
-            JSON.stringify((pageLayout as unknown as Record<string, unknown>)[key]) !==
-            JSON.stringify((previous as unknown as Record<string, unknown>)[key]),
-          );
-          const rulerKeys = changed.filter((key) => key === "margin" || key === "margins");
-          const label = rulerKeys.length
-            ? `Ruler ${pointerInput.current ? "drag" : `key ${Date.now()}`}: ${rulerKeys.join(" + ")}`
-            : `Page layout: ${changed.join(", ")} ${JSON.stringify(pageLayout)}`;
-          mutate(
-            (p) => {
-              const sameMargin =
-                pageLayout.margin ===
-                (p.pageLayout?.margin ?? editorSettings(p.documentSettings).marginInches * 96);
-              // Screen and export margins are one set: a ruler edit moves the export margins in the same undo step.
-              const marginsEdited =
-                !!pageLayout.margins &&
-                JSON.stringify(pageLayout.margins) !== JSON.stringify(p.pageLayout?.margins);
-              if (sameMargin && !marginsEdited) return { ...p, pageLayout };
-              return {
-                ...p,
-                pageLayout,
-                documentSettings: {
-                  ...p.documentSettings,
-                  marginInches: exported ? exported.top : pageLayout.margin / 96,
-                  ...(exported ? { margins: exported } : {}),
-                },
-              };
-            },
-            undefined,
-            // Switching Page view or zooming is only how the page is shown; Undo skips it.
-            { label, undo: changed.some((key) => key !== "mode" && key !== "zoom") },
-          );
-        }}
-        onEditorReady={callbacksFor(entry.id).editor}
-        onWriterCommands={callbacksFor(entry.id).writer}
-        onSelectionChange={reattachment ? (editor) => {
-          const { from, to, empty } = editor.state.selection;
-          const hasText = !empty && !!editor.state.doc.textBetween(from, to, "\n");
-          setReattachment((pending) => pending?.projectId === project.id && pending.entryId === entry.id
-            ? { ...pending, selection: hasText ? { from, to } : null } : pending);
-        } : undefined}
-        onExtract={(editor) => { if (current.current?.id !== project.id) return; extract(editor); }}
-        onLink={(value, apply) =>
-          setNameDialog({
-            title: value ? "Edit link" : "Add link",
-            label: "Link address",
-            value: value || "https://",
-            action: (url) => {
-              if (!/^https?:\/\//i.test(url))
-                throw new Error(
-                  "Links must start with http:// or https://",
-                );
-              apply(url);
-            },
-          })
-        }
-        onEdit={(content, text, transaction) => {
-          // An editor mounted before the latest restore holds old text: its edit must not overwrite it.
-          if (mountEpoch !== editorEpochRef.current) return;
-          // A late change from the editor of a project that is no longer open must not land in the open one (a duplicate shares its section ids).
-          if (current.current?.id !== project.id) return;
-          const amendment = pendingContentChange.current;
-          pendingContentChange.current = null;
-          mutate((p) => {
-            const next = { ...p, entries: p.entries.map((e) => e.id === entry.id ? { ...e, content, text, updatedAt: now() } : e) };
-            return amendment?.projectId === p.id && amendment.entryId === entry.id ? amendment.amend(next) : next;
-          }, { entryId: entry.id, transaction }, amendment?.undoLabel
-            ? { label: amendment.undoLabel, undo: true }
-            : undefined);
-          if (amendment?.undoLabel) notifyUndo("Deleted footnote");
-        }}
-        onComment={() => addAnnotation("comment")}
-        onPageStatus={(s) =>
-          setPageStatus((prev) =>
-            prev[entry.id]?.current === s.current && prev[entry.id]?.total === s.total
-              ? prev
-              : { ...prev, [entry.id]: s },
-          )
-        }
-        header={
-          pane ? undefined : entry.origin ? (
-            <p className="origin">
-              Kept from “{entry.origin.sectionTitle}” --{" "}
-              {new Date(entry.origin.removedAt).toLocaleDateString()}
-            </p>
-          ) : undefined
-        }
-        editorLabel={pane && pane.index > 0 ? `Writing editor, ${paneNames(pane.count)[pane.index]} pane` : undefined}
-        showToolbar={!pane || entry.id === focusedEntryId}
-        toolbarTarget={splitOn ? splitToolbar : undefined}
-      />
-    );
-  };
+  const renderWriter = (entry: Entry, pane?: { index: number; count: number }) =>
+    renderPaneWriter({
+      entry, pane, project, current, editorEpoch, editorEpochRef, pendingContentChange, pointerInput, mutate, notifyUndo,
+      extract, addAnnotation, callbacksFor, shortcuts, focusMode, proseCheck, setFocusMode, setProseCheck, resolveAsset,
+      onInsertImage, footnoteNumbers, peekNote, writerFootnotes, focusedEntryId, splitOn, splitToolbar, cardFits, openCard,
+      setDestination, setFullResearch, setFocusFootnote, setFocusSource, setResearchEpoch, setResearchTab, reattachment,
+      setReattachment, setNameDialog, setPageStatus,
+    });
   // Split view panes, resolved from the split state; a pane whose entry is missing falls back to one pane.
   const splitSources = (content: PaneContent) =>
     content.kind === "pdf"
@@ -2650,44 +2091,7 @@ export default function App() {
     app: appCommands,
   });
   const actionCtx = appCtx();
-  const recent = readRecentActions();
-  const goActionForRow: Record<string, string> = {
-    read: "go:read",
-    comments: "go:comments",
-    history: "go:history",
-    settings: "openSettings",
-  };
-  const bottomRowOrder = project ? bottomRows(project) : ["read", "comments", "history", "settings"];
-  const bottomActionIds = bottomRowOrder.flatMap((row) => goActionForRow[row] ?? []).map((id) => "action:" + id);
-  // Applied before the recents sort (which is stable), so a recent destination still lifts to the top.
-  const orderBottomRows = <T extends { id: string }>(list: T[]): T[] => {
-    const slots = list.flatMap((c, i) => (bottomActionIds.includes(c.id) ? [i] : []));
-    const ordered = bottomActionIds.flatMap((id) => list.filter((c) => c.id === id));
-    const out = [...list];
-    slots.forEach((slot, i) => { out[slot] = ordered[i]; });
-    return out;
-  };
-  const paletteCommands: PaletteCommand[] = [
-    ...orderBottomRows(allActions()
-      .filter((a) => a.id !== "commandPalette" && (!a.enabled || a.enabled(actionCtx)))
-      .map((a) => ({
-        id: "action:" + a.id,
-        label: a.menuLabel ?? a.label,
-        group: a.group,
-        hint: hintFor(a.id),
-        run: () => { rememberAction(a.id); runAction(a.id, appCtx()); },
-      })))
-      .sort((x, y) => rank(recent, x.id) - rank(recent, y.id)),
-    ...(!project ? [] : [
-    ...project.order.flatMap((id) => {
-      const e = project.entries.find((x) => x.id === id);
-      return e ? [{ id: "entry:" + e.id, label: "Go to " + e.title, group: "Sections", run: () => selectEntry(e.id) }] : [];
-    }),
-    ...project.entries.filter((e) => e.kind === "fragment").map((e) => ({
-      id: "entry:" + e.id, label: "Go to " + e.title, group: "Fragments", run: () => selectEntry(e.id),
-    })),
-    ]),
-  ];
+  const paletteCommands = buildPaletteCommands({ project, actionCtx, appCtx, selectEntry });
   const closeCard = () => {
     setDestination("manuscript");
     const back = cardReturn.current;
@@ -2848,27 +2252,7 @@ export default function App() {
                 if (id === "read") setMode("read");
                 else if (id !== "history") setMode("write");
               }}
-              collectionItems={{
-                research: [
-                  ...(showBibliography(project)
-                    ? [{ id: "bibliography", title: "Bibliography" }]
-                    : []),
-                  ...(project.research?.sources ?? []).flatMap((s) => [
-                    { id: s.id, title: sourceSummary(s) },
-                    ...(s.pdf ? [{ id: `pdf:${s.id}`, title: s.pdf.name, depth: 1 as const, beside: { kind: "pdf" as const, sourceId: s.id } }] : []),
-                  ]),
-                  ...(project.research?.pdfs ?? []).map((pdf) => ({ id: `pdf:${pdf.id}`, title: pdf.name, beside: { kind: "pdf" as const, sourceId: pdf.id } })),
-                  ...(project.research?.notes ?? []).map((n) => ({
-                    id: n.id,
-                    title: previewText(n.text, 70) || "Research note",
-                    detail: n.kind,
-                  })),
-                ],
-                comments: (project.annotations ?? [])
-                  .filter((a) => !a.resolved)
-                  .map((a) => ({ id: a.id, title: a.text })),
-                history: [],
-              }}
+              collectionItems={sidebarCollections(project)}
               onCollectionSelect={(group, id) => {
                 setPreview(null);
                 setDestination(group);
@@ -2956,126 +2340,27 @@ export default function App() {
               onVersions={() => showVersions()}
             />
             <main className="workspace" aria-busy={busy} ref={workspaceRef}>
-              <header className="topbar bar bar-main">
-                <div className="cluster gap-2">
-                  <button
-                    className="slot"
-                    aria-label="Toggle sidebar"
-                    title={`Toggle sidebar (${hintFor("toggleSidebar")})`}
-                    onClick={() =>
-                      window.dispatchEvent(
-                        new Event("personal-word:reveal-sidebar"),
-                      )
-                    }
-                  >
-                    <PanelLeftClose size={16} />
-                  </button>
-                  <nav className="breadcrumb" aria-label="Breadcrumb">
-                    <ol>
-                      <li aria-current="page">
-                        {writing && item ? (
-                          <>
-                            <button
-                              className="breadcrumb-title"
-                              title={"Rename " + item.kind}
-                              aria-label={"Rename " + item.kind}
-                              onClick={() => rename(item)}
-                            >
-                              {item.title}
-                            </button>
-                            <button
-                              className="delete-entry"
-                              title={"Delete " + item.kind}
-                              aria-label={"Delete " + item.kind}
-                              onClick={() => remove(item)}
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          </>
-                        ) : destination === "bibliography" ? (
-                          "Bibliography"
-                        ) : (
-                          "Manuscript"
-                        )}
-                      </li>
-                    </ol>
-                  </nav>
-                </div>
-                <div className="cluster gap-4">
-                  <button
-                    type="button"
-                    className={"save-status " + status.state}
-                    aria-haspopup="dialog"
-                    onClick={(e) => setHealthAt(e.currentTarget.getBoundingClientRect())}
-                  >
-                    {status.state === "saved" ? (
-                      <Check size={16} />
-                    ) : status.state === "error" ? (
-                      <AlertCircle size={16} />
-                    ) : (
-                      <span className="save-dot" />
-                    )}
-                    {status.state === "saved"
-                      ? "Saved"
-                      : status.state === "pending"
-                        ? "Unsaved edits"
-                        : status.state === "saving"
-                          ? "Saving…"
-                          : "Save failed"}
-                  </button>
-                  {healthAt && project && (
-                    <HealthPopover
-                      projectId={project.id}
-                      status={status}
-                      anchor={healthAt}
-                      onClose={() => setHealthAt(null)}
-                    />
-                  )}
-                  <button className="snapshot-button" onClick={snapshot}>
-                    <History size={16} /> Snapshot
-                  </button>
-                  <ExportMenu
-                    project={current.current ?? project}
-                    open={exportMenuOpen}
-                    onOpenChange={setExportMenuOpen}
-                    onNotice={setNotice}
-                    onError={setError}
-                    onSettingsChange={(patch) =>
-                      mutate((p) => ({ ...p, documentSettings: { ...p.documentSettings, ...patch } }), undefined, {
-                        label: `Export setting: ${Object.keys(patch).join(", ")}`,
-                        undo: true,
-                      })
-                    }
-                    onExportComplete={exportCompleteProject}
-                    onGoToCitation={(i) => { if (i.footnoteId) goToFootnote(i.footnoteId); }}
-                  />
-                </div>
-              </header>
-              {mode === "read" && sections.length > 1 && (
-                <nav className="proximity-nav" aria-label="Manuscript sections" ref={scrollFadeRef}>
-                  {sections.map((section) => (
-                    <button
-                      key={section.id}
-                      aria-label={"Jump to " + section.title}
-                      onClick={() =>
-                        document
-                          .getElementById("read-" + section.id)
-                          ?.scrollIntoView({
-                            behavior: window.matchMedia(
-                              "(prefers-reduced-motion: reduce)",
-                            ).matches
-                              ? "instant"
-                              : "smooth",
-                            block: "start",
-                          })
-                      }
-                    >
-                      <span>{section.title}</span>
-                      <i aria-hidden="true" />
-                    </button>
-                  ))}
-                </nav>
-              )}
+              <Topbar
+                writing={writing}
+                item={item}
+                rename={rename}
+                remove={remove}
+                destination={destination}
+                status={status}
+                healthAt={healthAt}
+                setHealthAt={setHealthAt}
+                project={project}
+                exportProject={current.current ?? project}
+                exportMenuOpen={exportMenuOpen}
+                setExportMenuOpen={setExportMenuOpen}
+                setNotice={setNotice}
+                setError={setError}
+                mutate={mutate}
+                exportCompleteProject={exportCompleteProject}
+                goToFootnote={goToFootnote}
+                snapshot={snapshot}
+              />
+              <ReadSectionNav mode={mode} sections={sections} />
               {preview ? (
                 <VersionPages
                   version={preview}
@@ -3123,376 +2408,38 @@ export default function App() {
                   }}
                 />
               ) : mode === "read" ? (
-                <div
-                  className={"manuscript-read" + (reader.paged ? " is-page-view" : "")}
-                  style={
-                    reader.paged
-                      ? ({
-                          "--document-font": reader.font,
-                          "--document-size": `${reader.size}px`,
-                          "--document-line": reader.spacing,
-                        } as CSSProperties)
-                      : undefined
-                  }
-                >
-                  <NotePeekHost peekNote={peekNote} />
-                  <div
-                    className="cluster gap-3 reader-options"
-                    role="toolbar"
-                    aria-label="Reading display"
-                  >
-                    <label className="cluster gap-2">
-                      Font
-                      <Dropdown
-                        label="Font"
-                        value={reader.font}
-                        onChange={(font) => setReader({ ...reader, font })}
-                        options={[
-                          {
-                            value: "var(--ui-font)",
-                            label: "Interface font",
-                          },
-                          {
-                            value: "-apple-system, sans-serif",
-                            label: "System sans",
-                          },
-                          { value: "Georgia, serif", label: "Georgia" },
-                          { value: "monospace", label: "Monospace" },
-                        ]}
-                      />
-                    </label>
-                    <label className="cluster gap-2">
-                      Size
-                      <input
-                        aria-label="Reading font size"
-                        type="number"
-                        min="10"
-                        max="48"
-                        value={reader.size}
-                        onChange={(e) =>
-                          setReader({ ...reader, size: Number(e.target.value) })
-                        }
-                      />
-                    </label>
-                    <label className="cluster gap-2">
-                      Line spacing
-                      <input
-                        aria-label="Reading line spacing"
-                        type="number"
-                        min="1"
-                        max="3"
-                        step="0.1"
-                        value={reader.spacing}
-                        onChange={(e) =>
-                          setReader({
-                            ...reader,
-                            spacing: Math.max(
-                              1,
-                              Math.min(3, Number(e.target.value) || 1.6),
-                            ),
-                          })
-                        }
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      aria-pressed={reader.paged}
-                      onClick={() => setReader({ ...reader, paged: !reader.paged })}
-                    >
-                      Page view
-                    </button>
-                  </div>
-                  {reader.paged ? (
-                    <>
-                      <div className="eyebrow">MANUSCRIPT -- READ ONLY</div>
-                      <button
-                        className="text-button"
-                        onClick={() =>
-                          download(
-                            project.title + ".txt",
-                            sections
-                              .map((e) => e.title + "\n\n" + e.text)
-                              .join("\n\n"),
-                            "text/plain",
-                          )
-                        }
-                      >
-                        Export plain text <Download size={16} />
-                      </button>
-                      {/* Every block is a direct child of the sheet's surface, so pages can break between them. */}
-                      <PagedSheet
-                        layout={project.pageLayout ?? { ...defaultPageLayout, mode: "pages" }}
-                        settings={exportSettings(project.documentSettings)}
-                        templateId={project.templateId}
-                        contentKey={`${project.id}|${project.revision}|${reader.font}|${reader.size}|${reader.spacing}`}
-                        className="read-prose"
-                      >
-                        <h1>{project.title}</h1>
-                        {project.documentSettings?.toc && (
-                          <ReadDocument
-                            key="contents"
-                            content={{ type: "doc", content: [] }}
-                            numbers={footnoteNumbers}
-                            contents={sections.map((e) => ({ id: e.id, title: e.title }))}
-                          />
-                        )}
-                        {sections.flatMap((e) => [
-                          <button
-                            key={e.id + ":title"}
-                            id={"read-" + e.id}
-                            className="read-title"
-                            onClick={() => {
-                              openEntry(e.id);
-                              setMode("write");
-                            }}
-                          >
-                            {e.title} <span>↗</span>
-                          </button>,
-                          e.text ? (
-                            <ReadDocument
-                              key={e.id}
-                              content={e.content}
-                              numbers={footnoteNumbers}
-                              resolveAsset={resolveAsset}
-                            />
-                          ) : (
-                            <p key={e.id}>This section is waiting for words.</p>
-                          ),
-                        ])}
-                        {project.research &&
-                          Object.keys(footnoteNumbers).length > 0 && [
-                            <h2 key="notes" className="reader-heading">Notes</h2>,
-                            ...Object.entries(footnoteNumbers).map(([id, number]) => {
-                              const note = project.research!.footnotes.find(
-                                (n) => n.id === id,
-                              );
-                              return (
-                                <p key={id}>
-                                  <sup>{number}</sup>{" "}
-                                  {note
-                                    ? footnoteText(note, project.research!, citationContext[note.id]?.form, citationContext[note.id]?.locator)
-                                    : "Missing note"}
-                                </p>
-                              );
-                            }),
-                          ]}
-                        {project.documentSettings?.bibliography !== false &&
-                          bibliography.some((b) => !b.heading) && [
-                            <h2 key="bibliography" className="reader-heading">Bibliography</h2>,
-                            ...bibliography.map((b) =>
-                              b.heading ? (
-                                <h3 key={b.id}>{b.text}</h3>
-                              ) : (
-                                <p key={b.id} className="reader-entry">
-                                  {b.parts.map((part, index) =>
-                                    part.italic ? (
-                                      <em key={index}>{part.text}</em>
-                                    ) : (
-                                      <span key={index}>{part.text}</span>
-                                    ),
-                                  )}
-                                </p>
-                              ),
-                            ),
-                          ]}
-                      </PagedSheet>
-                    </>
-                  ) : (
-                  <>
-                  <div className="eyebrow">
-                    CONTINUOUS MANUSCRIPT -- READ ONLY
-                  </div>
-                  <h1>{project.title}</h1>
-                  <button
-                    className="text-button"
-                    onClick={() =>
-                      download(
-                        project.title + ".txt",
-                        sections
-                          .map((e) => e.title + "\n\n" + e.text)
-                          .join("\n\n"),
-                        "text/plain",
-                      )
-                    }
-                  >
-                    Export plain text <Download size={16} />
-                  </button>
-                  {project.documentSettings?.toc && (
-                    <section>
-                      <div className="read-prose" style={{ fontFamily: reader.font, fontSize: reader.size, lineHeight: reader.spacing }}>
-                        <ReadDocument
-                          key="contents"
-                          content={{ type: "doc", content: [] }}
-                          numbers={footnoteNumbers}
-                          contents={sections.map((e) => ({ id: e.id, title: e.title }))}
-                        />
-                      </div>
-                    </section>
-                  )}
-                  {sections.map((e) => (
-                    <section key={e.id} id={"read-" + e.id}>
-                      <button
-                        className="read-title"
-                        onClick={() => {
-                          openEntry(e.id);
-                          setMode("write");
-                        }}
-                      >
-                        {e.title} <span>↗</span>
-                      </button>
-                      <div
-                        className="read-prose"
-                        style={{
-                          fontFamily: reader.font,
-                          fontSize: reader.size,
-                          lineHeight: reader.spacing,
-                        }}
-                      >
-                        {e.text ? (
-                          <ReadDocument
-                            content={e.content}
-                            numbers={footnoteNumbers}
-                            resolveAsset={resolveAsset}
-                          />
-                        ) : (
-                          "This section is waiting for words."
-                        )}
-                      </div>
-                    </section>
-                  ))}
-                  {project.research &&
-                    Object.keys(footnoteNumbers).length > 0 && (
-                      <section className="reader-footnotes">
-                        <h2>Notes</h2>
-                        {Object.entries(footnoteNumbers).map(([id, number]) => {
-                          const note = project.research!.footnotes.find(
-                            (n) => n.id === id,
-                          );
-                          return (
-                            <p key={id}>
-                              <sup>{number}</sup>{" "}
-                              {note
-                                ? footnoteText(note, project.research!, citationContext[note.id]?.form, citationContext[note.id]?.locator)
-                                : "Missing note"}
-                            </p>
-                          );
-                        })}
-                      </section>
-                    )}
-                  {project.documentSettings?.bibliography !== false &&
-                    bibliography.some((b) => !b.heading) && (
-                      <section className="reader-bibliography">
-                        <h2>Bibliography</h2>
-                        {bibliography.map((b) =>
-                          b.heading ? (
-                            <h3 key={b.id}>{b.text}</h3>
-                          ) : (
-                            <p key={b.id}>
-                              {b.parts.map((part, index) =>
-                                part.italic ? (
-                                  <em key={index}>{part.text}</em>
-                                ) : (
-                                  <span key={index}>{part.text}</span>
-                                ),
-                              )}
-                            </p>
-                          ),
-                        )}
-                      </section>
-                    )}
-                  </>
-                  )}
-                </div>
+                <ReadView
+                  bibliography={bibliography}
+                  citationContext={citationContext}
+                  download={download}
+                  footnoteNumbers={footnoteNumbers}
+                  openEntry={openEntry}
+                  peekNote={peekNote}
+                  project={project}
+                  reader={reader}
+                  resolveAsset={resolveAsset}
+                  sections={sections}
+                  setMode={setMode}
+                  setReader={setReader}
+                />
               ) : item ? (
-                <div className={"editor-area" + (splitOn ? " is-split" : "")}>
-                  {reattachment?.projectId === project.id && reattachment.entryId === item.id && (
-                    <div className="reattach-banner" role="region" aria-label="Reattach comment">
-                      <span>Select the passage to attach this comment.</span>
-                      <button disabled={!reattachment.selection} onMouseDown={(event) => event.preventDefault()} onClick={finishReattachment}>
-                        Attach comment to selection
-                      </button>
-                      <button onClick={() => { setReattachment(null); setDestination("comments"); }}>
-                        Cancel reattachment
-                      </button>
-                    </div>
-                  )}
-                  {splitOn && (
-                    <div className="writer split-toolbar" ref={setSplitToolbar} />
-                  )}
-                  <div
-                    className="split-panes"
-                    key="split-panes"
-                    data-single={splitOn ? undefined : ""}
-                  >
-                    {/* One list for one pane and for several, keyed by what each pane shows: a pane
-                        keeps its editor (undo history, scroll) when another opens or closes. */}
-                    {(splitOn && split ? split.panes : [{ kind: "entry", id: item.id } as PaneContent]).map((content, index, list) => {
-                      const names = paneNames(list.length);
-                      const entry = content.kind === "entry" ? project.entries.find((e) => e.id === content.id) : undefined;
-                      const pdfSource = splitSources(content);
-                      const paneShares = splitOn && split ? shares(split) : [1];
-                      const focusThis = splitOn && split ? () => changeSplit(focusPane(split, index)) : undefined;
-                      return (
-                        <Fragment key={content.kind === "entry" ? "e:" + content.id : "p:" + content.sourceId}>
-                          {splitOn && split && index > 0 && (
-                            <SplitDivider
-                              position={paneShares.slice(0, index).reduce((sum, share) => sum + share, 0)}
-                              onPosition={(position) => resizePanes(index - 1, position)}
-                              label={list.length === 2 ? "Resize split view" : `Resize split view, ${names[index - 1]} divider`}
-                              min={list.length === 2 ? 25 : 20}
-                              max={list.length === 2 ? 75 : 80}
-                            />
-                          )}
-                          <section
-                            className="split-pane"
-                            data-side={names[index]}
-                            data-focused={splitOn && split && index === split.focused ? "" : undefined}
-                            aria-label={names[index][0].toUpperCase() + names[index].slice(1) + " pane"}
-                            style={splitOn ? ({ "--pane-share": paneShares[index] } as CSSProperties) : undefined}
-                            onPointerDownCapture={focusThis}
-                            onFocusCapture={focusThis}
-                          >
-                            {splitOn && split && (
-                              <div className="split-pane-header bar bar-compact bar-main">
-                                <span className="split-pane-title">{content.kind === "entry"
-                                  ? entry?.title
-                                  : pdfSource?.pdf?.name ?? "PDF"}</span>
-                                {entry?.origin && (
-                                  <span className="split-pane-origin">
-                                    Kept from “{entry.origin.sectionTitle}” --{" "}
-                                    {new Date(entry.origin.removedAt).toLocaleDateString()}
-                                  </span>
-                                )}
-                                {canClose(split, index) && (
-                                  <span className="cluster flush-end">
-                                    <button
-                                      className="split-close slot"
-                                      aria-label={`Close ${names[index]} pane`}
-                                      title={`Close ${names[index]} pane`}
-                                      onClick={() => closeSplitPane(index)}
-                                    >
-                                      <X size={16} />
-                                    </button>
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                            {content.kind === "entry"
-                              ? entry && (
-                                  <>
-                                    {renderWriter(entry, splitOn ? { index, count: list.length } : undefined)}
-                                    {splitOn && paneFooter(entry, names[index], index === 0)}
-                                  </>
-                                )
-                              : pdfSource
-                                ? <PdfPane projectId={project.id} source={pdfSource} />
-                                : <p role="alert">This PDF is not stored in this project.</p>}
-                          </section>
-                        </Fragment>
-                      );
-                    })}
-                  </div>
-                </div>
+                <EditorArea
+                  changeSplit={changeSplit}
+                  closeSplitPane={closeSplitPane}
+                  finishReattachment={finishReattachment}
+                  item={item}
+                  paneFooter={paneFooter}
+                  project={project}
+                  reattachment={reattachment}
+                  renderWriter={renderWriter}
+                  resizePanes={resizePanes}
+                  setDestination={setDestination}
+                  setReattachment={setReattachment}
+                  setSplitToolbar={setSplitToolbar}
+                  split={split}
+                  splitOn={splitOn}
+                  splitSources={splitSources}
+                />
               ) : (
                 <div className="empty-editor">
                   <h1>A little room to begin.</h1>
@@ -3544,116 +2491,51 @@ export default function App() {
             {(destination === "fragments" || (destination === "research" && !showCard)) &&
               asideResizer}
             {destination === "fragments" && (
-              <aside
-                className="research-aside fragment-aside"
-                ref={scrollFadeRef}
-                style={{ width: asideWidth }}
-              >
-                <header className="bar">
-                  <strong className="panel-title">Fragment library</strong>
-                  <button
-                    aria-label="Close fragment library"
-                    onClick={() => setDestination("manuscript")}
-                  >
-                    <X size={16} />
-                  </button>
-                </header>
-                <FragmentLibrary
-                  project={project}
-                  onOpen={(id) => {
-                    openEntry(id);
-                    setDestination("fragment-editor");
-                    setMode("write");
-                  }}
-                  onTags={(id, tags) =>
-                    mutate((p) => ({
-                      ...p,
-                      entries: p.entries.map((e) =>
-                        e.id === id ? { ...e, tags } : e,
-                      ),
-                    }))
-                  }
-                  onCopy={(source, fragment) => {
-                    void run(async () => {
-                      const target = current.current;
-                      if (!target) return;
-                      await copyFragmentAssets(target.id, source.id, fragment, storage);
-                      if (current.current?.id !== target.id) return;
-                      mutate((p) => importFragment(p, source, fragment));
-                      setNotice("Fragment copied with its source references.");
-                    });
-                  }}
-                  activeIds={
-                    mode === "write"
-                      ? [
-                          ...(split?.panes ?? []).map((pane) => (pane.kind === "entry" ? pane.id : undefined)),
-                          item?.id,
-                        ].filter((id): id is string => !!id)
-                      : undefined
-                  }
-                  onEdit={(id, content, text) =>
-                    current.current?.id !== project.id ? undefined : mutate((p) => ({
-                      ...p,
-                      entries: p.entries.map((e) =>
-                        e.id === id
-                          ? { ...e, content, text, updatedAt: now() }
-                          : e,
-                      ),
-                    }))
-                  }
-                  onInsert={insertFragment}
-                  sections={sections.map((e) => ({ id: e.id, title: e.title }))}
-                  onAppend={(fragment, sectionId) =>
-                    appendFragment(fragment, sectionId, false)
-                  }
-                  onDelete={remove}
-                />
-              </aside>
+              <FragmentAside
+                appendFragment={appendFragment}
+                asideWidth={asideWidth}
+                currentRef={current}
+                insertFragment={insertFragment}
+                item={item}
+                mode={mode}
+                mutate={mutate}
+                openEntry={openEntry}
+                project={project}
+                remove={remove}
+                run={run}
+                sections={sections}
+                setDestination={setDestination}
+                setMode={setMode}
+                setNotice={setNotice}
+                split={split}
+              />
             )}
             {destination === "research" && !showCard && (
-              <aside ref={researchAside} className="research-aside" style={{ width: asideWidth }}>
-                <header className="bar">
-                  <strong className="panel-title">Research</strong>
-                  <button
-                    aria-label="Close research"
-                    onClick={() => {
-                      setFullResearch(false);
-                      setDestination("manuscript");
-                    }}
-                  >
-                    <X size={16} />
-                  </button>
-                </header>
-                <ResearchPanel
-                  key={researchEpoch}
-                  project={project}
-                  onFlush={() => queue.flush()}
-                  onUploadPdf={uploadPdf}
-                  initialTab={researchTab}
-                  focusFootnoteId={focusFootnote}
-                  focusSourceId={focusSource}
-                  footnoteLocations={footnoteLocations(project)}
-                  onGoToFootnote={goToFootnote}
-                  onDeleteTextOnlyFootnote={deleteTextOnlyFootnote}
-                  bibliography={bibliography}
-                  citationContext={citationContext}
-                  onInsertNote={insertResearchNote}
-                  onImportCsl={(result) => { if (current.current?.id !== project.id) return; setCslImportPreview({ ...result, projectId: project.id }); }}
-                  onCaptureQuote={(note, insert) => { if (insert) insertResearchNote(note); }}
-                  onAttachPdf={(sourceId, file) => current.current?.id === project.id ? attachPdf(sourceId, file) : Promise.resolve()}
-                  onOpenPdf={openPdfBeside}
-                  data={project.research}
-                  onChange={(research) => {
-                    // A panel drawn for another project (closed during a lookup or a PDF read) never writes here.
-                    if (current.current?.id !== project.id) return;
-                    mutate((p) => ({ ...p, research }));
-                  }}
-                  onReorderSources={(id, to) => reorderResearch("sources", id, to)}
-                  onInsertFootnote={
-                    editorRef.current ? insertFootnote : undefined
-                  }
-                />
-              </aside>
+              <ResearchAside
+                asideRef={researchAside}
+                asideWidth={asideWidth}
+                attachPdf={attachPdf}
+                bibliography={bibliography}
+                citationContext={citationContext}
+                currentRef={current}
+                deleteTextOnlyFootnote={deleteTextOnlyFootnote}
+                focusFootnote={focusFootnote}
+                focusSource={focusSource}
+                goToFootnote={goToFootnote}
+                insertResearchNote={insertResearchNote}
+                mutate={mutate}
+                onFlush={() => queue.flush()}
+                onInsertFootnote={editorRef.current ? insertFootnote : undefined}
+                openPdfBeside={openPdfBeside}
+                project={project}
+                reorderResearch={reorderResearch}
+                researchEpoch={researchEpoch}
+                researchTab={researchTab}
+                setCslImportPreview={setCslImportPreview}
+                setDestination={setDestination}
+                setFullResearch={setFullResearch}
+                uploadPdf={uploadPdf}
+              />
             )}
             <HistoryAside {...historyProps} />
           </>

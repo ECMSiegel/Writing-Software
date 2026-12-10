@@ -3,36 +3,19 @@
 // project mutation. Footnote records, sources, notes and comments are never touched.
 import type { JSONContent } from "@tiptap/react";
 import { now, textOf, type Entry, type Project } from "../model";
+import { LEAF, findTextRanges, type FindOptions } from "./findCore";
 
 /** Window event: the replace dialog opens; detail.query is the sidebar's find text. */
 export const REPLACE_IN_PROJECT_EVENT = "personal-word:replace-in-project";
 
-export type FindOptions = { caseSensitive: boolean; wholeWord: boolean };
+export type { FindOptions };
 export type ReplaceOptions = FindOptions & { titles?: boolean };
 export type ProjectHit = { entryId: string; count: number; snippets: string[] };
 
-/** Stands in for a non-text inline node (footnote reference, hard break, image) so no match runs across it. */
-const LEAF = "￼";
-const WORD = /[\p{L}\p{N}_]/u;
 const INLINE = new Set(["text", "hardBreak", "footnoteReference", "image"]);
 
-/** Start and end offsets of each match of `query` in `text`. Whole-word checks look at the letters beside a match. */
-export function findRanges(text: string, query: string, opts: FindOptions): [number, number][] {
-  if (!query || query.includes(LEAF)) return [];
-  const needle = opts.caseSensitive ? query : query.toLowerCase();
-  const haystack = opts.caseSensitive ? text : text.toLowerCase();
-  if (haystack.length !== text.length) return []; // a case change that moves offsets: skip rather than mis-place
-  const found: [number, number][] = [];
-  let at = haystack.indexOf(needle);
-  while (at !== -1) {
-    const end = at + needle.length;
-    const okStart = !opts.wholeWord || at === 0 || !WORD.test(text[at - 1]);
-    const okEnd = !opts.wholeWord || end === text.length || !WORD.test(text[end]);
-    if (okStart && okEnd) found.push([at, end]);
-    at = haystack.indexOf(needle, end);
-  }
-  return found;
-}
+/** Start and end offsets of each match of `query` in `text`; the same rule as the Find bar. */
+export const findRanges = findTextRanges;
 
 function replaceInText(text: string, query: string, replacement: string, opts: FindOptions): { text: string; count: number } {
   const ranges = findRanges(text, query, opts);

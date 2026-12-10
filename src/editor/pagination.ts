@@ -8,11 +8,19 @@ import {
   PluginKey,
   Selection,
   TextSelection,
-  type EditorState,
 } from "@tiptap/pm/state";
 import type { ResolvedPos } from "@tiptap/pm/model";
-import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { reportsUnzoomedRects, totalZoom } from "../components/floating";
+import { firstCharBelow, resetMarginCache } from "./pageMeasure";
+import { planPages } from "./pagePlanner";
+import { buildSpacers } from "./pageSpacers";
+import { measureUnits } from "./pageUnits";
+
+// The planner, the measuring helpers and the spacer builder live in their own
+// files (card RP-1); every name this file exported before is still exported here.
+export { planPages, type BlockBox, type PageGeometry, type PlannedBoundary } from "./pagePlanner";
+export { glyphLines, offsetWithin } from "./pageMeasure";
 
 /**
  * A page boundary at `pos`: before a block, or (`inline`) before the first
@@ -26,9 +34,15 @@ export type Boundary = {
   height: number;
   split: number;
   inline?: boolean;
+  /** The spacer sits inside a list, quote or table (not between top-level blocks). */
+  nested?: boolean;
+  /** Draw the spacer as a table row of this many columns. Not used yet. */
+  row?: { columns: number };
+  /** Draw a copy of the header row at `pos` after the spacer. Not used yet. */
+  repeat?: { pos: number; height: number };
+  /** One entry per quote the unit sits in, measured. Not used yet. */
+  bar?: { left: number; width: number; blockLeft?: number }[];
 };
-/** A planned boundary: before block `pos`, or before its line `line`. */
-export type PlannedBoundary = Omit<Boundary, "inline"> & { line?: number };
 type PaginationState = {
   boundaries: Boundary[];
   pageCount: number;
@@ -40,52 +54,6 @@ export const paginationKey = new PluginKey<PaginationState>("pagination");
 
 const px = (style: CSSStyleDeclaration, name: string) =>
   parseFloat(style.getPropertyValue(name)) || 0;
-
-/**
- * Unzoomed layout offset of `el` from the top of `ancestor` (which must be
- * positioned), in whole px. offsetTop is reported in unzoomed CSS px in both
- * Chromium and WebKit, so it never drifts with zoom.
- */
-export function offsetWithin(el: HTMLElement, ancestor: HTMLElement) {
-  let y = 0;
-  let node: HTMLElement | null = el;
-  while (node && node !== ancestor) {
-    y += node.offsetTop;
-    const parent: Element | null = node.offsetParent;
-    if (parent === ancestor) return y;
-    node = parent instanceof HTMLElement ? parent : null;
-  }
-  return node === ancestor ? y : NaN;
-}
-
-function build(doc: EditorState["doc"], boundaries: Boundary[]) {
-  if (!boundaries.length) return DecorationSet.empty;
-  return DecorationSet.create(
-    doc,
-    boundaries.map((b, index) =>
-      Decoration.widget(
-        b.pos,
-        () => {
-          const el = document.createElement(b.inline ? "span" : "div");
-          el.className = "page-spacer";
-          if (b.inline) el.dataset.inline = "true";
-          el.contentEditable = "false";
-          el.setAttribute("aria-hidden", "true");
-          el.dataset.page = String(index + 2);
-          el.dataset.index = String(index);
-          el.dataset.split = String(b.split);
-          el.style.height = `${b.height}px`;
-          return el;
-        },
-        {
-          side: -1,
-          key: `page-spacer-${b.inline ? "i" : "b"}${index}-${b.height}-${b.split}`,
-          ignoreSelection: true,
-        },
-      ),
-    ),
-  );
-}
 
 /**
  * Whether two boundary lists place every page alike. Heights are compared as
@@ -101,236 +69,12 @@ export function sameBoundaries(a: Boundary[], b: Boundary[]) {
     return (
       x.pos === b[i].pos &&
       !!x.inline === !!b[i].inline &&
+      !!x.row === !!b[i].row &&
+      x.repeat?.pos === b[i].repeat?.pos &&
       Math.abs(drift) < 0.5 &&
       Math.abs(x.split - b[i].split) < 0.5
     );
   });
-}
-
-let marginCache = new WeakMap<Element, { mt: number; mb: number }>();
-
-/** One top-level block as rendered, in unzoomed px from the surface top. */
-export type BlockBox = {
-  pos: number;
-  top: number;
-  height: number;
-  mt: number;
-  mb: number;
-  /** A page spacer currently sits directly above this block. */
-  spacer: boolean;
-  pageBreak: boolean;
-  heading: boolean;
-  /**
-   * For a paragraph, the tops of its line boxes from the block's top
-   * (unzoomed px, first line 0), measured lazily: only a paragraph that
-   * crosses a page end needs them.
-   */
-  lines?: () => number[];
-};
-export type PageGeometry = {
-  pageHeight: number;
-  gap: number;
-  margin: number;
-  marginTop?: number;
-  marginBottom?: number;
-  reserve: number;
-};
-
-/**
- * Page boundaries for measured blocks (pure arithmetic). Coordinates are
- * relative to the writing surface: page p's text area starts at p * pitch.
- *
- * Rules, as Word lays out a page by default: a paragraph that does not fit the
- * space left on its page splits between lines when at least two lines stay on
- * each page (widow and orphan control), so a paragraph of three lines or fewer
- * moves whole; a paragraph taller than a page splits as often as it needs.
- * Any other block that does not fit moves whole to the next page. A heading
- * (or a run of headings) keeps with the block after it: it moves with that
- * block when the block moves whole. A page break starts a new page. The first
- * block on a page never moves, so a block taller than a page that cannot
- * split starts a page and runs across the gap. One pass, no retries.
- */
-export function planPages(
-  blocks: BlockBox[],
-  { pageHeight, gap, margin, marginTop = margin, marginBottom = margin, reserve }: PageGeometry,
-): { boundaries: PlannedBoundary[]; pageCount: number } {
-  if (!blocks.length || !(pageHeight > 0))
-    return { boundaries: [], pageCount: 1 };
-  const contentHeight = pageHeight - marginTop - marginBottom;
-  const pitch = pageHeight + gap;
-  const limitOf = (page: number) => page * pitch + contentHeight - reserve;
-  const paperBottomOf = (page: number) => page * pitch + contentHeight + marginBottom;
-  // ys[i] is block i's top in the paginated layout. Distances between
-  // neighbours come from the rendered layout; across a current spacer the
-  // natural (collapsed) margin replaces the spacer.
-  const ys: number[] = [];
-  // extra[i]: height of the spacers inside block i (a split paragraph).
-  const extra: number[] = [];
-  const bottomOf = (i: number) => ys[i] + blocks[i].height + extra[i];
-  const boundaries: PlannedBoundary[] = [];
-  let page = 0;
-  let pageFirst = 0;
-  const naturalTop = (i: number) => {
-    const b = blocks[i];
-    const p = blocks[i - 1];
-    const between = b.spacer ? Math.max(p.mb, b.mt) : b.top - p.top - p.height;
-    return bottomOf(i - 1) + between;
-  };
-  /** Starts a new page with block k; returns its top. */
-  const startPage = (k: number) => {
-    const prev = blocks[k - 1];
-    const spacerTop = bottomOf(k - 1) + prev.mb;
-    const ended = page;
-    let target = (page + 1) * pitch;
-    while (target - spacerTop - blocks[k].mt < 0) target += pitch;
-    page = Math.round(target / pitch);
-    boundaries.push({
-      pos: blocks[k].pos,
-      height: target - spacerTop - blocks[k].mt,
-      split: Math.max(0, paperBottomOf(ended) - spacerTop),
-    });
-    pageFirst = k;
-    return target;
-  };
-  /**
-   * How many of block i's lines, from line `from`, stay on the current page:
-   * at least two, and two must be left for the next page; at a page's start
-   * any number that fits, even one (so the split always moves on).
-   * 0 means none can stay.
-   */
-  const keepLines = (i: number, lines: number[], from: number, atStart: boolean) => {
-    const n = lines.length;
-    const lineBottom = (k: number) => (k + 1 < n ? lines[k + 1] : blocks[i].height);
-    let fit = from;
-    while (fit < n && ys[i] + extra[i] + lineBottom(fit) <= limitOf(page) + 0.5) fit++;
-    if (fit >= n) return n - from;
-    const keep = Math.min(fit, n - 2) - from;
-    if (keep >= 2) return keep;
-    return atStart ? Math.min(fit - from, Math.max(keep, 1)) : 0;
-  };
-  let forceNext = false;
-  for (let i = 0; i < blocks.length; i++) {
-    const b = blocks[i];
-    extra[i] = 0;
-    let top = i === 0 ? b.top : naturalTop(i);
-    ys[i] = top;
-    if (i > 0 && i !== pageFirst) {
-      const fits = top + b.height <= limitOf(page) + 0.5;
-      const lines = !fits && !forceNext ? b.lines?.() : undefined;
-      if (forceNext) top = startPage(i);
-      else if (!fits && !(lines && keepLines(i, lines, 0, false) >= 2)) {
-        // k = first of the headings directly above block i on this page.
-        let k = i;
-        while (k - 1 >= pageFirst && blocks[k - 1].heading) k--;
-        if (k === i) top = startPage(i);
-        else if (k > pageFirst) {
-          // Move the heading run; block i follows it and is never moved
-          // again (a unit taller than a page runs across the gap).
-          const moved = startPage(k);
-          const delta = moved - ys[k];
-          for (let j = k; j < i; j++) ys[j] += delta;
-          top = naturalTop(i);
-        }
-        // else: only headings stand above block i on this page; keeping them
-        // together means block i runs across the page gap.
-      }
-    }
-    forceNext = b.pageBreak;
-    ys[i] = top;
-    // A paragraph that still crosses its page's end splits between lines.
-    let from = 0;
-    while (b.lines && bottomOf(i) > limitOf(page) + 0.5) {
-      const lines = b.lines();
-      const keep = keepLines(i, lines, from, from > 0 || i === pageFirst);
-      if (keep < 1 || from + keep >= lines.length) break;
-      from += keep;
-      const spacerTop = top + extra[i] + lines[from];
-      const ended = page;
-      let target = (page + 1) * pitch;
-      while (target < spacerTop) target += pitch;
-      page = Math.round(target / pitch);
-      boundaries.push({
-        pos: b.pos,
-        line: from,
-        height: target - spacerTop,
-        split: Math.max(0, paperBottomOf(ended) - spacerTop),
-      });
-      extra[i] += target - spacerTop;
-    }
-    page = Math.max(page, Math.floor(bottomOf(i) / pitch));
-  }
-  return { boundaries, pageCount: page + 1 };
-}
-
-/**
- * A paragraph's lines in client px: the lowest glyph bottom on each line and
- * the tallest glyph box. Text boxes whose centres sit within three quarters of
- * a glyph box of each other share a line, so a raised footnote number stays on
- * its line.
- */
-export function glyphLines(el: HTMLElement, natural: (y: number) => number) {
-  const rects: { top: number; bottom: number; height: number }[] = [];
-  const range = document.createRange();
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    range.selectNodeContents(node);
-    for (const r of range.getClientRects())
-      if (r.height > 0) {
-        const top = natural(r.top);
-        rects.push({ top, bottom: top + r.height, height: r.height });
-      }
-  }
-  const lineHeight = Math.max(0, ...rects.map((r) => r.height));
-  rects.sort((a, b) => a.top + a.bottom - b.top - b.bottom);
-  const bottoms: number[] = [];
-  let center = -Infinity;
-  for (const r of rects) {
-    const c = (r.top + r.bottom) / 2;
-    if (c - center > (lineHeight * 3) / 4) {
-      bottoms.push(r.bottom);
-      center = c;
-    } else bottoms[bottoms.length - 1] = Math.max(bottoms[bottoms.length - 1], r.bottom);
-  }
-  return { bottoms, lineHeight };
-}
-
-/** Document position of the first character below client y `below` in `el`. */
-function firstCharBelow(
-  view: EditorView,
-  el: HTMLElement,
-  below: number,
-  natural: (y: number) => number,
-) {
-  const range = document.createRange();
-  const bottom = (node: Text, k: number) => {
-    range.setStart(node, k);
-    range.setEnd(node, k + 1);
-    const rects = range.getClientRects();
-    const r = rects[rects.length - 1];
-    return r ? natural(r.top) + r.height : -Infinity;
-  };
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-    const n = node.data.length;
-    // Text drawn by an atom (a footnote number) has no position of its own.
-    if (node.parentElement?.closest('[contenteditable="false"]') !== null &&
-      el.contains(node.parentElement!.closest('[contenteditable="false"]')))
-      continue;
-    if (!n || bottom(node, n - 1) <= below) continue;
-    let lo = 0;
-    let hi = n - 1;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (bottom(node, mid) > below) hi = mid;
-      else lo = mid + 1;
-    }
-    try {
-      return view.posAtDOM(node, lo);
-    } catch {
-      return null;
-    }
-  }
-  return null;
 }
 
 /** Measures the editor's top-level blocks and plans its pages. */
@@ -363,7 +107,8 @@ export function computeBoundaries(view: EditorView): {
       hidden.push(spacer);
     }
   }
-  if (!hidden.length) return measure(view, surface, paper);
+  // Nested spacers are hidden inside `measure`; the scroll position is kept for them too.
+  if (!hidden.length && !surface.querySelector("[data-measure-hide]")) return measure(view, surface, paper);
   const scrollTop = scroller.scrollTop;
   try {
     return measure(view, surface, paper);
@@ -389,103 +134,41 @@ function measure(
   const zoom = parseFloat(vars.zoom) || 1;
   const ratio = surface.offsetWidth ? surfaceRect.width / surface.offsetWidth : 1;
   const scale = Math.abs(ratio - zoom) <= Math.abs(ratio - 1) ? zoom : 1;
-  // Spacers inside a paragraph push its later lines and every later block
-  // down. Planning works on the layout without them, so their heights (client
-  // px) are taken back out: `inner` maps each paragraph to its spacers and
-  // `above` is the total of the spacers in earlier paragraphs.
-  const inner = new Map<Element, { top: number; height: number }[]>();
-  for (const spacer of surface.querySelectorAll<HTMLElement>(".page-spacer[data-inline]")) {
-    if (spacer.style.display === "none") continue;
-    let block: Element | null = spacer;
-    while (block && block.parentElement !== surface) block = block.parentElement;
-    if (!block) continue;
-    const r = spacer.getBoundingClientRect();
-    const list = inner.get(block) ?? [];
-    list.push({ top: r.top, height: r.height });
-    inner.set(block, list);
-  }
-  let above = 0;
-  const blocks: BlockBox[] = [];
-  const doms: HTMLElement[] = [];
-  const glyphOf: (() => ReturnType<typeof glyphLines>)[] = [];
-  const naturalOf: ((y: number) => number)[] = [];
-  view.state.doc.forEach((node, offset) => {
-    const dom = view.nodeDOM(offset);
-    if (!(dom instanceof HTMLElement)) return;
-    let margins = marginCache.get(dom);
-    if (!margins) {
-      const style = getComputedStyle(dom);
-      margins = {
-        mt: parseFloat(style.marginTop) || 0,
-        mb: parseFloat(style.marginBottom) || 0,
-      };
-      marginCache.set(dom, margins);
-    }
-    const rect = dom.getBoundingClientRect();
-    const layoutTop = offsetWithin(dom, surface);
-    const preciseTop = (rect.top - surfaceRect.top) / scale;
-    const precise = Math.abs(preciseTop - layoutTop) <= 1.5;
-    const own = inner.get(dom) ?? [];
-    const ownHeight = own.reduce((sum, s) => sum + s.height, 0);
-    // Client y inside this paragraph as it would be without its spacers.
-    const natural = (y: number) =>
-      own.reduce((v, s) => (s.top < y - 0.5 ? v - s.height : v), y);
-    const height = (precise ? rect.height : dom.offsetHeight * scale) / scale - ownHeight / scale;
-    let measured: ReturnType<typeof glyphLines> | null = null;
-    const glyphs = () => (measured ??= glyphLines(dom, natural));
-    blocks.push({
-      pos: offset,
-      top: (precise ? preciseTop : layoutTop) - above / scale,
-      height,
-      mt: margins.mt,
-      mb: margins.mb,
-      spacer: !!dom.previousElementSibling?.classList.contains("page-spacer"),
-      pageBreak: node.type.name === "pageBreak",
-      heading: node.type.name === "heading",
-      lines:
-        node.type.name === "paragraph"
-          ? () => {
-              // Line box k ends where its lowest glyph ends plus the same
-              // space the last line has below its glyphs.
-              const { bottoms } = glyphs();
-              const bottom = rect.bottom - ownHeight;
-              const end = bottom - (bottoms[bottoms.length - 1] ?? bottom);
-              return [0, ...bottoms.slice(0, -1).map((y) => (y + end - rect.top) / scale)];
-            }
-          : undefined,
+  const { units: blocks, doms, glyphs: glyphOf, natural: naturalOf, restore } = measureUnits(view, surface, scale);
+  // Nested spacers stay hidden until the lines are read below (they are read lazily).
+  try {
+    if (blocks.some((b) => Number.isNaN(b.top))) return none;
+    const plan = planPages(blocks, {
+      pageHeight: px(vars, "--page-height"),
+      gap: px(vars, "--page-gap"),
+      margin: px(vars, "--page-margin"),
+      marginTop: px(vars, "--page-margin-top") || px(vars, "--page-margin"),
+      marginBottom: px(vars, "--page-margin-bottom") || px(vars, "--page-margin"),
+      reserve: px(vars, "--footnote-reserve"),
     });
-    doms.push(dom);
-    glyphOf.push(glyphs);
-    naturalOf.push(natural);
-    above += ownHeight;
-  });
-  if (blocks.some((b) => Number.isNaN(b.top))) return none;
-  const plan = planPages(blocks, {
-    pageHeight: px(vars, "--page-height"),
-    gap: px(vars, "--page-gap"),
-    margin: px(vars, "--page-margin"),
-    marginTop: px(vars, "--page-margin-top") || px(vars, "--page-margin"),
-    marginBottom: px(vars, "--page-margin-bottom") || px(vars, "--page-margin"),
-    reserve: px(vars, "--footnote-reserve"),
-  });
-  const boundaries: Boundary[] = [];
-  for (const { line, ...b } of plan.boundaries) {
-    if (line === undefined) {
-      boundaries.push(b);
-      continue;
+    const boundaries: Boundary[] = [];
+    for (const { line, ...b } of plan.boundaries) {
+      if (line === undefined) {
+        // A break in front of a unit that is not the first thing in its block (an item inside a list) is nested.
+        const nested = view.state.doc.resolve(b.pos).depth > 0;
+        boundaries.push(nested ? { ...b, nested: true } : b);
+        continue;
+      }
+      const index = blocks.findIndex((x) => x.pos === b.pos);
+      const { bottoms, lineHeight } = glyphOf[index]();
+      const pos = firstCharBelow(
+        view,
+        doms[index],
+        bottoms[line - 1] + lineHeight / 4,
+        naturalOf[index],
+      );
+      // A line start that cannot be found leaves the paragraph running across the gap.
+      if (pos !== null) boundaries.push({ ...b, pos, inline: true });
     }
-    const index = blocks.findIndex((x) => x.pos === b.pos);
-    const { bottoms, lineHeight } = glyphOf[index]();
-    const pos = firstCharBelow(
-      view,
-      doms[index],
-      bottoms[line - 1] + lineHeight / 4,
-      naturalOf[index],
-    );
-    // A line start that cannot be found leaves the paragraph running across the gap.
-    if (pos !== null) boundaries.push({ ...b, pos, inline: true });
+    return { boundaries, pageCount: plan.pageCount };
+  } finally {
+    restore();
   }
-  return { boundaries, pageCount: plan.pageCount };
 }
 
 const pending = new WeakMap<EditorView, boolean>();
@@ -503,7 +186,7 @@ const clean = new WeakMap<EditorView, PaginationState["dirty"]>();
 export function paginate(view: EditorView, fresh = false): boolean {
   if ((view as EditorView & { isDestroyed?: boolean }).isDestroyed) return false;
   if (fresh) {
-    marginCache = new WeakMap();
+    resetMarginCache();
     rewrap.add(view);
   }
   if (view.composing) {
@@ -704,7 +387,7 @@ export const Pagination = Extension.create({
             if (meta)
               return {
                 ...meta,
-                decorations: build(newState.doc, meta.boundaries),
+                decorations: buildSpacers(newState.doc, meta.boundaries),
                 dirty: null,
               };
             if (!tr.docChanged) return value;

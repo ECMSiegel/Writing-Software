@@ -1,0 +1,107 @@
+[
+  {
+    "id": "F38",
+    "group": "newspaper",
+    "rules": ["S4"],
+    "confidence": "MEDIUM",
+    "from": "R8 Part D F38; rules S4 ([secondary] from the R8 rule register); shortTitle set to \"Ferry Line\" because the expected short note prints \"Ferry Line\"; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F38",
+      "kind": "newspaper",
+      "title": "A New Ferry Line",
+      "shortTitle": "Ferry Line",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Maya", "family": "Rao" }],
+      "container": "Harbor Daily",
+      "publishedDate": "2025-05-06",
+      "url": "https://example.org/ferry"
+    },
+    "cases": [
+      {
+        "locator": "",
+        "full": "Maya Rao, “A New Ferry Line,” *Harbor Daily*, May 6, 2025, https://example.org/ferry.",
+        "short": "Rao, “Ferry Line.”",
+        "bibliography": "Rao, Maya. “A New Ferry Line.” *Harbor Daily*, May 6, 2025. https://example.org/ferry."
+      }
+    ]
+  },
+  {
+    "id": "F39",
+    "group": "newspaper",
+    "rules": ["S4"],
+    "confidence": "MEDIUM",
+    "from": "R8 Part D F39; rules S4 ([secondary] from the R8 rule register); print article, no URL; shortTitle set to \"Ferry Line\" because the expected short note prints \"Ferry Line\"; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F39",
+      "kind": "newspaper",
+      "title": "A New Ferry Line",
+      "shortTitle": "Ferry Line",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Maya", "family": "Rao" }],
+      "container": "Harbor Daily",
+      "publishedDate": "2025-05-06"
+    },
+    "cases": [
+      {
+        "locator": "21",
+        "full": "Maya Rao, “A New Ferry Line,” *Harbor Daily*, May 6, 2025, 21.",
+        "short": "Rao, “Ferry Line,” 21.",
+        "bibliography": "Rao, Maya. “A New Ferry Line.” *Harbor Daily*, May 6, 2025."
+      }
+    ]
+  },
+  {
+    "id": "F40",
+    "group": "newspaper",
+    "rules": ["M3"],
+    "confidence": "LOW",
+    "from": "R8 Part D F40; rules M3 ([from memory, unverified] from the R8 rule register); unsigned, so creators is empty; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F40",
+      "kind": "newspaper",
+      "title": "Ferry Line Approved",
+      "authors": [],
+      "creators": [],
+      "container": "Harbor Daily",
+      "publishedDate": "2025-05-06",
+      "url": "https://example.org/ferry"
+    },
+    "cases": [
+      {
+        "locator": "",
+        "full": "“Ferry Line Approved,” *Harbor Daily*, May 6, 2025, https://example.org/ferry.",
+        "short": "“Ferry Line Approved.”",
+        "bibliography": "*Harbor Daily*. “Ferry Line Approved.” May 6, 2025. https://example.org/ferry."
+      }
+    ]
+  },
+  {
+    "id": "F41",
+    "group": "newspaper",
+    "rules": ["M9"],
+    "confidence": "LOW",
+    "from": "R8 Part D F41; rules M9 ([from memory, unverified] from the R8 rule register); magazine: periodicalKind magazine; month-only date stored as publishedDate \"2023-02\"; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F41",
+      "kind": "newspaper",
+      "title": "Winter on the Flats",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Lena", "family": "Frost" }],
+      "container": "Tidewater Monthly",
+      "periodicalKind": "magazine",
+      "publishedDate": "2023-02"
+    },
+    "cases": [
+      {
+        "locator": "40",
+        "full": "Lena Frost, “Winter on the Flats,” *Tidewater Monthly*, February 2023, 40.",
+        "short": "Frost, “Winter on the Flats,” 40.",
+        "bibliography": "Frost, Lena. “Winter on the Flats.” *Tidewater Monthly*, February 2023."
+      }
+    ]
+  }
+]

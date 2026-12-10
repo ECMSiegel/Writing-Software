@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { newProject, type Project } from "../model";
 import type { AppContext } from "../actions/context";
-import { canUndo, clearUndo, lastUndoAt, onUndone, pushUndo, undoLast } from "./stack";
+import { canRedo, canUndo, clearUndo, lastUndoAt, onUndone, pushUndo, redoLast, undoLast } from "./stack";
 import { withCommentRevisions } from "../editor/commentAnchors";
 
 describe("project undo stack", () => {
@@ -130,6 +130,7 @@ function harness() {
       h.project = { ...h.project, title, revision: h.project.revision + 1 };
     },
     undo() { return undoLast(h.ctx); },
+    redo() { return redoLast(h.ctx); },
   };
   h.ctx = {
     get project() { return h.project; },
@@ -211,13 +212,15 @@ describe("undo chain (second review)", () => {
     expect(seen).toEqual([false, true]);
   });
 
-  it("property: no sequence of pushes, folds, foreign edits and undos ever loses foreign writing", () => {
+  it("property: no sequence of pushes, folds, foreign edits, undos and redos ever loses foreign writing", () => {
     let seed = 1234567;
     const random = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
     for (let run = 0; run < 300; run++) {
       const h = harness();
       // The model: the before-titles of the changes Undo may still reverse, newest last.
       let model: { label: string; at: number; before: string }[] = [];
+      // The titles Redo may still bring back, newest last.
+      let redoModel: string[] = [];
       let now = 10_000;
       const foreignWritten: string[] = [];
       let n = 0;
@@ -225,7 +228,7 @@ describe("undo chain (second review)", () => {
         const r = random();
         const dt = Math.floor(random() * 1600);
         h.tick(dt); now += dt;
-        if (r < 0.4) {
+        if (r < 0.3) {
           const label = random() < 0.5 ? "Ruler drag: margin" : `Change ${n}`;
           const top = model.at(-1);
           const before = h.project.title;
@@ -233,21 +236,42 @@ describe("undo chain (second review)", () => {
           if (top && top.label === label && now - top.at <= 1000) model[model.length - 1] = { ...top, at: now };
           else model.push({ label, at: now, before });
           if (model.length > 20) model = model.slice(-20);
-        } else if (r < 0.6) {
+          redoModel = [];
+        } else if (r < 0.45) {
           const token = `F${n++}`;
           foreignWritten.push(token);
           h.foreign(`${h.project.title}|${token}`);
           model = [];
-        } else {
+          redoModel = [];
+        } else if (r < 0.75) {
           const expected = model.pop();
           const startRevision = h.project.revision;
+          const titleBefore = h.project.title;
           expect(h.undo()).toBe(!!expected);
           if (expected) {
             expect(h.project.title).toBe(expected.before);
             expect(h.project.revision).toBe(startRevision + 1);
+            redoModel.push(titleBefore);
+            if (redoModel.length > 20) redoModel = redoModel.slice(-20);
           } else {
             expect(h.project.revision).toBe(startRevision);
             model = [];
+          }
+        } else {
+          const expected = redoModel.pop();
+          const startRevision = h.project.revision;
+          const titleBefore = h.project.title;
+          expect(canRedo(h.project.id, startRevision)).toBe(!!expected);
+          expect(h.redo()).toBe(!!expected);
+          if (expected !== undefined) {
+            expect(h.project.title).toBe(expected);
+            expect(h.project.revision).toBe(startRevision + 1);
+            // A redone step is its own undo step and never folds with a later change.
+            model.push({ label: "(redo)", at: -1e12, before: titleBefore });
+            if (model.length > 20) model = model.slice(-20);
+          } else {
+            expect(h.project.revision).toBe(startRevision);
+            redoModel = [];
           }
         }
         const present = new Set(h.project.title.split("|"));
@@ -255,6 +279,199 @@ describe("undo chain (second review)", () => {
         if (lost.length) expect(lost).toEqual([]);
       }
     }
+  });
+});
+
+describe("project redo (ED-8)", () => {
+  it("redoes an undone change: same content, revision two higher, undo available again", () => {
+    const h = harness();
+    h.tick(2000); h.change("Rename", "A");
+    const beforeUndo = h.project;
+    expect(h.undo()).toBe(true);
+    expect(h.project.title).toBe("");
+    expect(canRedo(h.project.id, h.project.revision)).toBe(true);
+    expect(canUndo(h.project.id, h.project.revision)).toBe(false);
+    expect(h.redo()).toBe(true);
+    expect(h.project.title).toBe("A");
+    expect(h.project.revision).toBe(beforeUndo.revision + 2);
+    expect(canUndo(h.project.id, h.project.revision)).toBe(true);
+    expect(canRedo(h.project.id, h.project.revision)).toBe(false);
+    expect(h.redo()).toBe(false);
+  });
+
+  it("is refused after any other change, and then stays refused", () => {
+    const h = harness();
+    h.tick(2000); h.change("Rename", "A");
+    h.undo();
+    h.foreign("typed");
+    expect(canRedo(h.project.id, h.project.revision)).toBe(false);
+    const revision = h.project.revision;
+    expect(h.redo()).toBe(false);
+    expect(h.project.title).toBe("typed");
+    expect(h.project.revision).toBe(revision);
+    expect(canRedo(h.project.id)).toBe(false);
+  });
+
+  it("a new undoable change after an undo empties the redo list", () => {
+    const h = harness();
+    h.tick(2000); h.change("Rename", "A");
+    h.undo();
+    h.tick(2000); h.change("Delete section", "B");
+    expect(canRedo(h.project.id, h.project.revision)).toBe(false);
+    expect(h.redo()).toBe(false);
+    expect(h.project.title).toBe("B");
+  });
+
+  it("redoes a chain in order, and undo after redo walks back through the same states", () => {
+    const h = harness();
+    h.tick(2000); h.change("Change A", "A");
+    h.tick(2000); h.change("Change B", "B");
+    expect(h.undo()).toBe(true);
+    expect(h.undo()).toBe(true);
+    expect(h.project.title).toBe("");
+    expect(h.redo()).toBe(true);
+    expect(h.project.title).toBe("A");
+    expect(h.redo()).toBe(true);
+    expect(h.project.title).toBe("B");
+    expect(h.redo()).toBe(false);
+    expect(h.undo()).toBe(true);
+    expect(h.project.title).toBe("A");
+    expect(h.undo()).toBe(true);
+    expect(h.project.title).toBe("");
+    expect(h.undo()).toBe(false);
+  });
+
+  it("a folded entry redoes as one step", () => {
+    const h = harness();
+    h.change("Ruler drag: margin", "A");
+    h.tick(100);
+    h.change("Ruler drag: margin", "B");
+    expect(h.undo()).toBe(true);
+    expect(h.project.title).toBe("");
+    expect(h.redo()).toBe(true);
+    expect(h.project.title).toBe("B");
+    expect(h.undo()).toBe(true);
+    expect(h.project.title).toBe("");
+    expect(h.undo()).toBe(false);
+  });
+
+  it("tells the onUndone listeners on redo, with the same contentChanged meaning", () => {
+    const h = harness();
+    const seen: boolean[] = [];
+    const off = onUndone(({ contentChanged }) => seen.push(contentChanged));
+    h.tick(2000); h.change("Rename", "A");
+    h.undo();
+    h.redo();
+    const before = h.project;
+    const entryId = before.entries[0].id;
+    const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "changed" }] }] } as Project["entries"][number]["content"];
+    pushUndo({ label: "Delete footnote", before, after: before.revision + 1, at: 99_999 });
+    h.project = { ...before, revision: before.revision + 1, entries: before.entries.map((e) => e.id === entryId ? { ...e, content } : e) };
+    h.undo();
+    h.redo();
+    off();
+    expect(seen).toEqual([false, false, true, true]);
+  });
+
+  it("sets the active editor to the redone section text without adding editor history", () => {
+    clearUndo();
+    const before = newProject("Before");
+    const active = before.entries[0];
+    const currentContent = {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "after" }] }],
+    } as typeof active.content;
+    const changed = {
+      ...before,
+      revision: before.revision + 1,
+      entries: before.entries.map((entry) =>
+        entry.id === active.id ? { ...entry, content: currentContent, text: "after" } : entry,
+      ),
+    };
+    const transaction = { setMeta: vi.fn() };
+    const chain: {
+      setContent: ReturnType<typeof vi.fn>;
+      command: ReturnType<typeof vi.fn>;
+      run: ReturnType<typeof vi.fn>;
+    } = { setContent: vi.fn(), command: vi.fn(), run: vi.fn() };
+    chain.setContent.mockReturnValue(chain);
+    chain.command.mockImplementation((callback: (args: { tr: typeof transaction }) => boolean) => {
+      callback({ tr: transaction });
+      return chain;
+    });
+    const ctx = {
+      project: changed,
+      activeEntryId: active.id,
+      editor: { chain: () => chain },
+      mutate: (change: (p: Project) => Project) => {
+        ctx.project = { ...change(ctx.project), revision: ctx.project.revision + 1 };
+      },
+    } as unknown as AppContext & { project: Project };
+
+    pushUndo({ label: "Delete footnote", before, after: changed.revision, at: 1000 });
+    expect(undoLast(ctx)).toBe(true);
+    expect(chain.setContent).toHaveBeenLastCalledWith(active.content, { emitUpdate: false });
+    expect(redoLast(ctx)).toBe(true);
+    expect(chain.setContent).toHaveBeenCalledTimes(2);
+    expect(chain.setContent).toHaveBeenLastCalledWith(currentContent, { emitUpdate: false });
+    expect(transaction.setMeta).toHaveBeenLastCalledWith("addToHistory", false);
+    expect(chain.run).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps only twenty redo steps", () => {
+    const h = harness();
+    for (let i = 1; i <= 21; i++) { h.tick(2000); h.change(`Change ${i}`, `T${i}`); }
+    let undone = 0;
+    while (h.undo()) undone++;
+    expect(undone).toBe(20);
+    let redone = 0;
+    while (h.redo()) redone++;
+    expect(redone).toBe(20);
+    expect(h.project.title).toBe("T21");
+  });
+
+  it("puts comments back exactly after an undo then a redo", () => {
+    clearUndo();
+    const paragraph = (text: string) =>
+      ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] }) as Project["entries"][number]["content"];
+    const base = newProject("Doc");
+    const entryId = base.entries[0].id;
+    const comment = {
+      id: "c1",
+      entryId,
+      quote: "alpha",
+      text: "check this",
+      resolved: false,
+      createdAt: "2026-12-01T00:00:00.000Z",
+      kind: "comment" as const,
+      anchor: { version: 1 as const, from: 1, to: 6, prefix: "", suffix: " beta", entryRevision: 0, status: "attached" as const },
+    };
+    const before: Project = {
+      ...base,
+      entries: base.entries.map((e) => (e.id === entryId ? { ...e, content: paragraph("alpha beta") } : e)),
+      annotations: [comment],
+    };
+    const changed: Project = {
+      ...before,
+      revision: before.revision + 1,
+      entries: before.entries.map((e) => (e.id === entryId ? { ...e, content: paragraph("gone") } : e)),
+      annotations: [{ ...comment, anchor: { ...comment.anchor, status: "detached" as const } }],
+    };
+    pushUndo({ label: "Delete footnote", before, after: changed.revision, at: 1000 });
+    const ctx = {
+      project: changed,
+      mutate: (change: (p: Project) => Project, opts?: { restore?: boolean }) => {
+        const p = ctx.project;
+        const next = change(p);
+        ctx.project = { ...(opts?.restore ? next : withCommentRevisions(p, next)), revision: p.revision + 1 };
+      },
+    } as unknown as AppContext & { project: Project };
+
+    expect(undoLast(ctx)).toBe(true);
+    expect(ctx.project.annotations).toEqual(before.annotations);
+    expect(redoLast(ctx)).toBe(true);
+    expect(ctx.project.entries).toEqual(changed.entries);
+    expect(ctx.project.annotations).toEqual(changed.annotations);
   });
 });
 

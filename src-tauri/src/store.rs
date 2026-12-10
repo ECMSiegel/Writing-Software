@@ -1912,6 +1912,95 @@ mod tests {
         assert_eq!(s.load(&good.id).unwrap(), good);
         assert!(s.create_project_with_assets(&change(&good), &[image]).unwrap_err().contains("already exists"));
     }
+    /// CB-15: a backup's project.json names pictures and PDFs but carries none of them. Record
+    /// what the native store does when such a project is created with no uploads.
+    #[test]
+    fn backup_project_json_without_its_uploads_is_refused_for_images_but_not_for_pdfs() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::new(t.path().into()).unwrap();
+        let pdf_id = "a".repeat(64);
+        let image_id = "b".repeat(64);
+        let change = |p: &Project| Change { header: p.header(), entries: p.entries.clone(), base_revision: None };
+        let research = serde_json::json!({"sources":[
+            {"id":"s1","title":"Harbor","authors":[],"kind":"book","pdf":{"assetId":pdf_id,"name":"harbor.pdf","byteLength":10}}],
+            "notes":[],"footnotes":[]});
+        // An image that was not uploaded: the whole project is refused and nothing is stored.
+        let mut with_missing_image = with_image(project(), &image_id);
+        with_missing_image.extra.insert("research".into(), research.clone());
+        let error = s.create_project_with_assets(&change(&with_missing_image), &[]).unwrap_err();
+        assert!(error.contains("missing from the project's storage"), "{error}");
+        // Observed: the refusal rolls back, but the empty database file it opened stays on disk
+        // (no project row in it): it cannot be read, and the listing reports its folder as damaged.
+        assert!(t.path().join(&with_missing_image.id).join("project.sqlite3").is_file());
+        assert!(s.read(&with_missing_image.id).is_err(), "no project was stored");
+        let listing = s.list().unwrap();
+        assert!(listing.projects.is_empty(), "no healthy project is listed");
+        assert_eq!(listing.damaged, vec![with_missing_image.id.clone()], "the leftover folder is listed as damaged");
+        assert!(s.read_asset(&with_missing_image.id, &pdf_id).is_err(), "the PDF was not stored either");
+        // The leftover file blocks that id: the same project, now without the picture, is refused.
+        let mut retry = project();
+        retry.id = with_missing_image.id.clone();
+        let again = s.create_project_with_assets(&change(&retry), &[]).unwrap_err();
+        assert!(again.contains("already exists"), "{again}");
+        // A source PDF that was not uploaded: creation succeeds, the reference dangles, and the
+        // PDF cannot be read back.
+        let mut with_missing_pdf = project();
+        with_missing_pdf.extra.insert("research".into(), research);
+        s.create_project_with_assets(&change(&with_missing_pdf), &[]).unwrap();
+        assert_eq!(s.read(&with_missing_pdf.id).unwrap(), with_missing_pdf);
+        assert_eq!(
+            s.read_asset(&with_missing_pdf.id, &pdf_id).unwrap_err(),
+            "This image is not stored in the project."
+        );
+        // A saved page copy that was not uploaded: like the PDF, Rust checks only pictures, so
+        // creation succeeds with the reference dangling.
+        let page_id = "c".repeat(64);
+        let mut with_missing_page = project();
+        with_missing_page.extra.insert("research".into(), serde_json::json!({"sources":[
+            {"id":"s2","title":"Harbor page","authors":[],"kind":"website","snapshot":{"assetId":page_id,"name":"page.html","byteLength":10}}],
+            "notes":[],"footnotes":[]}));
+        s.create_project_with_assets(&change(&with_missing_page), &[]).unwrap();
+        assert_eq!(s.read(&with_missing_page.id).unwrap(), with_missing_page);
+        assert!(s.read_asset(&with_missing_page.id, &page_id).is_err(), "the page copy cannot be read back");
+    }
+    /// CB-15: the portable project.json the mirror pass writes is a whole project with the PDF
+    /// reference intact, so a backup's project.json can be read straight back as a project.
+    #[test]
+    fn backup_project_json_is_a_whole_project_with_its_pdf_reference() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::new(t.path().into()).unwrap();
+        let p = project();
+        s.save(&p).unwrap();
+        let bytes = crate::assets::tests::pdf("1 0 obj <<>> endobj");
+        let file = upload(&bytes);
+        s.stage_assets(&p.id, std::slice::from_ref(&file)).unwrap();
+        let mut edited = p.clone();
+        edited.revision += 1;
+        edited.extra.insert(
+            "research".into(),
+            serde_json::json!({"sources":[
+                {"id":"s1","title":"Harbor","authors":[],"kind":"book","pdf":{"assetId":file.id,"name":"harbor.pdf","byteLength":bytes.len()}}],
+                "notes":[],"footnotes":[]}),
+        );
+        s.save(&edited).unwrap();
+        let saved = s.read(&edited.id).unwrap();
+        let (_, mirrored) = mirror(s, &p.id);
+        mirrored.unwrap();
+        let text = fs::read_to_string(t.path().join(&p.id).join("project.json")).unwrap();
+        let json: Value = serde_json::from_str(&text).unwrap();
+        // The keys TypeScript's validateProject requires (src/model.ts), all present.
+        for key in ["id", "title", "createdAt", "updatedAt", "revision", "entries", "order"] {
+            assert!(json.get(key).is_some(), "project.json lacks {key}");
+        }
+        assert_eq!(json["revision"], 2);
+        assert!(json["entries"][0].get("content").is_some() && json["entries"][0].get("text").is_some());
+        // The PDF reference is intact, and the file reads back as exactly the saved project.
+        assert_eq!(json["research"]["sources"][0]["pdf"]["assetId"], file.id);
+        assert_eq!(serde_json::from_value::<Project>(json).unwrap(), saved);
+        // The PDF itself sits beside it in attachments/, which is where a restore must fetch it from.
+        let attached = t.path().join(&p.id).join("attachments").join(format!("{}.pdf", file.id));
+        assert_eq!(fs::read(attached).unwrap(), bytes);
+    }
     #[test]
     fn version_two_databases_gain_assets_after_a_backup() {
         let t = tempfile::tempdir().unwrap();

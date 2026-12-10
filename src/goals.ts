@@ -28,6 +28,24 @@ export function goalBaselineKey(p: Project): string {
   // Legacy manuscript/local history keeps its exact key and interpretation.
   return scope === "manuscript" && mode === "local" ? base : `${base}.${scope}.${mode}`;
 }
+export type BaselineInput = {
+  saved: { date: string; words: number; timeZone?: string } | null | undefined;
+  projectId: string;
+  context: string;
+  previous: { projectId: string; context: string } | null;
+  dayMode: GoalDayMode;
+  zone: string;
+  day: string;
+  currentWords: number;
+};
+/** Today's starting word count: the saved one when it still applies, otherwise a fresh one from the current count. */
+export function chooseBaseline(input: BaselineInput): { date: string; words: number } {
+  const { saved, previous, projectId, context, dayMode, zone, day, currentWords } = input;
+  const changedProfile = previous?.projectId === projectId && previous.context !== context;
+  const sameZone = dayMode === "utc" || saved?.timeZone === undefined || saved.timeZone === zone;
+  return !changedProfile && sameZone && saved?.date === day && Number.isSafeInteger(saved.words) && saved.words >= 0
+    ? { date: saved.date, words: saved.words } : { date: day, words: currentWords };
+}
 export function goalStatus(p: Project, today: string, baseline: number, summaryWords = goalWords(p)): GoalStatus {
   const goals = p.goals;
   if (!goals) return {};

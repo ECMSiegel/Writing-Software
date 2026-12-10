@@ -1,0 +1,113 @@
+[
+  {
+    "id": "F21",
+    "group": "journal",
+    "rules": ["O7"],
+    "confidence": "HIGH",
+    "from": "R8 Part D F21; rules O7 ([official] from the R8 rule register); expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F21",
+      "kind": "journal",
+      "title": "Salt Tolerance in Reeds",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Wen", "family": "Adair" }],
+      "journal": "Wetland Letters",
+      "volume": "8",
+      "issue": "5",
+      "year": "2022",
+      "pages": "40-52",
+      "doi": "10.5555/wl.8.5"
+    },
+    "cases": [
+      {
+        "locator": "41",
+        "full": "Wen Adair, “Salt Tolerance in Reeds,” *Wetland Letters* 8, no. 5 (2022): 41, https://doi.org/10.5555/wl.8.5.",
+        "short": "Adair, “Salt Tolerance in Reeds,” 41.",
+        "bibliography": "Adair, Wen. “Salt Tolerance in Reeds.” *Wetland Letters* 8, no. 5 (2022): 40–52. https://doi.org/10.5555/wl.8.5."
+      }
+    ]
+  },
+  {
+    "id": "F22",
+    "group": "journal",
+    "rules": ["M1"],
+    "confidence": "LOW",
+    "from": "R8 Part D F22; rules M1 ([from memory, unverified] from the R8 rule register); no pages, articleNumber is a new field (CH-1); the R8 note cell has no locator, so locator is empty; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F22",
+      "kind": "journal",
+      "title": "Salt Tolerance in Reeds",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Wen", "family": "Adair" }],
+      "journal": "Wetland Letters",
+      "volume": "8",
+      "issue": "5",
+      "year": "2022",
+      "articleNumber": "e0457",
+      "doi": "10.5555/wl.8.5"
+    },
+    "cases": [
+      {
+        "locator": "",
+        "full": "Wen Adair, “Salt Tolerance in Reeds,” *Wetland Letters* 8, no. 5 (2022): article e0457, https://doi.org/10.5555/wl.8.5.",
+        "short": "Adair, “Salt Tolerance in Reeds.”",
+        "bibliography": "Adair, Wen. “Salt Tolerance in Reeds.” *Wetland Letters* 8, no. 5 (2022): article e0457. https://doi.org/10.5555/wl.8.5."
+      }
+    ]
+  },
+  {
+    "id": "F24",
+    "group": "journal",
+    "rules": [],
+    "confidence": "MEDIUM",
+    "from": "R8 Part D F24; rules none listed (R8: today passes, MY34d, MEDIUM); no author, no locator; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F24",
+      "kind": "journal",
+      "title": "Notes on Salt",
+      "authors": [],
+      "creators": [],
+      "journal": "Wetland Letters",
+      "volume": "8",
+      "issue": "5",
+      "year": "2022"
+    },
+    "cases": [
+      {
+        "locator": "",
+        "full": "“Notes on Salt,” *Wetland Letters* 8, no. 5 (2022).",
+        "short": "“Notes on Salt.”",
+        "bibliography": "“Notes on Salt.” *Wetland Letters* 8, no. 5 (2022)."
+      }
+    ]
+  },
+  {
+    "id": "F25",
+    "group": "journal",
+    "rules": [],
+    "confidence": "HIGH",
+    "from": "R8 Part D F25; rules none listed (R8: today passes the pattern, citations.test.ts:79-94, HIGH); expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F25",
+      "kind": "journal",
+      "title": "Why Reeds?",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Wen", "family": "Adair" }],
+      "journal": "Wetland Letters",
+      "volume": "8",
+      "year": "2022"
+    },
+    "cases": [
+      {
+        "locator": "3",
+        "full": "Wen Adair, “Why Reeds?” *Wetland Letters* 8 (2022): 3.",
+        "short": "Adair, “Why Reeds?” 3.",
+        "bibliography": "Adair, Wen. “Why Reeds?” *Wetland Letters* 8 (2022)."
+      }
+    ]
+  }
+]

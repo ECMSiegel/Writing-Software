@@ -6,6 +6,7 @@ import {
 } from "@tiptap/react";
 import { NotePeekHost, type PeekNote } from "./research/NotePeek.tsx";
 import { markerNextToCaret } from "./research/notePeek.ts";
+import { useFootnoteNumbers } from "./editor/useFootnoteNumbers";
 import { handleCaretScroll, KeyCaretInView } from "./caretScroll";
 import { reportsUnzoomedRects, totalZoom } from "./components/floating";
 import { TextSelection, type Transaction } from "@tiptap/pm/state";
@@ -736,29 +737,7 @@ export function Writer({
   }, [editorExtensions]);
   editorRef.current = editor;
   const restartPerSection = documentSettings?.noteNumbering === "per-section";
-  useEffect(() => {
-    if (!editor) return;
-    const numberReferences = () => {
-      const seen = new Map<string, number>();
-      editor.view.dom
-        .querySelectorAll<HTMLElement>("[data-footnote-id]")
-        .forEach((el) => {
-          const id = el.dataset.footnoteId ?? "";
-          if (!seen.has(id)) seen.set(id, seen.size + 1);
-          // Per-section numbering: this editor holds one section, so its own order restarts at 1.
-          const number =
-            (restartPerSection ? undefined : footnoteNumbers?.[id]) ?? seen.get(id)!;
-          el.textContent = String(number);
-          el.setAttribute("aria-label", `Edit footnote ${number}`);
-          el.setAttribute("role", "button");
-        });
-    };
-    numberReferences();
-    editor.on("transaction", numberReferences);
-    return () => {
-      editor.off("transaction", numberReferences);
-    };
-  }, [editor, footnoteNumbers, restartPerSection]);
+  useFootnoteNumbers(editor, footnoteNumbers, restartPerSection);
   const footnotePaper = useRef<HTMLDivElement>(null);
   const footnoteMeasure = useRef<HTMLDivElement>(null);
   const [editingNote, setEditingNote] = useState<string | null>(null);

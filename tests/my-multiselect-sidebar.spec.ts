@@ -131,7 +131,7 @@ test("Shift+Enter picks a range from the keyboard and Shift+Cmd+Enter toggles on
   await expect(third).toHaveAttribute("aria-selected", "true");
 });
 
-test("the sidebar has no card view: no toggle under any heading, and a stored cards view opens as a list", async ({ page }) => {
+test("the sidebar has no card view: no toggle under any heading, and a stored cards view opens as a list", async ({ page }, testInfo) => {
   // A project saved with the old per-project "cards" view must still open, as a list.
   await page.addInitScript(() => {
     const get = Storage.prototype.getItem;
@@ -157,7 +157,7 @@ test("the sidebar has no card view: no toggle under any heading, and a stored ca
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.mouse.move(width - 10, 700);
-      await page.locator(".sidebar").screenshot({ path: `node_modules/.cache/personal-word-beta/fp/FP37-shots/FP37-sidebar-${width}-${scheme}.png` });
+      await page.locator(".sidebar").screenshot({ path: testInfo.outputPath(`FP37-sidebar-${width}-${scheme}.png`) });
     }
   }
 });

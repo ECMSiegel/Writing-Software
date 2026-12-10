@@ -1,0 +1,188 @@
+import { test, expect, type Page } from "@playwright/test";
+
+// W0-10b: the command palette list is a pure move out of App.tsx. These cases record
+// the exact list (order and text) before the move and compare after it.
+
+async function createProject(page: Page, title: string) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start new project" }).click();
+  await page.getByRole("button", { name: "Blank", exact: true }).click();
+  await page.getByLabel("Project title").fill(title);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+}
+
+async function addSection(page: Page, title: string) {
+  await page.getByRole("button", { name: "New section", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill(title);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Rename section" })).toHaveText(title);
+}
+
+const palette = (page: Page) => page.getByRole("dialog", { name: "Command palette" });
+const options = (page: Page) => palette(page).getByRole("option");
+
+async function openPalette(page: Page) {
+  await page.getByRole("textbox", { name: "Writing editor" }).click();
+  await page.keyboard.press("Meta+Shift+p");
+  await expect(palette(page)).toBeVisible();
+  await expect(options(page).first()).toBeVisible();
+}
+
+const norm = (list: string[]) => list.map((t) => t.replace(/\s+/g, " ").trim());
+
+const EXPECTED_FRESH: string[] = [
+  "Save⌘S",
+  "Take snapshot⌥⌘S",
+  "Export...⇧⌘E",
+  "New section⇧⌘N",
+  "New fragment",
+  "Add header",
+  "Print...",
+  "Find...⌘F",
+  "Find and replace...⌥⌘F",
+  "Replace in project...",
+  "Focus mode⇧⌘F",
+  "Show formatting bar⌥⌘T",
+  "Page view",
+  "Toggle sidebar⌘\\",
+  "Switch light or dark⇧⌘L",
+  "Zoom in⌘=",
+  "Zoom out⌘-",
+  "Add link",
+  "Insert page break⇧↩",
+  "Bold⌘B",
+  "Italic⌘I",
+  "Underline⌘U",
+  "Strikethrough⇧⌘S",
+  "Bullet list⇧⌘8",
+  "Numbered list⇧⌘7",
+  "Block quote⇧⌘B",
+  "Normal text⌥⌘0",
+  "Heading 1⌥⌘1",
+  "Heading 2⌥⌘2",
+  "Align left",
+  "Align center",
+  "Align right",
+  "Justify",
+  "Text colour red",
+  "Text colour orange",
+  "Text colour yellow",
+  "Text colour green",
+  "Text colour teal",
+  "Text colour blue",
+  "Text colour purple",
+  "Text colour pink",
+  "Highlight red",
+  "Highlight orange",
+  "Highlight yellow",
+  "Highlight green",
+  "Highlight teal",
+  "Highlight blue",
+  "Highlight purple",
+  "Highlight pink",
+  "Clear text colour",
+  "Clear highlight",
+  "Find in project⌘K",
+  "Go to Research",
+  "Go to Read",
+  "Go to Comments",
+  "Go to Snapshots & history",
+  "Go to Settings⌘,",
+  "Peek at note",
+  "Go to Opening",
+  "Go to Alpha",
+  "Go to Beta",
+  "Go to Loose idea",
+];
+const EXPECTED_AFTER_RUN: string[] = [
+  "Go to Read",
+  "Find in project⌘K",
+  "Go to Research",
+  "Go to Comments",
+  "Go to Snapshots & history",
+  "Go to Settings⌘,",
+  "Peek at note",
+  "Save⌘S",
+  "Take snapshot⌥⌘S",
+  "Export...⇧⌘E",
+  "New section⇧⌘N",
+  "New fragment",
+  "Add header",
+  "Print...",
+  "Find...⌘F",
+  "Find and replace...⌥⌘F",
+  "Replace in project...",
+  "Focus mode⇧⌘F",
+  "Show formatting bar⌥⌘T",
+  "Page view",
+  "Toggle sidebar⌘\\",
+  "Switch light or dark⇧⌘L",
+  "Zoom in⌘=",
+  "Zoom out⌘-",
+  "Add link",
+  "Insert page break⇧↩",
+  "Bold⌘B",
+  "Italic⌘I",
+  "Underline⌘U",
+  "Strikethrough⇧⌘S",
+  "Bullet list⇧⌘8",
+  "Numbered list⇧⌘7",
+  "Block quote⇧⌘B",
+  "Normal text⌥⌘0",
+  "Heading 1⌥⌘1",
+  "Heading 2⌥⌘2",
+  "Align left",
+  "Align center",
+  "Align right",
+  "Justify",
+  "Text colour red",
+  "Text colour orange",
+  "Text colour yellow",
+  "Text colour green",
+  "Text colour teal",
+  "Text colour blue",
+  "Text colour purple",
+  "Text colour pink",
+  "Highlight red",
+  "Highlight orange",
+  "Highlight yellow",
+  "Highlight green",
+  "Highlight teal",
+  "Highlight blue",
+  "Highlight purple",
+  "Highlight pink",
+  "Clear text colour",
+  "Clear highlight",
+  "Go to Opening",
+  "Go to Alpha",
+  "Go to Beta",
+  "Go to Loose idea",
+];
+
+async function build(page: Page) {
+  await createProject(page, "Palette list");
+  await addSection(page, "Alpha");
+  await addSection(page, "Beta");
+  await page.getByRole("button", { name: "New fragment", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Loose idea");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Delete fragment" })).toBeVisible();
+}
+
+test("the palette lists the same commands in the same order", async ({ page }) => {
+  await build(page);
+  await openPalette(page);
+  expect(norm(await options(page).allTextContents())).toEqual(EXPECTED_FRESH);
+});
+
+test("an action run from the palette moves to the top next time", async ({ page }) => {
+  await build(page);
+  await openPalette(page);
+  await page.keyboard.type("go to read");
+  await page.keyboard.press("Enter");
+  await expect(palette(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Manuscript", exact: true }).first().click();
+  await openPalette(page);
+  expect(norm(await options(page).allTextContents())).toEqual(EXPECTED_AFTER_RUN);
+});

@@ -267,7 +267,7 @@ test.describe("README screenshots", () => {
     await page.emulateMedia({ colorScheme: "light" });
     await setPageView(page, false);
 
-    // Settings, General: appearance, palette, interface font and sidebar options.
+    // Settings, Appearance tab: appearance, palette, interface font.
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     // FP30: Settings opens as one popover with tabs; the README caption describes the Appearance tab.
     await expect(page.getByRole("tablist", { name: "Settings tabs" })).toBeVisible();

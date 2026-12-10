@@ -1,0 +1,76 @@
+[
+ {
+  "pos": 1268,
+  "height": 271.2,
+  "split": 143.2,
+  "inline": true
+ },
+ {
+  "pos": 3602,
+  "height": 248,
+  "split": 120,
+  "inline": true
+ },
+ {
+  "pos": 5968,
+  "height": 248,
+  "split": 120,
+  "inline": true
+ },
+ {
+  "pos": 8200,
+  "height": 272,
+  "split": 144
+ },
+ {
+  "pos": 10611,
+  "height": 224,
+  "split": 96
+ },
+ {
+  "pos": 13049,
+  "height": 224,
+  "split": 96,
+  "inline": true
+ },
+ {
+  "pos": 15422,
+  "height": 224,
+  "split": 96
+ },
+ {
+  "pos": 17806,
+  "height": 224,
+  "split": 96,
+  "inline": true
+ },
+ {
+  "pos": 20147,
+  "height": 248,
+  "split": 120,
+  "inline": true
+ },
+ {
+  "pos": 22516,
+  "height": 224,
+  "split": 96
+ },
+ {
+  "pos": 24948,
+  "height": 224,
+  "split": 96,
+  "inline": true
+ },
+ {
+  "pos": 27263,
+  "height": 248,
+  "split": 120,
+  "inline": true
+ },
+ {
+  "pos": 29599,
+  "height": 248,
+  "split": 120,
+  "inline": true
+ }
+]

@@ -1,0 +1,177 @@
+[
+  {
+    "id": "F15",
+    "group": "chapter",
+    "rules": ["S1", "O6"],
+    "confidence": "HIGH",
+    "from": "R8 Part D F15; rules S1, O6 ([secondary], [official] from the R8 rule register); expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F15",
+      "kind": "chapter",
+      "title": "Counting Gulls",
+      "authors": [],
+      "creators": [
+        { "role": "author", "given": "Odile", "family": "Marsh" },
+        { "role": "editor", "given": "Hugo", "family": "Teague" }
+      ],
+      "container": "Pier Studies",
+      "publisher": "Tern Press",
+      "year": "2020"
+    },
+    "cases": [
+      {
+        "locator": "14",
+        "full": "Odile Marsh, “Counting Gulls,” in *Pier Studies*, ed. Hugo Teague (Tern Press, 2020), 14.",
+        "short": "Marsh, “Counting Gulls,” 14.",
+        "bibliography": "Marsh, Odile. “Counting Gulls.” In *Pier Studies*, edited by Hugo Teague. Tern Press, 2020."
+      }
+    ]
+  },
+  {
+    "id": "F16",
+    "group": "chapter",
+    "rules": ["S1"],
+    "confidence": "MEDIUM",
+    "from": "R8 Part D F16; rules S1 ([secondary] from the R8 rule register); short note is R8's 'same as F15 S', expanded from F15; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F16",
+      "kind": "chapter",
+      "title": "Counting Gulls",
+      "authors": [],
+      "creators": [
+        { "role": "author", "given": "Odile", "family": "Marsh" },
+        { "role": "editor", "given": "Hugo", "family": "Teague" },
+        { "role": "editor", "given": "Ila", "family": "Brook" }
+      ],
+      "container": "Pier Studies",
+      "publisher": "Tern Press",
+      "year": "2020"
+    },
+    "cases": [
+      {
+        "locator": "14",
+        "full": "Odile Marsh, “Counting Gulls,” in *Pier Studies*, ed. Hugo Teague and Ila Brook (Tern Press, 2020), 14.",
+        "short": "Marsh, “Counting Gulls,” 14.",
+        "bibliography": "Marsh, Odile. “Counting Gulls.” In *Pier Studies*, edited by Hugo Teague and Ila Brook. Tern Press, 2020."
+      }
+    ]
+  },
+  {
+    "id": "F17",
+    "group": "chapter",
+    "rules": ["M5"],
+    "confidence": "LOW",
+    "from": "R8 Part D F17; rules M5 ([from memory, unverified] from the R8 rule register); short note is R8's 'same', expanded from F15; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F17",
+      "kind": "chapter",
+      "title": "Counting Gulls",
+      "edition": "2",
+      "authors": [],
+      "creators": [
+        { "role": "author", "given": "Odile", "family": "Marsh" },
+        { "role": "editor", "given": "Hugo", "family": "Teague" }
+      ],
+      "container": "Pier Studies",
+      "publisher": "Tern Press",
+      "year": "2020"
+    },
+    "cases": [
+      {
+        "locator": "14",
+        "full": "Odile Marsh, “Counting Gulls,” in *Pier Studies*, 2nd ed., ed. Hugo Teague (Tern Press, 2020), 14.",
+        "short": "Marsh, “Counting Gulls,” 14.",
+        "bibliography": "Marsh, Odile. “Counting Gulls.” In *Pier Studies*, 2nd ed., edited by Hugo Teague. Tern Press, 2020."
+      }
+    ]
+  },
+  {
+    "id": "F18",
+    "group": "chapter",
+    "rules": ["M4"],
+    "confidence": "LOW",
+    "from": "R8 Part D F18; rules M4 ([from memory, unverified] from the R8 rule register); short note is R8's 'same', expanded from F15; the bibliography '...' is expanded from the F15 pattern; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F18",
+      "kind": "chapter",
+      "title": "Counting Gulls",
+      "authors": [],
+      "creators": [
+        { "role": "author", "given": "Odile", "family": "Marsh" },
+        { "role": "editor", "given": "Hugo", "family": "Teague" },
+        { "role": "translator", "given": "Kim", "family": "Ross" }
+      ],
+      "container": "Pier Studies",
+      "publisher": "Tern Press",
+      "year": "2020"
+    },
+    "cases": [
+      {
+        "locator": "14",
+        "full": "Odile Marsh, “Counting Gulls,” in *Pier Studies*, ed. Hugo Teague, trans. Kim Ross (Tern Press, 2020), 14.",
+        "short": "Marsh, “Counting Gulls,” 14.",
+        "bibliography": "Marsh, Odile. “Counting Gulls.” In *Pier Studies*, edited by Hugo Teague and translated by Kim Ross. Tern Press, 2020."
+      }
+    ]
+  },
+  {
+    "id": "F19",
+    "group": "chapter",
+    "rules": ["S1"],
+    "confidence": "MEDIUM",
+    "from": "R8 Part D F19; rules S1 ([secondary] from the R8 rule register) plus R8's generic URL rule (no id given); short note is R8's 'same', expanded from F15; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F19",
+      "kind": "chapter",
+      "title": "Counting Gulls",
+      "authors": [],
+      "creators": [
+        { "role": "author", "given": "Odile", "family": "Marsh" },
+        { "role": "editor", "given": "Hugo", "family": "Teague" }
+      ],
+      "container": "Pier Studies",
+      "publisher": "Tern Press",
+      "year": "2020",
+      "url": "https://example.org/gulls"
+    },
+    "cases": [
+      {
+        "locator": "14",
+        "full": "Odile Marsh, “Counting Gulls,” in *Pier Studies*, ed. Hugo Teague (Tern Press, 2020), 14, https://example.org/gulls.",
+        "short": "Marsh, “Counting Gulls,” 14.",
+        "bibliography": "Marsh, Odile. “Counting Gulls.” In *Pier Studies*, edited by Hugo Teague. Tern Press, 2020. https://example.org/gulls."
+      }
+    ]
+  },
+  {
+    "id": "F20",
+    "group": "chapter",
+    "rules": [],
+    "confidence": "LOW",
+    "from": "R8 Part D F20; rules none numbered (R8 cites an unnumbered M-rule, LOW); no editor; short note is R8's 'same', expanded from F15; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F20",
+      "kind": "chapter",
+      "title": "Counting Gulls",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Odile", "family": "Marsh" }],
+      "container": "Pier Studies",
+      "publisher": "Tern Press",
+      "year": "2020"
+    },
+    "cases": [
+      {
+        "locator": "14",
+        "full": "Odile Marsh, “Counting Gulls,” in *Pier Studies* (Tern Press, 2020), 14.",
+        "short": "Marsh, “Counting Gulls,” 14.",
+        "bibliography": "Marsh, Odile. “Counting Gulls.” In *Pier Studies*. Tern Press, 2020."
+      }
+    ]
+  }
+]

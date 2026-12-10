@@ -1,0 +1,89 @@
+[
+  {
+    "id": "F35",
+    "group": "conference",
+    "rules": ["S3", "S10"],
+    "confidence": "MEDIUM",
+    "from": "R8 Part D F35; rules S3, S10 ([secondary] from the R8 rule register); unpublished true; shortTitle set to \"Cheap Sensors\" because the expected short note prints \"Cheap Sensors\"; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F35",
+      "kind": "conference",
+      "title": "Cheap Sensors for Bee Counts",
+      "shortTitle": "Cheap Sensors",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Kofi", "family": "Alder" }],
+      "event": "Hobby Ecologists Annual Meeting",
+      "eventPlace": "Riverton, OR",
+      "eventDate": "2019-06-12",
+      "unpublished": true
+    },
+    "cases": [
+      {
+        "locator": "",
+        "full": "Kofi Alder, “Cheap Sensors for Bee Counts,” paper presented at the Hobby Ecologists Annual Meeting, Riverton, OR, June 12, 2019.",
+        "short": "Alder, “Cheap Sensors.”",
+        "bibliography": "Alder, Kofi. “Cheap Sensors for Bee Counts.” Paper presented at the Hobby Ecologists Annual Meeting, Riverton, OR, June 12, 2019."
+      }
+    ]
+  },
+  {
+    "id": "F36",
+    "group": "conference",
+    "rules": ["S3"],
+    "confidence": "MEDIUM",
+    "from": "R8 Part D F36; rules S3 ([secondary] from the R8 rule register); as F35 plus URL; the full and bibliography cells are expanded from F35 with the URL added; the short note is R8's 'same' (expanded from F35); shortTitle set to \"Cheap Sensors\" as F35; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F36",
+      "kind": "conference",
+      "title": "Cheap Sensors for Bee Counts",
+      "shortTitle": "Cheap Sensors",
+      "authors": [],
+      "creators": [{ "role": "author", "given": "Kofi", "family": "Alder" }],
+      "event": "Hobby Ecologists Annual Meeting",
+      "eventPlace": "Riverton, OR",
+      "eventDate": "2019-06-12",
+      "unpublished": true,
+      "url": "https://example.org/bees"
+    },
+    "cases": [
+      {
+        "locator": "",
+        "full": "Kofi Alder, “Cheap Sensors for Bee Counts,” paper presented at the Hobby Ecologists Annual Meeting, Riverton, OR, June 12, 2019, https://example.org/bees.",
+        "short": "Alder, “Cheap Sensors.”",
+        "bibliography": "Alder, Kofi. “Cheap Sensors for Bee Counts.” Paper presented at the Hobby Ecologists Annual Meeting, Riverton, OR, June 12, 2019. https://example.org/bees."
+      }
+    ]
+  },
+  {
+    "id": "F37",
+    "group": "conference",
+    "rules": ["S3", "S1"],
+    "confidence": "MEDIUM",
+    "from": "R8 Part D F37; rules S3, S1 ([secondary] from the R8 rule register); published proceedings: container and editor set, shortTitle set to \"Cheap Sensors\" because the expected short note prints \"Cheap Sensors\"; expected text transcribed, not confirmed by the Chicago manual",
+    "verified": false,
+    "source": {
+      "id": "F37",
+      "kind": "conference",
+      "title": "Cheap Sensors for Bee Counts",
+      "shortTitle": "Cheap Sensors",
+      "authors": [],
+      "creators": [
+        { "role": "author", "given": "Kofi", "family": "Alder" },
+        { "role": "editor", "given": "Dana", "family": "Voss" }
+      ],
+      "container": "Proceedings of the Hobby Ecologists Meeting",
+      "publisher": "Riverton Press",
+      "year": "2019"
+    },
+    "cases": [
+      {
+        "locator": "55",
+        "full": "Kofi Alder, “Cheap Sensors for Bee Counts,” in *Proceedings of the Hobby Ecologists Meeting*, ed. Dana Voss (Riverton Press, 2019), 55.",
+        "short": "Alder, “Cheap Sensors,” 55.",
+        "bibliography": "Alder, Kofi. “Cheap Sensors for Bee Counts.” In *Proceedings of the Hobby Ecologists Meeting*, edited by Dana Voss. Riverton Press, 2019."
+      }
+    ]
+  }
+]

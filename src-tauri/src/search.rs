@@ -409,7 +409,9 @@ mod tests {
         let started = Instant::now();
         let hits = search_at(temp.path(), "TARGET PHRASE", 100).unwrap();
         let elapsed = started.elapsed();
-        eprintln!("50 projects x 100,000 words: {elapsed:?} (limit {limit:?})");
+        eprintln!(
+            "50 projects x 100,000 words: {elapsed:?} (limit {limit:?}; {project_words} words a project)"
+        );
         assert_eq!(hits.len(), 50);
         assert!(elapsed < limit, "search took {elapsed:?}, limit {limit:?}");
     }

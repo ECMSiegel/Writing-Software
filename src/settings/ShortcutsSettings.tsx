@@ -187,11 +187,9 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
           )}
         </FilePicker>
       </div>
-      {message ? (
-        <p role="status" className={messageIsError ? "shortcut-error" : ""}>
-          {message}
-        </p>
-      ) : null}
+      <p role="status" className={message ? (messageIsError ? "shortcut-error" : "") : "visually-hidden"}>
+        {message}
+      </p>
       {groups.map((group) => (
         <section className="shortcut-group stack gap-2" key={group} aria-label={group}>
           <h3>

@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import type { Project } from "../../model";
 import type { AssetId, PendingAsset } from "../../assets/types";
+import { projectLayout } from "../../layoutTraits";
 import { paperPt } from "../../page/paper";
 import {
   bibliographyItems,
@@ -92,6 +93,7 @@ export function documentBlocks(
   project: ExportProject,
   assets: Map<AssetId, PendingAsset> = new Map(),
 ) {
+  const layout = projectLayout(project);
   const data = project.research ?? emptyResearch();
   const context = resolveCitationContext({ ...project, research: data });
   const settings = { ...defaultDocumentSettings, ...project.documentSettings };
@@ -113,7 +115,7 @@ export function documentBlocks(
   // project title to the writer's own first page; empty titles add nothing.
   const titleBlock = (title: string, level: number): Block[] =>
     title.trim() ? [{ kind: "heading", level, runs: [{ text: title }] }] : [];
-  if (project.templateId !== "chicago")
+  if (!layout.titlePage)
     blocks.push(...titleBlock(project.title, 1));
   const sections: { id: string; title: string; blocks: Block[] }[] = [];
   let firstSection = true;
@@ -122,12 +124,12 @@ export function documentBlocks(
     const start = firstSection ? 0 : blocks.length;
     if (e) {
       // On Chicago the first section is the title page, so it carries no heading.
-      if (!(project.templateId === "chicago" && id === project.order[0]))
+      if (!(layout.titlePage && id === project.order[0]))
         blocks.push(...titleBlock(e.title, 2));
       visit(e.content);
       sections.push({ id: e.id, title: e.title, blocks: [] });
     }
-    if (project.templateId === "chicago" && id === project.order[0])
+    if (layout.titlePage && id === project.order[0])
       blocks.push({ kind: "pageBreak", runs: [] });
     if (e) {
       sections[sections.length - 1].blocks = blocks.slice(start);

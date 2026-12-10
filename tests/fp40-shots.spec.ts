@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { create } from "./pages-helpers";
+const APP_VERSION: string = JSON.parse(readFileSync("package.json", "utf8")).version;
 
 // FP40 screenshots (runs only with FP40_SHOTS=1): the Projects page, the app menu model, About, What's new
 // and one dialog, light and dark. Saved through testInfo.outputPath.
@@ -28,14 +29,14 @@ test("Projects page, About, What's new and a dialog say Writing Software", async
   }
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await expect(page.getByText("Writing Software 0.4.0")).toBeVisible();
+  await expect(page.getByText(`Writing Software ${APP_VERSION}`)).toBeVisible();
   for (const scheme of SCHEMES) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.screenshot({ path: testInfo.outputPath(`fp40-about-${scheme}.png`) });
   }
   await page.evaluate(() => localStorage.removeItem("personal-word.lastSeenVersion"));
   await page.reload();
-  await expect(page.getByRole("dialog", { name: "What's new in Writing Software 0.4.0" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: `What's new in Writing Software ${APP_VERSION}` })).toBeVisible();
   for (const scheme of SCHEMES) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.screenshot({ path: testInfo.outputPath(`fp40-whatsnew-${scheme}.png`) });
