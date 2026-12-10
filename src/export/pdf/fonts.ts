@@ -117,6 +117,13 @@ export async function loadFonts(
         )
       : undefined;
     for (const character of Array.from(r.text)) {
+      // A line end inside the text (a code block) is never drawn: wrap() ends the line there. It needs no glyph.
+      if (character === "\n") {
+        const before = chunks.at(-1);
+        if (before) before.text += character;
+        else chunks.push({ ...r, text: character, fontFamily: `${family}:regular:latin` as PdfFontKey });
+        continue;
+      }
       if (
         requestedKey &&
         fontAssets.get(requestedKey)?.font.characterSet.includes(character.codePointAt(0)!)

@@ -72,7 +72,14 @@ export function createText(
       for (const token of r.text.split(/(\s+)/)) {
         if (!token) continue;
         if (token.includes("\n")) {
-          push(true);
+          // Text with its own line ends (a code block): each one ends a line, so two in a row leave a
+          // blank line, and the spaces after the last one are the next line's indent.
+          for (let i = token.split("\n").length - 1; i > 0; i--) push(true);
+          const lead = { ...r, text: token.slice(token.lastIndexOf("\n") + 1) };
+          if (lead.text) {
+            line.push(lead);
+            w += (measure(lead) * lineSize) / size;
+          }
           continue;
         }
         const item = { ...r, text: token };
