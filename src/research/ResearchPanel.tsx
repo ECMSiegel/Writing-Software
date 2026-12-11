@@ -1,5 +1,5 @@
 import { FilePicker } from "../components/controls/FilePicker";
-import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { SpyRail, type RailItem } from "../components/SpyRail";
 import { prefersReducedMotion } from "../motion";
 import type { Project } from "../model";
@@ -21,6 +21,9 @@ import {
   footnoteParts,
 } from "./citations";
 import type { BibliographyItem } from "./bibliography";
+import { citationStyleOf, inlineParts, listTitle, markKind } from "./citationStyle";
+import { useApaFormatted } from "./apa/useApaFormatted";
+import { previewInput } from "./apa/previewInput";
 import { SourceForm, acceptPdf } from "./SourceForm";
 import { parseCslJson, type CslImportResult } from "./cslImport";
 import { parseBibtex } from "./bibtexImport";
@@ -131,6 +134,21 @@ export function ResearchPanel({
     }
   });
   const [openId, setOpenId] = useState<string | null>(null);
+  const isApa = citationStyleOf(data) === "apa";
+  // APA: the open source's In-text, Narrative and Reference previews come from the engine, asked about that source alone.
+  const openSource = openId ? data.sources.find((source) => source.id === openId) : undefined;
+  const apaAsk = useMemo(() => {
+    if (!isApa || !openSource) return undefined;
+    const cite = { sourceId: openSource.id, locator: "" };
+    return previewInput(openSource, [
+      { id: "in-text", cite: { ...cite, narrative: false } },
+      { id: "narrative", cite: { ...cite, narrative: true } },
+    ]);
+  }, [isApa, openSource]);
+  const apaAnswer = useApaFormatted(apaAsk);
+  // The last answer stays up while the next runs, but never one about another source.
+  const apaPreview = apaAnswer && !apaAnswer.failed && openSource && "in-text" in apaAnswer.inText
+    && apaAnswer.references.some((entry) => entry.id === openSource.id) ? apaAnswer : undefined;
   const [savedCopySourceId, setSavedCopySourceId] = useState<string | null>(null);
   const [doiOffer, setDoiOffer] = useState<{ sourceId: string; doi: string; text: string } | null>(null);
   const [pendingFocus, setPendingFocus] = useState<string | null>(null);
@@ -362,6 +380,8 @@ export function ResearchPanel({
     const context = citationContext[note.id];
     const where = footnoteLocations?.get(note.id);
     const parts = footnoteParts(note, data, context?.form, context?.locator);
+    // Under APA a note that carries a source has no Note form (Chicago's idea) and its preview is the paper's in-text citation.
+    const apaLinked = isApa && linked;
     return (
       <div className="footnote-item stack gap-2" key={note.id} data-research-row={note.id} data-research-title={note.text.trim() ? `Footnote: ${firstWords(note.text)}` : "Footnote"}>
         <span className="field-label">
@@ -389,7 +409,13 @@ export function ResearchPanel({
               value={note.locator ?? ""}
               onChange={(locator) => patchFootnote(note.id, { locator })}
             />
-            <div className="field">
+            {markKind(note, data) === "inline" && (
+              <label className="check cluster gap-2">
+                <input type="checkbox" checked={note.narrative === true} onChange={(event) => patchFootnote(note.id, { narrative: event.target.checked ? true : undefined })} />
+                Narrative (Author (year))
+              </label>
+            )}
+            {!apaLinked && <div className="field">
               <span className="field-label">Note form</span>
               <Dropdown<NoteForm>
                 label="Note form"
@@ -404,10 +430,10 @@ export function ResearchPanel({
                   patchFootnote(note.id, { form, shortened: undefined });
                 }}
               />
-            </div>
+            </div>}
           </div>
         )}
-        {parts.length > 0 && (
+        {parts.length > 0 && !apaLinked && (
           <div className="cite-preview">
             <span className="field-label">Preview</span>
             <p className="citation-preview">
@@ -483,28 +509,49 @@ export function ResearchPanel({
     const quotes = data.notes.filter((n) => n.sourceId === source.id);
     return (
       <div className="source-body stack gap-4" id={`${source.id}-panel`}>
-        <SourceForm source={source} patch={patch} idPrefix={source.id} onError={notify} onAttachPdf={attachPdfWithDetails} onOpenPdf={onOpenPdf}>
+        <SourceForm source={source} patch={patch} idPrefix={source.id} onError={notify} onAttachPdf={attachPdfWithDetails} onOpenPdf={onOpenPdf} citationStyle={citationStyleOf(data)}>
           <section className="citation-zone stack gap-3" aria-label="Citation">
             <h4 className="research-subhead">Citation</h4>
             <div className="citation-previews stack gap-3">
-              <Preview
-                label="Note"
-                parts={citationParts(source, "full")}
-                collapsed={collapsed.note}
-                onToggle={() => toggleCollapsed("note")}
-              />
-              <Preview
-                label="Shortened note"
-                parts={citationParts(source, "short")}
-                collapsed={collapsed.short}
-                onToggle={() => toggleCollapsed("short")}
-              />
-              <Preview
-                label="Bibliography"
-                parts={citationParts(source, "bibliography")}
-                collapsed={collapsed.bibliography}
-                onToggle={() => toggleCollapsed("bibliography")}
-              />
+              {isApa ? <>
+                <Preview
+                  label="In-text"
+                  parts={inlineParts("in-text", apaPreview) ?? []}
+                  collapsed={collapsed.note}
+                  onToggle={() => toggleCollapsed("note")}
+                />
+                <Preview
+                  label="Narrative"
+                  parts={inlineParts("narrative", apaPreview) ?? []}
+                  collapsed={collapsed.short}
+                  onToggle={() => toggleCollapsed("short")}
+                />
+                <Preview
+                  label="Reference"
+                  parts={apaPreview?.references.find((entry) => entry.id === source.id)?.parts ?? [{ text: "(…)" }]}
+                  collapsed={collapsed.bibliography}
+                  onToggle={() => toggleCollapsed("bibliography")}
+                />
+              </> : <>
+                <Preview
+                  label="Note"
+                  parts={citationParts(source, "full")}
+                  collapsed={collapsed.note}
+                  onToggle={() => toggleCollapsed("note")}
+                />
+                <Preview
+                  label="Shortened note"
+                  parts={citationParts(source, "short")}
+                  collapsed={collapsed.short}
+                  onToggle={() => toggleCollapsed("short")}
+                />
+                <Preview
+                  label="Bibliography"
+                  parts={citationParts(source, "bibliography")}
+                  collapsed={collapsed.bibliography}
+                  onToggle={() => toggleCollapsed("bibliography")}
+                />
+              </>}
             </div>
             <div className="source-actions">
               <button
@@ -724,7 +771,7 @@ export function ResearchPanel({
               </span>
             </div>
             <p className="research-hint">Lookup needs an internet connection -- everything else works offline.</p>
-            <div className="research-actions">
+            <div className="research-actions research-actions-grid">
               <button type="button" onClick={() => { setCaptureSourceId(undefined); setCapturingQuote(true); }}>
                 Capture quote
               </button>
@@ -895,60 +942,62 @@ export function ResearchPanel({
           <div className="visually-hidden source-reorder-status" role="status" aria-live="polite">
             {sourceAnnouncement}
           </div>
-          <details className="citation-rules">
-            <summary>Citation rules</summary>
-            {!data.citationPolicy && (
+          {!isApa && (
+            <details className="citation-rules">
+              <summary>Citation rules</summary>
+              {!data.citationPolicy && (
+                <label className="check cluster gap-2">
+                  <input
+                    type="checkbox"
+                    checked={data.autoShortNotes ?? false}
+                    onChange={(event) => onChange({ ...data, autoShortNotes: event.target.checked })}
+                  />
+                  Shorten repeat citations automatically
+                </label>
+              )}
               <label className="check cluster gap-2">
                 <input
                   type="checkbox"
-                  checked={data.autoShortNotes ?? false}
-                  onChange={(event) => onChange({ ...data, autoShortNotes: event.target.checked })}
+                  checked={Boolean(data.citationPolicy)}
+                  onChange={(event) => {
+                    const { citationPolicy: _removed, ...rest } = data;
+                    onChange(event.target.checked ? { ...rest, citationPolicy: { scope: "manuscript", repeats: "short" } } : rest);
+                  }}
                 />
-                Shorten repeat citations automatically
+                Use repeat citation rules
               </label>
-            )}
-            <label className="check cluster gap-2">
-              <input
-                type="checkbox"
-                checked={Boolean(data.citationPolicy)}
-                onChange={(event) => {
-                  const { citationPolicy: _removed, ...rest } = data;
-                  onChange(event.target.checked ? { ...rest, citationPolicy: { scope: "manuscript", repeats: "short" } } : rest);
-                }}
-              />
-              Use repeat citation rules
-            </label>
-            {data.citationPolicy && (
-              <div className="repeat-rules stack gap-3">
-                <div className="field">
-                  <span className="field-label">Full citation again</span>
-                  <Dropdown<CitationPolicy["scope"]>
-                    label="Full citation again"
-                    value={data.citationPolicy.scope}
-                    width="100%"
-                    options={[
-                      { value: "manuscript", label: "Never -- once per manuscript" },
-                      { value: "section", label: "In each section (one manuscript entry)" },
-                    ]}
-                    onChange={(scope) => onChange({ ...data, citationPolicy: { ...data.citationPolicy!, scope } })}
-                  />
+              {data.citationPolicy && (
+                <div className="repeat-rules stack gap-3">
+                  <div className="field">
+                    <span className="field-label">Full citation again</span>
+                    <Dropdown<CitationPolicy["scope"]>
+                      label="Full citation again"
+                      value={data.citationPolicy.scope}
+                      width="100%"
+                      options={[
+                        { value: "manuscript", label: "Never -- once per manuscript" },
+                        { value: "section", label: "In each section (one manuscript entry)" },
+                      ]}
+                      onChange={(scope) => onChange({ ...data, citationPolicy: { ...data.citationPolicy!, scope } })}
+                    />
+                  </div>
+                  <div className="field">
+                    <span className="field-label">Back-to-back repeat</span>
+                    <Dropdown<CitationPolicy["repeats"]>
+                      label="Back-to-back repeat"
+                      value={data.citationPolicy.repeats}
+                      width="100%"
+                      options={[
+                        { value: "short", label: "Short note" },
+                        { value: "ibid", label: "Ibid." },
+                      ]}
+                      onChange={(repeats) => onChange({ ...data, citationPolicy: { ...data.citationPolicy!, repeats } })}
+                    />
+                  </div>
                 </div>
-                <div className="field">
-                  <span className="field-label">Back-to-back repeat</span>
-                  <Dropdown<CitationPolicy["repeats"]>
-                    label="Back-to-back repeat"
-                    value={data.citationPolicy.repeats}
-                    width="100%"
-                    options={[
-                      { value: "short", label: "Short note" },
-                      { value: "ibid", label: "Ibid." },
-                    ]}
-                    onChange={(repeats) => onChange({ ...data, citationPolicy: { ...data.citationPolicy!, repeats } })}
-                  />
-                </div>
-              </div>
-            )}
-          </details>
+              )}
+            </details>
+          )}
           {capturingQuote && <CaptureQuote
             sources={data.sources}
             initialSourceId={captureSourceId}
@@ -962,7 +1011,7 @@ export function ResearchPanel({
           />}
           <hr className="research-rule" />
           <details className="research-bibliography">
-            <summary>Bibliography</summary>
+            <summary>{listTitle(data)}</summary>
             {entries.length ? (
               <ol>
                 {entries.map((entry) =>
@@ -1071,17 +1120,23 @@ export function ResearchPanel({
           </section>
         </>
       )}
-      <p className="research-help">
-        Chicago 18 notes and bibliography for common books, journal articles,
-        and websites. Review names, dates, and special cases against the{" "}
-        <a href={citationGuidance.citation} target="_blank" rel="noreferrer">
-          citation guide
-        </a>
-        .{" "}
-        <a href={citationGuidance.layout} target="_blank" rel="noreferrer">
-          Student paper layout
-        </a>
-      </p>
+      {isApa ? (
+        <p className="research-help">
+          Citations follow APA 7 (student paper). Instructor requirements take precedence.
+        </p>
+      ) : (
+        <p className="research-help">
+          Chicago 18 notes and bibliography for common books, journal articles,
+          and websites. Review names, dates, and special cases against the{" "}
+          <a href={citationGuidance.citation} target="_blank" rel="noreferrer">
+            citation guide
+          </a>
+          .{" "}
+          <a href={citationGuidance.layout} target="_blank" rel="noreferrer">
+            Student paper layout
+          </a>
+        </p>
+      )}
     </section>
     </>
   );

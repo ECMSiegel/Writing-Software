@@ -117,7 +117,7 @@ function addButtons(source: Source): Add[] {
   buttons.push(["Add organization author", { role: "author", literal: "", organization: true }]);
   return buttons;
 }
-export function SourceForm({ source, patch, idPrefix, onError, onAttachPdf, onOpenPdf, variant = "full", children }: { source: Source; patch: (value: Partial<Source>) => void; idPrefix: string; onError: (text: string, error?: boolean) => void; onAttachPdf?: (id: string, file: File) => Promise<void>; onOpenPdf?: (id: string) => void; variant?: "full" | "card"; children?: ReactNode }) {
+export function SourceForm({ source, patch, idPrefix, onError, onAttachPdf, onOpenPdf, variant = "full", citationStyle = "chicago", children }: { source: Source; patch: (value: Partial<Source>) => void; idPrefix: string; onError: (text: string, error?: boolean) => void; onAttachPdf?: (id: string, file: File) => Promise<void>; onOpenPdf?: (id: string) => void; variant?: "full" | "card"; citationStyle?: "chicago" | "apa"; children?: ReactNode }) {
  const fieldId=(key:string)=>`${idPrefix}-${key}`;
  // The plain authors list follows the author creators; removing the last one leaves it as it was.
  const changeCreators = (creators: SourceCreator[]) => {
@@ -291,8 +291,11 @@ export function SourceForm({ source, patch, idPrefix, onError, onAttachPdf, onOp
               <Field id={fieldId("doi")} label="DOI" wide value={source.doi ?? ""} onChange={(doi) => patch({ doi })} />
               {source.kind === "book" && <Field id={fieldId("isbn")} label="ISBN" value={source.isbn ?? ""} onChange={(isbn) => patch({ isbn })} />}
               <Field id={fieldId("url")} label="URL" wide value={source.url ?? ""} onChange={(url) => patch({ url })} />
-              <p className="research-hint">When supplied, this exact text overrides automatic formatting.</p>
-              {([ ["manualFull", "Manual full note"], ["manualShort", "Manual short note"], ["manualBibliography", "Manual bibliography entry"] ] as const).map(([key, label]) =>
+              {(citationStyle !== "apa" || source.kind === "other") && <p className="research-hint">When supplied, this exact text overrides automatic formatting.</p>}
+              {(citationStyle === "apa"
+                ? source.kind === "other" ? [["manualBibliography", "Manual reference entry"]] as const : []
+                : [["manualFull", "Manual full note"], ["manualShort", "Manual short note"], ["manualBibliography", "Manual bibliography entry"]] as const
+              ).map(([key, label]) =>
                 <Field key={key} id={fieldId(key)} label={label} wide multiline value={source[key] ?? ""} onChange={(value) => patch({ [key]: value })} />)}
               {source.cslData && <details><summary>Original imported CSL fields</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(source.cslData, null, 2)}</pre></details>}
               <div className="field source-pdf-field">

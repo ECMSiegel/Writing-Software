@@ -14,6 +14,8 @@ import { tocEntries } from "../document/toc";
 import type { PdfFontFamily } from "../fonts";
 import { defaultFontSource, type ExportFontSource } from "../fontSource";
 import { projectLayout } from "../../layoutTraits";
+import { citationStyleOf, listTitle } from "../../research/citationStyle";
+import { withApaFormatting } from "../apaExport";
 import { pageFooter, pageLabel, pageNumberingOf, romanNumeral } from "../pageLabel";
 import { frontMatterBlockCount } from "../frontMatter";
 import { loadFonts, pdfTypefaceVerdict, withDocumentFont, type PdfFontBytes } from "./fonts";
@@ -28,12 +30,16 @@ import { contentsLines, contentsRuns } from "./toc";
 
 export type { PdfFontBytes };
 export async function exportPdf(
-  project: ExportProject,
+  formatted: ExportProject,
   injectedFontBytes?: PdfFontBytes,
   assets: Map<AssetId, PendingAsset> = new Map(),
   fontSource: ExportFontSource = defaultFontSource(),
 ): Promise<Blob> {
+  // An APA project is formatted first (the same object back for Chicago); the exporter below reads only `project`.
+  const project = await withApaFormatting(formatted);
   const layout = projectLayout(project);
+  const apa = citationStyleOf(project.research) === "apa";
+  const refTitle = listTitle(project.research);
   const d = documentBlocks(project, assets),
     s = d.settings,
     // Endnotes go after the body under a Notes heading; footnotes stay at each page's foot.
@@ -66,10 +72,18 @@ export async function exportPdf(
     fontSource,
     bodyWithFont,
   );
+  // The APA look (exports only): level 1 is centred, levels 2 and 3 sit on the left, level 3 and below are also
+  // italic; all are bold at body size. A heading the writer aligned keeps its alignment.
+  const apaHeading = (b: Block) => layout.headingLook === "apa" && b.kind === "heading";
   const mapBlock = (b: Block, bold = false): Block => ({
     ...b,
+    ...(apaHeading(b) ? { align: b.align ?? ((b.level ?? 1) === 1 ? "center" : "left") } : {}),
     runs: b.runs.flatMap((r) =>
-      segment({ ...r, bold: r.bold || bold || b.kind === "heading" }),
+      segment({
+        ...r,
+        bold: r.bold || bold || b.kind === "heading",
+        ...(apaHeading(b) && (b.level ?? 1) >= 3 ? { italic: true } : {}),
+      }),
     ),
     ...(b.table
       ? {
@@ -104,7 +118,7 @@ export async function exportPdf(
     ...d.bibliography.flatMap((b) =>
       b.parts.flatMap((run) => segment(run, false)),
     ),
-    ...segment({ text: "Bibliography", bold: true }, false),
+    ...segment({ text: refTitle, bold: true }, false),
     ...(entries.length ? contentsRuns(entries, segment) : []),
   ];
   const headerText = (s.pageHeaderText ?? "").trim();
@@ -157,23 +171,28 @@ export async function exportPdf(
     if (i === 0 && !layout.titlePage && project.title.trim()) insertAt = lines.length;
   });
   if (d.bibliography.length) {
-    lines.push("break", ...wrap(segment({ text: "Bibliography", bold: true })));
+    // The list heading starts a new page; APA centres it, sets entries at the body line spacing (36 pt hanging
+    // indent) and leaves no blank line between them; Chicago keeps single spacing and a 10 pt gap.
+    lines.push(
+      "break",
+      ...wrap(segment({ text: refTitle, bold: true })).map((l) => (apa ? { ...l, align: "center" } : l)),
+    );
     for (const b of d.bibliography) {
       if (b.heading) {
         lines.push(
           ...wrap(segment({ text: b.text, bold: true })),
-          { runs: [], height: 10, notes: [] },
+          ...(apa ? [] : [{ runs: [], height: 10, notes: [] }]),
         );
       } else {
         lines.push(
           ...wrap(
             b.parts.flatMap((p) => segment({ text: p.text, italic: p.italic })),
             size,
-            1,
+            apa ? s.lineSpacing : 1,
             0,
             true,
           ),
-          { runs: [], height: 10, notes: [] },
+          ...(apa ? [] : [{ runs: [], height: 10, notes: [] }]),
         );
       }
     }

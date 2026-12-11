@@ -162,6 +162,12 @@
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-4);
 }
+/* The four links of the source list sit two and two; the gap stays the shared one above. */
+.research-actions-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  justify-items: start;
+}
 .pdf-list {
   margin: 0;
   padding: 0;

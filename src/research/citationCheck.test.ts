@@ -387,6 +387,52 @@ describe("citationCheck gates by kind (CH-21)", () => {
   });
 });
 
+describe("citationCheck under APA (AP-16)", () => {
+  const apa = (projectSources: Source[], footnotes: Footnote[], references: string[]) => {
+    const project = projectFor(projectSources, footnotes, references);
+    return { ...project, research: { ...project.research!, citationStyle: "apa" } } as Project;
+  };
+  const noYear: Source = { id: "ny", kind: "book", title: "Undated", authors: ["Ada Writer"], publisher: "Press" };
+
+  it("does not call a source with no year incomplete (APA prints n.d.)", () => {
+    const note: Footnote = { id: "n", text: "", sourceId: "ny", locator: "1" };
+    expect(citationCheck(projectFor([noYear], [note], ["n"])).map((i) => i.kind)).toContain("incomplete-source");
+    expect(citationCheck(apa([noYear], [note], ["n"])).filter((i) => i.kind === "incomplete-source")).toEqual([]);
+  });
+
+  it("never flags a missing page (a footnote record cannot be traced to a quote)", () => {
+    const note: Footnote = { id: "n", text: "", sourceId: "book" };
+    expect(citationCheck(projectFor(sources, [note], ["n"])).map((i) => i.kind)).toContain("missing-page");
+    expect(citationCheck(apa(sources, [note], ["n"])).filter((i) => i.kind === "missing-page")).toEqual([]);
+  });
+
+  it("flags a source with neither author nor title, once", () => {
+    const bare: Source = { id: "bare", kind: "book", title: " ", authors: [], year: "2020" };
+    const notes: Footnote[] = [
+      { id: "a", text: "", sourceId: "bare" },
+      { id: "b", text: "", sourceId: "bare" },
+    ];
+    const issues = citationCheck(apa([bare], notes, ["a", "b"])).filter((i) => i.kind === "incomplete-source");
+    expect(issues).toHaveLength(1);
+    expect(issues[0].sourceId).toBe("bare");
+  });
+
+  it("accepts a title with no author, an author with no title, and a group author", () => {
+    const list: Source[] = [
+      { id: "t", kind: "report", title: "Only Title", authors: [] },
+      { id: "a", kind: "report", title: "", authors: ["Ada Writer"] },
+      { id: "g", kind: "report", title: "", authors: [], creators: [{ role: "author", literal: "WHO", organization: true }] },
+    ];
+    expect(citationCheck(apa(list, [], [])).filter((i) => i.kind === "incomplete-source")).toEqual([]);
+  });
+
+  it("still reports uncited sources and note problems", () => {
+    const issues = citationCheck(apa(sources, [{ id: "e", text: "" }], ["e", "ghost"])).map((i) => i.kind);
+    expect(issues).toContain("uncited-source");
+    expect(issues).toContain("note-without-source");
+  });
+});
+
 describe("CitationCheckPanel", () => {
   it("uses distinct row keys for two missing locators on the same source", () => {
     const issue = (footnoteId: string) => ({

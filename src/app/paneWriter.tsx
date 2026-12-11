@@ -5,6 +5,7 @@ import type { Entry, Project } from "../model";
 import type { ShortcutOverrides } from "../shortcuts/store";
 import type { WriterCommands } from "../actions/context";
 import type { useCitations } from "./useCitations";
+import { projectLayout } from "../layoutTraits";
 import { paneNames } from "./panes";
 import { makeWriterHandlers, type WriterBridge } from "./writerBridge";
 
@@ -36,6 +37,7 @@ export type PaneWriterArgs = {
   resolveAsset: (assetId: string) => Promise<string | null>;
   onInsertImage: (file: File) => Promise<{ assetId: string; alt: string; width: number; height: number } | null>;
   footnoteNumbers: Citations["footnoteNumbers"];
+  inlineCitations: Citations["inlineCitations"];
   peekNote: Citations["peekNote"];
   writerFootnotes: Citations["writerFootnotes"];
   focusedEntryId: string;
@@ -89,6 +91,7 @@ export function renderPaneWriter({
   resolveAsset,
   onInsertImage,
   footnoteNumbers,
+  inlineCitations,
   peekNote,
   writerFootnotes,
   focusedEntryId,
@@ -125,7 +128,9 @@ export function renderPaneWriter({
       onInsertImage={onInsertImage}
       documentSettings={project.documentSettings}
       templateId={project.templateId}
+      layoutTraits={projectLayout(project)}
       footnoteNumbers={footnoteNumbers}
+      inlineCitations={inlineCitations}
       peekNote={peekNote}
       footnotes={writerFootnotes()}
       onFootnoteTextChange={handlers.onFootnoteTextChange}

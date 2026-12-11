@@ -229,7 +229,7 @@ export function ExportMenu({
           <div className="export-controls panel">
             <label className="row">
               <span className="row-label">Font size</span>
-              <span className="row-trail" style={{ width: 112 }}>
+              <span className="row-trail">
                 <FontSizeField value={s.fontSize} onChange={(fontSize) => onSettingsChange({ fontSize })} />
               </span>
             </label>

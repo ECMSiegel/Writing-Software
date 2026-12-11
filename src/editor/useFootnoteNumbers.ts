@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 import type { Editor } from "@tiptap/react";
+import type { CitationPart } from "../research/citations";
+import { drawCitationMark } from "./citationMark";
 
 // Writes each footnote marker's number, label and role into the editor's DOM, and again after every transaction.
 // Parts AP and CH edit this file.
@@ -7,6 +9,7 @@ export function useFootnoteNumbers(
   editor: Editor | null,
   footnoteNumbers: Record<string, number> | undefined,
   restartPerSection: boolean,
+  inlineCitations?: Record<string, CitationPart[]>,
 ): void {
   useEffect(() => {
     if (!editor) return;
@@ -16,16 +19,14 @@ export function useFootnoteNumbers(
         .querySelectorAll<HTMLElement>("[data-footnote-id]")
         .forEach((el) => {
           const id = el.dataset.footnoteId ?? "";
+          // APA in-text citations are drawn as the citation and take no number.
+          const parts = inlineCitations?.[id];
+          if (parts) return drawCitationMark(el, parts, undefined);
           if (!seen.has(id)) seen.set(id, seen.size + 1);
           // Per-section numbering: this editor holds one section, so its own order restarts at 1.
           const number =
             (restartPerSection ? undefined : footnoteNumbers?.[id]) ?? seen.get(id)!;
-          // Runs on every transaction: write only what changed (RP-16: rewriting
-          // every marker cost about 24 ms per keystroke with 130 notes).
-          const label = `Edit footnote ${number}`;
-          if (el.textContent !== String(number)) el.textContent = String(number);
-          if (el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
-          if (el.getAttribute("role") !== "button") el.setAttribute("role", "button");
+          drawCitationMark(el, undefined, number);
         });
     };
     numberReferences();
@@ -33,5 +34,5 @@ export function useFootnoteNumbers(
     return () => {
       editor.off("transaction", numberReferences);
     };
-  }, [editor, footnoteNumbers, restartPerSection]);
+  }, [editor, footnoteNumbers, restartPerSection, inlineCitations]);
 }

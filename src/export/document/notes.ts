@@ -1,5 +1,7 @@
 import type { JSONContent } from "@tiptap/react";
 import { footnoteText, footnoteParts } from "../../research/citations";
+import { citationStyleOf, inlineParts, markKind, noteParts } from "../../research/citationStyle";
+import type { ApaFormatted } from "../../research/apa/types";
 import type { resolveCitationContext } from "../../research/noteForms";
 import type { ResearchData } from "../../research/types";
 import type { Block, Inline } from "./index";
@@ -12,6 +14,7 @@ export function createFootnotes(
     notes?: "foot" | "end";
     noteNumbering?: "continuous" | "per-section";
   } = {},
+  apa?: ApaFormatted,
 ) {
   const notes: {
     number: number;
@@ -23,8 +26,23 @@ export function createFootnotes(
   }[] = [];
   const numberById = new Map<string, number>();
   const sectionNumber = new Map<string, number>();
+  const apaStyle = citationStyleOf(data) === "apa";
+  // Under APA a mark with a source and no text is an in-text citation: it is drawn in the sentence, not numbered.
+  const inText = (id: string): Inline[] | undefined => {
+    const n = data.footnotes.find((n) => n.id === id);
+    if (!n || markKind(n, data) !== "inline") return undefined;
+    const parts = inlineParts(id, apa) ?? [];
+    // A narrative citation reads "Okafor (2019)" and takes no punctuation swap, so it is plain text.
+    const tag = n.narrative === true ? {} : { apaCite: true as const };
+    if (!parts.length) return n.narrative === true ? [] : [{ text: "", ...tag }];
+    return parts.map((p) => ({ text: p.text, ...(p.italic ? { italic: true } : {}), ...tag }));
+  };
   const reference = (node: JSONContent): Inline[] => {
     const id = String(node.attrs?.id ?? "");
+    if (apaStyle) {
+      const runs = inText(id);
+      if (runs) return runs;
+    }
     let number = numberById.get(id);
     if (!number) {
       const sectionId = context[id]?.sectionId ?? "";
@@ -39,11 +57,14 @@ export function createFootnotes(
         throw new Error(
           "A footnote reference has no matching note. Restore the note before exporting.",
         );
+      const parts = apaStyle
+        ? noteParts(n, data, context[id]?.form, context[id]?.locator, apa)
+        : footnoteParts(n, data, context[id]?.form, context[id]?.locator);
       notes.push({
         id,
         number,
-        text: footnoteText(n, data, context[id]?.form, context[id]?.locator),
-        parts: footnoteParts(n, data, context[id]?.form, context[id]?.locator).map((p) => ({
+        text: apaStyle ? parts.map((p) => p.text).join("") : footnoteText(n, data, context[id]?.form, context[id]?.locator),
+        parts: parts.map((p) => ({
           text: p.text,
           italic: p.italic,
         })),

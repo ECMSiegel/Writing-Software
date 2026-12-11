@@ -1,6 +1,7 @@
 import { previewText } from "../components/scrollspy";
 import type { Project } from "../model";
 import { sourceSummary } from "../research/citationActions";
+import { listTitle } from "../research/citationStyle";
 import { showBibliography } from "../research/showBibliography";
 import type { PaneContent } from "../split";
 
@@ -22,7 +23,7 @@ export function sidebarCollections(project: Project): {
   return {
     research: [
       ...(showBibliography(project)
-        ? [{ id: "bibliography", title: "Bibliography" }]
+        ? [{ id: "bibliography", title: listTitle(project.research) }]
         : []),
       ...(project.research?.sources ?? []).flatMap((s) => [
         { id: s.id, title: sourceSummary(s) },

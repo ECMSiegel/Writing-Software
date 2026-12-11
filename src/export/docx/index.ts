@@ -14,6 +14,8 @@ import {
 import type { PageNumberEstimator } from "docx";
 import type { AssetId, PendingAsset } from "../../assets/types";
 import { projectLayout } from "../../layoutTraits";
+import { citationStyleOf, listTitle } from "../../research/citationStyle";
+import { withApaFormatting } from "../apaExport";
 import { documentBlocks, type Block, type ExportProject } from "../document";
 import { defaultFontSource, type ExportFontSource } from "../fontSource";
 import {
@@ -58,11 +60,14 @@ async function everyEntryHasNumber(blob: Blob): Promise<boolean> {
 }
 
 export async function exportDocx(
-  project: ExportProject,
+  input: ExportProject,
   assets: Map<AssetId, PendingAsset> = new Map(),
   fontSource: ExportFontSource = defaultFontSource(),
 ): Promise<Blob> {
+  // An APA project gets its citations formatted first (a Chicago project comes back as it is).
+  const project = await withApaFormatting(input);
   const layout = projectLayout(project);
+  const apaStyle = citationStyleOf(project.research) === "apa";
   const d = documentBlocks(project, assets),
     s = d.settings;
   const fonts = await embeddedFonts(d.blocks, d.notes, fontSource);
@@ -73,7 +78,7 @@ export async function exportDocx(
       : s.font === "sans"
         ? "Arial"
         : (customTypeface(s.font) ?? "Times New Roman");
-  const paragraph = createParagraph(s);
+  const paragraph = createParagraph(s, layout.headingLook);
   const tableWidthTwips = tableWidth(project.pageLayout?.paper, exportMargins(s).left, exportMargins(s).right);
   const blockToDocx = createBlockToDocx(paragraph, tableWidthTwips);
   const numbering = pageNumberingOf(project);
@@ -97,6 +102,8 @@ export async function exportDocx(
   // first paragraph, which would be the section title): Word gets the PDF's form, plain superscript
   // markers and a Notes section at the end. Continuous endnotes stay native.
   const gathered = s.notes === "end" && s.noteNumbering === "per-section";
+  // The Notes heading over native endnotes; an APA paper with only in-text citations has no notes and no heading.
+  const notesHeading = s.notes === "end" && !gathered && (!apaStyle || d.notes.length > 0);
   const plain = <T,>(value: T): T => {
     if (Array.isArray(value)) return value.map(plain) as T;
     if (value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
@@ -132,9 +139,9 @@ export async function exportDocx(
         : {
             cachedEntries: [
               ...tocEntries([...d.blocks, ...gatheredNotes]),
-              // The Bibliography and Notes headings are Heading 1 paragraphs written after the body (see below).
-              ...(d.bibliography.length ? [{ level: 1, text: "Bibliography" }] : []),
-              ...(s.notes === "end" && !gathered ? [{ level: 1, text: "Notes" }] : []),
+              // The list (Bibliography, or References under APA) and Notes headings are Heading 1 paragraphs written after the body (see below).
+              ...(d.bibliography.length ? [{ level: 1, text: listTitle(project.research) }] : []),
+              ...(notesHeading ? [{ level: 1, text: "Notes" }] : []),
             ].map(({ level, text }) => ({ title: text, level })),
           }),
     });
@@ -146,6 +153,16 @@ export async function exportDocx(
       alignment: AlignmentType.CENTER,
       spacing: { before: 0, after: 0 },
       children: [new TextRun({ text, bold: false })],
+    });
+  // APA References: "References" is a level 1 heading (bold, centred) on a new page, at the body's line spacing.
+  const referenceLine = Math.round(s.lineSpacing * 240);
+  const referencesHeading = (text: string) =>
+    new Paragraph({
+      heading: HeadingLevel.HEADING_1,
+      pageBreakBefore: true,
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 0, after: 0, line: referenceLine },
+      children: [new TextRun({ text, bold: true })],
     });
   // The section's blocks, with the contents laid in after the title page (Chicago) or the title line. A page break
   // that is followed by a paragraph is not written as an empty paragraph: the next paragraph starts its page itself,
@@ -226,16 +243,17 @@ export async function exportDocx(
         ...(last && gathered ? gatheredNotes.map((block) => blockToDocx(block, false)) : []),
         ...(last && d.bibliography.length
           ? [
-              contentsHeading("Bibliography"),
+              apaStyle ? referencesHeading(listTitle(project.research)) : contentsHeading("Bibliography"),
               ...d.bibliography.map((item) =>
                 item.heading
                   ? new Paragraph({
                       children: [new TextRun({ text: item.text, bold: true })],
-                      spacing: { before: 240, after: 120 },
+                      spacing: apaStyle ? { before: 0, after: 0, line: referenceLine } : { before: 240, after: 120 },
                     })
                   : new Paragraph({
                       indent: { left: 720, hanging: 720 },
-                      spacing: { line: 240, after: 240 },
+                      // APA: the body's line spacing and no space between entries; Chicago: single, a line between.
+                      spacing: apaStyle ? { line: referenceLine, after: 0 } : { line: 240, after: 240 },
                       children: item.parts.map(
                         (part) => new TextRun({ text: part.text, italics: part.italic }),
                       ),
@@ -243,7 +261,7 @@ export async function exportDocx(
               ),
             ]
           : []),
-        ...(last && s.notes === "end" && !gathered
+        ...(last && notesHeading
           ? [
               contentsHeading("Notes"),
             ]

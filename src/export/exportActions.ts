@@ -1,5 +1,6 @@
 import { saveExport, safeFilename, type ExportProject } from "./document";
 import { projectMarkdown, projectPlainText } from "./textExport";
+import { citationStyleOf } from "../research/citationStyle";
 import { storage } from "../storage";
 import { collectAssetIds } from "../assets/assets";
 import type { AssetId, PendingAsset } from "../assets/types";
@@ -45,6 +46,11 @@ export async function collectAndResolveAssets(
   return assets;
 }
 
+// Only an APA project loads the APA code.
+async function formattedForText(project: ExportProject): Promise<ExportProject> {
+  return citationStyleOf(project.research) === "apa" ? (await import("./apaExport")).withApaFormatting(project) : project;
+}
+
 /** Builds the chosen export and hands it to the save dialog (or download).
  * Resolves "canceled" when the user dismisses the dialog; throws an Error with
  * a readable message on failure. */
@@ -63,12 +69,13 @@ export async function exportProject(
     name = `${safeFilename(project.title)}.pdf`;
   } else if (format === "markdown-bundle") {
     const { exportMarkdownBundle } = await import("./markdownBundle");
-    blob = await exportMarkdownBundle(project, assets);
+    blob = await exportMarkdownBundle(await formattedForText(project), assets);
     name = `${safeFilename(project.title || "Untitled")}-markdown.zip`;
   } else {
     const markdown = format === "markdown";
+    const formatted = await formattedForText(project);
     blob = new Blob(
-      [markdown ? projectMarkdown(project, assets) : projectPlainText(project, assets)],
+      [markdown ? projectMarkdown(formatted, assets) : projectPlainText(formatted, assets)],
       {
         type: markdown
           ? "text/markdown;charset=utf-8"

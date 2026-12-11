@@ -2,6 +2,42 @@ import type { JSONContent } from "@tiptap/react";
 import type { Block, Inline, ListInfo } from "./index";
 import { points } from "./inline";
 import { tableBlock } from "./tables";
+import { swapForCitation } from "../../research/apa/punctuation";
+
+const isSpace = (run: Inline) => !run.apaCite && !run.lineBreak && !run.superscript && run.footnote === undefined && run.endnote === undefined && run.text.trim() === "";
+
+/**
+ * APA: puts each in-text citation in the sentence. The marks of one cluster (tagged runs with only spaces between)
+ * lose the spaces between them, and the citation goes before the full stop or comma that stood before the first mark.
+ */
+export function placeCitations(runs: Inline[], inBlockQuote: boolean): Inline[] {
+  if (!runs.some((run) => run.apaCite)) return runs;
+  const out: Inline[] = [];
+  let i = 0;
+  while (i < runs.length) {
+    if (!runs[i].apaCite) { out.push(runs[i++]); continue; }
+    const cluster: Inline[] = [];
+    let end = i;
+    for (let j = i; j < runs.length; j++) {
+      if (runs[j].apaCite) { cluster.push(runs[j]); end = j + 1; }
+      else if (!isSpace(runs[j])) break;
+    }
+    i = end;
+    const shown = cluster.filter((run) => run.text !== "");
+    if (!shown.length) continue;
+    const previous = out[out.length - 1];
+    let after = "";
+    if (previous && !previous.lineBreak) {
+      const swapped = swapForCitation(previous.text, inBlockQuote);
+      after = swapped.after;
+      out.pop();
+      if (swapped.before) out.push({ ...previous, text: swapped.before });
+    }
+    out.push(...shown);
+    if (after) out.push({ ...(previous ?? {}), text: after });
+  }
+  return out;
+}
 
 // Walks the document and appends blocks; one numbering id per source list.
 export function createVisit(
@@ -11,8 +47,10 @@ export function createVisit(
   imageBlock: (node: JSONContent, maxWidth: number) => Block[],
   look?: "indent" | "space",
   size = 12,
+  quoteLook?: "single" | "body",
 ) {
   let nextListId = 0;
+  let quoteDepth = 0;
   const visit = (
     node: JSONContent,
     prefix = "",
@@ -50,7 +88,7 @@ export function createVisit(
           (body && look === "space" ? size : undefined),
         style: node.attrs?.paragraphStyle ?? node.attrs?.screenplayStyle,
         list,
-        runs: [...(prefix ? [{ text: prefix }] : []), ...inline(node)],
+        runs: placeCitations([...(prefix ? [{ text: prefix }] : []), ...inline(node)], quoteDepth > 0),
       });
       return;
     }
@@ -91,17 +129,21 @@ export function createVisit(
       // Turabian block quotation: 0.5 in from the left as a block, single-spaced, no first-line indent,
       // a blank line before and after, no quotation marks. Gathered apart so the paragraph look skips it.
       const inner: Block[] = [];
+      quoteDepth++;
       (node.content ?? []).forEach((n) => visit(n, prefix, list, inner, maxWidth));
+      quoteDepth--;
+      // The APA look keeps the body line height and adds no blank line around the quote.
+      const bodyLook = quoteLook === "body";
       let seen = 0;
       inner.forEach((b) => {
         if (b.kind !== "paragraph") return;
         b.indentLeft = (b.indentLeft ?? 0) + 36;
-        b.lineHeight ??= 1;
+        if (!bodyLook) b.lineHeight ??= 1;
         if (b.list) return;
         // Turabian 25.2.2.1: the first paragraph is flush, later ones take a first-line indent.
         b.firstLineIndent ??= seen++ ? 36 : 0;
       });
-      if (inner.length) {
+      if (inner.length && !bodyLook) {
         inner[0].spaceBefore ??= size;
         inner[inner.length - 1].spaceAfter ??= size;
       }

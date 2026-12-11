@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { useScrollFade } from "../components/scrollFade";
 import { X } from "lucide-react";
 import { Dropdown } from "../components/Dropdown";
@@ -7,7 +7,10 @@ import { SourceForm } from "./SourceForm";
 import { useLookup } from "./useLookup";
 import { addCitation, addManualSource, patchFootnote, patchSource } from "./citationActions";
 import { prefersReducedMotion } from "../motion";
-import { citationParts, footnoteParts } from "./citations";
+import { citationParts, footnoteParts, type CitationPart } from "./citations";
+import { citationStyleOf, inlineParts, markKind, noteParts } from "./citationStyle";
+import { useApaFormatted } from "./apa/useApaFormatted";
+import { citeOfFootnote, previewInput } from "./apa/previewInput";
 import type { CitationContext } from "./noteForms";
 import type { NoteForm, ResearchData } from "./types";
 import "./citation-card.css";
@@ -115,7 +118,25 @@ export function CitationCard({
   };
 
   const context = citedId ? citationContext[citedId] : undefined;
-  const citedParts = footnote ? footnoteParts(footnote, data, context?.form, context?.locator) : [];
+  const isApa = citationStyleOf(data) === "apa";
+  const inline = isApa && !!footnote && markKind(footnote, data) === "inline";
+  // APA previews ask the engine about this one source alone (no paper around it, so no a/b letters).
+  const apaAsk = useMemo(() => {
+    if (!isApa || !source) return undefined;
+    if (stage === "preview") return previewInput(source, [{ id: "preview", cite: { sourceId: source.id, locator: "", narrative: false } }]);
+    if (stage === "cited" && footnote?.sourceId) return previewInput(source, [{ id: footnote.id, cite: citeOfFootnote(footnote, source.id), note: !inline }]);
+    return undefined;
+  }, [isApa, source, stage, footnote, inline]);
+  const apaAnswer = useApaFormatted(apaAsk);
+  // The last answer stays visible while the next runs (no "(…)" flicker on each keystroke in Page), but only
+  // one about this very source and mark: never draw an answer that belongs to another.
+  const markId = stage === "preview" ? "preview" : footnote?.id;
+  const apa = apaAsk && apaAnswer && !apaAnswer.failed && markId !== undefined
+    && (markId in apaAnswer.inText || markId in apaAnswer.inNote) && apaAnswer.references.some((entry) => entry.id === source?.id)
+    ? apaAnswer : undefined;
+  const pending: CitationPart[] = [{ text: "(…)" }];
+  const apaReference = source ? apa?.references.find((entry) => entry.id === source.id)?.parts ?? pending : pending;
+  const citedParts = footnote ? (isApa ? noteParts(footnote, data, undefined, undefined, apa) : footnoteParts(footnote, data, context?.form, context?.locator)) : [];
   const status = announce || lookup.status.text;
   const cardStyle = { width } as CSSProperties;
   // The dialog's name follows its heading; after Add another an edit card is an add card again.
@@ -152,10 +173,15 @@ export function CitationCard({
         )}
         {stage === "preview" && source && (
           <div className="citation-card-section stack gap-3">
-            <SourceForm source={source} patch={(value) => onChange(patchSource(latest.current, source.id, value))} idPrefix={`card-${source.id}`} onError={notify} variant="card" />
+            <SourceForm source={source} patch={(value) => onChange(patchSource(latest.current, source.id, value))} idPrefix={`card-${source.id}`} onError={notify} variant="card" citationStyle={citationStyleOf(data)} />
             <div className="citation-card-previews stack gap-3">
-              <Preview label="Note" parts={citationParts(source, "full")} />
-              <Preview label="Bibliography" parts={citationParts(source, "bibliography")} />
+              {isApa ? <>
+                <Preview label="In-text" parts={inlineParts("preview", apa) ?? pending} />
+                <Preview label="Reference" parts={apaReference} />
+              </> : <>
+                <Preview label="Note" parts={citationParts(source, "full")} />
+                <Preview label="Bibliography" parts={citationParts(source, "bibliography")} />
+              </>}
             </div>
           </div>
         )}
@@ -165,7 +191,13 @@ export function CitationCard({
             {footnote.sourceId ? (
               <>
                 <Field id={`card-${footnote.id}-locator`} label="Page" value={footnote.locator ?? ""} onChange={(locator) => onChange(patchFootnote(latest.current, footnote.id, { locator }))} />
-                <div className="field">
+                {inline && (
+                  <label className="check cluster gap-2">
+                    <input type="checkbox" checked={footnote.narrative === true} onChange={(e) => onChange(patchFootnote(latest.current, footnote.id, { narrative: e.target.checked ? true : undefined }))} />
+                    Narrative (Author (year))
+                  </label>
+                )}
+                {!isApa && <div className="field">
                   <span className="field-label">Note form</span>
                   <Dropdown<NoteForm>
                     label="Note form" width="100%" value={footnote.form ?? (footnote.shortened ? "short" : "auto")}
@@ -176,7 +208,7 @@ export function CitationCard({
                     ]}
                     onChange={(form) => onChange(patchFootnote(latest.current, footnote.id, { form, shortened: undefined }))}
                   />
-                </div>
+                </div>}
               </>
             ) : (
               <div className="field">
@@ -184,7 +216,12 @@ export function CitationCard({
                 <textarea id={`card-${footnote.id}-text`} aria-label="Footnote text" rows={3} value={footnote.text} onChange={(e) => onChange(patchFootnote(latest.current, footnote.id, { text: e.target.value }))} />
               </div>
             )}
-            {citedParts.length > 0 && (
+            {isApa && footnote.sourceId ? (
+              <div className="citation-card-previews stack gap-3">
+                <Preview label="In-text" parts={citedParts} />
+                <Preview label="Reference" parts={apaReference} />
+              </div>
+            ) : citedParts.length > 0 && (
               <div className="preview"><span className="field-label">Preview</span><p className="citation-preview"><Cite parts={citedParts} /></p></div>
             )}
           </div>

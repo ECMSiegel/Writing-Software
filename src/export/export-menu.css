@@ -9,3 +9,12 @@
   width: 320px;
   overflow: visible;
 }
+
+/* The three value cells (Font size, Line spacing, PDF engine) share one width and one right edge. */
+.export-controls .row-trail {
+  inline-size: 112px;
+  text-align: start;
+}
+.export-controls .row-trail > input {
+  inline-size: 100%;
+}

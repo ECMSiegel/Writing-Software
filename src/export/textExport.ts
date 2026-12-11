@@ -1,10 +1,12 @@
 import type { JSONContent } from "@tiptap/react";
 import { footnoteText } from "../research/citations";
-import { bibliographyItems } from "../research/bibliography";
+import { citationStyleOf, inlineParts, listTitle, markKind, noteParts, referenceItems } from "../research/citationStyle";
 import { footnoteIdsInOrder, resolveCitationContext } from "../research/noteForms";
-import { emptyResearch } from "../research/types";
+import { emptyResearch, type ResearchData } from "../research/types";
+import type { ApaFormatted } from "../research/apa/types";
 import type { AssetId, PendingAsset } from "../assets/types";
-import type { ExportProject } from "./document";
+import type { ExportProject, Inline } from "./document";
+import { placeCitations } from "./document/blocks";
 
 type Assets = Map<AssetId, PendingAsset>;
 
@@ -33,6 +35,42 @@ function codeBlock(value: string): string {
   return `${fence}\n${value}${value.endsWith("\n") ? "" : "\n"}${fence}`;
 }
 
+// APA: the project being written, set only while projectMarkdown / projectPlainText run (both are synchronous).
+let apaNow: { apa: ApaFormatted; research: ResearchData; quote: number } | undefined;
+
+type Run = Inline & { source?: JSONContent };
+
+/** An in-text mark under APA as runs: tagged for the punctuation swap, plain for a narrative one; undefined for a numbered note. */
+function apaMarkRuns(id: string): Run[] | undefined {
+  if (!apaNow) return undefined;
+  const note = apaNow.research.footnotes.find((n) => n.id === id);
+  if (!note || markKind(note, apaNow.research) !== "inline") return undefined;
+  const parts = inlineParts(id, apaNow.apa) ?? [];
+  const tag = note.narrative === true ? {} : { apaCite: true as const };
+  if (!parts.length) return note.narrative === true ? [] : [{ text: "", ...tag }];
+  return parts.map((p) => ({ text: p.text, ...(p.italic ? { italic: true } : {}), ...tag }));
+}
+
+function apaLeaves(node: JSONContent): Run[] {
+  if (node.type === "text") return [{ text: node.text ?? "", source: node }];
+  if (node.type === "footnoteReference") return apaMarkRuns(String(node.attrs?.id ?? "")) ?? [{ text: "", lineBreak: true, source: node }];
+  if (node.type === "hardBreak") return [{ text: "", lineBreak: true, source: node }];
+  return (node.content ?? []).flatMap(apaLeaves);
+}
+
+/** The runs of one paragraph or heading with every APA citation placed in its sentence; undefined when there is nothing to place. */
+function apaInlineRuns(node: JSONContent): Run[] | undefined {
+  if (!apaNow) return undefined;
+  const runs = apaLeaves(node);
+  if (!runs.some((run) => run.apaCite)) return undefined;
+  return placeCitations(runs, apaNow.quote > 0) as Run[];
+}
+
+function inQuote<T>(build: () => T): T {
+  if (apaNow) apaNow.quote++;
+  try { return build(); } finally { if (apaNow) apaNow.quote--; }
+}
+
 function noteReference(id: string, numbers: Map<string, number>, research: ExportProject["research"], markdown: boolean): string {
   const number = numbers.get(id);
   if (number) return markdown ? `[^${number}]` : `[${number}]`;
@@ -43,7 +81,16 @@ function noteReference(id: string, numbers: Map<string, number>, research: Expor
 }
 
 function inlineMarkdown(node: JSONContent, numbers: Map<string, number>, research: ExportProject["research"]): string {
+  const placed = apaInlineRuns(node);
+  if (placed) {
+    return placed.map((run) => {
+      if (run.source) return inlineMarkdown(run.source.type === "text" ? { ...run.source, text: run.text } : run.source, numbers, research);
+      const text = escapeMarkdown(run.text);
+      return run.italic ? `*${text}*` : text;
+    }).join("");
+  }
   if (node.type === "footnoteReference") {
+    if (apaMarkRuns(String(node.attrs?.id ?? ""))) return apaMarkRuns(String(node.attrs?.id ?? ""))!.map((run) => run.italic ? `*${escapeMarkdown(run.text)}*` : escapeMarkdown(run.text)).join("");
     const id = String(node.attrs?.id ?? "");
     return noteReference(id, numbers, research, true);
   }
@@ -138,7 +185,7 @@ function markdownBlocks(node: JSONContent, numbers: Map<string, number>, researc
     case "codeBlock":
       return [codeBlock(children.map((n) => n.text ?? "").join(""))];
     case "blockquote":
-      return children.flatMap((n) => markdownBlocks(n, numbers, research, indentation, assets)).map((line) => line.split("\n").map((part) => `> ${part}`).join("\n"));
+      return inQuote(() => children.flatMap((n) => markdownBlocks(n, numbers, research, indentation, assets))).map((line) => line.split("\n").map((part) => `> ${part}`).join("\n"));
     case "bulletList":
     case "orderedList": {
       const ordered = node.type === "orderedList";
@@ -169,10 +216,12 @@ function markdownBlocks(node: JSONContent, numbers: Map<string, number>, researc
 }
 
 function footnoteNumbers(project: ExportProject): Map<string, number> {
-  const ids = footnoteIdsInOrder(project);
   const notes = project.research?.footnotes ?? [];
+  const ids = footnoteIdsInOrder(project);
   for (const id of ids) if (!notes.some((n) => n.id === id)) throw new Error("A footnote reference has no matching note. Restore the note before exporting.");
-  return new Map(ids.map((id, i) => [id, i + 1]));
+  // Under APA an in-text citation takes no number.
+  const numbered = ids.filter((id) => markKind(notes.find((n) => n.id === id), project.research) !== "inline");
+  return new Map(numbered.map((id, i) => [id, i + 1]));
 }
 
 function projectParts(project: ExportProject) {
@@ -181,7 +230,10 @@ function projectParts(project: ExportProject) {
   const context = resolveCitationContext({ ...project, research });
   const notes = [...numbers.entries()].map(([id, number]) => {
     const note = research.footnotes.find((n) => n.id === id)!;
-    return { number, text: footnoteText(note, research, context[id].form, context[id].locator) };
+    const text = apaNow
+      ? noteParts(note, research, context[id].form, context[id].locator, apaNow.apa).map((p) => p.text).join("")
+      : footnoteText(note, research, context[id].form, context[id].locator);
+    return { number, text };
   });
   return { research, numbers, notes };
 }
@@ -195,7 +247,19 @@ function formatMarkdownFootnote(number: number, text: string): string {
   return [first, ...continuation].join("\n\n");
 }
 
+/** Runs a text export with the project's APA citations at hand; a Chicago project passes straight through. */
+function withApaState<T>(project: ExportProject, build: () => T): T {
+  if (citationStyleOf(project.research) !== "apa") return build();
+  if (!project.apa) throw new Error("APA citations were not formatted for this export. Try the export again.");
+  apaNow = { apa: project.apa, research: project.research ?? emptyResearch(), quote: 0 };
+  try { return build(); } finally { apaNow = undefined; }
+}
+
 export function projectMarkdown(project: ExportProject, assets: Assets = new Map()): string {
+  return withApaState(project, () => markdownText(project, assets));
+}
+
+function markdownText(project: ExportProject, assets: Assets): string {
   const { research, numbers, notes } = projectParts(project);
   const sections: string[] = [`# ${escapeMarkdown(project.title)}`];
   for (const id of project.order) {
@@ -206,10 +270,10 @@ export function projectMarkdown(project: ExportProject, assets: Assets = new Map
   if (notes.length) sections.push("## Notes", ...notes.map((note) => formatMarkdownFootnote(note.number, note.text)));
   const bib = project.documentSettings?.bibliography === false
     ? []
-    : bibliographyItems(project, project.documentSettings);
+    : referenceItems(project, project.documentSettings, project.apa);
   if (bib.length) {
     sections.push(
-      "## Bibliography",
+      `## ${listTitle(project.research)}`,
       ...bib.map((item) =>
         item.heading
           ? `### ${escapeMarkdown(item.text)}`
@@ -229,7 +293,13 @@ export function projectMarkdown(project: ExportProject, assets: Assets = new Map
 }
 
 function plainInline(node: JSONContent, numbers: Map<string, number>, research: ExportProject["research"]): string {
+  const placed = apaInlineRuns(node);
+  if (placed) {
+    return placed.map((run) => run.source ? plainInline(run.source.type === "text" ? { ...run.source, text: run.text } : run.source, numbers, research) : run.text).join("");
+  }
   if (node.type === "footnoteReference") {
+    const runs = apaMarkRuns(String(node.attrs?.id ?? ""));
+    if (runs) return runs.map((run) => run.text).join("");
     return noteReference(String(node.attrs?.id ?? ""), numbers, research, false);
   }
   if (node.type === "hardBreak") return "\n";
@@ -275,11 +345,15 @@ function plainBlocks(node: JSONContent, numbers: Map<string, number>, research: 
       return lines.length ? lines : [prefix.trimEnd()];
     });
   }
-  if (node.type === "blockquote") return (node.content ?? []).flatMap((n) => plainBlocks(n, numbers, research, indentation, assets));
+  if (node.type === "blockquote") return inQuote(() => (node.content ?? []).flatMap((n) => plainBlocks(n, numbers, research, indentation, assets)));
   return (node.content ?? []).flatMap((n) => plainBlocks(n, numbers, research, indentation, assets));
 }
 
 export function projectPlainText(project: ExportProject, assets: Assets = new Map()): string {
+  return withApaState(project, () => plainText(project, assets));
+}
+
+function plainText(project: ExportProject, assets: Assets): string {
   const { research, numbers, notes } = projectParts(project);
   const sections = [`${project.title}\n${"=".repeat(Math.max(1, project.title.length))}`];
   for (const id of project.order) {
@@ -290,8 +364,11 @@ export function projectPlainText(project: ExportProject, assets: Assets = new Ma
   if (notes.length) sections.push("Notes", "-----", ...notes.map((note) => `${note.number}. ${note.text}`));
   const bib = project.documentSettings?.bibliography === false
     ? []
-    : bibliographyItems(project, project.documentSettings);
-  if (bib.length) sections.push("Bibliography", "-----------", ...bib.map((item) => item.text));
+    : referenceItems(project, project.documentSettings, project.apa);
+  if (bib.length) {
+    const title = listTitle(project.research);
+    sections.push(title, apaNow ? "-".repeat(title.length) : "-----------", ...bib.map((item) => item.text));
+  }
   const fragments = project.entries.filter((e) => e.kind === "fragment");
   if (fragments.length) sections.push("Fragments", "---------", ...fragments.flatMap((e) => [e.title, ...plainBlocks(e.content, numbers, research, "", assets)]));
   if (research.notes.length) sections.push("Research notes", "--------------", ...research.notes.map((note) => {

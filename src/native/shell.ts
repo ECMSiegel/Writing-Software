@@ -8,6 +8,8 @@ export type PreviewOpened =
   | { kind: "preview"; name: string; size: number }
   | { kind: "print"; name: string; size: number };
 export const previewOpened: PreviewOpened[] = [];
+// The browser preview only: lets a spec read what the preview "opened" (never set in the Mac app).
+if (!desktop) (globalThis as { __previewOpened?: PreviewOpened[] }).__previewOpened = previewOpened;
 
 /** Opens a web link in the default browser. https only. */
 export async function openExternal(url: string): Promise<void> {

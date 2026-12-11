@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import type { DocumentSettings } from "../research/types";
 import { pageFooter, pageLabel, pageLabelPosition } from "../export/pageLabel";
 import { pageNumberingOf } from "../export/pageLabel";
+import type { LayoutTraits } from "../layoutTraits";
 import type { paperGeometry } from "./formatting";
 
 type Props = {
@@ -9,10 +10,12 @@ type Props = {
   geometry: ReturnType<typeof paperGeometry>;
   settings: DocumentSettings;
   templateId: string | undefined;
+  /** When given, it is passed to the page-number rules in place of `templateId`. */
+  layout?: LayoutTraits;
 };
 
 /** The page header text and number, drawn in one corner of every page sheet. */
-export function PageLabels({ pages, geometry, settings, templateId }: Props) {
+export function PageLabels({ pages, geometry, settings, templateId, layout }: Props) {
   const position = pageLabelPosition(settings);
   const { footerText, style } = pageNumberingOf({ documentSettings: settings });
   const atTop = position.startsWith("top");
@@ -20,13 +23,13 @@ export function PageLabels({ pages, geometry, settings, templateId }: Props) {
   return (
     <>
       {Array.from({ length: pages }, (_, page) => {
-        const label = pageLabel(settings, templateId, page, {
+        const label = pageLabel(settings, layout ?? templateId, page, {
           style,
           total: pages,
         });
         const footer = pageFooter(
           settings,
-          templateId,
+          layout ?? templateId,
           page,
           footerText,
         );

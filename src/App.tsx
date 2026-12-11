@@ -36,6 +36,8 @@ import { easedScrollTo, useReadSpy, useWriteProgress } from "./components/scroll
 import { FLOAT_GAP, useMarginFit } from "./components/floating";
 import { CitationCard } from "./research/CitationCard";
 import { emptyResearch } from "./research/types";
+import { listTitle } from "./research/citationStyle";
+import { projectLayout } from "./layoutTraits";
 import {
   activeOf,
   closePane,
@@ -864,8 +866,8 @@ export default function App() {
       setDestination("manuscript");
   }, [project, destination]);
   const item = project?.entries.find((e) => e.id === active);
-  const { bibliography, footnoteNumbers, citationContext, peekNote, insertFootnote, writerFootnotes } =
-    useCitations({ project, projectSummary, destination, mode, editorRef });
+  const { bibliography, footnoteNumbers, inlineCitations, apa, citationContext, peekNote, insertFootnote, writerFootnotes } =
+    useCitations({ project, projectSummary, destination, mode, editorRef, latestProject: current });
   useEffect(() => {
     if (project) saveSplit(project.id, split);
   }, [split, project?.id]);
@@ -1458,6 +1460,7 @@ export default function App() {
         const p = newProject(title);
         p.templateId = template.id;
         p.documentSettings = { ...template.settings };
+        if (template.citationStyle === "apa") p.research = { ...(p.research ?? emptyResearch()), citationStyle: "apa" };
         p.entries = template.sections.map((section) => ({
           ...entry("section", section.title),
           content: structuredClone(section.content),
@@ -1838,7 +1841,7 @@ export default function App() {
     renderPaneWriter({
       entry, pane, project, current, editorEpoch, editorEpochRef, pendingContentChange, pointerInput, mutate, notifyUndo,
       extract, addAnnotation, callbacksFor, shortcuts, focusMode, proseCheck, setFocusMode, setProseCheck, resolveAsset,
-      onInsertImage, footnoteNumbers, peekNote, writerFootnotes, focusedEntryId, splitOn, splitToolbar, cardFits, openCard,
+      onInsertImage, footnoteNumbers, inlineCitations, peekNote, writerFootnotes, focusedEntryId, splitOn, splitToolbar, cardFits, openCard,
       setDestination, setFullResearch, setFocusFootnote, setFocusSource, setResearchEpoch, setResearchTab, reattachment,
       setReattachment, setNameDialog, setPageStatus,
     });
@@ -2384,6 +2387,8 @@ export default function App() {
                   layout={project.pageLayout ?? { ...defaultPageLayout, mode: "pages" }}
                   pageSettings={exportSettings(project.documentSettings)}
                   templateId={project.templateId}
+                  traits={projectLayout(project)}
+                  title={listTitle(project.research)}
                   revision={`${project.id}|${project.revision}`}
                   onChange={(patch) =>
                     mutate((p) => ({
@@ -2417,6 +2422,8 @@ export default function App() {
                   citationContext={citationContext}
                   download={download}
                   footnoteNumbers={footnoteNumbers}
+                  inline={inlineCitations}
+                  apa={apa}
                   openEntry={openEntry}
                   peekNote={peekNote}
                   project={project}

@@ -1,5 +1,6 @@
 import { needsManualNote } from "./citations";
 import { sectionReferences } from "./noteForms";
+import { citationStyleOf } from "./citationStyle";
 import { genreOf, isUnpublished, mediumOf } from "./chicago/fields";
 import { namesForRole } from "./chicago/names";
 import { parseDate } from "./chicago/text";
@@ -58,6 +59,18 @@ const missingRequiredField = (source: Source) => {
   }
 };
 
+/**
+ * APA rule list: APA prints "n.d." for a missing date and its engine builds
+ * every kind from what is there, so the only gap is a source with neither a
+ * named author nor a title (nothing to start the reference with).
+ */
+const apaMissingRequiredField = (source: Source) => {
+  if (source.manualFull?.trim() && source.manualShort?.trim()) return false;
+  const named = source.authors.some((name) => name.trim()) ||
+    !!source.creators?.some((c) => c.role === "author" && (c.family?.trim() || c.given?.trim() || c.literal?.trim()));
+  return !named && !source.title.trim();
+};
+
 const requiresLocator = (source: Source) =>
   ["book", "chapter", "journal", "thesis", "report", "conference"].includes(source.kind);
 
@@ -80,6 +93,14 @@ export function citationCheck(project: Project): CitationCheckIssue[] {
   const footnotes = new Map(research.footnotes.map((note) => [note.id, note]));
   const locations = new Map<string, { entryId: string }>();
   const issueList: CitationCheckIssue[] = [];
+  const apa = citationStyleOf(research) === "apa";
+  // Chicago: each kind's own gate. APA: the separate rule list above.
+  const incomplete = (source: Source, locator?: string) =>
+    apa
+      ? apaMissingRequiredField(source)
+      : needsManualNote(source, "full", locator) ||
+        needsManualNote(source, "short", locator) ||
+        missingRequiredField(source);
   const citedSources = new Set<string>();
   const incompleteSources = new Set<string>();
 
@@ -112,7 +133,9 @@ export function citationCheck(project: Project): CitationCheckIssue[] {
       citedSources.add(source.id);
       const location = { footnoteId, entryId: sectionId };
 
-      if (requiresLocator(source) && !note.locator?.trim()) {
+      // APA: a footnote record has no link to the quote it came from, so a missing
+      // page is never flagged (AP-16 default; recorded as a limit).
+      if (!apa && requiresLocator(source) && !note.locator?.trim()) {
         issueList.push({
           kind: "missing-page",
           sourceId: source.id,
@@ -123,9 +146,7 @@ export function citationCheck(project: Project): CitationCheckIssue[] {
 
       if (
         !incompleteSources.has(source.id) &&
-        (needsManualNote(source, "full", note.locator) ||
-          needsManualNote(source, "short", note.locator) ||
-          missingRequiredField(source))
+        incomplete(source, note.locator)
       ) {
         incompleteSources.add(source.id);
         issueList.push({
@@ -141,9 +162,7 @@ export function citationCheck(project: Project): CitationCheckIssue[] {
   for (const source of research.sources) {
     if (
       !incompleteSources.has(source.id) &&
-      (needsManualNote(source, "full") ||
-        needsManualNote(source, "short") ||
-        missingRequiredField(source))
+      incomplete(source)
     ) {
       incompleteSources.add(source.id);
       issueList.push({

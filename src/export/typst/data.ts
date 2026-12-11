@@ -3,6 +3,7 @@
 // applied here, so the numbers in the data are final. Nothing here looks at the template name.
 import type { AssetId, PendingAsset } from "../../assets/types";
 import { projectLayout } from "../../layoutTraits";
+import { citationStyleOf, listTitle } from "../../research/citationStyle";
 import { exportMargins } from "../../page/margins";
 import { paperPt } from "../../page/paper";
 import { pageLabelPosition, pageNumberingOf } from "../pageLabel";
@@ -18,7 +19,6 @@ type Model = ReturnType<typeof documentBlocks>;
 export type TypstDataOptions = { layoutId?: string; model?: Model };
 
 const BODY_FAMILY: Record<string, string> = { serif: "Times New Roman", sans: "Arial", mono: "Courier New" };
-const BIBLIOGRAPHY_TITLE = "Bibliography";
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const LINE_ENDS = /(\r\n|\r|\n|\t)/;
 
@@ -222,9 +222,10 @@ export function typstData(
         paragraphs: noteParagraphs(n.parts).map((para) => runsOf(para, ctx)),
       }))
     : [];
+  const bibliographyTitle = listTitle(project.research);
   const bibliography = model.bibliography.length
     ? {
-        title: BIBLIOGRAPHY_TITLE,
+        title: bibliographyTitle,
         entries: model.bibliography.map((item) => ({
           heading: !!item.heading,
           runs: item.heading ? [{ text: item.text }] : runsOf(item.parts.map((p) => ({ text: p.text, italic: p.italic })), ctx),
@@ -252,9 +253,9 @@ export function typstData(
       endnotes: s.notes === "end",
     },
     layout: {
-      id: options.layoutId ?? "default",
+      id: options.layoutId ?? (citationStyleOf(project.research) === "apa" ? "apa" : "default"),
       titlePageFirst,
-      bibliographyTitle: BIBLIOGRAPHY_TITLE,
+      bibliographyTitle,
     },
     blocks,
     notes,

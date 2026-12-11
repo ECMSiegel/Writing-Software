@@ -5,10 +5,9 @@ import type { Project } from "../../model";
 import type { AssetId, PendingAsset } from "../../assets/types";
 import { projectLayout } from "../../layoutTraits";
 import { paperPt } from "../../page/paper";
-import {
-  bibliographyItems,
-  type BibliographyItem,
-} from "../../research/bibliography";
+import type { BibliographyItem } from "../../research/bibliography";
+import type { ApaFormatted } from "../../research/apa/types";
+import { citationStyleOf, referenceItems } from "../../research/citationStyle";
 import { resolveCitationContext } from "../../research/noteForms";
 import {
   defaultDocumentSettings,
@@ -24,6 +23,8 @@ import { exportMargins } from "../../page/margins";
 export type ExportProject = Project & {
   research?: ResearchData;
   documentSettings?: Partial<DocumentSettings>;
+  /** The APA citations, formatted just before an export (`withApaFormatting`); never saved. */
+  apa?: ApaFormatted;
 };
 export type Inline = {
   text: string;
@@ -40,6 +41,8 @@ export type Inline = {
   fontSize?: number;
   color?: string;
   highlight?: string;
+  /** An APA in-text citation (a run of one); a Chicago project has none. */
+  apaCite?: true;
 };
 export type ListInfo = {
   kind: "bullet" | "ordered";
@@ -97,12 +100,16 @@ export function documentBlocks(
 ) {
   const layout = projectLayout(project);
   const data = project.research ?? emptyResearch();
+  if (citationStyleOf(data) === "apa" && !project.apa)
+    throw new Error("APA citations were not formatted for this export. Try the export again.");
   const context = resolveCitationContext({ ...project, research: data });
   const settings = { ...defaultDocumentSettings, ...project.documentSettings };
-  const { notes, reference } = createFootnotes(data, context, {
-    notes: settings.notes,
-    noteNumbering: settings.noteNumbering,
-  });
+  const { notes, reference } = createFootnotes(
+    data,
+    context,
+    { notes: settings.notes, noteNumbering: settings.noteNumbering },
+    project.apa,
+  );
   const inline = createInline(reference);
   const blocks: Block[] = [];
   const { width: paperWidth, height: paperHeight } = paperPt(
@@ -112,7 +119,7 @@ export function documentBlocks(
   const textWidth = paperWidth - (margins.left + margins.right) * 72,
     textHeight = paperHeight - (margins.top + margins.bottom) * 72;
   const imageBlock = createImageBlock(assets, textHeight, settings.fontSize, settings.lineSpacing);
-  const visit = createVisit(blocks, textWidth, inline, imageBlock, settings.paragraphLook, settings.fontSize);
+  const visit = createVisit(blocks, textWidth, inline, imageBlock, settings.paragraphLook, settings.fontSize, layout.blockQuote);
   // Same title set as the Markdown export. The Chicago template leaves the
   // project title to the writer's own first page; empty titles add nothing.
   const titleBlock = (title: string, level: number): Block[] =>
@@ -144,7 +151,7 @@ export function documentBlocks(
     notes,
     settings,
     bibliography: settings.bibliography
-      ? bibliographyItems(project, settings)
+      ? referenceItems(project, settings, project.apa)
       : ([] as BibliographyItem[]),
   };
 }

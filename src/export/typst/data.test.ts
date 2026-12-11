@@ -4,6 +4,7 @@ import { newProject } from "../../model";
 import { layoutTraits } from "../../layoutTraits";
 import * as documentModule from "../document";
 import type { ExportProject } from "../document";
+import { withApaFormatting } from "../apaExport";
 import { typstData } from "./data";
 import { hostileStrings } from "./hostileStrings";
 import type { FontPlan, TypstBlock, TypstText } from "./types";
@@ -430,5 +431,37 @@ describe("typstData", () => {
       expect(entries.some((e) => e.runs.some((r) => r.text?.includes(s)))).toBe(true);
       for (const e of data.bibliography!.entries) for (const r of e.runs) expect(Object.keys(r).every((k) => ["text", "italic"].includes(k))).toBe(true);
     }
+  });
+});
+
+describe("typstData under APA (AP-21)", () => {
+  const mark = (id: string): JSONContent => ({ type: "footnoteReference", attrs: { id } });
+  const apaProject = (): ExportProject => {
+    const pr = project(doc(p(t("Nurseries are safe, she said"), mark("c1"), t("."))), { templateId: "apa" } as Partial<ExportProject>);
+    pr.research = {
+      sources: [{ id: "ok", kind: "book", title: "Nurseries", authors: ["Ada Okafor"], publisher: "Example Press", year: "2019" }],
+      notes: [],
+      footnotes: [{ id: "c1", text: "", sourceId: "ok", locator: "42" }],
+      citationStyle: "apa",
+    };
+    return pr;
+  };
+
+  it("an APA project asks for the APA layout, the References title and a numbered first page", async () => {
+    const formatted = await withApaFormatting(apaProject());
+    const { data } = typstData(formatted, new Map(), plan);
+    expect(data.layout).toEqual({ id: "apa", titlePageFirst: false, bibliographyTitle: "References" });
+    expect(data.bibliography!.title).toBe("References");
+    expect(data.notes).toEqual([]);
+    // The in-text citation is plain body text, in the sentence, before the full stop.
+    const body = (data.blocks[0] as TypstText).runs.map((r) => r.text ?? "").join("");
+    expect(body).toBe("Nurseries are safe, she said (Okafor, 2019, p. 42).");
+    expect((data.blocks[0] as TypstText).runs.some((r) => "note" in r)).toBe(false);
+  }, 120_000);
+
+  it("a Chicago project's layout and list title are what they were", () => {
+    const chicago = project(doc(p(t("x"))), { templateId: "chicago" } as Partial<ExportProject>);
+    const { data } = typstData(chicago, new Map(), plan);
+    expect(data.layout).toEqual({ id: "default", titlePageFirst: true, bibliographyTitle: "Bibliography" });
   });
 });

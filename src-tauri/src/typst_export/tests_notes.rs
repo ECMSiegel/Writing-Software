@@ -332,3 +332,53 @@ fn the_notes_fixture_compiles_and_is_kept_for_a_person() {
     }
     println!("notes.json as a PDF, to open in Preview: {}", keep_for_a_person(&pdf, "typst-notes-fixture.pdf").display());
 }
+
+/// An APA sample (AP-21): `layout.id` "apa", the page number on page 1, a centred level-1 heading,
+/// a bold-italic level-3 heading, and a "References" list at double spacing with a 0.5 in hanging indent.
+fn check_apa_layout(template: &str) -> Vec<u8> {
+    let mut doc = document(vec![
+        with(text_paragraph("TOPHEAD"), json!({ "kind": "heading", "level": 1, "outlined": true, "lineSpacing": 2 })),
+        with(text_paragraph("DEEPHEAD"), json!({ "kind": "heading", "level": 3, "outlined": true, "lineSpacing": 2 })),
+        with(text_paragraph("Nurseries are safe (Okafor, 2019)."), json!({ "lineSpacing": 2 })),
+    ]);
+    doc["layout"] = json!({ "id": "apa", "titlePageFirst": false, "bibliographyTitle": "References" });
+    doc["settings"]["lineSpacing"] = json!(2);
+    doc["settings"]["numbers"]["show"] = json!(true);
+    doc["bibliography"] = json!({ "title": "References", "entries": [
+        entry(false, json!([{ "text": "LONGREF " }, { "text": "ItalicTitle", "italic": true }, { "text": format!(" {}", words(60)) }])),
+        entry(false, json!([{ "text": "SHORTONE" }])),
+        entry(false, json!([{ "text": "SHORTTWO" }])),
+    ] });
+    let pdf = compile_pdf(template, &doc.to_string(), vec![], vec![]).unwrap_or_else(|e| panic!("{}", e.to_wire()));
+    assert!(pdf_text(&pdf).contains("References"), "References is missing");
+    let all = pdf_words(&pdf);
+    let at = |t: &str| all.iter().find(|w| w.text == t).unwrap_or_else(|| panic!("no {t}")).clone();
+    // Level 1 is centred (the page is 612 wide), level 3 is at the left margin.
+    let top = at("TOPHEAD");
+    close((top.x_min + top.x_max) / 2.0, 306.0, 1.0, "level 1 heading centre");
+    close(at("DEEPHEAD").x_min, 72.0, 0.5, "level 3 heading at the margin");
+    // The page number shows on page 1 (an APA first page is numbered).
+    assert!(all.iter().any(|w| w.page == 1 && w.text == "1" && w.y_min > 700.0), "no number at the foot of page 1");
+    // References: new page, centred bold title, hanging indent, double spacing, no extra space.
+    assert_eq!(at("References").page, 2, "the list starts on a new page");
+    let title = at("References");
+    close((title.x_min + title.x_max) / 2.0, 306.0, 1.0, "References title centre");
+    let entry_lines: Vec<Vec<Word>> = lines(&all)
+        .into_iter()
+        .filter(|l| l[0].page == 2 && l[0].y_min > title.y_min + 5.0 && l[0].y_min < at("SHORTONE").y_min - 5.0)
+        .collect();
+    assert!(entry_lines.len() >= 3, "the long entry is only {} lines", entry_lines.len());
+    close(entry_lines[0][0].x_min, 72.0, 0.5, "first line of an entry");
+    close(entry_lines[1][0].x_min, 72.0 + 36.0, 0.5, "continuation line");
+    close(entry_lines[1][0].y_min - entry_lines[0][0].y_min, 24.0, 0.5, "double spacing inside an entry");
+    close(at("SHORTTWO").y_min - at("SHORTONE").y_min, 24.0, 0.5, "no space after an entry beyond the line spacing");
+    let fonts = pdf_fonts(&pdf);
+    assert!(fonts.contains("Bold") && fonts.contains("Italic"), "no bold or italic face:\n{fonts}");
+    pdf
+}
+
+#[test]
+fn the_apa_layout_has_references_numbers_and_heading_looks() {
+    let pdf = check_apa_layout(TEMPLATE);
+    println!("the APA sample as a PDF, to open in Preview: {}", keep_for_a_person(&pdf, "typst-apa-sample.pdf").display());
+}

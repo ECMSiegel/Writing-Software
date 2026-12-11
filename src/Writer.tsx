@@ -6,6 +6,7 @@ import {
 } from "@tiptap/react";
 import { NotePeekHost, type PeekNote } from "./research/NotePeek.tsx";
 import { markerNextToCaret } from "./research/notePeek.ts";
+import type { CitationPart } from "./research/citations";
 import { useFootnoteNumbers } from "./editor/useFootnoteNumbers";
 import { handleCaretScroll, KeyCaretInView } from "./caretScroll";
 import { reportsUnzoomedRects, totalZoom } from "./components/floating";
@@ -70,6 +71,7 @@ import {
 import { useFootnoteLayout } from "./editor/useFootnoteLayout";
 import { SideRuler } from "./editor/SideRuler";
 import { PageLabels } from "./editor/PageLabels";
+import type { LayoutTraits } from "./layoutTraits";
 import { blankPageClick } from "./editor/blankClick";
 import { editorSettings, exportSettings } from "./research/documentSettingsDefaults";
 import {
@@ -134,7 +136,9 @@ export function Writer({
   onSelectionChange,
   documentSettings,
   templateId,
+  layoutTraits,
   footnoteNumbers,
+  inlineCitations,
   footnotes,
   onFootnote,
   peekNote,
@@ -158,7 +162,11 @@ export function Writer({
   editorLabel?: string;
   documentSettings?: Partial<DocumentSettings>;
   templateId?: string;
+  /** The project's page-layout traits (APA numbers the title page); read only by the page labels. */
+  layoutTraits?: LayoutTraits;
   footnoteNumbers?: Record<string, number>;
+  /** APA in-text citations by marker id: drawn in the sentence, never numbered or listed as notes. */
+  inlineCitations?: Record<string, CitationPart[]>;
   footnotes?: FootnoteNote[];
   onFootnote?: (id: string) => void;
   /** The note a footnote number shows in the margin when the pointer rests on it (FP3D). */
@@ -707,12 +715,12 @@ export function Writer({
   }, [editorExtensions]);
   editorRef.current = editor;
   const restartPerSection = documentSettings?.noteNumbering === "per-section";
-  useFootnoteNumbers(editor, footnoteNumbers, restartPerSection);
+  useFootnoteNumbers(editor, footnoteNumbers, restartPerSection, inlineCitations);
   const footnotePaper = useRef<HTMLDivElement>(null);
   const footnoteMeasure = useRef<HTMLDivElement>(null);
   const [editingNote, setEditingNote] = useState<string | null>(null);
   const deleteEmptyNote = (id: string) => {
-    if (!editor) return;
+    if (!editor || inlineCitations?.[id]) return;
     const markers: { pos: number; size: number }[] = [];
     editor.state.doc.descendants((node, pos) => {
       if (markers.length) return false;
@@ -751,7 +759,7 @@ export function Writer({
   editor?.state.doc.descendants((node) => {
     const id =
       node.type.name === "footnoteReference" ? String(node.attrs.id) : "";
-    if (id && !referencedIds.includes(id)) referencedIds.push(id);
+    if (id && !inlineCitations?.[id] && !referencedIds.includes(id)) referencedIds.push(id);
   });
   const referencedKey = referencedIds.join("\n");
   const notes = referencedIds.flatMap((id) => {
@@ -1542,6 +1550,7 @@ export function Writer({
                 geometry={geometry}
                 settings={exportSettings(documentSettings)}
                 templateId={templateId}
+                layout={layoutTraits}
               />
             )}
             {layout.mode === "pages" &&

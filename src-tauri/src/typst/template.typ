@@ -71,10 +71,10 @@
   }
 }
 
-// Layouts (D12): a name maps to a function returning the arguments of the page rule. Part AP adds
-// an entry named "apa"; `layout.id` in the data picks one.
-#let layouts = (
-  default: () => (
+// Layouts (D12): a name maps to a function returning the arguments of the page rule; `layout.id` in
+// the data picks one. "apa" (AP-21) has the same page: the number sits where the project's settings
+// put it, on every page (the data says the first page is not a title page left unnumbered).
+#let default-layout = () => (
     width: S.paper.width * 1pt,
     height: S.paper.height * 1pt,
     margin: (
@@ -87,8 +87,9 @@
     footer: footer-content(),
     header-ascent: calc.max(0pt, S.margins.top / 2 * 1pt - 12pt),
     footer-descent: calc.max(0pt, S.margins.bottom / 2 * 1pt - 8pt),
-  ),
-)
+  )
+#let layouts = (default: default-layout, apa: default-layout)
+#let apa = doc.layout.id == "apa"
 #let layout = layouts.at(doc.layout.id, default: layouts.default)
 
 #set document(title: doc.meta.title)
@@ -173,7 +174,11 @@
 
 // A heading draws only its words, bold at body size; the block around it (made by `para`) holds the
 // spacing, the indents and the "stays with the next block" rule.
-#show heading: it => text(weight: "bold", size: size, it.body)
+// APA (AP-21): level 3 and deeper are bold italic; level 1 is centred in `para`.
+#show heading: it => {
+  let c = text(weight: "bold", size: size, it.body)
+  if apa and it.level >= 3 { text(style: "italic", c) } else { c }
+}
 
 // One text block: a paragraph, a heading or a code block, with indents, first-line indent,
 // alignment, language, direction and spacing. Space before and after are added as fixed gaps, as
@@ -182,6 +187,7 @@
 #let para(b) = {
   let lead = calc.max(0pt, (b.lineSpacing - 1) * size)
   let a = b.at("align", default: none)
+  if apa and a == none and b.kind == "heading" and b.at("level", default: 1) == 1 { a = "center" }
   let aligned = if a == "center" { center } else if a == "right" { right } else if a == "left" { left } else { start }
   let marker = b.at("marker", default: none)
   // A heading, or a block marked "keep with next", never ends a page.
@@ -362,17 +368,20 @@
 #if doc.bibliography != none {
   pagebreak(weak: true)
   let b = (lang: "en", dir: "ltr")
-  block(width: 100%, sticky: true, text(weight: "bold", doc.bibliography.title))
+  // APA: the title is centred, and the entries sit at body line spacing with no space after.
+  let lead = if apa { calc.max(0pt, (S.lineSpacing - 1) * size) } else { 0pt }
+  block(width: 100%, sticky: true, below: lead, align(if apa { center } else { start }, text(weight: "bold", doc.bibliography.title)))
   for e in doc.bibliography.entries {
     block(width: 100%, par(
       hanging-indent: 36pt,
       justify: false,
+      leading: lead,
       first-line-indent: 0pt,
       {
         set text(font: chain(b))
         if e.heading { text(weight: "bold", runs(e.runs, b)) } else { runs(e.runs, b) }
       },
     ))
-    v(10pt)
+    if apa { v(lead) } else { v(10pt) }
   }
 }

@@ -4,6 +4,7 @@
 // and the console only.
 import { invoke } from "@tauri-apps/api/core";
 import type { AssetId, PendingAsset } from "../../assets/types";
+import { withApaFormatting } from "../apaExport";
 import { documentBlocks, type ExportProject } from "../document";
 import { defaultFontSource, type ExportFontSource } from "../fontSource";
 import { bytesToBase64 } from "./bytes";
@@ -23,10 +24,12 @@ function failure(reason: unknown): Error {
 }
 
 export async function exportTypstPdf(
-  project: ExportProject,
+  source: ExportProject,
   assets: Map<AssetId, PendingAsset>,
   fontSource: ExportFontSource = defaultFontSource(),
 ): Promise<Blob> {
+  // An APA project gets its formatted citations first; a failure keeps its own sentence.
+  const project = await withApaFormatting(source);
   const model = documentBlocks(project, assets);
   try {
     const { plan, faces } = await planFonts(project, model.blocks, fontSource);

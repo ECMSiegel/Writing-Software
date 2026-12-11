@@ -9,6 +9,7 @@ import {
 } from "react";
 import { paperGeometry, type PageLayout } from "../editor/formatting";
 import { PageLabels } from "../editor/PageLabels";
+import type { LayoutTraits } from "../layoutTraits";
 import { paginateStatic } from "../editor/staticPagination";
 import type { DocumentSettings } from "../research/types";
 import "./paged-sheet.css";
@@ -23,6 +24,7 @@ export function PagedSheet({
   layout,
   settings,
   templateId,
+  traits,
   contentKey,
   className,
   children,
@@ -30,6 +32,8 @@ export function PagedSheet({
   layout: PageLayout;
   settings: DocumentSettings;
   templateId: string | undefined;
+  /** The page-number rules of the project (`projectLayout`); absent: the template's. Named `traits` because `layout` is the paper. */
+  traits?: LayoutTraits;
   contentKey: string;
   className?: string;
   children: ReactNode;
@@ -108,6 +112,7 @@ export function PagedSheet({
           geometry={geometry}
           settings={settings}
           templateId={templateId}
+          layout={traits}
         />
         <div
           key={contentKey}

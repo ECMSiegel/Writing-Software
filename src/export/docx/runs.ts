@@ -154,11 +154,17 @@ export const run = (r: Inline): (TextRun | EndnoteReferenceRun | FootnoteReferen
           });
 
 // One Word paragraph from a block; settings supply the default spacing and indents.
-export const createParagraph = (s: DocumentSettings) => (b: Block, inCell: boolean, breakBefore?: boolean) =>
-    new Paragraph({
+// The APA heading looks, written on the paragraph (the Heading styles are shared with Chicago and stay as they are):
+// level 1 centred and bold, level 2 left and bold, level 3 left, bold and italic; body size, no space around them.
+// Levels 4 to 6 keep today's look.
+const apaHeading = (b: Block, look?: "plain" | "apa") => (look === "apa" && b.kind === "heading" && (b.level ?? 1) <= 3 ? Math.max(b.level ?? 1, 1) : 0);
+
+export const createParagraph = (s: DocumentSettings, headingLook?: "plain" | "apa") => (b: Block, inCell: boolean, breakBefore?: boolean) => {
+  const apaLevel = apaHeading(b, headingLook);
+  return new Paragraph({
       children: b.image
         ? [b.image.href ? new ExternalHyperlink({ link: b.image.href, children: [imageRun(b)] }) : imageRun(b)]
-        : b.runs.flatMap(run),
+        : (apaLevel ? b.runs.map((r) => ({ ...r, bold: true, ...(apaLevel === 3 ? { italic: true } : {}) })) : b.runs).flatMap(run),
       pageBreakBefore: b.kind === "pageBreak" || breakBefore,
       keepNext: b.keepNext || undefined,
       numbering: b.list
@@ -169,7 +175,9 @@ export const createParagraph = (s: DocumentSettings) => (b: Block, inCell: boole
           }
         : undefined,
       alignment:
-        b.align === "center" || b.image
+        apaLevel && !b.align
+          ? apaLevel === 1 ? AlignmentType.CENTER : AlignmentType.LEFT
+          : b.align === "center" || b.image
           ? AlignmentType.CENTER
           : b.align === "right"
             ? AlignmentType.RIGHT
@@ -192,9 +200,11 @@ export const createParagraph = (s: DocumentSettings) => (b: Block, inCell: boole
         before:
           b.spaceBefore !== undefined
             ? b.spaceBefore * 20
-            : b.kind === "heading"
-              ? 180
-              : 0,
+            : apaLevel
+              ? 0
+              : b.kind === "heading"
+                ? 180
+                : 0,
         after: b.spaceAfter !== undefined ? b.spaceAfter * 20 : 0,
         line: Math.round((b.lineHeight ?? s.lineSpacing) * 240),
       },
@@ -206,3 +216,4 @@ export const createParagraph = (s: DocumentSettings) => (b: Block, inCell: boole
           }
         : {}),
     });
+};

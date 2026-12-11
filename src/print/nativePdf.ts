@@ -10,6 +10,7 @@ import {
   type ImageBlockData,
   type TableBlockData,
 } from "../export/document";
+import { listTitle } from "../research/citationStyle";
 
 /** Layout L1 native print path. Not wired to any public export route. */
 
@@ -199,7 +200,7 @@ export function buildPrintHtml(
   }
   if (bibliography.length > 0) {
     last.push(
-      `<section class="bibliography"><h2>Bibliography</h2>${bibliography
+      `<section class="bibliography"><h2>${escapeHtml(listTitle(project.research))}</h2>${bibliography
         .map(
           (entry) =>
             `<p class="bib-entry" dir="auto">${escapeHtml(entry.text)}</p>`,

@@ -1,4 +1,5 @@
 import { AlertCircle, Check, History, PanelLeftClose, Trash2 } from "lucide-react";
+import { listTitle } from "../research/citationStyle";
 import type { Transaction } from "@tiptap/pm/state";
 import type { Entry, Project } from "../model";
 import type { SaveStatus } from "../save-queue";
@@ -91,7 +92,7 @@ export function Topbar({
                     </button>
                   </>
                 ) : destination === "bibliography" ? (
-                  "Bibliography"
+                  listTitle(project?.research)
                 ) : (
                   "Manuscript"
                 )}

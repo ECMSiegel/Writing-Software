@@ -1,6 +1,7 @@
 import type { JSONContent } from "@tiptap/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { COLOURS, isColourName } from "../editor/colours";
+import type { CitationPart } from "../research/citations";
 
 function ReadImage({
   node,
@@ -65,9 +66,12 @@ export function ReadDocument({
   numbers,
   resolveAsset,
   contents,
+  inline,
 }: {
   content: JSONContent;
   numbers: Record<string, number>;
+  /** In-text citations (APA) by mark id: drawn as ordinary text in place of a note number. */
+  inline?: Record<string, CitationPart[]>;
   resolveAsset?: (id: string) => Promise<string | null>;
   contents?: { id: string; title: string }[];
 }) {
@@ -127,8 +131,17 @@ export function ReadDocument({
         return <br key={key} />;
       case "horizontalRule":
         return <hr key={key} />;
-      case "footnoteReference":
+      case "footnoteReference": {
+        const parts = inline?.[node.attrs?.id];
+        if (parts) {
+          return (
+            <span key={key} data-footnote-id={node.attrs?.id}>
+              {parts.map((part, index) => (part.italic ? <i key={index}>{part.text}</i> : part.text))}
+            </span>
+          );
+        }
         return <sup key={key} data-footnote-id={node.attrs?.id} tabIndex={0} role="doc-noteref">{numbers[node.attrs?.id] ?? "?"}</sup>;
+      }
       case "pageBreak":
         return null;
       case "image":

@@ -6,7 +6,10 @@ import { PagedSheet } from "../components/PagedSheet";
 import { Dropdown } from "../components/Dropdown";
 import { defaultPageLayout } from "../editor/formatting";
 import type { ReaderPrefs } from "../settings/defs/reader";
-import { footnoteParts } from "../research/citations";
+import type { CitationPart } from "../research/citations";
+import { listTitle, noteParts } from "../research/citationStyle";
+import { projectLayout } from "../layoutTraits";
+import type { ApaFormatted } from "../research/apa/types";
 import { Cite } from "../research/Cite";
 import { NotePeekHost, type PeekNote } from "../research/NotePeek.tsx";
 import type { BibliographyItem } from "../research/bibliography";
@@ -18,6 +21,8 @@ export function ReadView({
   citationContext,
   download,
   footnoteNumbers,
+  inline,
+  apa,
   openEntry,
   peekNote,
   project,
@@ -31,6 +36,9 @@ export function ReadView({
   citationContext: CitationContext;
   download: (filename: string, data: string, type: string) => void;
   footnoteNumbers: Record<string, number>;
+  /** APA: what each in-text citation marker shows (undefined under Chicago). */
+  inline?: Record<string, CitationPart[]>;
+  apa?: ApaFormatted;
   openEntry: (id: string) => void;
   peekNote: PeekNote;
   project: Project;
@@ -142,6 +150,7 @@ export function ReadView({
           layout={project.pageLayout ?? { ...defaultPageLayout, mode: "pages" }}
           settings={exportSettings(project.documentSettings)}
           templateId={project.templateId}
+          traits={projectLayout(project)}
           contentKey={`${project.id}|${project.revision}|${reader.font}|${reader.size}|${reader.spacing}`}
           className="read-prose"
         >
@@ -171,6 +180,7 @@ export function ReadView({
                 key={e.id}
                 content={e.content}
                 numbers={footnoteNumbers}
+                inline={inline}
                 resolveAsset={resolveAsset}
               />
             ) : (
@@ -188,7 +198,7 @@ export function ReadView({
                   <p key={id}>
                     <sup>{number}</sup>{" "}
                     {note
-                      ? <Cite parts={footnoteParts(note, project.research!, citationContext[note.id]?.form, citationContext[note.id]?.locator)} />
+                      ? <Cite parts={noteParts(note, project.research!, citationContext[note.id]?.form, citationContext[note.id]?.locator, apa)} />
                       : "Missing note"}
                   </p>
                 );
@@ -196,7 +206,7 @@ export function ReadView({
             ]}
           {project.documentSettings?.bibliography !== false &&
             bibliography.some((b) => !b.heading) && [
-              <h2 key="bibliography" className="reader-heading">Bibliography</h2>,
+              <h2 key="bibliography" className="reader-heading">{listTitle(project.research)}</h2>,
               ...bibliography.map((b) =>
                 b.heading ? (
                   <h3 key={b.id}>{b.text}</h3>
@@ -270,6 +280,7 @@ export function ReadView({
             <ReadDocument
               content={e.content}
               numbers={footnoteNumbers}
+              inline={inline}
               resolveAsset={resolveAsset}
             />
           ) : (
@@ -290,7 +301,7 @@ export function ReadView({
               <p key={id}>
                 <sup>{number}</sup>{" "}
                 {note
-                  ? <Cite parts={footnoteParts(note, project.research!, citationContext[note.id]?.form, citationContext[note.id]?.locator)} />
+                  ? <Cite parts={noteParts(note, project.research!, citationContext[note.id]?.form, citationContext[note.id]?.locator, apa)} />
                   : "Missing note"}
               </p>
             );
@@ -300,7 +311,7 @@ export function ReadView({
     {project.documentSettings?.bibliography !== false &&
       bibliography.some((b) => !b.heading) && (
         <section className="reader-bibliography">
-          <h2>Bibliography</h2>
+          <h2>{listTitle(project.research)}</h2>
           {bibliography.map((b) =>
             b.heading ? (
               <h3 key={b.id}>{b.text}</h3>

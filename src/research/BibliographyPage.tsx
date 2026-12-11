@@ -1,6 +1,7 @@
 import { Dropdown } from "../components/Dropdown";
 import { PagedSheet } from "../components/PagedSheet";
 import type { PageLayout } from "../editor/formatting";
+import type { LayoutTraits } from "../layoutTraits";
 import type {
   BibliographyItem,
   BibliographyOrder,
@@ -24,7 +25,9 @@ export function BibliographyPage({
   layout,
   pageSettings,
   templateId,
+  traits,
   revision,
+  title = "Bibliography",
 }: {
   items: BibliographyItem[];
   settings?: Pick<DocumentSettings, "bibliographyOrder" | "bibliographyScope">;
@@ -39,8 +42,12 @@ export function BibliographyPage({
   /** Page header text and numbers drawn on the sheets. */
   pageSettings: DocumentSettings;
   templateId: string | undefined;
+  /** Page numbering for the project's layout (the APA look); without it the template decides. */
+  traits?: LayoutTraits;
   /** Changes whenever the content can: project id and revision. */
   revision: string;
+  /** The heading of the list: "Bibliography", or "References" under APA. */
+  title?: string;
 }) {
   const order = settings?.bibliographyOrder ?? "author";
   const scope = settings?.bibliographyScope ?? "cited";
@@ -63,7 +70,7 @@ export function BibliographyPage({
   const controls = (
     <div className={"bibliography-controls cluster gap-4" + (paged ? " bar bar-main" : "")}>
       <Dropdown
-        label="Bibliography order"
+        label={`${title} order`}
         value={order}
         options={ORDERS}
         onChange={(bibliographyOrder) => onChange({ bibliographyOrder })}
@@ -87,23 +94,24 @@ export function BibliographyPage({
   );
   if (paged)
     return (
-      <section className="bibliography-page is-page-view" aria-label="Bibliography">
+      <section className="bibliography-page is-page-view" aria-label={title}>
         {controls}
         <PagedSheet
           layout={layout}
           settings={pageSettings}
           templateId={templateId}
+          traits={traits}
           contentKey={`${revision}|${order}|${scope}`}
           className="bibliography-entries"
         >
-          <h1>Bibliography</h1>
+          <h1>{title}</h1>
           {items.length ? entries : hint}
         </PagedSheet>
       </section>
     );
   return (
-    <section className="bibliography-page" aria-label="Bibliography">
-      <h1>Bibliography</h1>
+    <section className="bibliography-page" aria-label={title}>
+      <h1>{title}</h1>
       {controls}
       {items.length ? <div className="bibliography-entries">{entries}</div> : hint}
     </section>

@@ -126,6 +126,7 @@ test("returning with the keyboard runs no animation", async ({ page }) => {
   await seed(page, TITLES);
   await rowButton(page, "Beta notes").click();
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
+  await page.waitForFunction(() => document.getAnimations().length === 0);
   await toProjects(page).focus();
   const anims = await watch(page, () => page.keyboard.press("Enter"));
   await expect(page.locator(".project-row")).toHaveCount(3);

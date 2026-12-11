@@ -762,6 +762,14 @@
 .footnote-reference::after {
   content: none;
 }
+.footnote-reference.cite-inline {
+  vertical-align: baseline;
+  font-size: inherit;
+  line-height: inherit;
+}
+.footnote-reference.cite-inline::after {
+  content: none;
+}
 
 .footnote-area {
   margin-top: 32px;

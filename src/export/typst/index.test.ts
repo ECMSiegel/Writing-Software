@@ -7,7 +7,7 @@ import { imageAssets, PNG_ID } from "../media-fixtures";
 import * as fontsModule from "./fonts";
 import { bytesToBase64 } from "./bytes";
 import { exportTypstPdf, TYPST_FAILED, TYPST_NO_FONTS } from "./index";
-import type { TypstData } from "./types";
+import type { TypstData, TypstText } from "./types";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 import { invoke } from "@tauri-apps/api/core";
@@ -133,4 +133,24 @@ describe("exportTypstPdf", () => {
     expect(bytesToBase64(new Uint8Array(0))).toBe("");
     expect(bytesToBase64(Uint8Array.from([1]))).toBe(btoa("\x01"));
   });
+
+  it("APA: the citations are formatted first and the data names the APA layout", async () => {
+    invokeMock.mockResolvedValue(pdfBytes.buffer.slice(0));
+    vi.spyOn(fontsModule, "planFonts").mockResolvedValue({
+      plan: { body: "Times New Roman", mono: "Courier New", runFamily: () => null },
+      faces: [],
+    });
+    const pr = project(p(t("Said"), { type: "footnoteReference", attrs: { id: "c1" } }, t(".")));
+    pr.research = {
+      sources: [{ id: "ok", kind: "book", title: "Nurseries", authors: ["Ada Okafor"], publisher: "Example Press", year: "2019" }],
+      notes: [],
+      footnotes: [{ id: "c1", text: "", sourceId: "ok" }],
+      citationStyle: "apa",
+    };
+    await exportTypstPdf(pr, new Map(), none);
+    const data = JSON.parse(sent()[1].data) as TypstData;
+    expect(data.layout).toEqual({ id: "apa", titlePageFirst: false, bibliographyTitle: "References" });
+    const last = data.blocks[data.blocks.length - 1] as TypstText;
+    expect(last.runs.map((r) => ("text" in r ? r.text : "")).join("")).toBe("Said (Okafor, 2019).");
+  }, 120_000);
 });
