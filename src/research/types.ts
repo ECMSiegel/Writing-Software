@@ -104,7 +104,11 @@ export type Footnote = {
   locatorLabel?: string;
   /** APA only: show the citation as "Author (year)" in the sentence. Absent or false means "(Author, year)". */
   narrative?: boolean;
+  /** Set by switching to APA on every mark of a citation it moved, so switching back undoes exactly that (AP-24). Absent: nothing to move back. */
+  apaMove?: ApaMove;
 };
+/** What the switch to APA did around one in-text citation: the punctuation it put after the citation, the closing quote mark it hopped, the space it added before it, and how many marks the citation had. */
+export type ApaMove = { punctuation: "." | "," | ";" | ":"; quote?: "\"" | "”"; space?: true; marks: number };
 /** Opt-in repeat-citation rules. Absent keeps the legacy autoShortNotes behavior. */
 export type CitationPolicy = {
   /** "section" restarts first full citations at each manuscript entry. */

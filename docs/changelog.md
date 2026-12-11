@@ -2,6 +2,39 @@
 
 Dated history, newest first, built from `git log --date=short` and [app history](app-history.md). [app-history.md](app-history.md) already gives a fuller narrative for 2026-10-14 to 2026-10-18 (including what each pass did and did not verify), so this file links to it rather than repeating it. Fixed issues are listed with dates in [limitations](limitations.md). Verification details are in the [validation record](validation.md).
 
+## 0.6.0
+
+### Highlights
+
+- A project can use APA 7 instead of Chicago; switching moves most citations into place.
+- Research PDFs open in a viewer where you can select text, highlight, search and capture quotes.
+- Check quotations compares your quotations with the PDFs you cite.
+- A second PDF engine, Typst, can export Hebrew and Arabic and long projects.
+- In page view, lists, block quotes and tables continue onto the next page.
+- File > Print opens the Mac's print dialog.
+- Restore from a backup brings a backup back as a new project, PDFs included.
+
+### Everything in 0.6.0
+
+Plan [PLAN.md](agent-work/2026-12-09-0.6.0/PLAN.md) and its notes in `agent-work/2026-12-09-0.6.0/notes/`. CLAIMED: checked in the browser preview, by unit tests and by cargo; nothing here is confirmed in real use yet.
+
+- A project can switch its citation style between Chicago and APA 7. Under APA the citation shows in the sentence as "(Author, year, p. n)" or "Author (year)", the list is titled "References", and PDF and Word exports follow the APA student layout.
+- Switching to APA moves each in-text citation that sits after a full stop or comma (or a semicolon or colon) to just before it, and switching back moves only what was moved; some citations stay where they are (see the limitations). The move is one undo step, taken after a snapshot.
+- The APA work changes nothing in a Chicago project's exports (a test compares the bytes).
+- Chicago: every one of the 11 source kinds formats itself in full note, short note and bibliography entry, with no "[Manual ... required]" placeholder when its fields are filled in.
+- Chicago: a book with a publisher and no year gains "n.d.".
+- Chicago: a bibliography entry with more than six authors loses the "and" before "et al.".
+- Chicago: an authorless website's bibliography entry starts with the site name and sorts under it.
+- A research PDF opens in a viewer where text can be selected, a quote captured with its printed page number filled in, passages highlighted (and still there after a restart), and the PDF searched; search also runs across all of a project's PDFs.
+- Quote check lists each quotation that cites a source with a PDF and says whether the words match the PDF.
+- Export offers a second PDF engine (Typst) behind a setting. The default is still today's exporter. The Typst engine handles a 100,000-word project and Hebrew and Arabic.
+- In page view a list, a block quote and a table that reach the bottom of a page continue on the next page; footnote space is sized page by page; File > Print shows the Mac's print dialog.
+- Word export has new XML tests; Word import keeps endnotes and linked pictures and turns a tab at the start of a paragraph into a first-line indent (other tabs stay a single space).
+- Find and Replace reaches footnote text and other text it skipped before; Shift+Cmd+Z redoes a project-level change; the controls in the keyboard inventory are reachable from the keyboard.
+- Every line of the bug inventory ends fixed, kept on purpose with its reason, or handed to the part that absorbs it. "Restore from a backup" opens a backup folder as a project with its PDFs.
+- `src/App.tsx` is smaller than 3,492 lines, and a test fails if it or `src/Writer.tsx` grows.
+- The documents, notices and version describe 0.6.0. Everything above stays CLAIMED until the owner has worked through the hand-test sheet in the rebuilt app.
+
 ## 0.5.0
 
 ### Highlights

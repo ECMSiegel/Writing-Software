@@ -2265,6 +2265,40 @@ mod tests {
         assert_ne!(dropped["research"], research);
     }
     #[test]
+    fn apa_move_record_survives_save_snapshot_and_restart() {
+        // AP-24: a footnote's apaMove record (what the switch to APA moved) is optional additive data inside the opaque research map.
+        let t = tempfile::tempdir().unwrap();
+        let mut store = Store::new(t.path().into()).unwrap();
+        let mut p = project();
+        let research = serde_json::json!({
+            "sources": [{"id": "s1", "kind": "book", "title": "Coastal Methods", "authors": ["Tunde Okafor"]}],
+            "notes": [],
+            "footnotes": [{"id": "note-1", "text": "", "sourceId": "s1", "apaMove": {"punctuation": ".", "quote": "\u{201d}", "space": true, "marks": 1}}],
+            "citationStyle": "apa"
+        });
+        p.extra.insert("research".into(), research.clone());
+        store.save(&p).unwrap();
+        let named = store.snapshot(&p.id, "Before switching citation style").unwrap();
+        // A later revision without the record (switched back); the snapshot must still hold it.
+        let mut later = p.clone();
+        later.revision += 1;
+        later.extra.insert("research".into(), serde_json::json!({"sources": [], "notes": [], "footnotes": [{"id": "note-1", "text": "", "sourceId": "s1"}]}));
+        store.save(&later).unwrap();
+        let old = serde_json::to_value(store.version(&p.id, &named, false).unwrap()).unwrap();
+        assert_eq!(old["research"], research, "snapshot read back");
+        let mut restored: Project = serde_json::from_value(old).unwrap();
+        restored.revision = later.revision + 1;
+        store.save(&restored).unwrap();
+        let mut fresh = Store::new(t.path().into()).unwrap();
+        let reloaded = serde_json::to_value(fresh.load(&p.id).unwrap()).unwrap();
+        assert_eq!(reloaded["research"], research, "restart after restore");
+        assert_eq!(reloaded["research"]["footnotes"][0]["apaMove"]["quote"], "\u{201d}");
+        // Control: the comparison is not vacuous.
+        let mut dropped = reloaded.clone();
+        dropped["research"]["footnotes"][0].as_object_mut().unwrap().remove("apaMove");
+        assert_ne!(dropped["research"], research);
+    }
+    #[test]
     fn list_counts_words_and_sections_from_the_manuscript_entries() {
         let t = tempfile::tempdir().unwrap();
         let mut store = Store::new(t.path().into()).unwrap();

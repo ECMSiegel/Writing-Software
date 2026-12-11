@@ -543,8 +543,8 @@ export default function App() {
   };
   // Commits pending edits, then writes project.json and the text copies immediately.
   useLayoutEffect(() => {
-    bindProject(project, mutate);
-  }, [project, mutate]);
+    bindProject(project, mutate, snapshotNow); // every render: snapshotNow is declared further down (no deps array)
+  });
   const saveAll = useCallback(async () => {
     await queue.flush();
     if (current.current) await storage.flushMirrors(current.current.id);

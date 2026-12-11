@@ -23,10 +23,10 @@ Built with AI, not for AI.
 ### Research beside the writing
 ![A source open in the research panel beside the draft](docs/evidence/readme/research-light.png)
 - **Sources in the same window.** Paste a DOI, ISBN, PubMed link or web address and the details are looked up, or enter them by hand, or import from Zotero (CSL JSON or BibTeX).
-- **Chicago footnotes.** "Cite here" adds a numbered footnote in Chicago 18 form; later citations of the same source shorten themselves, and the bibliography builds itself.
+- **Chicago footnotes or APA 7.** "Cite here" adds a numbered footnote in Chicago 18 form; later citations of the same source shorten themselves, and the bibliography builds itself. Switch a project to APA 7 and each citation moves into its sentence, with a References list; a snapshot is taken first.
 - **Quotes keep their pages.** "Capture quote" saves a passage with its page number and inserts the quotation and the citation together.
 - **Note peek.** Rest the pointer on a footnote number in a wide window and the note shows in the margin.
-- **PDFs.** Upload a PDF, or attach one to a source, and read it beside the draft.
+- **PDFs.** Upload a PDF, or attach one to a source, and read it beside the draft: search it, highlight words, capture a quote with its page, and check that your quotations match.
 
 ### Make it yours
 ![Settings, a popover with six tabs, open on Appearance](docs/evidence/readme/customise-light.png)
@@ -34,7 +34,7 @@ Built with AI, not for AI.
 - **Look.** System, Light or Dark (Cmd+Shift+L switches), a Plain or Color palette, and any installed font, or a `.ttf` or `.otf` you add, for the whole interface. Looks can be saved and shared as files.
 - **The page.** Typeface, size, line spacing, paper, margins and page numbers; Read manuscript has its own display settings, separate from export formatting.
 - **Habits.** Word, daily and deadline goals; an on-device prose check with a switch for each rule; focus mode; rebindable shortcuts and a command palette (Cmd+Shift+P).
-- **Templates.** Blank, Chicago and Screenplay set the starting layout.
+- **Templates.** Blank, Chicago, APA 7 student paper and Screenplay set the starting layout.
 
 ![Page view in dark mode](docs/evidence/readme/writing-dark.png)
 
@@ -43,7 +43,7 @@ Built with AI, not for AI.
 - **Snapshots and history.** Take a snapshot before a big revision, compare it side by side, and restore one section or a single paragraph. A past version opens as pages in the main area.
 - **Recently deleted.** Deleting shows **Undo** instead of a confirm dialog. Deleted projects wait in "Recently deleted" and go to the Mac's Trash after 30 days by default (changeable, or "Never").
 - **Local only.** No account, no subscription, no cloud. It reaches the internet only when you ask: a citation lookup, or **Check for updates**. The optional Zotero refresh talks only to Zotero on your Mac.
-- **Easy to get out.** Word (with real footnotes), PDF, Markdown and plain text, plus a full-project backup file.
+- **Easy to get out.** Word (with real footnotes), PDF (Classic, or the Typst engine in the Mac app), Markdown and plain text, plus a full-project backup file. **Restore from a backup** builds a new project from a dated backup folder.
 
 ### All your projects on one page
 ![The Projects page listing three projects](docs/evidence/readme/projects-light.png)

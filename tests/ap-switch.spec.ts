@@ -1,11 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import JSZip from "jszip";
 
-// AP-23: switching a project to APA and back loses nothing. A Chicago project with two sources, four source marks (two
-// of them side by side, one of them a Chicago "short" note), one free note and one note that has both words and a source
-// is read from the preview storage, switched to APA (editor, Read, References page, Word export checked), switched back,
-// and read again: the saved project is the same. Deleting an in-text citation with Backspace behaves as it does under
-// Chicago, and Undo brings it back.
+// AP-23, rewritten for AP-24: switching a project to APA and back loses nothing. A Chicago project with two sources, four
+// source marks after full stops (two of them side by side, one of them a Chicago "short" note), one free note and one note
+// that has both words and a source is read from the preview storage, switched to APA (the switch moves the in-text
+// citations before their full stops; editor, Read, References page, Word export checked), switched back, and read again:
+// the saved project is the same but its revisions. Deleting an in-text citation with Backspace behaves as it does under
+// Chicago, and Undo brings it back. A citation added with Cite here under APA stays where it was put after switching back.
 
 type Json = unknown;
 type Stored = {
@@ -77,7 +78,7 @@ const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing edit
 
 async function openIntroduction(page: Page) {
   await side(page).getByRole("button", { name: "Introduction", exact: true }).first().click();
-  await expect(editorOf(page)).toContainText("Tide pools matter.");
+  await expect(editorOf(page)).toContainText("Tide pools matter");
 }
 
 async function chooseStyle(page: Page, style: "APA 7" | "Chicago") {
@@ -142,8 +143,8 @@ test("Chicago -> APA -> Chicago: the saved project comes back the same, and APA 
 
   // The editor: citations in the sentence, the second mark of a merged pair empty, only the two notes numbered.
   const editor = editorOf(page);
-  await expect(editor).toContainText("(Okafor, 2019, p. 42)", { timeout: 10000 });
-  await expect(editor).toContainText("(Adler, 2021; Okafor, 2019)");
+  await expect(editor).toContainText("Tide pools matter (Okafor, 2019, p. 42).", { timeout: 10000 });
+  await expect(editor).toContainText("Kelp shelters fish (Adler, 2021; Okafor, 2019).");
   await expect(editor).not.toContainText("(…)");
   await expect(editor.locator(".cite-inline")).toHaveCount(4);
   await expect(editor.locator("[data-footnote-id]:not(.cite-inline)")).toHaveText(["1", "2"]);
@@ -181,12 +182,15 @@ test("Chicago -> APA -> Chicago: the saved project comes back the same, and APA 
   const after = await stored(page);
   expect(after.research.footnotes.find((n) => n.id === "fn-short")?.form).toBe("short");
 
-  // Every saved value is the same. The save counter and the saved-at stamps move with any save and are not writing.
+  // Every saved value is the same. The save counter, the saved-at stamps and the content revisions (each moved section's,
+  // and its comments' copy of it: the save boundary bumps them on every text change, ruling 58) are not writing.
   const moved = differences(before, after);
   testInfo.annotations.push({ type: "differences", description: moved.join(" | ") || "none" });
   console.log("AP-23 differences after the round trip:", moved.join(" | ") || "none");
-  const { revision: _r1, updatedAt: _u1, ...stableBefore } = before;
-  const { revision: _r2, updatedAt: _u2, ...stableAfter } = after;
+  const stable = ({ revision: _r, updatedAt: _u, ...rest }: Stored): Json =>
+    JSON.parse(JSON.stringify(rest), (key, value) => (key === "contentRevision" || key === "entryRevision" ? undefined : value));
+  const stableBefore = stable(before);
+  const stableAfter = stable(after);
   expect(differences(stableBefore, stableAfter)).toEqual([]);
   expect(stableAfter).toEqual(stableBefore);
 });
@@ -204,9 +208,10 @@ for (const style of ["Chicago", "APA 7"] as const) {
     await expect(marks).toHaveCount(6);
     const recordsBefore = await records();
 
-    // The first paragraph ends with the mark of fn-c1.
+    // The first paragraph ends with the mark of fn-c1 (under APA the switch put the full stop after it).
     await editor.locator("p").first().click();
     await page.keyboard.press("End");
+    if (style === "APA 7") await page.keyboard.press("ArrowLeft");
     await page.keyboard.press("Backspace");
     await expect(marks).toHaveCount(5);
     await expect(editor.locator('[data-footnote-id="fn-c1"]')).toHaveCount(0);
@@ -222,6 +227,41 @@ for (const style of ["Chicago", "APA 7"] as const) {
     expect(await records()).toEqual(recordsBefore);
   });
 }
+
+test("a citation added with Cite here under APA stays where it was put after switching back", async ({ page }) => {
+  await createChicago(page, "Cite here stays");
+  await seed(page);
+  await openIntroduction(page);
+  await chooseStyle(page, "APA 7");
+  const editor = editorOf(page);
+  await expect(editor).toContainText("Tide pools matter (Okafor, 2019, p. 42).", { timeout: 10000 });
+  await editor.focus();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Sea grass grows.");
+  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+  await expect(page.locator(".research-panel")).toBeVisible();
+  // As tests/ap-cite-inline.spec.ts does: a new source entered by hand, cited at the caret.
+  await page.getByRole("button", { name: "Enter manually" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Sea Grass");
+  await page.getByLabel("Authors", { exact: true }).fill("Mira Lund");
+  await page.getByLabel("Year", { exact: true }).fill("2020");
+  await page.getByRole("button", { name: "Cite here", exact: true }).click();
+  await expect(editor.locator("[data-footnote-id]")).toHaveCount(7);
+  const lastBlock = async () => {
+    const content = (await stored(page)).entries.find((e) => e.title === "Introduction")!.content as { content: { content?: { type: string; text?: string }[] }[] };
+    return content.content.at(-1)!.content!.map((n) => (n.type === "text" ? n.text : "[mark]")).join("");
+  };
+  // Cite here under APA puts the citation before the full stop, with a space.
+  await expect.poll(lastBlock).toBe("Sea grass grows [mark].");
+  const added = await lastBlock();
+
+  await chooseStyle(page, "Chicago");
+  await expect.poll(async () => (await stored(page)).research.citationStyle).toBeUndefined();
+  await expect(editor).toContainText("Tide pools matter.");
+  expect(await lastBlock()).toBe(added);
+  expect((await stored(page)).research.footnotes.some((n) => "apaMove" in n)).toBe(false);
+});
 
 // SHOTS: the APA editor and References page, light and dark, at 1600, 1280 and 900 px, in both palettes.
 for (const palette of ["Plain", "Color"] as const) {

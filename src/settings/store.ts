@@ -64,14 +64,24 @@ function getRaw(key: string): string | null {
 const registry = new Map<string, SettingDef<any>>();
 const listeners = new Set<() => void>();
 const cache = new Map<string, { src: unknown; value: unknown }>();
-let binding: { project: Project | null; mutate: ((change: (p: Project) => Project) => void) | null } = {
-  project: null,
-  mutate: null,
+/** App's own `mutate` and snapshot, as a project setting that changes the writing needs them. */
+export type ProjectMutate = (change: (p: Project) => Project, edit?: undefined, undo?: { label?: string; undo?: boolean }) => void;
+export type OpenProject = {
+  project: Project | null;
+  mutate: ProjectMutate | null;
+  snapshot: ((name: string) => Promise<void>) | null;
 };
+let binding: OpenProject = { project: null, mutate: null, snapshot: null };
+/** Project settings whose write is more than `project.set` (AP-24: the citation style switch moves citations). */
+const takeovers = new Map<string, (value: any, open: () => OpenProject) => void>();
 
 export function defineSetting<T>(def: SettingDef<T>): SettingDef<T> {
   registry.set(def.id, def);
   return def;
+}
+/** Every write of this project setting (its row, Reset, reset-all, the setup file) goes through `write`, given the value and the open project as it is at each moment. */
+export function takeOverProjectWrite<T>(def: SettingDef<T>, write: (value: T, open: () => OpenProject) => void): void {
+  takeovers.set(def.id, write);
 }
 export function allSettings(): SettingDef<unknown>[] {
   return [...registry.values()].sort(
@@ -82,10 +92,11 @@ export function allSettings(): SettingDef<unknown>[] {
 /** App tells the store which project is open and how to change it (so saves, revisions and the queue stay in charge). */
 export function bindProject(
   project: Project | null,
-  mutate: ((change: (p: Project) => Project) => void) | null,
+  mutate: ProjectMutate | null,
+  snapshot: OpenProject["snapshot"] = null,
 ): void {
   const changed = binding.project !== project;
-  binding = { project, mutate };
+  binding = { project, mutate, snapshot };
   if (changed) notify();
 }
 
@@ -150,7 +161,14 @@ function subscribe(listener: () => void): () => void {
 export function writeSetting<T>(def: SettingDef<T>, next: T | ((prev: T) => T)): void {
   const resolve = (prev: T): T => (typeof next === "function" ? (next as (p: T) => T)(prev) : next);
   if (def.reach === "project") {
-    if (def.project && binding.mutate) {
+    const takeover = takeovers.get(def.id);
+    if (takeover) {
+      // Only through its own write, never the plain one below (AP-24: no route may skip the move or the snapshot).
+      if (def.project && binding.project && binding.mutate) {
+        const had = def.project.get(binding.project);
+        takeover(resolve(had === undefined ? def.default : had), () => binding);
+      }
+    } else if (def.project && binding.mutate) {
       const { get, set } = def.project;
       // Worked out inside mutate, against the project that is open at the moment of the write.
       binding.mutate((p) => {

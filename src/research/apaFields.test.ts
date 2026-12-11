@@ -20,13 +20,14 @@ function apaProject(): Project {
   p.research = {
     sources: [{ id: "s1", kind: "book", title: "Cradle", authors: ["Okafor, Ada"], year: "2019" }],
     notes: [],
-    footnotes: [{ id: "fn-1", text: "", sourceId: "s1", locator: "104", narrative: true }],
+    footnotes: [{ id: "fn-1", text: "", sourceId: "s1", locator: "104", narrative: true, apaMove: { punctuation: ".", quote: "”", space: true, marks: 1 } }],
     citationStyle: "apa",
   };
   return p;
 }
-const fields = (p: Project) => ({ style: p.research?.citationStyle, narrative: p.research?.footnotes.map((f) => f.narrative) });
-const sent = { style: "apa", narrative: [true] };
+// AP-24 adds `Footnote.apaMove` (what the switch to APA moved), which must ride every route the same way.
+const fields = (p: Project) => ({ style: p.research?.citationStyle, narrative: p.research?.footnotes.map((f) => f.narrative), move: p.research?.footnotes.map((f) => f.apaMove) });
+const sent = { style: "apa", narrative: [true], move: [{ punctuation: ".", quote: "”", space: true, marks: 1 }] };
 
 describe("the APA fields survive every route", () => {
   beforeEach(() => {
@@ -86,6 +87,7 @@ describe("the APA fields survive every route", () => {
     const copy = duplicateEntry(p, p.entries[0].id);
     expect(copy.research?.citationStyle).toBe("apa");
     expect(copy.research!.footnotes.map((f) => f.narrative)).toEqual([true, true]);
+    expect(copy.research!.footnotes.map((f) => f.apaMove)).toEqual([sent.move[0], sent.move[0]]);
     expect(fields(duplicateProject(p, []).project)).toEqual(sent);
   });
 
@@ -94,6 +96,7 @@ describe("the APA fields survive every route", () => {
     const target = newProject("Chicago target");
     const moved = importFragment(target, source, source.entries[0]);
     expect(moved.research!.footnotes.map((f) => f.narrative)).toEqual([true]);
+    expect(moved.research!.footnotes.map((f) => f.apaMove)).toEqual(sent.move);
     expect(moved.research!.citationStyle).toBeUndefined();
     expect(citationStyleOf(moved.research)).toBe("chicago");
     const intoApa = importFragment(apaProject(), newProject("Plain source"), newProject("Plain source").entries[0]);
@@ -105,8 +108,10 @@ describe("the APA fields survive every route", () => {
     const chicago = { sources: [], notes: [], footnotes: [] };
     expect(mergeMissingResearch(apa, chicago).citationStyle).toBe("apa");
     expect(mergeMissingResearch(apa, apa).footnotes.map((f) => f.narrative)).toEqual([true]);
+    expect(mergeMissingResearch(apa, apa).footnotes.map((f) => f.apaMove)).toEqual(sent.move);
     const brought = mergeMissingResearch(chicago, apa);
     expect(brought.footnotes.map((f) => f.narrative)).toEqual([true]);
+    expect(brought.footnotes.map((f) => f.apaMove)).toEqual(sent.move);
     expect(brought.citationStyle).toBeUndefined();
   });
 });

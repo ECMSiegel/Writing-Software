@@ -1,10 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { newProject, type Project } from "../model";
+import { readFileSync } from "node:fs";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { newProject, textOf, type Project } from "../model";
 import { emptyResearch } from "../research/types";
 import { citationStyleOf } from "../research/citationStyle";
 import { writingTemplates } from "../templates";
 import { allSettings } from "./registry";
 import { citationStyleSetting } from "./defs/citationStyle";
+import { bindProject, resetSetting, writeSetting, type ProjectMutate } from "./store";
 
 const withSources = (): Project => ({
   ...newProject("Sea"),
@@ -109,5 +111,143 @@ describe("the APA 7 student paper template", () => {
     expect(apa?.description).toBe(
       "12 pt serif, double spacing, one-inch margins, page number top right, in-text citations and References. Instructor requirements take precedence.",
     );
+  });
+});
+
+// AP-24: every write of the setting goes through the switch, which moves citations (research/apa/switchMove).
+describe("switching the citation style through the setting", () => {
+  /** "Tides matter." with a citation after the full stop: one citation the switch to APA moves. */
+  const movable = (): Project => {
+    const p = withSources();
+    const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Tides matter." }, { type: "footnoteReference", attrs: { id: "f1" } }] }] };
+    return { ...p, entries: p.entries.map((e, i) => (i === 0 ? { ...e, content, text: textOf(content) } : e)) };
+  };
+  /** App in small: mutate works on the latest project, a change that throws leaves nothing behind, the binding follows a render. */
+  function fakeApp(start: Project, snapshot: (name: string) => Promise<void> = async () => {}) {
+    const app = {
+      current: start,
+      log: [] as string[],
+      undo: [] as unknown[],
+      rebind: true,
+      mutate: ((change, _edit, undo) => {
+        const p = app.current;
+        const next = change(p);
+        app.current = { ...next, revision: p.revision + 1 };
+        if (undo?.undo) app.undo.push(undo);
+        app.log.push(`mutate ${citationStyleOf(app.current.research)}`);
+        if (app.rebind) bindProject(app.current, app.mutate, app.snapshot);
+      }) as ProjectMutate,
+      snapshot: async (name: string) => {
+        app.log.push(`snapshot ${name}`);
+        await snapshot(name);
+      },
+    };
+    bindProject(start, app.mutate, app.snapshot);
+    return app;
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+  const firstText = (p: Project) => p.entries[0].text;
+  beforeAll(() => import("../research/apa/switchMove")); // warm the lazy chunk so the first waitFor is not a cold load
+  afterEach(() => bindProject(null, null));
+
+  it("with no open project bound, a write changes nothing (no route around the move)", async () => {
+    let calls = 0;
+    bindProject(null, () => void calls++);
+    writeSetting(citationStyleSetting, "apa");
+    resetSetting(citationStyleSetting);
+    await settle();
+    expect(calls).toBe(0);
+  });
+
+  it("Chicago -> APA: a snapshot first, then one mutation and one undo step that move the text and set the style", async () => {
+    const app = fakeApp(movable());
+    writeSetting(citationStyleSetting, "apa");
+    await vi.waitFor(() => expect(app.log).toEqual(["snapshot Before switching citation style", "mutate apa"]));
+    expect(app.undo).toEqual([{ label: "Switch citation style", undo: true }]);
+    expect(firstText(app.current)).toBe("Tides matter .");
+    expect(app.current.research!.footnotes[0].apaMove).toEqual({ punctuation: ".", space: true, marks: 1 });
+  });
+
+  it("Reset (back to Chicago) moves back what was moved, after its own snapshot; the project is as before but the revisions", async () => {
+    const original = movable();
+    const app = fakeApp(original);
+    writeSetting(citationStyleSetting, "apa");
+    await vi.waitFor(() => expect(app.log).toHaveLength(2));
+    resetSetting(citationStyleSetting);
+    await vi.waitFor(() => expect(app.log).toHaveLength(4));
+    expect(app.log.slice(2)).toEqual(["snapshot Before switching citation style", "mutate chicago"]);
+    const { revision: _a, ...after } = app.current;
+    const { revision: _b, ...before } = original;
+    expect({ ...after, entries: after.entries.map(({ contentRevision: _c, ...e }) => e) }).toEqual({
+      ...before,
+      entries: before.entries.map(({ contentRevision: _c, ...e }) => e),
+    });
+  });
+
+  it("nothing to move: no snapshot, one mutation that sets the style", async () => {
+    const app = fakeApp(withSources());
+    writeSetting(citationStyleSetting, "apa");
+    await vi.waitFor(() => expect(app.log).toEqual(["mutate apa"]));
+    expect(app.undo).toHaveLength(1);
+  });
+
+  it("the style the project already has: no snapshot and no mutation (Invariant 6)", async () => {
+    const chicago = fakeApp(movable());
+    writeSetting(citationStyleSetting, "chicago");
+    resetSetting(citationStyleSetting);
+    await settle();
+    expect(chicago.log).toEqual([]);
+    const apa = fakeApp(set(movable(), "apa"));
+    writeSetting(citationStyleSetting, "apa");
+    await settle();
+    expect(apa.log).toEqual([]);
+  });
+
+  it("decides on the latest project: a citation that arrives before the switch runs still gets its snapshot first (ruling 59)", async () => {
+    const app = fakeApp(withSources());
+    app.rebind = false; // the binding lags a render behind, as App's can
+    writeSetting(citationStyleSetting, "apa");
+    app.current = { ...movable(), id: app.current.id }; // typed while the move code loads; the binding still shows the old project
+    await vi.waitFor(() => expect(app.log).toEqual(["snapshot Before switching citation style", "mutate apa"]));
+    expect(firstText(app.current)).toBe("Tides matter .");
+  });
+
+  it("another project opened while the snapshot is taken: nothing is changed", async () => {
+    const other = { ...newProject("Other"), id: "other-project" };
+    const app = fakeApp(movable(), async () => {
+      app.current = other;
+      bindProject(other, app.mutate, app.snapshot);
+    });
+    writeSetting(citationStyleSetting, "apa");
+    await settle();
+    expect(app.log).toEqual(["snapshot Before switching citation style"]);
+    expect(app.current).toBe(other);
+  });
+
+  it("a snapshot that fails: no switch at all", async () => {
+    const start = movable();
+    const app = fakeApp(start, async () => {
+      throw new Error("disk full");
+    });
+    writeSetting(citationStyleSetting, "apa");
+    await settle();
+    expect(app.log).toEqual(["snapshot Before switching citation style"]);
+    expect(app.current).toBe(start);
+  });
+
+  it("two quick choices end on the last one: APA then Chicago gives back the text", async () => {
+    const original = movable();
+    const app = fakeApp(original);
+    writeSetting(citationStyleSetting, "apa");
+    writeSetting(citationStyleSetting, "chicago");
+    await vi.waitFor(() => expect(app.log).toHaveLength(4));
+    expect(app.log).toEqual(["snapshot Before switching citation style", "mutate apa", "snapshot Before switching citation style", "mutate chicago"]);
+    expect(app.current.entries[0].content).toEqual(original.entries[0].content);
+  });
+
+  it("the setting loads the move code only when the style really changes (Invariant 8)", () => {
+    const source = readFileSync(new URL("./defs/citationStyle.ts", import.meta.url), "utf8");
+    expect(source).not.toMatch(/^import[^;]*switchMove/m);
+    expect(source).toContain('await import("../../research/apa/switchMove")');
   });
 });

@@ -43,3 +43,224 @@ License texts and their provenance:
 
 See Resources/licenses/ for the exact copied text. Package metadata and this
 notice preparation do not constitute legal advice or binary-graph evidence.
+
+
+Added for 0.6.0 (card FIN-2). Facts only; this is not legal advice.
+
+citeproc 2.5.0 -- used under the GNU Affero General Public License, version 3
+or (at your option) any later version. citeproc is dual licensed: its LICENSE
+file offers either the Common Public Attribution License 1.0 or later, or the
+GNU Affero General Public License 3 or later; this project chooses the AGPL.
+Package LICENSE copied to Resources/licenses/citeproc-2.5.0-LICENSE.txt. The
+AGPL text: https://www.gnu.org/licenses/agpl-3.0.html
+
+apa.csl and locales-en-US.xml (src/research/apa/data/) -- Creative Commons
+Attribution-ShareAlike 3.0 (CC BY-SA 3.0),
+https://creativecommons.org/licenses/by-sa/3.0/ . Credit: Citation Style
+Language project, https://github.com/citation-style-language ; the authors and
+contributors are named in each file's <info> element. The app made no change to
+either file (byte-identical to the files fetched 2026-12-10; commits and
+SHA-256 in src/research/apa/data/SOURCE.md).
+
+pdfjs-dist 6.5.438 -- Apache-2.0. Package LICENSE copied to
+Resources/licenses/pdfjs-dist-6.5.438-Apache-2.0.txt. Its standard_fonts and
+cmaps folders are not used or bundled. @napi-rs/canvas 1.2.1 (MIT) is an
+optional helper of pdfjs-dist and is not used or shipped.
+
+Typst PDF engine -- typst, typst-pdf, typst-layout 0.15.1 (Apache-2.0) and
+every crate they pull in that 0.5.0 did not already have: 180 crates, listed
+below (no GPL, LGPL, MPL or unlicensed crate among them). The permissive
+licences named (MIT, Apache-2.0, Unicode-3.0, Zlib, BSD-2/3-Clause,
+BSL-1.0, Unlicense, 0BSD, CC0-1.0) each require that their copyright notice and
+licence text accompany copies; each crate's own text is in its source package
+(see crates.io) and not copied here.
+
+Fonts: the Typst engine bundles no font. It reads Times New Roman, Arial,
+Courier New, Geeza Pro and Arial Hebrew from the Mac's system fonts at run
+time and does not redistribute them. typst-assets (Apache-2.0) is built with
+its "fonts" feature off, so its Libertinus Serif, New Computer Modern, DejaVu
+and Foxit fonts are not in the app. It does include ICC colour profiles
+(CC0-1.0) and CJK line-break data (derived from Unicode data); see the NOTICE
+file in the typst-assets package.
+
+New Rust crates for 0.6.0 (name version -- licence as declared):
+  approx 0.5.1 -- Apache-2.0
+  ar_archive_writer 0.5.5 -- Apache-2.0 WITH LLVM-exception
+  arrayref 0.3.9 -- BSD-2-Clause
+  arrayvec 0.7.9 -- MIT OR Apache-2.0
+  az 1.3.0 -- MIT/Apache-2.0
+  biblatex 0.12.0 -- MIT OR Apache-2.0
+  bincode 1.3.3 -- MIT
+  by_address 1.2.1 -- MIT OR Apache-2.0
+  bytemuck_derive 1.12.1 -- Zlib OR Apache-2.0 OR MIT
+  byteorder-lite 0.1.0 -- Unlicense OR MIT
+  chinese-number 0.7.8 -- MIT
+  chinese-variant 1.1.6 -- MIT
+  ciborium 0.2.2 -- Apache-2.0
+  ciborium-io 0.2.2 -- Apache-2.0
+  ciborium-ll 0.2.2 -- Apache-2.0
+  citationberg 0.7.0 -- MIT OR Apache-2.0
+  cobs 0.3.0 -- MIT OR Apache-2.0
+  codex 0.3.0 -- Apache-2.0
+  color 0.3.3 -- Apache-2.0 OR MIT
+  color_quant 1.1.0 -- MIT
+  comemo 0.5.1 -- MIT OR Apache-2.0
+  comemo-macros 0.5.1 -- MIT OR Apache-2.0
+  core_maths 0.1.1 -- MIT
+  crossbeam-deque 0.8.8 -- MIT OR Apache-2.0
+  crossbeam-epoch 0.9.21 -- MIT OR Apache-2.0
+  crunchy 0.2.4 -- MIT
+  csv 1.4.0 -- Unlicense/MIT
+  csv-core 0.1.13 -- Unlicense/MIT
+  data-url 0.3.2 -- MIT OR Apache-2.0
+  ecow 0.2.6 -- MIT OR Apache-2.0
+  either 1.19.0 -- MIT OR Apache-2.0
+  enum-ordinalize 4.4.2 -- MIT
+  enum-ordinalize-derive 4.4.2 -- MIT
+  euclid 0.22.14 -- MIT OR Apache-2.0
+  fancy-regex 0.16.2 -- MIT
+  fearless_simd 0.4.1 -- Apache-2.0 OR MIT
+  fearless_simd 1.3.0 -- Apache-2.0 OR MIT
+  float-cmp 0.9.0 -- MIT
+  font-types 0.11.3 -- MIT OR Apache-2.0
+  fontconfig-parser 0.5.9 -- MIT
+  fontdb 0.23.0 -- MIT
+  gif 0.14.2 -- MIT OR Apache-2.0
+  glidesort 0.1.2 -- MIT OR Apache-2.0
+  glifo 0.1.1 -- Apache-2.0 OR MIT
+  guillotiere 0.7.0 -- MIT/Apache-2.0
+  half 2.7.1 -- MIT OR Apache-2.0
+  hayagriva 0.10.1 -- MIT OR Apache-2.0
+  hayro 0.7.1 -- Apache-2.0 OR MIT
+  hayro-ccitt 0.3.0 -- Apache-2.0 OR MIT
+  hayro-ccitt 0.4.0 -- Apache-2.0 OR MIT
+  hayro-cmap 0.1.2 -- Apache-2.0 OR MIT
+  hayro-interpret 0.7.0 -- Apache-2.0 OR MIT
+  hayro-jbig2 0.3.1 -- Apache-2.0 OR MIT
+  hayro-jpeg2000 0.3.5 -- Apache-2.0 OR MIT
+  hayro-postscript 0.2.0 -- Apache-2.0 OR MIT
+  hayro-svg 0.7.0 -- Apache-2.0 OR MIT
+  hayro-syntax 0.7.2 -- Apache-2.0 OR MIT
+  hayro-write 0.7.0 -- Apache-2.0 OR MIT
+  hypher 0.1.8 -- MIT OR Apache-2.0
+  icu_collator 2.3.1 -- Unicode-3.0
+  icu_collator_data 2.3.0 -- Unicode-3.0
+  icu_locale 2.3.1 -- Unicode-3.0
+  icu_locale_data 2.3.0 -- Unicode-3.0
+  icu_locale_fallback 2.3.0 -- Unicode-3.0
+  icu_locale_fallback_data 2.3.0 -- Unicode-3.0
+  icu_provider_blob 2.3.0 -- Unicode-3.0
+  icu_segmenter 2.3.0 -- Unicode-3.0
+  icu_segmenter_data 2.3.0 -- Unicode-3.0
+  image 0.25.10 -- MIT OR Apache-2.0
+  image-webp 0.2.5 -- MIT OR Apache-2.0
+  imagesize 0.14.0 -- MIT
+  infer 0.19.0 -- MIT
+  kamadak-exif 0.6.2 -- BSD-2-Clause
+  krilla 0.8.2 -- MIT OR Apache-2.0
+  krilla-svg 0.8.1 -- MIT OR Apache-2.0
+  kurbo 0.13.1 -- Apache-2.0 OR MIT
+  libm 0.2.16 -- MIT
+  linebender_resource_handle 0.1.1 -- Apache-2.0 OR MIT
+  linked-hash-map 0.5.6 -- MIT/Apache-2.0
+  lipsum 0.9.1 -- MIT
+  memmap2 0.9.12 -- MIT OR Apache-2.0
+  moxcms 0.8.1 -- BSD-3-Clause OR Apache-2.0
+  mutate_once 0.1.2 -- BSD-2-Clause
+  num-bigint 0.4.8 -- MIT OR Apache-2.0
+  num-integer 0.1.47 -- MIT OR Apache-2.0
+  object 0.39.1 -- Apache-2.0 OR MIT
+  palette 0.7.7 -- MIT OR Apache-2.0
+  palette_derive 0.7.7 -- MIT OR Apache-2.0
+  palette_math 0.7.7 -- MIT OR Apache-2.0
+  paste 1.0.15 -- MIT OR Apache-2.0
+  pdf-writer 0.15.0 -- MIT OR Apache-2.0
+  peniko 0.6.1 -- Apache-2.0 OR MIT
+  pic-scale 0.7.15 -- BSD-3-Clause OR Apache-2.0
+  pico-args 0.5.0 -- MIT
+  polycool 0.4.0 -- MIT OR Apache-2.0
+  postcard 1.2.0 -- MIT OR Apache-2.0
+  ppv-lite86 0.2.21 -- MIT OR Apache-2.0
+  proc-macro-hack 0.5.20+deprecated -- MIT OR Apache-2.0
+  psm 0.1.32 -- MIT OR Apache-2.0
+  pxfm 0.1.30 -- BSD-3-Clause OR Apache-2.0
+  quick-error 2.0.1 -- MIT/Apache-2.0
+  quick-xml 0.38.4 -- MIT
+  rand 0.8.8 -- MIT OR Apache-2.0
+  rand_chacha 0.3.1 -- MIT OR Apache-2.0
+  rand_core 0.6.4 -- MIT OR Apache-2.0
+  rayon 1.12.0 -- MIT OR Apache-2.0
+  rayon-core 1.13.0 -- MIT OR Apache-2.0
+  read-fonts 0.39.2 -- MIT OR Apache-2.0
+  resvg 0.47.0 -- Apache-2.0 OR MIT
+  rgb 0.8.53 -- MIT
+  roman-numerals-rs 3.1.0 -- 0BSD OR CC0-1.0
+  roxmltree 0.21.2 -- MIT OR Apache-2.0
+  rust_decimal 1.43.0 -- MIT
+  rustybuzz 0.20.1 -- MIT
+  ryu 1.0.23 -- Apache-2.0 OR BSL-1.0
+  serde_path_to_error 0.1.20 -- MIT OR Apache-2.0
+  serde_yaml 0.9.34+deprecated -- MIT OR Apache-2.0
+  simplecss 0.2.2 -- Apache-2.0 OR MIT
+  skrifa 0.42.1 -- MIT OR Apache-2.0
+  slotmap 1.1.1 -- Zlib
+  spin 0.9.9 -- MIT
+  stacker 0.1.25 -- MIT OR Apache-2.0
+  strict-num 0.1.1 -- MIT
+  strum 0.27.2 -- MIT
+  strum_macros 0.27.2 -- MIT
+  subsetter 0.2.6 -- MIT OR Apache-2.0
+  svgtypes 0.16.2 -- Apache-2.0 OR MIT
+  syntect 5.3.0 -- MIT
+  thin-vec 0.2.21 -- MIT OR Apache-2.0
+  tiny-skia 0.12.0 -- BSD-3-Clause
+  tiny-skia-path 0.12.0 -- BSD-3-Clause
+  ttf-parser 0.25.1 -- MIT OR Apache-2.0
+  two-face 0.4.5 -- MIT OR Apache-2.0
+  typed-arena 2.0.2 -- MIT
+  typst 0.15.1 -- Apache-2.0
+  typst-assets 0.15.1 -- Apache-2.0
+  typst-eval 0.15.1 -- Apache-2.0
+  typst-html 0.15.1 -- Apache-2.0
+  typst-layout 0.15.1 -- Apache-2.0
+  typst-library 0.15.1 -- Apache-2.0
+  typst-macros 0.15.1 -- Apache-2.0
+  typst-pdf 0.15.1 -- Apache-2.0
+  typst-realize 0.15.1 -- Apache-2.0
+  typst-svg 0.15.1 -- Apache-2.0
+  typst-syntax 0.15.1 -- Apache-2.0
+  typst-timing 0.15.1 -- Apache-2.0
+  typst-utils 0.15.1 -- Apache-2.0
+  unic-langid 0.9.6 -- MIT OR Apache-2.0
+  unic-langid-impl 0.9.6 -- MIT OR Apache-2.0
+  unic-langid-macros 0.9.6 -- MIT OR Apache-2.0
+  unic-langid-macros-impl 0.9.6 -- MIT OR Apache-2.0
+  unicode-bidi 0.3.18 -- MIT OR Apache-2.0
+  unicode-bidi-mirroring 0.4.0 -- MIT/Apache-2.0
+  unicode-ccc 0.4.0 -- MIT/Apache-2.0
+  unicode-math-class 0.1.0 -- MIT OR Apache-2.0
+  unicode-normalization 0.1.26 -- (MIT OR Apache-2.0) AND Unicode-3.0
+  unicode-properties 0.1.5 -- (MIT OR Apache-2.0) AND Unicode-3.0
+  unicode-script 0.5.9 -- MIT OR Apache-2.0
+  unicode-vo 0.1.0 -- MIT/Apache-2.0
+  unsafe-libyaml 0.2.11 -- MIT
+  unscanny 0.1.0 -- MIT OR Apache-2.0
+  usvg 0.47.0 -- Apache-2.0 OR MIT
+  utf16_iter 1.1.0 -- Apache-2.0 OR MIT
+  utf_types 1.0.0 -- Apache-2.0 OR MIT
+  vello_common 0.0.8 -- Apache-2.0 OR MIT
+  vello_common 0.0.9 -- Apache-2.0 OR MIT
+  vello_cpu 0.0.8 -- Apache-2.0 OR MIT
+  wasmi 1.1.0 -- MIT/Apache-2.0
+  wasmi_collections 1.1.0 -- MIT/Apache-2.0
+  wasmi_core 1.1.0 -- MIT/Apache-2.0
+  wasmi_ir 1.1.0 -- MIT/Apache-2.0
+  wasmparser 0.239.0 -- Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
+  weezl 0.1.12 -- MIT OR Apache-2.0
+  write-fonts 0.48.1 -- MIT OR Apache-2.0
+  write16 1.0.0 -- Apache-2.0 OR MIT
+  xmlwriter 0.1.0 -- MIT
+  xmp-writer 0.3.3 -- MIT OR Apache-2.0
+  yaml-rust 0.4.5 -- MIT/Apache-2.0
+  zune-core 0.5.4 -- MIT OR Apache-2.0 OR Zlib
+  zune-jpeg 0.5.15 -- MIT OR Apache-2.0 OR Zlib

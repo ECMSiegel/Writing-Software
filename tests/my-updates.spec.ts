@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { create } from "./pages-helpers";
+
+// The app's own version, read once, so this spec follows each release.
+const VERSION = (JSON.parse(readFileSync("package.json", "utf8")) as { version: string }).version;
+const [MAJOR, MINOR] = VERSION.split(".").map(Number);
+// A release one minor version above the app, so the mocked GitHub release is always newer.
+const NEWER = `${MAJOR}.${MINOR + 1}.0`;
 
 const RELEASE_API =
   "https://api.github.com/repos/ECMSiegel/Writing-Software/releases/latest";
@@ -20,7 +27,7 @@ test("shows this version's bundled changelog once for an existing install, but n
         localStorage.getItem("personal-word.lastSeenVersion"),
       ),
     )
-    .toBe("0.5.0");
+    .toBe(VERSION);
   await expect(page.getByRole("dialog", { name: /what's new/i })).toHaveCount(
     0,
   );
@@ -31,10 +38,10 @@ test("shows this version's bundled changelog once for an existing install, but n
   await page.setViewportSize({ width: 1440, height: 800 });
   await page.reload();
   const dialog = page.getByRole("dialog", {
-    name: "What's new in Writing Software 0.5.0",
+    name: `What's new in Writing Software ${VERSION}`,
   });
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("Personal Word is now Writing Software, with a new icon");
+  await expect(dialog).toContainText("A project can use APA 7 instead of Chicago");
   // The notes scroll inside the dialog: the title and Close stay on screen.
   const box = await dialog.boundingBox();
   expect(box!.y).toBeGreaterThanOrEqual(0);
@@ -69,9 +76,9 @@ test("checks GitHub only on request and shows a plain-text release disclosure", 
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        tag_name: "v0.6.0",
+        tag_name: `v${NEWER}`,
         html_url:
-          "https://github.com/ECMSiegel/Writing-Software/releases/tag/v0.6.0",
+          `https://github.com/ECMSiegel/Writing-Software/releases/tag/v${NEWER}`,
         body: "New writing tools.\n<script>alert('safe')</script>",
       }),
     });
@@ -88,7 +95,7 @@ test("checks GitHub only on request and shows a plain-text release disclosure", 
   await update
     .getByRole("button", { name: "Check for updates", exact: true })
     .click();
-  await expect(update).toContainText("0.6.0 is available");
+  await expect(update).toContainText(`${NEWER} is available`);
   expect(calls).toBe(1);
   await update.getByText("What changed", { exact: true }).click();
   await expect(update).toContainText("<script>alert('safe')</script>");
@@ -114,9 +121,10 @@ test("What's new shows the highlights, flush left with dashes, and a change-log 
   await page.route("**/assets/*.js", async (route) => {
     const response = await route.fetch();
     let body = await response.text();
-    if (body.includes("## 0.5.0")) {
+    if (body.includes(`## ${VERSION}\n`)) {
       // Stand-in change log: put a Highlights block at the top of this version's section.
-      body = body.replace("## 0.5.0\n", "## 0.5.0\n\n### Highlights\n\n- Stand-in highlight one\n- Stand-in highlight two\n\n### Details\n");
+      body = body.replace("### Highlights", "### Summary"); // the shipped block would otherwise come second
+      body = body.replace(`## ${VERSION}\n`, `## ${VERSION}\n\n### Highlights\n\n- Stand-in highlight one\n- Stand-in highlight two\n\n### Details\n`);
       swapped++;
     }
     await route.fulfill({ response, body });
@@ -126,10 +134,10 @@ test("What's new shows the highlights, flush left with dashes, and a change-log 
   await page.evaluate(() => localStorage.removeItem("personal-word.lastSeenVersion"));
   await page.reload();
   expect(swapped).toBeGreaterThan(0);
-  const dialog = page.getByRole("dialog", { name: "What's new in Writing Software 0.5.0" });
+  const dialog = page.getByRole("dialog", { name: `What's new in Writing Software ${VERSION}` });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("listitem")).toHaveText(["Stand-in highlight one", "Stand-in highlight two"]);
-  await expect(dialog).not.toContainText("Final polish (2026-12-06");
+  await expect(dialog).not.toContainText("The APA work changes nothing in a Chicago project's exports");
   // Owner, 2026-12-07: the points start at the title's left edge, each after a dash, and "here" links the change log.
   const title = (await dialog.getByRole("heading").boundingBox())!;
   for (const item of await dialog.getByRole("listitem").all()) {
@@ -155,8 +163,8 @@ test("What's new keeps the whole section, and still offers the link, when it has
   await create(page, "What's new no highlights");
   await page.evaluate(() => localStorage.removeItem("personal-word.lastSeenVersion"));
   await page.reload();
-  const dialog = page.getByRole("dialog", { name: "What's new in Writing Software 0.5.0" });
-  await expect(dialog).toContainText("Final polish (2026-12-06");
+  const dialog = page.getByRole("dialog", { name: `What's new in Writing Software ${VERSION}` });
+  await expect(dialog).toContainText("The APA work changes nothing in a Chicago project's exports");
   await expect(dialog.getByRole("listitem")).toHaveCount(0);
   await expect(dialog.getByRole("link", { name: "here", exact: true })).toBeVisible();
 });
@@ -167,7 +175,7 @@ test("What's new opens with Close focused, and Enter closes it without opening t
   await create(page, "What's new focus");
   await page.evaluate(() => localStorage.removeItem("personal-word.lastSeenVersion"));
   await page.reload();
-  const dialog = page.getByRole("dialog", { name: "What's new in Writing Software 0.5.0" });
+  const dialog = page.getByRole("dialog", { name: `What's new in Writing Software ${VERSION}` });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeFocused();
   for (const scheme of ["light", "dark"] as const) {
@@ -186,7 +194,7 @@ test("FP42 shots: What's new at 900, 1280 and 1600", async ({ page }, testInfo) 
   await create(page, "What's new pictures");
   await page.evaluate(() => localStorage.removeItem("personal-word.lastSeenVersion"));
   await page.reload();
-  const dialog = page.getByRole("dialog", { name: "What's new in Writing Software 0.5.0" });
+  const dialog = page.getByRole("dialog", { name: `What's new in Writing Software ${VERSION}` });
   await expect(dialog).toBeVisible();
   for (const width of [900, 1280, 1600]) {
     await page.setViewportSize({ width, height: 800 });
@@ -208,7 +216,7 @@ test("Settings > Updates: What's new opens this version's notes over Settings", 
   await expect(button).toBeVisible();
   const [a, b] = [(await check.boundingBox())!, (await button.boundingBox())!];
   expect(Math.abs(a.y - b.y), "same line as Check for updates").toBeLessThan(2);
-  const notes = page.getByRole("dialog", { name: "What's new in Writing Software 0.5.0" });
+  const notes = page.getByRole("dialog", { name: `What's new in Writing Software ${VERSION}` });
   await button.click();
   await expect(notes).toBeVisible();
   // Drawn on top of Settings, not behind it.

@@ -2,6 +2,10 @@
 
 Note (2026-12-07): the product was renamed Writing Software in 0.5.0. Records below that name an app bundle, a version string or a window title were written before that and describe the app as it was then; the build paths and `CFBundleName` values they quote were the old product name's. Nothing in them was re-measured.
 
+## 0.6.0 (CLAIMED)
+
+Everything in 0.6.0 is CLAIMED: it has Chromium, unit and cargo evidence, and nothing in it has been run or seen in the Mac app by the owner. The Mac-only checks (the PDF viewer in the app's web view, Typst export and its sample in Preview, the print dialog, page view at several zooms with a split list, quote and table, and Word files opened in Microsoft Word) are on the hand-test sheet. The first build after adding the Typst crates takes about an hour on this Mac when other work is running.
+
 ## Final polish, waves 0-4 (2026-12-05 to 2026-12-07, CLAIMED)
 
 Writing Software 0.5.0, renamed from Personal Word. The final gate passed on the Wave 4 tree:
