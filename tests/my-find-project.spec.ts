@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
+import { setPageView } from "./pages-helpers";
 
 // MY57: find across the project from the sidebar search box, then "Replace in project..."
 // (one safety snapshot, one Undo, titles only when "Titles too" is ticked).
@@ -38,6 +39,7 @@ const hits = (page: Page) => page.locator(".find-hits");
 const hit = (page: Page, text: string) => hits(page).locator(".find-hit", { hasText: text });
 const row = (page: Page, title: string) => page.locator('[data-group="manuscript"] .entry-row').filter({ hasText: title });
 const notice = (page: Page) => page.locator(".notice");
+const main = (page: Page, title: string) => row(page, title).locator(".entry-main");
 const replaceRow = (page: Page) => hits(page).getByRole("button", { name: "Replace in project..." });
 
 async function openReplace(page: Page) {
@@ -52,7 +54,7 @@ test("sidebar find lists each section with its count and a snippet; a hit opens 
   await search(page, "cat");
   await expect(hits(page)).toBeVisible();
   await expect(hit(page, "Opening").locator("span").nth(1)).toHaveText("2");
-  await expect(hit(page, "Opening").locator("xpath=..").locator(".find-hit-snippet")).toContainText("cat");
+  await expect(hit(page, "Opening").locator("xpath=..").locator(".find-hit-snippet")).toHaveText("The cat sat. The cat ran.");
   await expect(hit(page, "Cat notes").locator("span").nth(1)).toHaveText("1");
   await hit(page, "Cat notes").click();
   await expect(page.getByRole("textbox", { name: "Find", exact: true })).toHaveValue("cat");
@@ -156,6 +158,111 @@ test("an open section takes the replacement and cannot save the old text back", 
   await row(page, "Cat notes").click();
   await expect(editor).toContainText("A dog again.");
   await expect(editor).not.toContainText("cat");
+});
+
+/** ED-5: "Opening" (two "cat") holds a footnote "The cat sat"; "Cat notes" (one "cat") is the open section. */
+async function seedWithFootnote(page: Page): Promise<Locator> {
+  const editor = await seed(page);
+  // New projects open paged; the footnote text is read from the continuous view's note area.
+  await setPageView(page, false);
+  await row(page, "Opening").click();
+  await expect(editor).toContainText("The cat sat. The cat ran.");
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
+  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await page.getByLabel("Footnote text", { exact: true }).fill("The cat sat");
+  await page.getByRole("button", { name: "Close research", exact: true }).click();
+  await expect(editor.locator("[data-footnote-id]")).toHaveCount(1);
+  await expect(page.locator(".footnote-area")).toContainText("The cat sat");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 10_000 });
+  await row(page, "Cat notes").click();
+  await expect(editor).toContainText("A cat again.");
+  return editor;
+}
+
+test("ED-5: a footnote's text is listed as \"Footnote in <section>\" and its hit opens the section with the marker selected", async ({ page }) => {
+  const editor = await seedWithFootnote(page);
+  await search(page, "cat");
+  const note = hits(page).getByRole("button", { name: "Opening footnote -- 1 match" });
+  await expect(note).toBeVisible();
+  await expect(note).toContainText("Footnote in Opening");
+  await expect(note.locator("xpath=..").locator(".find-hit-snippet")).toHaveText("The cat sat");
+  await note.click();
+  await expect(editor).toContainText("The cat sat. The cat ran.");
+  await expect(editor.locator("[data-footnote-id].ProseMirror-selectednode")).toHaveCount(1);
+});
+
+test("ED-5: Replace in project changes footnote text too, and one Cmd+Z brings it back", async ({ page }) => {
+  const editor = await seedWithFootnote(page);
+  await search(page, "cat");
+  const dialog = await openReplace(page);
+  await dialog.getByLabel("Replace with").fill("dog");
+  await expect(dialog).toContainText("4 matches in the project");
+  await dialog.getByRole("button", { name: "Replace all" }).click();
+  await expect(notice(page)).toContainText("Replaced 4");
+  await search(page, "dog");
+  await hits(page).getByRole("button", { name: "Opening footnote -- 1 match" }).click();
+  await expect(editor).toContainText("The dog sat. The dog ran.");
+  await expect(page.locator(".footnote-area")).toContainText("The dog sat");
+  // A made-up key event (see tests/ed-redo.spec.ts): a real Cmd+Z on a Mac also fires the browser's own undo.
+  await row(page, "Opening").locator(".entry-main").focus();
+  await page.evaluate(() => {
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "z", code: "KeyZ", metaKey: true, bubbles: true, cancelable: true }));
+  });
+  await expect(editor).toContainText("The cat sat. The cat ran.");
+  await expect(page.locator(".footnote-area")).toContainText("The cat sat");
+});
+
+test("ED-6: Replace in project changes the quoted words of a comment, the comment stays attached, and one Cmd+Z puts the old word back", async ({ page }) => {
+  const editor = await createProject(page, "Comment quotes");
+  await editor.fill("The black cat");
+  await editor.focus();
+  await editor.press("End");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Shift+ArrowLeft");
+  await expect.poll(() => editor.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("cat");
+  await page.getByRole("button", { name: "Comment on selection" }).click();
+  await page.getByLabel("Note", { exact: true }).fill("cat is wrong");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 10_000 });
+  const comment = page.locator("article.feature-item").filter({ hasText: "cat is wrong" });
+  const openComments = async () => {
+    if (!(await comment.isVisible())) await page.locator(".group-title").filter({ hasText: /^Comments$/ }).click();
+    await expect(comment).toBeVisible();
+  };
+  await openComments();
+  await expect(comment.locator("blockquote")).toHaveText("cat");
+  await expect(comment.getByRole("button", { name: "Go to passage" })).toBeEnabled();
+
+  await search(page, "cat");
+  const dialog = await openReplace(page);
+  await dialog.getByLabel("Replace with").fill("dog");
+  await expect(dialog).toContainText("2 matches in the project (1 in synopses, fragment origins and comment quotes)");
+  await dialog.getByRole("button", { name: "Replace all" }).click();
+  await expect(notice(page)).toContainText("Replaced 2");
+  // The search hides the sections that no longer match, and the Comments panel stands where the document was:
+  // clear the search and go back to the section to read the text, then to the panel.
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await main(page, "Opening").click();
+  await expect(editor).toContainText("The black dog");
+  await openComments();
+  await expect(comment.locator("blockquote")).toHaveText("dog");
+  await expect(comment).toContainText("cat is wrong");
+  await expect(comment).not.toContainText("Detached from text");
+  await expect(comment.getByRole("button", { name: "Go to passage" })).toBeEnabled();
+
+  // A made-up key event (see tests/ed-redo.spec.ts): a real Cmd+Z on a Mac also fires the browser's own undo.
+  await row(page, "Opening").locator(".entry-main").focus();
+  await page.evaluate(() => {
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "z", code: "KeyZ", metaKey: true, bubbles: true, cancelable: true }));
+  });
+  await openComments();
+  await expect(comment.locator("blockquote")).toHaveText("cat");
+  await expect(comment).not.toContainText("Detached from text");
+  await expect(comment.getByRole("button", { name: "Go to passage" })).toBeEnabled();
+  await main(page, "Opening").click();
+  await expect(editor).toContainText("The black cat");
 });
 
 type Box = { top: number; bottom: number; height: number; scroll: number; client: number };

@@ -1,17 +1,18 @@
 import { useEffect, useState, type RefObject } from "react";
 import type { Editor } from "@tiptap/react";
-import {
-  FOOTNOTE_RESERVE_PADDING,
-  assignPages,
-  computeReserve,
-} from "./footnoteLayout";
 import type { PageLayout } from "./formatting";
-import { offsetWithin, paginate } from "./pagination";
-import type { FootnoteNote } from "./FootnoteArea";
+import { paginate, paginationKey, setNoteHeights } from "./pagination";
+import { offsetWithin } from "./pageMeasure";
 
 export type FootnotePlan = {
-  reserve: number;
+  /** Note space kept at the bottom of each page, by page index (0 for a page without notes). */
+  reserves: number[];
   pages: { page: number; ids: string[] }[];
+  /**
+   * Note placement "end" (card RP-19): where the one block of notes is drawn.
+   * `top` is px from the paper's top, `page` the page it starts on, `height` its height.
+   */
+  end?: { top: number; page: number; height: number };
 };
 
 type Geometry = {
@@ -23,14 +24,26 @@ type Geometry = {
   gap: number;
 };
 
-/** Measures page footnotes without remounting or mutating the Tiptap editor. */
+const RESERVES_ATTRIBUTE = "data-footnote-reserves";
+/** The block's rule (1 px) and the 4 px under it, which the measured rows do not include. */
+const ENDNOTE_RULE = 5;
+/** Gap between the last paragraph and the endnotes. */
+const ENDNOTE_GAP = 24;
+
+/**
+ * Hands the page planner the height of every note and shows the plan it
+ * returns (card RP-15). The planner sizes the note space of each page from the
+ * notes whose references land on it, in one pass: nothing here retries.
+ * The space per page is also written as `data-footnote-reserves="72,0,60"`
+ * on the paper element.
+ */
 export function useFootnoteLayout({
   editor,
   layout,
   geometry,
   documentSettings,
+  placement,
   editingNote,
-  notes,
   notesKey,
   paperRef,
   measureRef,
@@ -39,8 +52,8 @@ export function useFootnoteLayout({
   layout: PageLayout;
   geometry: Geometry;
   documentSettings: unknown;
+  placement: "foot" | "end";
   editingNote: string | null;
-  notes: FootnoteNote[];
   notesKey: string;
   paperRef: RefObject<HTMLDivElement | null>;
   measureRef: RefObject<HTMLDivElement | null>;
@@ -49,100 +62,106 @@ export function useFootnoteLayout({
   const [overlong, setOverlong] = useState(false);
 
   useEffect(() => {
+    const paper = paperRef.current;
     if (!editor || layout.mode !== "pages") {
       setPlan(null);
       setOverlong(false);
+      paper?.removeAttribute(RESERVES_ATTRIBUTE);
       return;
     }
-    const noteIds = new Set(notes.map((note) => note.id));
+    const view = editor.view;
     let active = true;
     let frame = 0;
-    // Each page reserves the same bottom space, sized for the tallest page.
-    // This is an approximation: a short page keeps an empty reserve. Reserving
-    // space reflows text, so references can move; retry a few times until the
-    // page assignment stops changing.
+    let last = new Map<string, number>();
+    let listHeight = 0;
+    let planned = false;
+    const atEnd = placement === "end";
+    // Endnotes: one block after the last paragraph; if it does not fit under it on its page,
+    // the whole block starts on the next page (it never splits between notes).
+    const endBlock = () => {
+      const surface = view.dom as HTMLElement;
+      const height = listHeight + ENDNOTE_RULE;
+      const lastChild = surface.lastElementChild as HTMLElement | null;
+      const bottom = lastChild ? offsetWithin(lastChild, surface) + lastChild.offsetHeight : 0;
+      const pitch = geometry.height + geometry.gap;
+      // The surface's y 0 is page 0's text top, so page p's text spans p * pitch .. p * pitch + contentHeight.
+      let page = Math.max(0, Math.floor(bottom / pitch));
+      let top = (Number.isFinite(bottom) ? bottom : 0) + ENDNOTE_GAP;
+      if (top + height > page * pitch + geometry.contentHeight) {
+        page += 1;
+        top = page * pitch;
+      }
+      return { top: top + geometry.margin, page, height };
+    };
+    // Shows what the planner last decided. Cheap: it only reads the plugin's state.
+    const publish = () => {
+      const paperEl = paperRef.current;
+      if (!active || !paperEl) return;
+      const state = paginationKey.getState(editor.state);
+      const reserves = state?.reserves ?? [];
+      const next: FootnotePlan = {
+        reserves,
+        pages: (state?.pageNotes ?? []).flatMap((ids, page) => (ids.length ? [{ page, ids }] : [])),
+        ...(atEnd && listHeight > 0 ? { end: endBlock() } : {}),
+      };
+      const attribute = reserves.map((reserve) => Math.round(reserve * 100) / 100).join(",");
+      if (paperEl.getAttribute(RESERVES_ATTRIBUTE) !== (attribute || null)) {
+        if (attribute) paperEl.setAttribute(RESERVES_ATTRIBUTE, attribute);
+        else paperEl.removeAttribute(RESERVES_ATTRIBUTE);
+      }
+      setPlan((previous) => (JSON.stringify(previous) === JSON.stringify(next) ? previous : next));
+      setOverlong(!!state?.overlong);
+    };
     const measure = () => {
-      const paper = paperRef.current;
-      if (!active || !paper) return;
-      const surface = editor.view.dom;
-      const cap = geometry.contentHeight / 2;
-      // Start from the reserve already applied: starting from 0 would move
-      // the page spacers twice on every keystroke.
-      const applied = () =>
-        parseFloat(paper.style.getPropertyValue("--footnote-reserve")) || 0;
-      let reserve = applied();
-      let result: FootnotePlan = { reserve: 0, pages: [] };
-      let hasOverlongNote = false;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const changed = Math.abs(applied() - reserve) >= 0.5;
-        paper.style.setProperty("--footnote-reserve", `${reserve}px`);
-        // The page spacers depend on the reserve; place them before reading
-        // where the references fall.
-        if (changed) paginate(editor.view);
-        const surfaceRect = surface.getBoundingClientRect();
-        const scale = surfaceRect.width / geometry.contentWidth || 1;
-        const ids: string[] = [];
-        const tops: number[] = [];
-        surface
-          .querySelectorAll<HTMLElement>("[data-footnote-id]")
-          .forEach((el) => {
-            const id = el.dataset.footnoteId ?? "";
-            if (!noteIds.has(id) || ids.includes(id)) return;
-            ids.push(id);
-            // Unzoomed layout px from the top of the text area.
-            tops.push(offsetWithin(el, surface));
-          });
-        const columns = assignPages(tops, 0, geometry.height, geometry.gap);
-        const byPage = new Map<number, string[]>();
-        ids.forEach((id, i) => {
-          byPage.set(columns[i], [...(byPage.get(columns[i]) ?? []), id]);
-        });
-        const pages = [...byPage]
-          .sort((a, b) => a[0] - b[0])
-          .map(([page, pageIds]) => ({ page, ids: pageIds }));
-        const heights = new Map<string, number>();
-        measureRef.current
-          ?.querySelectorAll<HTMLElement>("[data-note-id]")
-          .forEach((el) => {
-            heights.set(
-              el.dataset.noteId ?? "",
-              el.getBoundingClientRect().height / scale,
-            );
-          });
-        const pageHeights = pages.map((group) =>
-          group.ids.reduce((sum, id) => sum + (heights.get(id) ?? 0), 0),
-        );
-        hasOverlongNote = pageHeights.some(
-          (height) => height + FOOTNOTE_RESERVE_PADDING > cap,
-        );
-        const next = computeReserve(pageHeights, cap);
-        result = { reserve, pages };
-        if (Math.abs(next - reserve) < 0.5) break;
-        reserve = next;
+      if (!active || !paperRef.current) return;
+      const surfaceRect = view.dom.getBoundingClientRect();
+      const scale = surfaceRect.width / geometry.contentWidth || 1;
+      const heights = new Map<string, number>();
+      measureRef.current?.querySelectorAll<HTMLElement>("[data-note-id]").forEach((el) => {
+        heights.set(el.dataset.noteId ?? "", el.getBoundingClientRect().height / scale);
+      });
+      // The plugin plans again by itself after every edit; only a change in the
+      // notes themselves needs another pass.
+      listHeight = atEnd
+        ? (measureRef.current?.querySelector<HTMLElement>(".footnote-list")?.getBoundingClientRect().height ?? 0) / scale
+        : 0;
+      // Endnotes take no room on any page: the planner is given no note heights.
+      const changed =
+        !atEnd &&
+        (heights.size !== last.size ||
+        [...heights].some(([id, height]) => Math.abs(height - (last.get(id) ?? -1)) >= 0.25));
+      if (atEnd && !planned) {
+        // First pass in this mode: plan once without notes (the cleanup below forgot them).
+        planned = true;
+        for (let pass = 0; pass < 3 && paginate(view); pass++);
       }
-      if (Math.abs(applied() - result.reserve) >= 0.5) {
-        paper.style.setProperty("--footnote-reserve", `${result.reserve}px`);
-        paginate(editor.view);
+      if (changed) {
+        last = heights;
+        setNoteHeights(view, heights);
+        // Moving the spacers moves later blocks a pixel or so; the plugin's own
+        // follow-up frames only follow edits, so settle here (as they do: twice).
+        for (let pass = 0; pass < 3 && paginate(view); pass++);
       }
-      setPlan((previous) =>
-        JSON.stringify(previous) === JSON.stringify(result) ? previous : result,
-      );
-      setOverlong(hasOverlongNote);
+      publish();
     };
     const run = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(measure);
     };
     const observer = new ResizeObserver(run);
-    observer.observe(editor.view.dom);
+    observer.observe(view.dom);
     editor.on("update", run);
+    // The plugin's own passes (after an edit or a resize) change the plan too.
+    editor.on("transaction", publish);
     document.fonts.ready.then(run);
     run();
     return () => {
       active = false;
       observer.disconnect();
       editor.off("update", run);
+      editor.off("transaction", publish);
       cancelAnimationFrame(frame);
+      setNoteHeights(view, null);
     };
   }, [
     editor,
@@ -155,6 +174,7 @@ export function useFootnoteLayout({
     layout.margins?.left,
     layout.zoom,
     documentSettings,
+    placement,
     editingNote,
     notesKey,
   ]);

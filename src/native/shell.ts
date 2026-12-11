@@ -5,7 +5,8 @@ import { desktop } from "../storage";
 export type PreviewOpened =
   | { kind: "external"; target: string }
   | { kind: "reveal"; target: string }
-  | { kind: "preview"; name: string; size: number };
+  | { kind: "preview"; name: string; size: number }
+  | { kind: "print"; name: string; size: number };
 export const previewOpened: PreviewOpened[] = [];
 
 /** Opens a web link in the default browser. https only. */
@@ -28,4 +29,18 @@ export async function openInPreview(bytes: Uint8Array, name: string): Promise<vo
     return;
   }
   previewOpened.push({ kind: "preview", name, size: bytes.byteLength });
+}
+/**
+ * Prints a PDF through the Mac's own Print panel. "preview" means the panel could not be used and
+ * the PDF was opened in Preview instead; "cancelled" means the panel was closed without printing.
+ */
+export async function printPdf(
+  bytes: Uint8Array,
+  name: string,
+): Promise<"printed" | "cancelled" | "preview"> {
+  if (desktop) {
+    return invoke("print_pdf", { bytes: Array.from(bytes), name });
+  }
+  previewOpened.push({ kind: "print", name, size: bytes.byteLength });
+  return "preview";
 }

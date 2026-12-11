@@ -1,9 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-
-const pdfBytes = Buffer.from(
-  "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n",
-  "ascii",
-);
+import { textPdf } from "../src/research/pdf/testPdfs";
 
 async function create(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
@@ -27,6 +23,7 @@ async function addSource(page: Page, title: string) {
 
 test("a source PDF opens beside its section and survives reload", async ({ page }) => {
   const externalRequests: string[] = [];
+  const pdfBytes = Buffer.from(await textPdf([["Source PDF page one"]]));
   await page.goto("/");
   const appOrigin = new URL(page.url()).origin;
   page.on("request", (request) => {
@@ -52,31 +49,25 @@ test("a source PDF opens beside its section and survives reload", async ({ page 
     .filter({ hasText: /^source\.pdf$/ });
   await expect(sidebarPdf).toBeVisible();
   await source.getByRole("button", { name: "Open beside" }).click();
-  const frame = page.locator('iframe[title="PDF: source.pdf"]');
-  await expect(frame).toBeVisible();
-  let blobUrl = await frame.getAttribute("src");
-  expect(blobUrl).toMatch(/^blob:/);
-  let byteLength = await page.evaluate(async (url) =>
-    (await (await fetch(url)).arrayBuffer()).byteLength, blobUrl,
-  );
-  expect(byteLength).toBe(pdfBytes.length);
+  // PV-4: the pane is the viewer (a scroll region with page boxes), not the browser's PDF frame.
+  const viewer = page.locator('[role="region"][aria-label="PDF: source.pdf"]');
+  await expect(viewer).toBeVisible();
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await expect(viewer.locator(".pdf-page")).toHaveCount(1);
   await expect(page.locator('.split-pane[data-side="left"]')).toHaveAttribute("data-focused", "");
 
   await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
   await page.reload();
   await page.locator(".project-row").filter({ hasText: "PDF source" }).locator("button").first().click();
-  await expect(page.locator('iframe[title="PDF: source.pdf"]')).toBeVisible();
-  blobUrl = await page.locator('iframe[title="PDF: source.pdf"]').getAttribute("src");
-  expect(blobUrl).toMatch(/^blob:/);
-  byteLength = await page.evaluate(async (url) =>
-    (await (await fetch(url)).arrayBuffer()).byteLength, blobUrl,
-  );
-  expect(byteLength).toBe(pdfBytes.length);
+  await expect(viewer).toBeVisible();
+  await expect(viewer.locator(".pdf-page")).toHaveCount(1);
 
   await page.getByRole("button", { name: "Close right pane" }).click();
+  await expect(viewer).toHaveCount(0);
   await sidebarPdf.click();
-  await expect(page.locator('iframe[title="PDF: source.pdf"]')).toBeVisible();
+  await expect(viewer).toBeVisible();
   await page.getByRole("button", { name: "Close right pane" }).click();
+  await expect(viewer).toHaveCount(0);
   await openResearch(page);
   await source.locator(".source-toggle").click();
   await source.locator("details.source-more").evaluate((el) => { (el as HTMLDetailsElement).open = true; });

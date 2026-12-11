@@ -12,6 +12,8 @@ export type WritingTemplate = {
   custom?: boolean;
   /** Hidden from the create menu and the Settings picker; still openable by id. */
   hidden?: boolean;
+  /** The citation style a project made from this template starts in; absent means Chicago. */
+  citationStyle?: "apa";
 };
 const doc = (text = ""): JSONContent => ({
   type: "doc",
@@ -23,6 +25,23 @@ const doc = (text = ""): JSONContent => ({
   ],
 });
 const section = (title: string, text = "") => ({ title, content: doc(text) });
+/** The APA student title page: the title in bold, a blank line, then the lines a student fills in, all centred. */
+const apaTitlePage = (): JSONContent => {
+  const centred = { textAlign: "center", firstLineIndent: "0" };
+  const line = (text: string) => ({ type: "paragraph", attrs: centred, content: [{ type: "text", text }] });
+  return {
+    type: "doc",
+    content: [
+      {
+        type: "paragraph",
+        attrs: { ...centred, spaceBefore: "72pt" },
+        content: [{ type: "text", text: "Title of the paper", marks: [{ type: "bold" }] }],
+      },
+      { type: "paragraph", attrs: centred },
+      ...["Your name", "Department, School", "Course number: Course name", "Instructor name", "Due date"].map(line),
+    ],
+  };
+};
 export const writingTemplates: WritingTemplate[] = [
   {
     id: "blank",
@@ -60,6 +79,21 @@ export const writingTemplates: WritingTemplate[] = [
       section("Conclusion"),
     ],
     settings: { ...defaultDocumentSettings },
+  },
+  {
+    id: "apa",
+    name: "APA 7 student paper",
+    description:
+      "12 pt serif, double spacing, one-inch margins, page number top right, in-text citations and References. Instructor requirements take precedence.",
+    sections: [
+      { title: "Title page", content: apaTitlePage() },
+      section("Introduction"),
+      section("Method"),
+      section("Results"),
+      section("Discussion"),
+    ],
+    settings: { ...defaultDocumentSettings, pageNumberPosition: "top-right" },
+    citationStyle: "apa",
   },
   {
     id: "screenplay",

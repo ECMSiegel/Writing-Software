@@ -28,7 +28,9 @@ function ReplaceInProject({ ctx }: { ctx: AppContext }) {
 
   if (!open || !ctx.project) return null;
   const opts = { caseSensitive, wholeWord, titles };
-  const preview = query ? replaceInProject(ctx.project, query, replacement, opts).replaced : 0;
+  const counted = query ? replaceInProject(ctx.project, query, replacement, opts) : null;
+  const preview = counted?.replaced ?? 0;
+  const hidden = counted?.hidden ?? 0;
 
   const replace = async () => {
     const found = latest.current;
@@ -54,7 +56,7 @@ function ReplaceInProject({ ctx }: { ctx: AppContext }) {
         <label className="cluster gap-2"><input type="checkbox" checked={caseSensitive} onChange={(e) => setCaseSensitive(e.target.checked)} /> Match case</label>
         <label className="cluster gap-2"><input type="checkbox" checked={wholeWord} onChange={(e) => setWholeWord(e.target.checked)} /> Whole word</label>
         <label className="cluster gap-2"><input type="checkbox" checked={titles} onChange={(e) => setTitles(e.target.checked)} /> Titles too</label>
-        <p>{query ? `${preview} ${preview === 1 ? "match" : "matches"} in the project` : "Type what to find."}</p>
+        <p>{query ? `${preview} ${preview === 1 ? "match" : "matches"} in the project${hidden > 0 ? ` (${hidden} in synopses, fragment origins and comment quotes)` : ""}` : "Type what to find."}</p>
       </div>
       <div className="dialog-actions">
         <button type="button" className="settings-button" onClick={() => setOpen(false)}>Cancel</button>

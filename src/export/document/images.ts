@@ -38,6 +38,7 @@ export function createImageBlock(
     const caption = node.attrs?.caption;
     const hasCaption = typeof caption === "string" && caption.trim() !== "";
     const scale = Math.min(1, maxWidth / w, (hasCaption ? Math.max(1, textHeight - captionRoom) : textHeight) / h);
+    const href = node.attrs?.href;
     const image: Block = {
       kind: "image",
       runs: [],
@@ -49,12 +50,13 @@ export function createImageBlock(
         width: w * scale,
         height: h * scale,
         alt: String(node.attrs?.alt ?? ""),
+        ...(typeof href === "string" && /^(https?|mailto):/i.test(href) ? { href } : {}),
       },
     };
     return hasCaption
       ? [
           image,
-          { kind: "paragraph", align: "center", firstLineIndent: 0, runs: [{ text: caption, fontSize: bodySize - 1 }] },
+          { kind: "paragraph", style: "caption", align: "center", firstLineIndent: 0, runs: [{ text: caption, fontSize: bodySize - 1 }] },
         ]
       : [image];
   };

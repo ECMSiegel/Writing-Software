@@ -4,7 +4,7 @@ import type { Project } from "../model";
 import type { ProjectSummary } from "../derived/projectIndex";
 import type { FootnoteNote } from "../editor/FootnoteArea";
 import { bibliographyItems, type BibliographyItem } from "../research/bibliography";
-import { footnoteParts, footnoteText } from "../research/citations";
+import { footnoteParts } from "../research/citations";
 import type { PeekNote } from "../research/NotePeek.tsx";
 import { resolveCitationContext, type CitationContext, type SectionReferences } from "../research/noteForms";
 
@@ -90,7 +90,7 @@ export function useCitations({ project, projectSummary, destination, mode, edito
       id: n.id,
       number: footnoteNumbers[n.id],
       text: n.text,
-      citation: footnoteText(n, project!.research!, citationContext[n.id]?.form, citationContext[n.id]?.locator),
+      citation: footnoteParts(n, project!.research!, citationContext[n.id]?.form, citationContext[n.id]?.locator),
       editable: true,
       sourced: !!n.sourceId,
     }));

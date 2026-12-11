@@ -1,35 +1,98 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { storage } from "../storage";
-import type { Source } from "./types";
+import { CaptureQuote } from "./CaptureQuote";
+import { PdfViewer } from "./pdf/PdfViewer";
+import { highlightsFor } from "./pdf/highlights";
+import type { ResearchData, ResearchNote, Source } from "./types";
 
-export function PdfPane({ projectId, source }: { projectId: string; source: Source }) {
+/** The last fallback: the browser's own PDF frame, used when the PDF reader cannot start or cannot open the file. */
+function PdfFrame({ bytes, name }: { bytes: Uint8Array; name: string }) {
   const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const copy = new ArrayBuffer(bytes.byteLength);
+    new Uint8Array(copy).set(bytes);
+    const objectUrl = URL.createObjectURL(new Blob([copy], { type: "application/pdf" }));
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [bytes]);
+  return (
+    <div className="pdf-viewer" data-pdf-worker-mode="none">
+      <p className="pdf-pane-loading">Text tools need the PDF reader, which did not start here.</p>
+      {url ? <iframe className="pdf-pane-frame" title={`PDF: ${name}`} src={url} /> : null}
+    </div>
+  );
+}
+
+export function PdfPane({
+  projectId,
+  source,
+  research,
+  onResearchChange,
+  onInsertQuote,
+}: {
+  projectId: string;
+  source: Source;
+  research?: ResearchData;
+  onResearchChange?: (update: (research: ResearchData) => ResearchData) => void;
+  onInsertQuote?: (note: ResearchNote) => void;
+}) {
+  const [bytes, setBytes] = useState<Uint8Array | null>(null);
   const [missing, setMissing] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+  const [capture, setCapture] = useState<{ text: string; locator: string } | null>(null);
+  // The same array while the stored highlights are the same ones, so the viewer's page boxes are not redrawn for nothing.
+  const highlights = useMemo(() => highlightsFor(research, source.pdf?.assetId ?? ""), [research?.highlights, source.pdf?.assetId]);
 
   useEffect(() => {
     let disposed = false;
-    let objectUrl: string | null = null;
-    setUrl(null);
+    setBytes(null);
     setMissing(false);
+    setUnavailable(false);
     if (!source.pdf) {
       setMissing(true);
       return;
     }
     void storage.readPdf(projectId, source.pdf.assetId).then((pdf) => {
-      if (disposed) return;
-      const bytes = new ArrayBuffer(pdf.bytes.byteLength);
-      new Uint8Array(bytes).set(pdf.bytes);
-      objectUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-      setUrl(objectUrl);
+      if (!disposed) setBytes(pdf.bytes);
     }).catch(() => {
       if (!disposed) setMissing(true);
     });
     return () => {
       disposed = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [projectId, source.pdf?.assetId]);
 
-  if (missing) return <p role="alert">This PDF is not stored in this project.</p>;
-  return url ? <iframe className="pdf-pane-frame" title={`PDF: ${source.pdf?.name ?? "source"}`} src={url} /> : <p className="pdf-pane-loading">Loading PDF…</p>;
+  if (missing || !source.pdf) return <p role="alert">This PDF is not stored in this project.</p>;
+  if (!bytes) return <p className="pdf-pane-loading">Loading PDF…</p>;
+  if (unavailable) return <PdfFrame bytes={bytes} name={source.pdf.name} />;
+  return (
+    <>
+    <PdfViewer
+      projectId={projectId}
+      assetId={source.pdf.assetId}
+      name={source.pdf.name}
+      holderId={source.id}
+      bytes={bytes}
+      highlights={highlights}
+      onHighlightsChange={(next) => onResearchChange?.((r) => ({ ...r, highlights: next(r.highlights ?? []) }))}
+      onUnavailable={() => setUnavailable(true)}
+      onCapture={setCapture}
+    />
+    {capture ? (
+      <CaptureQuote
+        sources={research?.sources ?? []}
+        initialSourceId={research?.sources.some((s) => s.id === source.id) ? source.id : undefined}
+        initialText={capture.text}
+        initialLocator={capture.locator}
+        onCancel={() => setCapture(null)}
+        onSave={(quote, insert) => {
+          const note: ResearchNote = { id: crypto.randomUUID(), kind: "quote", text: quote.text, sourceId: quote.sourceId, locator: quote.locator };
+          onResearchChange?.((r) => ({ ...r, notes: [...r.notes, note] }));
+          if (insert) onInsertQuote?.(note);
+          setCapture(null);
+        }}
+      />
+    ) : null}
+    </>
+  );
 }

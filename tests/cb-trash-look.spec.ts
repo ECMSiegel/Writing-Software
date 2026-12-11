@@ -52,3 +52,15 @@ for (const width of [900, 1280]) {
     }
   });
 }
+
+test("Recently deleted: the question's buttons sit in a group named for the project, and the visible text is unchanged", async ({ page }) => {
+  const dialog = await openTrashWithLongTitle(page, 1280);
+  const row = dialog.locator(".trash-item:not(.trash-head)").first();
+  await dialog.getByRole("button", { name: "Delete now", exact: true }).first().click();
+  await expect(row.locator(".trash-item-title")).toHaveText("Send to the Mac's Trash?");
+  const group = row.getByRole("group");
+  await expect(group).toHaveAccessibleName(`Send to the Mac's Trash? ${LONG_TITLE}`);
+  for (const name of ["Cancel", "Delete"]) {
+    await expect(group.getByRole("button", { name, exact: true })).toBeVisible();
+  }
+});

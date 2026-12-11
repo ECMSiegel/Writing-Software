@@ -104,6 +104,11 @@ export function placePopover(input: {
   };
 }
 
+/** The height the flip decision uses: a menu the stylesheet caps never grows past its cap. */
+export function cappedHeight(natural: number, cssMaxHeight: number): number {
+  return Number.isFinite(cssMaxHeight) ? Math.min(natural, cssMaxHeight) : natural;
+}
+
 /**
  * The nearest ancestor of the popup that actually scrolls (overflow auto or
  * scroll on either axis). Hidden, clipped and visible ancestors are not
@@ -193,10 +198,11 @@ export function Popover({
       popup.style.maxWidth = "";
       popup.style.maxHeight = "";
       popup.removeAttribute("data-bounded");
+      const cssMaxHeight = parseFloat(getComputedStyle(popup).maxHeight);
       const natural = placePopover({
         trigger: t,
         popupWidth: popup.getBoundingClientRect().width,
-        popupHeight: popup.scrollHeight + popup.offsetHeight - popup.clientHeight,
+        popupHeight: cappedHeight(popup.scrollHeight + popup.offsetHeight - popup.clientHeight, cssMaxHeight),
         viewport,
         boundary: box,
         align,
@@ -213,7 +219,7 @@ export function Popover({
       const out = placePopover({
         trigger: t,
         popupWidth: popup.getBoundingClientRect().width,
-        popupHeight: popup.scrollHeight + popup.offsetHeight - popup.clientHeight,
+        popupHeight: cappedHeight(popup.scrollHeight + popup.offsetHeight - popup.clientHeight, cssMaxHeight),
         viewport,
         boundary: box,
         align,
@@ -222,7 +228,6 @@ export function Popover({
       const style = getComputedStyle(popup);
       if (style.overflowY !== "visible") {
         // Only ever shorten the menu: keep the stylesheet's own cap (320 px for a Dropdown).
-        const cssMaxHeight = parseFloat(style.maxHeight);
         popup.style.maxHeight = `${Math.min(out.maxHeight, Number.isFinite(cssMaxHeight) ? cssMaxHeight : Infinity)}px`;
       }
       up.current = out.up;

@@ -1,0 +1,221 @@
+{
+ "version": 1,
+ "meta": {
+  "title": "Base document"
+ },
+ "settings": {
+  "paper": {
+   "width": 612,
+   "height": 792
+  },
+  "margins": {
+   "top": 72,
+   "right": 72,
+   "bottom": 72,
+   "left": 72
+  },
+  "fontSize": 12,
+  "lineSpacing": 1,
+  "hyphenate": false,
+  "font": {
+   "body": "Times New Roman",
+   "mono": "Courier New"
+  },
+  "numbers": {
+   "show": false,
+   "position": "bottom-center",
+   "headerText": "",
+   "footerText": "",
+   "style": "n",
+   "firstDifferent": false
+  },
+  "endnotes": false
+ },
+ "layout": {
+  "id": "default",
+  "titlePageFirst": false,
+  "bibliographyTitle": "Bibliography"
+ },
+ "blocks": [
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "First paragraph of the base document. "
+    },
+    {
+     "text": "It has bold",
+     "bold": true
+    },
+    {
+     "text": " and "
+    },
+    {
+     "text": "italic",
+     "italic": true
+    },
+    {
+     "text": " words and then runs on for a while so that the paragraph wraps onto several lines of the page."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "Second paragraph, with a tab"
+    },
+    {
+     "tab": true
+    },
+    {
+     "text": "gap and a line"
+    },
+    {
+     "br": true
+    },
+    {
+     "text": "break inside it."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 36,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "The quick brown fox jumps over the lazy dog while the five boxing wizards jump quickly and the sphinx of black quartz judges my vow. The quick brown fox jumps over the lazy dog while the five boxing wizards jump quickly and the sphinx of black quartz judges my vow. The quick brown fox jumps over the lazy dog while the five boxing wizards jump quickly and the sphinx of black quartz judges my vow."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1.5,
+   "align": "justify"
+  },
+  {
+   "kind": "paragraph",
+   "runs": [],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "A centred line"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 12,
+   "spaceAfter": 12,
+   "lineSpacing": 1,
+   "align": "center"
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "Marks: "
+    },
+    {
+     "text": "underline",
+     "underline": true
+    },
+    {
+     "text": ", "
+    },
+    {
+     "text": "strike",
+     "strike": true
+    },
+    {
+     "text": ", "
+    },
+    {
+     "text": "highlight",
+     "highlight": "#FFFF00"
+    },
+    {
+     "text": ", "
+    },
+    {
+     "text": "colour",
+     "color": "#CC0000"
+    },
+    {
+     "text": ", "
+    },
+    {
+     "text": "big",
+     "size": 18
+    },
+    {
+     "text": " and x"
+    },
+    {
+     "text": "2",
+     "sup": true
+    },
+    {
+     "text": "."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "A block quote, indented on both sides, single spaced."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 36,
+   "indentRight": 36,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  }
+ ],
+ "notes": [],
+ "bibliography": null
+}

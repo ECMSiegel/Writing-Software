@@ -8,23 +8,29 @@ export type LayoutTraits = {
   titlePageUnnumbered: boolean;
   /** The bibliography list is shown even when the project has no sources. */
   listAlwaysShown: boolean;
-  /** Heading look (arrives with AP-8); absent means "plain". */
+  /** Heading look; absent means "plain". Set by the APA style. */
   headingLook?: "plain" | "apa";
-  /** Block quote look (arrives with AP-8); absent means "single". */
+  /** Block quote look; absent means "single". Set by the APA style. */
   blockQuote?: "single" | "body";
 };
 
 const CHICAGO: LayoutTraits = { titlePage: true, titlePageUnnumbered: true, listAlwaysShown: true };
 const OTHER: LayoutTraits = { titlePage: false, titlePageUnnumbered: false, listAlwaysShown: false };
+/** The APA student-paper template: a title page like Chicago's, but APA numbers it page 1. */
+const APA_TEMPLATE: LayoutTraits = { ...CHICAGO, titlePageUnnumbered: false };
 
 export function layoutTraits(templateId: string | undefined): LayoutTraits {
-  return { ...(templateId === "chicago" ? CHICAGO : OTHER) };
+  return { ...(templateId === "chicago" ? CHICAGO : templateId === "apa" ? APA_TEMPLATE : OTHER) };
 }
 
 /**
- * The traits of a project's layout (the APA look is laid over this by card AP-8).
- * `research` is typed loosely on purpose: `ResearchData` has no `citationStyle` until card AP-1, and TypeScript refuses a type with no field in common.
+ * The traits of a project's layout: the template's, with the APA look laid over them when the project's
+ * citation style is APA. The style forces only the numbered title page, the always-shown References list,
+ * the heading looks and the block-quote look; whether there is a title page at all stays the template's.
+ * (The style is read here by its value, not through `citationStyleOf`, so this file imports nothing.)
  */
-export function projectLayout(project: { templateId?: string; research?: object }): LayoutTraits {
-  return layoutTraits(project.templateId);
+export function projectLayout(project: { templateId?: string; research?: { citationStyle?: string } }): LayoutTraits {
+  const traits = layoutTraits(project.templateId);
+  if (project.research?.citationStyle !== "apa") return traits;
+  return { ...traits, titlePageUnnumbered: false, listAlwaysShown: true, headingLook: "apa", blockQuote: "body" };
 }

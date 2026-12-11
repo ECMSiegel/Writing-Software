@@ -225,7 +225,14 @@ test.describe("lists across a page break", () => {
     const around = await aroundFirstBreak(page);
     const endAbove = (await textStart(page, around.above)) + around.above.length;
     const startBelow = await textStart(page, around.below);
+    // RP-17c (as RP-17b): the editor takes focus first and the settle below outlasts ProseMirror's 20 ms post-focus
+    // timer, which puts the DOM selection back to the editor's own when they differ. Without this the Right Arrow
+    // pressed one frame after `selectRange` focused the editor could have its native caret move undone (lost key).
+    await editorOf(page).evaluate((el: any) => el.editor.commands.focus());
+    await expect.poll(() => editorOf(page).evaluate((el: any) => el.editor.view.hasFocus() as boolean)).toBe(true);
+    await settle(page);
     await selectRange(page, endAbove);
+    expect(await editorOf(page).evaluate((el: any) => el.editor.view.hasFocus() as boolean), "the editor kept focus").toBe(true);
     await page.keyboard.press("ArrowRight");
     const head = () => editorOf(page).evaluate((el: any) => el.editor.state.selection.head as number);
     // The paragraph and list item close and open between the two texts: the caret lands on the first

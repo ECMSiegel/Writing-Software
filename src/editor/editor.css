@@ -657,7 +657,7 @@
 }
 /* Inside the sheet's text boxes the text tokens are the sheet's own, so every rule that reads
    --text or --muted there (quotes, links, rules, placeholder) follows the page colour. */
-.is-paged .editor-paper :is(.writing-surface, .footnote-area, .page-footnotes) {
+.is-paged .editor-paper :is(.writing-surface, .footnote-area, .page-footnotes, .page-endnotes) {
   --text: var(--page-text);
   --muted: var(--page-muted);
 }
@@ -724,6 +724,7 @@
   }
   .footnote-area,
   .page-footnotes,
+  .page-endnotes,
   .footnote-measure {
     display: none !important;
   }
@@ -766,7 +767,8 @@
   margin-top: 32px;
   color: var(--text);
 }
-.page-footnotes {
+.page-footnotes,
+.page-endnotes {
   position: absolute;
   box-sizing: border-box;
   color: var(--text);
@@ -781,6 +783,7 @@
 }
 .footnote-area,
 .page-footnotes,
+.page-endnotes,
 .footnote-measure {
   font-family: var(--document-font, var(--ui-font, Futura, system-ui, sans-serif));
 }

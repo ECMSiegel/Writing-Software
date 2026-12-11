@@ -2,11 +2,14 @@
 // pagination.ts, whose `build` became `buildSpacers`). A boundary becomes one
 // of three element shapes: a `div` between blocks, a `span[data-inline]` inside
 // a paragraph, or (when it has `row`) a `tr > td[colspan]` between table rows.
-// The row shape is not used yet. A spacer inside a block quote carries covers
-// (card RP-6) that hide the quote's bar over the page gap and its margins.
+// A spacer inside a block quote carries covers (card RP-6) that hide the quote's
+// bar over the page gap and its margins. A boundary with `repeat` (card RP-11) is
+// followed by one more widget per header row of its table: a `tr.page-repeat`
+// copy of that row, drawn for the eye only (not in the document, not selectable).
 import type { EditorState } from "@tiptap/pm/state";
-import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { Boundary } from "./pagination";
+import { headerRowCount } from "./pageUnitsTable";
 
 /** The quotes whose bar crosses the spacer: one per `blockquote` around `pos`, outermost first. */
 function quoteCount(doc: EditorState["doc"], pos: number) {
@@ -37,11 +40,81 @@ function barCovers(bar: { left: number; width: number }, split: number) {
   ];
 }
 
+/** A small hash of the text, so a key changes when the header's words do. */
+function hashOf(text: string) {
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = (h * 33 + text.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
+/** Puts a copy of `source`'s cells in `row`, without anything that would make the copy editable or findable. */
+function copyCells(source: HTMLElement, row: HTMLElement) {
+  const cells = Array.from(source.childNodes, (node) => node.cloneNode(true) as HTMLElement);
+  for (const cell of cells) {
+    if (!cell.querySelectorAll) continue;
+    for (const el of [cell, ...Array.from(cell.querySelectorAll<HTMLElement>("*"))]) {
+      for (const name of ["id", "contenteditable", "tabindex", "data-footnote-id"]) el.removeAttribute(name);
+      el.classList.remove("selectedCell", "ProseMirror-selectednode", "ProseMirror-separator");
+    }
+  }
+  row.replaceChildren(...cells);
+}
+
+const watchers = new WeakMap<Node, MutationObserver>();
+
+/**
+ * The copy of header row `which` of the table the spacer at `getPos()` sits in. Filled from the real row when it is
+ * drawn and again whenever that row changes (typing in the header redraws the copy at once).
+ */
+function headerCopy(view: EditorView, getPos: () => number | undefined, which: number) {
+  const row = document.createElement("tr");
+  row.className = "page-repeat";
+  row.dataset.measureHide = "true";
+  row.contentEditable = "false";
+  row.setAttribute("aria-hidden", "true");
+  // The copy is a picture: a click goes to the table behind it, which finds the nearest real cell.
+  row.style.pointerEvents = "none";
+  row.style.userSelect = "none";
+  const sourceOf = () => {
+    const at = getPos();
+    if (at === undefined) return null;
+    const $at = view.state.doc.resolve(at);
+    if ($at.parent.type.name !== "table") return null;
+    let pos = $at.start();
+    for (let i = 0; i < which; i++) pos += $at.parent.child(i).nodeSize;
+    const dom = view.nodeDOM(pos);
+    return dom instanceof HTMLElement && dom.tagName === "TR" ? dom : null;
+  };
+  let watched: HTMLElement | null = null;
+  const fill = () => {
+    const source = sourceOf();
+    if (!source) return false;
+    copyCells(source, row);
+    if (source !== watched) {
+      watchers.get(row)?.disconnect();
+      const watcher = new MutationObserver(fill);
+      watcher.observe(source, { childList: true, subtree: true, characterData: true, attributes: true });
+      watchers.set(row, watcher);
+      watched = source;
+    }
+    return true;
+  };
+  // The widget is built while the view is still updating, when the real row may not exist yet.
+  if (!fill()) {
+    let tries = 0;
+    const later = () => {
+      if (!fill() && ++tries < 3) requestAnimationFrame(later);
+    };
+    requestAnimationFrame(later);
+  }
+  return row;
+}
+
 export function buildSpacers(doc: EditorState["doc"], boundaries: Boundary[]) {
   if (!boundaries.length) return DecorationSet.empty;
   return DecorationSet.create(
     doc,
-    boundaries.map((b, index) =>
+    boundaries.flatMap((b, index) => [
       Decoration.widget(
         b.pos,
         () => {
@@ -82,6 +155,26 @@ export function buildSpacers(doc: EditorState["doc"], boundaries: Boundary[]) {
           ignoreSelection: true,
         },
       ),
-    ),
+      ...repeatCopies(doc, b, index),
+    ]),
+  );
+}
+
+/** One `tr.page-repeat` widget per header row of the table `b.repeat` points into, right after the boundary's spacer. */
+function repeatCopies(doc: EditorState["doc"], b: Boundary, index: number) {
+  if (!b.repeat) return [];
+  const table = doc.resolve(b.repeat.pos).parent;
+  if (table.type.name !== "table") return [];
+  const count = headerRowCount(table);
+  return Array.from({ length: count }, (_, which) =>
+    Decoration.widget(b.pos, (view, getPos) => headerCopy(view, getPos, which), {
+      side: -1,
+      key: `page-repeat-${index}-${which}-${Math.round(b.repeat!.height)}-${hashOf(table.child(which).textContent)}`,
+      ignoreSelection: true,
+      destroy: (node) => {
+        watchers.get(node)?.disconnect();
+        watchers.delete(node);
+      },
+    }),
   );
 }

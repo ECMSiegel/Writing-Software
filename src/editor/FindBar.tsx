@@ -49,6 +49,9 @@ export function FindBar({ editor }: { editor: Editor }) {
       const target = event.target as Element | null;
       if (dialogOwns(target)) return;
       if (target?.closest?.('[role="dialog"], [role="menu"], [role="listbox"], .find-bar, .ProseMirror, input, textarea, select')) return;
+      // An unpinned sidebar's own Escape hides it: one press, one thing. The next Escape (focus then
+      // sits on its edge button, outside .sidebar) closes the bar.
+      if (target?.closest?.(".sidebar-shell.is-overlay .sidebar")) return;
       closeOn(event);
     };
     document.addEventListener("keydown", onCapture, true);

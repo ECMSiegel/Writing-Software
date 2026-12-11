@@ -6,7 +6,8 @@ import { PagedSheet } from "../components/PagedSheet";
 import { Dropdown } from "../components/Dropdown";
 import { defaultPageLayout } from "../editor/formatting";
 import type { ReaderPrefs } from "../settings/defs/reader";
-import { footnoteText } from "../research/citations";
+import { footnoteParts } from "../research/citations";
+import { Cite } from "../research/Cite";
 import { NotePeekHost, type PeekNote } from "../research/NotePeek.tsx";
 import type { BibliographyItem } from "../research/bibliography";
 import type { CitationContext } from "../research/noteForms";
@@ -187,7 +188,7 @@ export function ReadView({
                   <p key={id}>
                     <sup>{number}</sup>{" "}
                     {note
-                      ? footnoteText(note, project.research!, citationContext[note.id]?.form, citationContext[note.id]?.locator)
+                      ? <Cite parts={footnoteParts(note, project.research!, citationContext[note.id]?.form, citationContext[note.id]?.locator)} />
                       : "Missing note"}
                   </p>
                 );
@@ -289,7 +290,7 @@ export function ReadView({
               <p key={id}>
                 <sup>{number}</sup>{" "}
                 {note
-                  ? footnoteText(note, project.research!, citationContext[note.id]?.form, citationContext[note.id]?.locator)
+                  ? <Cite parts={footnoteParts(note, project.research!, citationContext[note.id]?.form, citationContext[note.id]?.locator)} />
                   : "Missing note"}
               </p>
             );

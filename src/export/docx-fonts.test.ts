@@ -134,7 +134,42 @@ describe("Word export embeds applied fonts", () => {
       }),
     );
     expect(asked.sort()).toEqual(["Test Face:false:false", "Test Face:true:false"]);
+    expect(out.files).toHaveLength(2);
+  });
+
+  it("embeds the regular, bold, italic and bold italic faces of one family (WD-11)", async () => {
+    const p = project([{ text: "a", fontFamily: "Test Face" }]);
+    const blocks = (p.entries[0].content as { content: { content: unknown[] }[] }).content[0].content;
+    const mark = (text: string, extra: object[]) => ({
+      type: "text",
+      text,
+      marks: [{ type: "textFormat", attrs: { fontFamily: "Test Face" } }, ...extra],
+    });
+    blocks.push(
+      mark("b", [{ type: "bold" }]),
+      mark("c", [{ type: "italic" }]),
+      mark("d", [{ type: "bold" }, { type: "italic" }]),
+    );
+    const out = await parts(
+      p,
+      source(async (_f, bold, italic) => ({
+        ...face(),
+        bytes: new Uint8Array([0x00, 0x01, 0x00, 0x00, bold ? 1 : 0, italic ? 1 : 0]),
+      })),
+    );
+    expect(out.files).toHaveLength(4);
+    for (const tag of ["embedRegular", "embedBold", "embedItalic", "embedBoldItalic"])
+      expect(out.table).toContain(`w:${tag} `);
+  });
+
+  it("does not embed a bold face the source only approximated with another style (WD-11)", async () => {
+    const p = project([
+      { text: "a", fontFamily: "Test Face" },
+      { text: "b", fontFamily: "Test Face", bold: true },
+    ]);
+    const out = await parts(p, source(async () => ({ ...face(), exact: false })));
     expect(out.files).toHaveLength(1);
+    expect(out.table).not.toContain("embedBold");
   });
 
   // T270 review finding 1: only TrueType is embedded. An OTTO (CFF) face is

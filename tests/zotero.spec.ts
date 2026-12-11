@@ -87,3 +87,45 @@ test("Zotero local refresh explains the required desktop setting", async ({ page
   const size = await page.locator(".zotero-status").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   expect(size).toBeGreaterThanOrEqual(12);
 });
+
+test("Zotero panel: both refresh buttons, desktop-only text for each, and the removed-item tag", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  await page.route("http://127.0.0.1:23119/**", (route) => route.abort());
+  await start(page, "Zotero refresh buttons");
+  const status = page.locator(".zotero-status");
+  await expect(status).toHaveText("Zotero refresh: disabled");
+  await page.getByRole("button", { name: "Connect local Zotero" }).click();
+  await expect(page.getByRole("button", { name: "Refresh from Zotero", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Refresh everything", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Refresh everything", exact: true }).click();
+  await expect(status).toHaveText("Zotero refresh works in the desktop app only.");
+  await page.getByRole("button", { name: "Refresh from Zotero", exact: true }).click();
+  await expect(status).toHaveText("Zotero refresh works in the desktop app only.");
+  await expect(page.locator(".source-not-in-zotero")).toHaveCount(0);
+
+  // A source Zotero no longer lists shows a muted tag.
+  await page.getByRole("button", { name: "Disconnect" }).click();
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
+    const project = JSON.parse(localStorage.getItem(key)!);
+    project.research.sources = [{ id: "gone-1", kind: "book", title: "A vanished book", authors: ["Ada Lin"], year: "2001", notInZotero: true }];
+    localStorage.setItem(key, JSON.stringify(project));
+    localStorage.setItem("folio.lastProject", project.id);
+    localStorage.setItem("personal-word.restoreTabs", "true");
+  });
+  await page.reload();
+  if (!(await page.locator(".research-panel").isVisible())) await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+  await expect(page.locator(".source-item")).toHaveCount(1);
+  await expect(page.locator(".source-not-in-zotero")).toHaveText("No longer in Zotero");
+  await page.getByRole("button", { name: "Connect local Zotero" }).click();
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: scheme === "dark" ? "reduce" : "no-preference" });
+    for (const width of [900, 1280, 1600]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.locator(".zotero-refresh-section").scrollIntoViewIfNeeded();
+      await page.locator(".research-panel").screenshot({ path: testInfo.outputPath(`zotero-${scheme}-${width}.png`) });
+    }
+  }
+  await page.getByRole("button", { name: "Refresh everything", exact: true }).focus();
+  await page.screenshot({ path: testInfo.outputPath("refresh-everything-focus.png") });
+});

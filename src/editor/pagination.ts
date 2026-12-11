@@ -3,17 +3,12 @@
 // of each new page, so the editor keeps one DOM, one undo history and normal
 // caret movement. Geometry comes from CSS variables on `.editor-paper`.
 import { Extension } from "@tiptap/core";
-import {
-  Plugin,
-  PluginKey,
-  Selection,
-  TextSelection,
-} from "@tiptap/pm/state";
-import type { ResolvedPos } from "@tiptap/pm/model";
+import { Plugin } from "@tiptap/pm/state";
 import { DecorationSet, type EditorView } from "@tiptap/pm/view";
-import { reportsUnzoomedRects, totalZoom } from "../components/floating";
+import { arrowAcrossGap, clickSpacer, deleteAcrossBreak, noteSelection } from "./pageKeys";
 import { firstCharBelow, resetMarginCache } from "./pageMeasure";
 import { planPages } from "./pagePlanner";
+import { paginationKey, type Boundary, type NotePlan, type PaginationState } from "./pageState";
 import { buildSpacers } from "./pageSpacers";
 import { measureUnits } from "./pageUnits";
 
@@ -22,35 +17,9 @@ import { measureUnits } from "./pageUnits";
 export { planPages, type BlockBox, type PageGeometry, type PlannedBoundary } from "./pagePlanner";
 export { glyphLines, offsetWithin } from "./pageMeasure";
 
-/**
- * A page boundary at `pos`: before a block, or (`inline`) before the first
- * character of a paragraph's line when the paragraph runs on to the next
- * page. `height` is the spacer's height in unzoomed layout px; `split` is
- * where, from the spacer's top, the page above ends (a click above it belongs
- * to that page, below it to the next).
- */
-export type Boundary = {
-  pos: number;
-  height: number;
-  split: number;
-  inline?: boolean;
-  /** The spacer sits inside a list, quote or table (not between top-level blocks). */
-  nested?: boolean;
-  /** Draw the spacer as a table row of this many columns. Not used yet. */
-  row?: { columns: number };
-  /** Draw a copy of the header row at `pos` after the spacer. Not used yet. */
-  repeat?: { pos: number; height: number };
-  /** One entry per quote the unit sits in, measured. Not used yet. */
-  bar?: { left: number; width: number; blockLeft?: number }[];
-};
-type PaginationState = {
-  boundaries: Boundary[];
-  pageCount: number;
-  decorations: DecorationSet;
-  /** Document range edited since the spacers were last placed. */
-  dirty: { from: number; to: number } | null;
-};
-export const paginationKey = new PluginKey<PaginationState>("pagination");
+export { paginationKey, type Boundary, type NotePlan, type PaginationState } from "./pageState";
+export { clickSpacer, menuPositionInCell } from "./pageKeys";
+
 
 const px = (style: CSSStyleDeclaration, name: string) =>
   parseFloat(style.getPropertyValue(name)) || 0;
@@ -77,11 +46,36 @@ export function sameBoundaries(a: Boundary[], b: Boundary[]) {
   });
 }
 
+/** Whether two plans give the pages the same note space and the same notes. */
+export function sameNotes(a: NotePlan, b: NotePlan) {
+  const x = a.reserves ?? [];
+  const y = b.reserves ?? [];
+  return (
+    x.length === y.length &&
+    x.every((r, i) => Math.abs(r - y[i]) < 0.5) &&
+    !!a.overlong === !!b.overlong &&
+    JSON.stringify(a.pageNotes ?? []) === JSON.stringify(b.pageNotes ?? [])
+  );
+}
+
+/** The heights of the notes each view's footnote layout last measured, by note id (card RP-15). */
+const noteHeights = new WeakMap<EditorView, Map<string, number>>();
+
+/**
+ * Hands the planner the height each note needs (unzoomed px), so it can keep
+ * that much room under the page its reference lands on. Stores them only: the
+ * caller runs `paginate` afterwards. `null` forgets them.
+ */
+export function setNoteHeights(view: EditorView, heights: Map<string, number> | null) {
+  if (heights) noteHeights.set(view, heights);
+  else noteHeights.delete(view);
+}
+
 /** Measures the editor's top-level blocks and plans its pages. */
 export function computeBoundaries(view: EditorView): {
   boundaries: Boundary[];
   pageCount: number;
-} {
+} & NotePlan {
   const none = { boundaries: [], pageCount: 1 };
   const surface = view.dom as HTMLElement;
   const paper = surface.closest<HTMLElement>(".editor-paper");
@@ -123,7 +117,7 @@ function measure(
   view: EditorView,
   surface: HTMLElement,
   paper: HTMLElement,
-): { boundaries: Boundary[]; pageCount: number } {
+): { boundaries: Boundary[]; pageCount: number } & NotePlan {
   const none = { boundaries: [], pageCount: 1 };
   const vars = getComputedStyle(paper);
   // Sub-pixel unzoomed px: rect offsets from the surface divided by the
@@ -134,7 +128,13 @@ function measure(
   const zoom = parseFloat(vars.zoom) || 1;
   const ratio = surface.offsetWidth ? surfaceRect.width / surface.offsetWidth : 1;
   const scale = Math.abs(ratio - zoom) <= Math.abs(ratio - 1) ? zoom : 1;
-  const { units: blocks, doms, glyphs: glyphOf, natural: naturalOf, restore } = measureUnits(view, surface, scale);
+  const heights = noteHeights.get(view);
+  const { units: blocks, doms, glyphs: glyphOf, natural: naturalOf, restore } = measureUnits(
+    view,
+    surface,
+    scale,
+    heights?.size ? heights : undefined,
+  );
   // Nested spacers stay hidden until the lines are read below (they are read lazily).
   try {
     if (blocks.some((b) => Number.isNaN(b.top))) return none;
@@ -165,7 +165,8 @@ function measure(
       // A line start that cannot be found leaves the paragraph running across the gap.
       if (pos !== null) boundaries.push({ ...b, pos, inline: true });
     }
-    return { boundaries, pageCount: plan.pageCount };
+    const { reserves, pageNotes, overlong } = plan;
+    return { boundaries, pageCount: plan.pageCount, ...(reserves && { reserves, pageNotes, overlong }) };
   } finally {
     restore();
   }
@@ -201,168 +202,13 @@ export function paginate(view: EditorView, fresh = false): boolean {
   if (
     current &&
     sameBoundaries(current.boundaries, next.boundaries) &&
-    current.pageCount === next.pageCount
+    current.pageCount === next.pageCount &&
+    sameNotes(current, next)
   )
     return false;
   view.dispatch(
     view.state.tr.setMeta(paginationKey, next).setMeta("addToHistory", false),
   );
-  return true;
-}
-
-/** Click on a spacer: above the page's lower edge = end of that page, else the next page's start. */
-export function clickSpacer(view: EditorView, event: MouseEvent) {
-  const spacer = (event.target as Element | null)?.closest?.(".page-spacer");
-  if (!(spacer instanceof HTMLElement) || !view.dom.contains(spacer))
-    return false;
-  const boundary =
-    paginationKey.getState(view.state)?.boundaries[Number(spacer.dataset.index)];
-  if (!boundary) return false;
-  const rect = spacer.getBoundingClientRect();
-  // clientY is drawn px. Native WebKit reports rects inside the zoomed page in drawn / zoom
-  // (OF7), so bring the spacer's top and height to drawn px first (Chromium: scale is 1).
-  const scale = reportsUnzoomedRects() ? totalZoom(spacer) : 1;
-  const rectTop = rect.top * scale;
-  const rectHeight = rect.height * scale;
-  const height = parseFloat(spacer.style.height) || rect.height || 1;
-  const local = (event.clientY - rectTop) * (height / (rectHeight || height));
-  const before = local < Number(spacer.dataset.split);
-  // Inside a paragraph the page's last line ends at the same position the next
-  // page's first line starts, and the caret there is drawn on the next page;
-  // one character back keeps it on the page that was clicked.
-  const $pos = view.state.doc.resolve(
-    before && boundary.inline ? Math.max(boundary.pos - 1, view.state.doc.resolve(boundary.pos).start()) : boundary.pos,
-  );
-  const target = Selection.near($pos, before ? -1 : 1);
-  const selection =
-    event.shiftKey && target instanceof TextSelection
-      ? TextSelection.create(
-          view.state.doc,
-          view.state.selection.anchor,
-          target.head,
-        )
-      : target;
-  event.preventDefault();
-  view.focus();
-  view.dispatch(view.state.tr.setSelection(selection).scrollIntoView());
-  return true;
-}
-
-/** Where a table right-click lands. Under native WebKit zoom, posAtCoords compares unzoomed block
- * rects with drawn px and answers "after the table" (OF7), so when it misses the cell the clicked
- * cell's own start is used. Chromium and zoom 1 keep the old rule (posAtCoords, else the cell). */
-export function menuPositionInCell(view: EditorView, cell: Element, x: number, y: number, inCell: ($pos: ResolvedPos) => boolean): number {
-  const at = view.posAtCoords({ left: x, top: y })?.pos;
-  if (at == null) return view.posAtDOM(cell, 0);
-  if (reportsUnzoomedRects() && totalZoom(cell) !== 1 && !inCell(view.state.doc.resolve(at))) return view.posAtDOM(cell, 0);
-  return at;
-}
-
-/**
- * Client rectangle of the character after `pos`, if it is text. At a mark or
- * spacer boundary the DOM position is between elements, so the first text
- * after it (outside widgets and atoms) is used.
- */
-function charRect(view: EditorView, pos: number) {
-  let { node, offset } = view.domAtPos(pos, 1);
-  if (node.nodeType !== Node.TEXT_NODE || offset >= (node as Text).data.length) {
-    const block = view.domAtPos(view.state.doc.resolve(pos).start()).node;
-    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
-    const start = node.nodeType === Node.TEXT_NODE ? node : node.childNodes[offset] ?? null;
-    let text: Node | null = null;
-    if (start) {
-      walker.currentNode = start;
-      text = start.nodeType === Node.TEXT_NODE && start !== node ? start : walker.nextNode();
-    } else if (node !== block) {
-      walker.currentNode = node;
-      text = walker.nextNode();
-      while (text && node.contains(text)) text = walker.nextNode();
-    }
-    while (text && text.parentElement?.closest('[contenteditable="false"]'))
-      text = walker.nextNode();
-    if (!text || !(text as Text).data.length) return null;
-    node = text;
-    offset = 0;
-  }
-  const range = document.createRange();
-  range.setStart(node, offset);
-  range.setEnd(node, offset + 1);
-  const rects = range.getClientRects();
-  return rects[rects.length - 1] ?? null;
-}
-
-/**
- * Up or Down from a line next to a page gap moves to the nearest line across
- * the gap. WebKit's own line movement skips page 1's last line when it moves
- * up from page 2's first line, so the plugin moves the caret itself there.
- */
-function arrowAcrossGap(view: EditorView, event: KeyboardEvent) {
-  const up = event.key === "ArrowUp";
-  if ((!up && event.key !== "ArrowDown") || event.altKey || event.metaKey || event.ctrlKey)
-    return false;
-  const { selection, doc } = view.state;
-  if (!(selection instanceof TextSelection)) return false;
-  const caret = view.coordsAtPos(selection.head);
-  const line = caret.bottom - caret.top;
-  for (const spacer of view.dom.querySelectorAll<HTMLElement>(".page-spacer")) {
-    const rect = spacer.getBoundingClientRect();
-    if (!rect.height) continue;
-    const prev = spacer.dataset.inline ? null : spacer.previousElementSibling;
-    // Bottom of the last line above the gap, top of the first line below it.
-    const next = spacer.dataset.inline ? null : spacer.nextElementSibling;
-    const above = prev instanceof HTMLElement ? prev.getBoundingClientRect().bottom : rect.top;
-    const below = next instanceof HTMLElement ? next.getBoundingClientRect().top : rect.bottom;
-    let y: number | null = null;
-    if (up && caret.top >= below - 1 && caret.top - below < line) y = above - 2;
-    else if (!up && caret.bottom <= above + 1 && above - caret.bottom < line) y = below + 2;
-    if (y === null) continue;
-    const found = view.posAtCoords({ left: caret.left, top: y });
-    if (!found) return false;
-    let pos = found.pos;
-    const $found = doc.resolve(pos);
-    if ($found.parent.inlineContent && pos > $found.start() && pos < $found.end()) {
-      // A position where a line wraps (or a page breaks inside a paragraph) is
-      // drawn at the start of the lower line; one character back when the
-      // target is the upper line (the line of the character before it).
-      const end = charRect(view, pos - 1);
-      const start = charRect(view, pos);
-      if (end && start && end.top !== start.top && Math.abs(y - (end.top + end.bottom) / 2) < Math.abs(y - (start.top + start.bottom) / 2))
-        pos -= 1;
-    }
-    const $pos = doc.resolve(pos);
-    const target =
-      event.shiftKey && $pos.parent.inlineContent
-        ? TextSelection.create(doc, selection.anchor, pos)
-        : Selection.near($pos, up ? -1 : 1);
-    view.dispatch(view.state.tr.setSelection(target).scrollIntoView());
-    return true;
-  }
-  return false;
-}
-
-/**
- * Backspace at the start of the paragraph after a page break, or Delete at the
- * end of the one before it, removes the break (as in Word). ProseMirror would
- * first select the break node, which page view draws as nothing, so the caret
- * seemed to vanish. Page view only: continuous view draws the break.
- */
-function deleteAcrossBreak(view: EditorView, event: KeyboardEvent) {
-  const back = event.key === "Backspace";
-  if ((!back && event.key !== "Delete") || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey)
-    return false;
-  if (!view.dom.closest(".is-paged")) return false;
-  const { selection, doc } = view.state;
-  if (!(selection instanceof TextSelection) || !selection.empty) return false;
-  const $head = selection.$head;
-  if (!$head.parent.isTextblock || $head.depth < 1) return false;
-  if (back ? $head.parentOffset !== 0 : $head.parentOffset !== $head.parent.content.size)
-    return false;
-  const edge = back ? $head.before() : $head.after();
-  const $edge = doc.resolve(edge);
-  const node = back ? $edge.nodeBefore : $edge.nodeAfter;
-  if (!node || node.type.name !== "pageBreak") return false;
-  const from = back ? edge - node.nodeSize : edge;
-  view.dispatch(view.state.tr.delete(from, from + node.nodeSize).scrollIntoView());
   return true;
 }
 
@@ -382,7 +228,7 @@ export const Pagination = Extension.create({
           }),
           apply(tr, value, _old, newState) {
             const meta = tr.getMeta(paginationKey) as
-              | { boundaries: Boundary[]; pageCount: number }
+              | ({ boundaries: Boundary[]; pageCount: number } & NotePlan)
               | undefined;
             if (meta)
               return {
@@ -473,6 +319,7 @@ export const Pagination = Extension.create({
           schedule();
           return {
             update(view, prev) {
+              noteSelection(view, prev);
               if (view.state.doc !== prev.doc) schedule();
               else if (pending.get(view) && !view.composing) schedule();
             },

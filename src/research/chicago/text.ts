@@ -58,3 +58,28 @@ export function shortTitle(s: Source): string {
   const index = Math.min(...breaks);
   return s.title.slice(0, index + (s.title[index] === "?" ? 1 : 0));
 }
+
+export type ParsedDate = { year: number; month?: number; day?: number };
+/** Reads yyyy, yyyy-mm or yyyy-mm-dd; null unless it is a real calendar date. */
+export const parseDate = (value: string | undefined): ParsedDate | null => {
+  const match = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec((value ?? "").trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  if (year < 1) return null;
+  if (match[2] === undefined) return { year };
+  const month = Number(match[2]);
+  if (month < 1 || month > 12) return null;
+  if (match[3] === undefined) return { year, month };
+  const day = Number(match[3]);
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null;
+  return { year, month, day };
+};
+/** "May 6, 2025", "February 2023" or "2025"; the input comes back unchanged when it is not a real date. */
+export const formatDate = (value: string): string => {
+  const date = parseDate(value);
+  if (!date) return value;
+  if (date.month === undefined) return String(date.year);
+  const month = monthNames[date.month - 1];
+  return date.day === undefined ? `${month} ${date.year}` : `${month} ${date.day}, ${date.year}`;
+};

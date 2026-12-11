@@ -1,0 +1,174 @@
+/* The PDF viewer (PLAN part PV). No margin, padding, gap or height here: spacing comes from .panel and .gap-4 on the page list. */
+.pdf-viewer {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+/* The desk colour of the editor's Page view, so the white pages read as sheets in both themes. */
+.pdf-scroll {
+  flex: 1;
+  overflow: auto;
+  background: var(--desk);
+}
+/* The list is at least as wide as the scroll area and grows with a zoomed page, so a wide page scrolls from its left edge. */
+.pdf-pages {
+  align-items: center;
+  align-items: safe center;
+  width: max-content;
+  min-width: 100%;
+}
+/* A PDF page is a white page in both themes; the box is a plain placeholder until the canvas is drawn. */
+.pdf-page {
+  position: relative;
+  flex: none;
+  background: var(--paper);
+}
+.pdf-page-draw {
+  position: absolute;
+  inset: 0;
+}
+.pdf-page-draw canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.textLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: clip;
+  color-scheme: only light;
+  text-align: initial;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+  -webkit-text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.textLayer :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.textLayer .markedContent {
+  display: contents;
+}
+.textLayer span[role="img"] {
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* The text is transparent, so the selection must be too: it tints the page, it does not cover it. */
+.textLayer ::selection {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: transparent;
+}
+.textLayer br::selection {
+  background: transparent;
+}
+/* Toolbar: a .panel holding one .row of two clusters (spacing from the primitives). The row wraps, so in a narrow pane
+   the zoom buttons drop under the page box instead of running out of the window. */
+.pdf-toolbar {
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.pdf-toolbar-row {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.pdf-page-input,
+.pdf-find-input {
+  width: 16ch;
+  max-height: 100%;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: inherit;
+}
+.pdf-page-count,
+.pdf-zoom-percent,
+.pdf-find-status {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pdf-scroll:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
+/* Highlights: under the text layer (so selecting still works) and over the canvas; the layer lets the pointer through. */
+.pdf-highlight-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.pdf-highlight {
+  position: absolute;
+  inset: 0;
+  outline: 0;
+}
+.pdf-highlight-rect {
+  position: absolute;
+}
+.pdf-highlight-fill {
+  position: absolute;
+  inset: 0;
+  opacity: 0.4;
+}
+.pdf-highlight:focus-visible .pdf-highlight-rect,
+.pdf-highlight[data-selected="true"] .pdf-highlight-rect {
+  outline: var(--focus-ring);
+}
+.pdf-notice {
+  color: var(--muted);
+}
+/* Search hits: the same place as the highlights (under the text, over the canvas); the current hit is stronger.
+   The layer multiplies onto the page, so the words under a hit stay black however strong the fill. */
+.pdf-hit-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+}
+.pdf-hit {
+  position: absolute;
+  inset: 0;
+}
+.pdf-hit-rect {
+  position: absolute;
+}
+.pdf-hit-fill {
+  position: absolute;
+  inset: 0;
+  opacity: 0.35;
+}
+.pdf-hit[data-hit-current="true"] .pdf-hit-fill {
+  opacity: 1;
+}
+
+/* Quote check rows: the quoted words sit in the muted colour; long words wrap instead of widening the panel. */
+.quote-check-quote {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}

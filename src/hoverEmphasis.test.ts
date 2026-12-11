@@ -77,7 +77,7 @@ describe("hover emphasis consistency", () => {
     const heads = css.match(/:is\(button, a\[href\][^{]*\{/g) ?? [];
     const withExclusions = heads.filter((h) => h.includes(":not(:is("));
     expect(withExclusions.length).toBeGreaterThanOrEqual(2);
-    for (const h of withExclusions) for (const sel of [".ProseMirror a", ".writing-surface a", ".manuscript-read a", ".preview-content a"]) expect(h).toContain(sel);
+    for (const h of withExclusions) for (const sel of [".ProseMirror a", ".writing-surface a", ".manuscript-read a"]) expect(h).toContain(sel);
   });
 
   it("(c3) labels are emphasised only around checkboxes and radios, with a keyboard path", () => {

@@ -13,7 +13,7 @@
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { getMargins, glyphLines, offsetWithin } from "./pageMeasure";
-import type { BlockBox } from "./pagePlanner";
+import type { BlockBox, NoteRef } from "./pagePlanner";
 import { collectCode, codeSwitch } from "./pageUnitsCode";
 import { collectList } from "./pageUnitsList";
 import { collectQuote } from "./pageUnitsQuote";
@@ -219,6 +219,8 @@ export function measureUnits(
       inner.set(block, list);
     }
     let above = 0;
+    // A note counts once, at its first reference; an id the map does not know is ignored.
+    const noted = new Set<string>();
     const units: BlockBox[] = [];
     const doms: HTMLElement[] = [];
     const glyphOf: (() => ReturnType<typeof glyphLines>)[] = [];
@@ -264,6 +266,38 @@ export function measureUnits(
       };
       if (depth > 0) unit.depth = depth;
       if (extra) Object.assign(unit, extra);
+      if (noteHeights) {
+        const notes: NoteRef[] = [];
+        for (const ref of dom.querySelectorAll<HTMLElement>("[data-footnote-id]")) {
+          const id = ref.dataset.footnoteId ?? "";
+          const height = noteHeights.get(id);
+          if (height === undefined || noted.has(id)) continue;
+          noted.add(id);
+          const note: NoteRef = { id, height };
+          // The line the reference is on: the last line that starts at or above its middle. Finding it reads the
+          // glyphs of the whole paragraph, so it waits until the planner asks (only a paragraph that is split needs it).
+          if (unit.lines) {
+            const r = ref.getBoundingClientRect();
+            const y = (natural(r.top + r.height / 2) - rect.top) / scale;
+            const tops = unit.lines;
+            let found: number | undefined;
+            Object.defineProperty(note, "line", {
+              enumerable: true,
+              get: () => {
+                if (found === undefined) {
+                  const t = tops();
+                  let line = 0;
+                  while (line + 1 < t.length && t[line + 1] <= y) line++;
+                  found = line;
+                }
+                return found;
+              },
+            });
+          }
+          notes.push(note);
+        }
+        if (notes.length) unit.notes = notes;
+      }
       units.push(unit);
       doms.push(dom);
       glyphOf.push(glyphs);

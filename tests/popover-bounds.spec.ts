@@ -234,3 +234,50 @@ test("a Dropdown that fits its content does not scroll (FP25d)", async ({ page }
   const font = await scrolls();
   expect(font.scrollHeight).toBeLessThanOrEqual(font.clientHeight);
 });
+
+// CB-7: the Source type list (12 kinds, taller than the Dropdown's 320 px cap)
+// opens downward when 320 px fit below its button, even with more room above.
+// Before the fix the flip measured the uncapped height and opened it upward.
+for (const width of [900, 1280, 1600]) {
+  test(`a long capped Dropdown opens downward when 320 px fit below it (${width} px)`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    await create(page, `Popover down ${width}`);
+    await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+    await expect(page.locator(".research-aside")).toBeVisible();
+    await page.waitForFunction(() => document.getAnimations().length === 0);
+    await page.getByRole("button", { name: "Enter manually" }).click();
+    await page.getByLabel("Title", { exact: true }).fill("Test source");
+    const trigger = page.getByRole("button", { name: "Source type", exact: true });
+    const first = (await trigger.boundingBox())!;
+    // Leave about 350 px of window below the button: room for the 320 px cap, not for the whole list.
+    await page.setViewportSize({ width, height: Math.round(first.y + first.height + 350) });
+    await page.waitForTimeout(200);
+    const t = (await trigger.boundingBox())!;
+    const height = page.viewportSize()!.height;
+    const below = height - (t.y + t.height);
+    const asideTop = (await page.locator(".research-aside").boundingBox())!.y;
+    expect(below).toBeGreaterThanOrEqual(330);
+    expect(below).toBeLessThanOrEqual(400);
+    expect(t.y - asideTop, "more room above than below").toBeGreaterThan(below);
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await trigger.click();
+      const menu = page.locator(".dropdown-menu.dropdown-capped:visible").last();
+      await expect(menu).toBeVisible();
+      await page.waitForFunction(() => document.getAnimations().length === 0);
+      const m = await menu.evaluate((el) => ({
+        up: el.classList.contains("popover-up"),
+        top: el.getBoundingClientRect().top,
+        bottom: el.getBoundingClientRect().bottom,
+        natural: el.scrollHeight,
+      }));
+      expect(m.natural, "the list is taller than its 320 px cap").toBeGreaterThan(320);
+      expect(m.up).toBe(false);
+      expect(m.top).toBeGreaterThanOrEqual(t.y + t.height - 1);
+      expect(m.bottom).toBeLessThanOrEqual(height + 1);
+      await page.screenshot({ path: testInfo.outputPath(`cb7-dropdown-down-${width}-${scheme}.png`) });
+      await page.keyboard.press("Escape");
+      await expect(menu).toBeHidden();
+    }
+  });
+}

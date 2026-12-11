@@ -65,7 +65,9 @@ describe("project search preview", () => {
 
     const [hit] = await searchProjects("find the phrase", 10);
     expect(hit.offset).toBe(prefix.length + 2 + 1);
-    expect(hit.snippet).toBe(Array.from(text).slice(12, 92 + "find the phrase".length + 80).join(""));
+    // The cut at 80 characters falls inside the long runs of letters: both ends move in to whole words
+    // (here, the match edges), with an ellipsis on each side.
+    expect(hit.snippet).toBe("…FIND the phrase…");
   });
 
   it("returns no hits when the limit is zero", async () => {

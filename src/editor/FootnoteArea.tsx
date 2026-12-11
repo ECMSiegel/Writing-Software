@@ -4,12 +4,14 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from "react";
+import type { CitationPart } from "../research/citations";
+import { Cite } from "../research/Cite";
 
 export type FootnoteNote = {
   id: string;
   number: number;
   text: string;
-  citation: string;
+  citation: CitationPart[];
   editable: boolean;
   /** True when the note cites a source; those keep native Backspace behaviour. */
   sourced: boolean;
@@ -112,7 +114,7 @@ function FootnoteRow({
             open();
           }}
         >
-          {editing ? note.text || " " : note.citation}
+          {editing ? note.text || " " : <Cite parts={note.citation} />}
         </div>
       )}
       {!measuring && (

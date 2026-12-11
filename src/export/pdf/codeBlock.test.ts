@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { PDFPage } from "pdf-lib";
+import { PDFDocument, PDFPage } from "pdf-lib";
 import { exportPdf } from "./index";
 import { newProject } from "../../model";
 
@@ -43,5 +43,36 @@ describe("PDF export of a code block with several lines", () => {
   it("keeps the spaces a line of code starts with", async () => {
     const calls = await drawn("alpha\n    bravo");
     expect(at(calls, "bravo").x).toBeGreaterThan(at(calls, "alpha").x + 1);
+  }, 30_000);
+});
+
+describe("PDF export of a tab character", () => {
+  it("draws a code line that starts with a tab, further right than the line above", async () => {
+    const calls = await drawn("alpha\n\tbravo");
+    expect(at(calls, "bravo").x).toBeGreaterThan(at(calls, "alpha").x + 1);
+  }, 30_000);
+
+  it("draws both words of a paragraph with a tab between them, on the same page", async () => {
+    const exportParagraph = async (text: string) => {
+      const p = newProject("Tab paragraph");
+      p.entries[0].content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] };
+      const calls: string[] = [];
+      const real = PDFPage.prototype.drawText;
+      const spy = vi.spyOn(PDFPage.prototype, "drawText").mockImplementation(function (this: PDFPage, value, options) {
+        calls.push(value);
+        return real.call(this, value, options);
+      });
+      try {
+        const blob = await exportPdf(p);
+        const pages = (await PDFDocument.load(new Uint8Array(await blob.arrayBuffer()))).getPageCount();
+        return { drawn: calls.join(""), pages };
+      } finally { spy.mockRestore(); }
+    };
+    const spaced = await exportParagraph("first second");
+    const tabbed = await exportParagraph("first\tsecond");
+    expect(tabbed.drawn).toContain("first");
+    expect(tabbed.drawn).toContain("second");
+    expect(tabbed.pages).toBe(spaced.pages);
+    expect(tabbed.pages).toBe(1);
   }, 30_000);
 });

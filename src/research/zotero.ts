@@ -53,8 +53,18 @@ export type ZoteroExactDuplicateRow = ExactDuplicateRow & {
   diff3?: ZoteroDiff3;
 };
 
+export type ZoteroRefreshInfo = {
+  mode: "unchanged" | "incremental" | "full";
+  version?: number;
+  removedSourceIds: string[];
+  backSourceIds: string[];
+  /** A full read came back with no items at all while sources with Zotero keys exist; nothing was marked removed. */
+  emptyReply?: boolean;
+};
+
 export type ZoteroImportResult = Omit<CslImportResult, "review"> & {
   format: "zotero";
+  zotero?: ZoteroRefreshInfo;
   review: Omit<SourceImportReview, "exactDuplicates"> & {
     exactDuplicates: ZoteroExactDuplicateRow[];
   };
@@ -85,6 +95,23 @@ export const ZOTERO_COMPARED_FIELDS = [
   "accessed",
   "website",
   "isbn",
+  "articleNumber",
+  "reportNumber",
+  "genre",
+  "medium",
+  "duration",
+  "archive",
+  "archiveLocation",
+  "unpublished",
+  "eventPlace",
+  "eventDate",
+  "section",
+  "periodicalKind",
+  "status",
+  "originalDate",
+  "season",
+  "episode",
+  "changesOverTime",
 ] as const;
 
 function isEmptyValue(v: unknown): boolean {
@@ -489,6 +516,8 @@ export function previewZoteroChanges(
 
 export type PollOptions = {
   resource: string;
+  /** The library version to start from, so the first request does not read the whole library. */
+  since?: number;
   intervalMs?: number;
   signal?: AbortSignal;
   onUpdate: (response: ZoteroReadResponse) => void;
@@ -500,7 +529,7 @@ export type PollOptions = {
  */
 export async function pollZoteroUpdates(options: PollOptions): Promise<void> {
   const interval = Math.max(ZOTERO_MIN_POLL_INTERVAL_MS, options.intervalMs ?? ZOTERO_MIN_POLL_INTERVAL_MS);
-  let lastVersion: number | undefined;
+  let lastVersion: number | undefined = options.since;
 
   while (!options.signal?.aborted) {
     try {
@@ -536,4 +565,85 @@ export async function pollZoteroUpdates(options: PollOptions): Promise<void> {
       }
     });
   }
+}
+
+const zoteroKeyIn = (text: string): string | null => {
+  const match = /zotero\.org\/(?:users|groups)\/[^/]+\/items\/([A-Za-z0-9]+)\/?$/.exec(text.trim());
+  return match ? match[1] : null;
+};
+
+/**
+ * The Zotero item key of a source (its zoteroOrigin.itemKey first, then a cslId of the
+ * form .../zotero.org/users/<id>/items/<KEY>) or of a bare CSL id. null when there is none.
+ */
+export function zoteroItemKey(source: Source | SourceDraft | string): string | null {
+  if (typeof source === "string") return zoteroKeyIn(source);
+  const origin = source.cslData?.zoteroOrigin as ZoteroOrigin | undefined;
+  const fromOrigin = typeof origin?.itemKey === "string" ? origin.itemKey.trim() : "";
+  if (fromOrigin) return zoteroKeyIn(fromOrigin) ?? fromOrigin;
+  return source.cslId ? zoteroKeyIn(source.cslId) : null;
+}
+
+export type ZoteroRefreshDeps = {
+  fetchAll?: typeof fetchAllZoteroItems;
+  resource?: string;
+  signal?: AbortSignal;
+};
+
+/**
+ * Reads Zotero once. With `since` (and not `full`) only changes are read; a full read also
+ * finds sources whose Zotero item is gone ("removed") or has returned ("back"). Nothing here
+ * changes a source: the caller decides what to mark.
+ */
+export async function refreshFromZotero(
+  sources: Source[],
+  options: { since?: number; full?: boolean },
+  deps: ZoteroRefreshDeps = {},
+): Promise<{ result: ZoteroImportResult | null; zotero: ZoteroRefreshInfo }> {
+  const fetchAll = deps.fetchAll ?? fetchAllZoteroItems;
+  const since = options.full ? undefined : options.since;
+  const response = await fetchAll(
+    { resource: deps.resource ?? "users/0/items", ...(since !== undefined ? { since } : {}) },
+    { signal: deps.signal },
+  );
+  if (response.notModified) {
+    return { result: null, zotero: { mode: "unchanged", version: response.version ?? since, removedSourceIds: [], backSourceIds: [] } };
+  }
+  const full = since === undefined;
+  const zotero: ZoteroRefreshInfo = { mode: full ? "full" : "incremental", version: response.version, removedSourceIds: [], backSourceIds: [] };
+  if (full) {
+    const present = new Set(response.items.flatMap((entry) => {
+      const key = typeof entry.id === "string" ? zoteroItemKey(entry.id) ?? entry.id : null;
+      return key ? [key] : [];
+    }));
+    const keyed = sources.flatMap((source) => {
+      const key = zoteroItemKey(source);
+      return key ? [{ source, key }] : [];
+    });
+    if (response.items.length === 0 && keyed.length > 0) {
+      zotero.emptyReply = true;
+    } else {
+      for (const { source, key } of keyed) {
+        if (!present.has(key)) zotero.removedSourceIds.push(source.id);
+        else if (source.notInZotero) zotero.backSourceIds.push(source.id);
+      }
+    }
+  }
+  const result = previewZoteroChanges(sources, response.items, response.version);
+  result.zotero = zotero;
+  return { result, zotero };
+}
+
+/** One plain sentence that says what a refresh found. */
+export function zoteroStatusText(outcome: ZoteroRefreshInfo): string {
+  if (outcome.emptyReply) return "Zotero sent an empty library, so no source was marked as removed.";
+  if (outcome.mode === "unchanged") return "Nothing has changed in Zotero since the last refresh.";
+  const removed = outcome.removedSourceIds.length;
+  const back = outcome.backSourceIds.length;
+  if (outcome.mode === "incremental") return "Read the changes made in Zotero since the last refresh.";
+  const extras = [
+    removed ? `${removed} ${removed === 1 ? "source is" : "sources are"} no longer in Zotero` : "",
+    back ? `${back} ${back === 1 ? "source is" : "sources are"} back in Zotero` : "",
+  ].filter(Boolean);
+  return `Read the whole Zotero library${extras.length ? `; ${extras.join(" and ")}` : ""}.`;
 }

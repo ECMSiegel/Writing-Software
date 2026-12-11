@@ -109,6 +109,7 @@ function isBooleanPropTrue(elem: Element | null): boolean {
 /** Word text colours: the swatch is chosen by hue, then dropped if the colour is still far from it. Black, white and greys carry no colour. */
 const NEUTRAL_SPREAD = 40; // channels within 40 of each other: black, white, grey
 const MAX_SWATCH_DISTANCE = 180; // RGB distance to the chosen swatch (bright FFFF00 is about 210 from yellow: dropped)
+const BRIGHT_ORANGE_MIN = 224; // brightest channel of a hue-38-to-50 colour that counts as orange, not yellow
 const HUE_SECTORS: [number, ColourName][] = [
   [15, "red"], [38, "orange"], [75, "yellow"], [160, "green"], [195, "teal"], [250, "blue"], [290, "purple"], [345, "pink"], [360, "red"],
 ];
@@ -121,7 +122,8 @@ function textSwatch(hex: string | null): ColourName | null {
   if (spread < NEUTRAL_SPREAD) return null;
   const sector = max === r ? ((g - b) / spread + 6) % 6 : max === g ? (b - r) / spread + 2 : (r - g) / spread + 4;
   const hue = sector * 60;
-  const name = HUE_SECTORS.find(([end]) => hue < end)![1];
+  // Word's bright orange (FFC000, hue 45) sits in the yellow sector with the app's dark yellow (hue 45 too): only the bright ones are orange.
+  const name = hue >= 38 && hue < 50 && max >= BRIGHT_ORANGE_MIN ? "orange" : HUE_SECTORS.find(([end]) => hue < end)![1];
   const swatch = [1, 3, 5].map((offset) => parseInt(COLOURS[name].text.light.slice(offset, offset + 2), 16));
   return Math.hypot(r - swatch[0], g - swatch[1], b - swatch[2]) <= MAX_SWATCH_DISTANCE ? name : null;
 }
@@ -246,6 +248,23 @@ function buildNestedList(items: ListItemAcc[]): JSONContent[] {
   }
 
   return rootLists;
+}
+
+function firstDescendantByLocalName(root: Element, name: string): Element | null {
+  for (const child of Array.from(root.children)) {
+    if (child.localName === name) return child;
+    const found = firstDescendantByLocalName(child, name);
+    if (found) return found;
+  }
+  return null;
+}
+
+function relationshipId(el: Element): string | null {
+  return (
+    el.getAttribute("r:id") ??
+    el.getAttribute("id") ??
+    el.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id")
+  );
 }
 
 function blipEmbedId(blip: Element): string | null {
@@ -633,7 +652,7 @@ export async function previewDocx(
     return inlines;
   }
 
-  function parseDrawing(drawingEl: Element): JSONContent | null {
+  function parseDrawing(drawingEl: Element, linkHref: string | null = null): JSONContent | null {
     const inlineOrAnchor =
       findChildByLocalName(drawingEl, "inline") ??
       findChildByLocalName(drawingEl, "anchor");
@@ -649,14 +668,8 @@ export async function previewDocx(
     const alt = docPr?.getAttribute("descr") || docPr?.getAttribute("title") || "";
     const title = docPr?.getAttribute("title") || null;
 
-    // Find blip
-    const blips = drawingEl.getElementsByTagName("a:blip");
-    let blip = blips.length > 0 ? blips[0] : null;
-    if (!blip) {
-      // fallback without prefix
-      const fallbackBlips = drawingEl.getElementsByTagName("blip");
-      if (fallbackBlips.length > 0) blip = fallbackBlips[0];
-    }
+    // Find blip (by local name: the file may use any prefix for the drawing namespace)
+    const blip = firstDescendantByLocalName(drawingEl, "blip");
     if (!blip) return null;
 
     const embedId = blipEmbedId(blip);
@@ -664,6 +677,16 @@ export async function previewDocx(
     if (!embedId) return null;
     const asset = stagedAssets.get(embedId);
     if (!asset) return null;
+
+    // A link on the picture: the link it sits inside, else the click link Word writes on the drawing's docPr.
+    let href: string | null = linkHref;
+    if (!href && docPr) {
+      const click = findChildByLocalName(docPr, "hlinkClick");
+      const clickId = click ? relationshipId(click) : null;
+      const target = clickId ? relMap.get(clickId)?.target ?? "" : "";
+      if (/^(https?:|mailto:)/i.test(target)) href = target;
+      else if (target) warnings.push(`Relative or unsupported link '${target}' was retained as plain text.`);
+    }
 
     return {
       type: "image",
@@ -673,6 +696,7 @@ export async function previewDocx(
         title,
         width,
         height,
+        href,
       },
     };
   }
@@ -733,6 +757,13 @@ export async function previewDocx(
     const imageBlocks: JSONContent[] = [];
 
     // Runs of this paragraph, through wrappers Word puts around them (content controls, smart tags, custom XML, simple fields).
+    // A field made of field characters: the outermost one only. `href` is its link address (when it is a web or mail link).
+    let fieldDepth = 0;
+    let fieldInstr = "";
+    let fieldInResult = false;
+    let fieldHref = "";
+    // The address of the link whose children are being walked (a picture inside it becomes a linked picture).
+    let linkHref: string | null = null;
     const walkInline = (parent: Element, wrapDepth: number, out: JSONContent[]): void => {
     assertTreeDepth(depth + wrapDepth);
     for (const child of Array.from(parent.children)) {
@@ -748,7 +779,7 @@ export async function previewDocx(
         const drawings = getChildrenByLocalName(child, "drawing");
         const runPictures: JSONContent[] = [];
         for (const drawing of drawings) {
-          const imgBlock = parseDrawing(drawing);
+          const imgBlock = parseDrawing(drawing, linkHref ?? (fieldHref || null));
           if (imgBlock) {
             imageBlocks.push(imgBlock);
             runPictures.push(imgBlock);
@@ -757,8 +788,32 @@ export async function previewDocx(
         if (!textBoxesOmitted && Array.from(child.children).some((c) => hasDescendantNamed(c, "txbxContent", depth + wrapDepth))) {
           textBoxesOmitted = true;
         }
+        // Field characters: walk them in order; instruction text is never content.
+        for (const c of Array.from(child.children)) {
+          if (c.localName === "fldChar") {
+            const kind = c.getAttribute("w:fldCharType") ?? c.getAttribute("fldCharType");
+            if (kind === "begin") {
+              if (fieldDepth++ === 0) { fieldInstr = ""; fieldInResult = false; fieldHref = ""; }
+            } else if (kind === "separate") {
+              if (fieldDepth === 1 && !fieldInResult) {
+                fieldInResult = true;
+                const m = /^\s*HYPERLINK\s+"([^"]*)"(.*)$/is.exec(fieldInstr);
+                if (m && !/\\[lm]\b/i.test(m[2]) && /^https?:/i.test(m[1])) fieldHref = m[1];
+              }
+            } else if (kind === "end") {
+              if (fieldDepth > 0 && --fieldDepth === 0) { fieldInResult = false; fieldHref = ""; fieldInstr = ""; }
+            }
+          } else if (c.localName === "instrText" && fieldDepth === 1 && !fieldInResult) {
+            fieldInstr += c.textContent ?? "";
+          }
+        }
+        if (fieldDepth > 0 && !fieldInResult) continue; // the instruction part of a field shows nothing
         // Run inlines
-        out.push(...parseRun(child, depth + 1, styleVal, headingLevel !== undefined));
+        const runInlines = parseRun(child, depth + 1, styleVal, headingLevel !== undefined);
+        if (fieldHref && fieldDepth === 1) {
+          for (const item of runInlines) item.marks = [...(item.marks ?? []), { type: "link", attrs: { href: fieldHref } }];
+        }
+        out.push(...runInlines);
         if (runPictures.length > 0) {
           const marker: JSONContent = { type: "pictureHere" };
           pictureAt.set(marker, runPictures);
@@ -783,7 +838,10 @@ export async function previewDocx(
         }
 
         const linkInlines: JSONContent[] = [];
+        const outerLinkHref = linkHref;
+        if (isValidLink) linkHref = href;
         walkInline(child, wrapDepth + 1, linkInlines);
+        linkHref = outerLinkHref;
 
         if (isValidLink) {
           for (const item of linkInlines) {
@@ -1116,14 +1174,14 @@ export async function previewDocx(
     assertTreeDepth(depth);
     const rowInfos: TableRowInfo[] = [];
     const trElems = childrenThroughControls(tbl, "tr");
+    let headerRun = true;
 
     for (let rIdx = 0; rIdx < trElems.length; rIdx++) {
       const tr = trElems[rIdx];
       const trPr = findChildByLocalName(tr, "trPr");
-      const header =
-        rIdx === 0 &&
-        (findChildByLocalName(trPr, "tblHeader") !== null ||
-          isBooleanPropTrue(findChildByLocalName(trPr, "tblHeader")));
+      // A header row: every row from the top that carries tblHeader (a header row after a body row is a body row).
+      if (!headerRun || !isBooleanPropTrue(findChildByLocalName(trPr, "tblHeader"))) headerRun = false;
+      const header = headerRun;
 
       const cells: TableCellInfo[] = [];
       for (const tc of childrenThroughControls(tr, "tc")) {

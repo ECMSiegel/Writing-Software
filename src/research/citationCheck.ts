@@ -1,5 +1,8 @@
 import { needsManualNote } from "./citations";
 import { sectionReferences } from "./noteForms";
+import { genreOf, isUnpublished, mediumOf } from "./chicago/fields";
+import { namesForRole } from "./chicago/names";
+import { parseDate } from "./chicago/text";
 import type { Project } from "../model";
 import type { Source } from "./types";
 
@@ -16,29 +19,47 @@ export type CitationCheckIssue = {
 };
 
 /**
- * Required fields mirror the source form's shared review checklist. Who the
- * work is by (author, editor, or none) is not judged: an anonymous work is
- * fine when its note is complete.
+ * Required fields are each kind's own gate (the same fields its Chicago builder
+ * needs). Who the work is by (author, editor, or none) is not judged: an
+ * anonymous work is fine when its note is complete.
  */
 const missingRequiredField = (source: Source) => {
   // Both notes typed by hand: nothing is left for the export to build.
   if (source.manualFull?.trim() && source.manualShort?.trim()) return false;
-  return (
-    !source.title.trim() ||
-    !(
-      source.year?.trim() ||
-      source.publishedDate?.trim() ||
-      (source.kind === "website" && source.accessed?.trim())
-    ) ||
-    (source.kind === "journal" && !source.journal?.trim()) ||
-    (source.kind === "website" && !source.url?.trim())
-  );
+  if (!source.title.trim()) return true;
+  const has = (value: string | undefined) => !!value?.trim();
+  // A year, a publication date or (for a talk or conference) an event date counts as dated.
+  const dated = has(source.year) || has(source.publishedDate) || has(source.eventDate);
+  switch (source.kind) {
+    case "book":
+      return !dated;
+    case "journal":
+      return !dated || !has(source.journal);
+    case "website":
+      return !(dated || has(source.accessed)) || !has(source.url);
+    case "chapter":
+      return !has(source.container) || !dated;
+    case "thesis":
+      return !has(source.institution) || !dated || !genreOf(source);
+    case "report":
+      return !dated;
+    case "conference":
+      return !(has(source.event) || has(source.container)) || !dated;
+    case "newspaper":
+      return !has(source.container) || !parseDate(source.publishedDate);
+    case "interview":
+      return isUnpublished(source)
+        ? !parseDate(source.publishedDate)
+        : !has(source.container) || !parseDate(source.publishedDate) || !namesForRole(source, "interviewer").length;
+    case "media":
+      return mediumOf(source).toLowerCase() === "podcast" && !namesForRole(source, "host").length;
+    default:
+      return false;
+  }
 };
 
 const requiresLocator = (source: Source) =>
-  source.kind === "book" ||
-  source.kind === "chapter" ||
-  source.kind === "journal";
+  ["book", "chapter", "journal", "thesis", "report", "conference"].includes(source.kind);
 
 const missingPageText = (source: Source) =>
   `Add a page or section number for “${source.title.trim() || "Untitled source"}”.`;

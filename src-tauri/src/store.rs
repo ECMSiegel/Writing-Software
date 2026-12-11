@@ -493,6 +493,31 @@ impl Store {
         if sent.len() != ids.len() && !self.dir(&h.id)?.join("project.sqlite3").is_file() {
             return Err("Project is missing sections or fragments; nothing was saved".into());
         }
+        if create_only {
+            // Everything the transaction below would refuse is checked here, before connect() makes
+            // the folder and the database, so a refused new project leaves nothing on disk.
+            let supplied: HashSet<&str> = new_assets.iter().map(|a| a.id.as_str()).collect();
+            let mut referenced = HashSet::new();
+            let mut present = HashSet::new();
+            let mut sections = HashSet::new();
+            for (e, _) in &sent {
+                image_ids(&e.content, &mut referenced);
+                present.insert(e.id.as_str());
+                if e.kind == "section" {
+                    sections.insert(e.id.as_str());
+                }
+            }
+            if referenced.iter().any(|id| !supplied.contains(id.as_str())) {
+                return Err("An image in this edit is missing from the project's storage; nothing was saved. Your recovery journal has been kept.".into());
+            }
+            if present.len() != ids.len() {
+                return Err("Project is missing sections or fragments; nothing was saved".into());
+            }
+            let order: HashSet<_> = h.order.iter().map(String::as_str).collect();
+            if order.len() != h.order.len() || order != sections {
+                return Err("Section order is inconsistent; nothing was saved".into());
+            }
+        }
         let mut db = self.connect(&h.id, true)?;
         let tx = db
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -1907,6 +1932,8 @@ mod tests {
         let change = |p: &Project| Change { header: p.header(), entries: p.entries.clone(), base_revision: None };
         assert!(s.create_project_with_assets(&change(&broken), std::slice::from_ref(&image)).is_err());
         assert!(s.read_asset(&broken.id, &image.id).is_err(), "failed creation leaves no stored image");
+        assert!(!t.path().join(&broken.id).exists(), "failed creation leaves no folder");
+        assert!(s.list().unwrap().damaged.is_empty(), "failed creation leaves no damaged row");
         let good = with_image(project(), &image.id);
         s.create_project_with_assets(&change(&good), std::slice::from_ref(&image)).unwrap();
         assert_eq!(s.load(&good.id).unwrap(), good);
@@ -1929,19 +1956,21 @@ mod tests {
         with_missing_image.extra.insert("research".into(), research.clone());
         let error = s.create_project_with_assets(&change(&with_missing_image), &[]).unwrap_err();
         assert!(error.contains("missing from the project's storage"), "{error}");
-        // Observed: the refusal rolls back, but the empty database file it opened stays on disk
-        // (no project row in it): it cannot be read, and the listing reports its folder as damaged.
-        assert!(t.path().join(&with_missing_image.id).join("project.sqlite3").is_file());
+        // CB-15b: the refusal is decided before anything is created, so no folder and no empty
+        // database is left behind, the listing shows no damaged row, and the id stays free.
+        assert!(!t.path().join(&with_missing_image.id).exists(), "a refused import leaves no folder");
         assert!(s.read(&with_missing_image.id).is_err(), "no project was stored");
         let listing = s.list().unwrap();
         assert!(listing.projects.is_empty(), "no healthy project is listed");
-        assert_eq!(listing.damaged, vec![with_missing_image.id.clone()], "the leftover folder is listed as damaged");
+        assert!(listing.damaged.is_empty(), "no damaged row: {:?}", listing.damaged);
         assert!(s.read_asset(&with_missing_image.id, &pdf_id).is_err(), "the PDF was not stored either");
-        // The leftover file blocks that id: the same project, now without the picture, is refused.
-        let mut retry = project();
-        retry.id = with_missing_image.id.clone();
-        let again = s.create_project_with_assets(&change(&retry), &[]).unwrap_err();
-        assert!(again.contains("already exists"), "{again}");
+        // The same id can be imported again once the file is complete: here, with the picture supplied.
+        let png = crate::assets::tests::png(4, 4);
+        let image = upload(&png);
+        let mut complete = with_image(project(), &image.id);
+        complete.id = with_missing_image.id.clone();
+        s.create_project_with_assets(&change(&complete), std::slice::from_ref(&image)).unwrap();
+        assert_eq!(s.load(&complete.id).unwrap(), complete);
         // A source PDF that was not uploaded: creation succeeds, the reference dangles, and the
         // PDF cannot be read back.
         let mut with_missing_pdf = project();
@@ -2174,6 +2203,66 @@ mod tests {
         store.save(&p).unwrap();
         let mut fresh = Store::new(t.path().into()).unwrap();
         assert_eq!(fresh.load(&p.id).unwrap(), p);
+    }
+    #[test]
+    fn chicago_source_fields_survive_save_snapshot_and_restart() {
+        // tests/fixtures/chicago-source-fields.json: one source per kind with every new optional source detail filled in.
+        let fixture: Value = serde_json::from_str(include_str!("../../tests/fixtures/chicago-source-fields.json")).unwrap();
+        let research = fixture["research"].clone();
+        assert!(research["zoteroVersion"].is_number(), "the fixture must carry zoteroVersion");
+        let p: Project = serde_json::from_value(fixture.clone()).unwrap();
+        let t = tempfile::tempdir().unwrap();
+        let mut store = Store::new(t.path().into()).unwrap();
+        store.save(&p).unwrap();
+        assert_eq!(serde_json::to_value(store.load(&p.id).unwrap()).unwrap()["research"], research, "save and load");
+        let named = store.snapshot(&p.id, "Chicago source fields").unwrap();
+        assert_eq!(serde_json::to_value(store.version(&p.id, &named, false).unwrap()).unwrap()["research"], research, "snapshot");
+        let mut fresh = Store::new(t.path().into()).unwrap();
+        let reloaded = serde_json::to_value(fresh.load(&p.id).unwrap()).unwrap();
+        assert_eq!(reloaded["research"], research, "restart");
+        assert_eq!(reloaded, fixture, "the whole project comes back as it went in");
+        // Control: the comparison is not vacuous.
+        let mut dropped = reloaded.clone();
+        dropped["research"]["sources"][0].as_object_mut().unwrap().remove("originalDate");
+        assert_ne!(dropped["research"], research);
+    }
+    #[test]
+    fn apa_choice_and_narrative_flag_survive_save_snapshot_and_restart() {
+        // AP-1: research.citationStyle and a footnote's narrative flag are optional additive data inside the opaque research map.
+        let t = tempfile::tempdir().unwrap();
+        let mut store = Store::new(t.path().into()).unwrap();
+        let mut p = project();
+        let research = serde_json::json!({
+            "sources": [],
+            "notes": [],
+            "footnotes": [{"id": "note-1", "text": "", "sourceId": "s1", "locator": "104", "narrative": true}],
+            "citationStyle": "apa"
+        });
+        p.extra.insert("research".into(), research.clone());
+        store.save(&p).unwrap();
+        let named = store.snapshot(&p.id, "APA choice").unwrap();
+        // Save a later revision that drops the choice; the snapshot must still hold it.
+        let mut later = p.clone();
+        later.revision += 1;
+        later.extra.insert("research".into(), serde_json::json!({"sources": [], "notes": [], "footnotes": []}));
+        store.save(&later).unwrap();
+        let old = serde_json::to_value(store.version(&p.id, &named, false).unwrap()).unwrap();
+        assert_eq!(old["research"], research, "snapshot read back");
+        assert_eq!(old["research"]["citationStyle"], "apa");
+        assert_eq!(old["research"]["footnotes"][0]["narrative"], true);
+        // Restoring is the app's own step: it saves the snapshot's project as the next revision.
+        let mut restored: Project = serde_json::from_value(old).unwrap();
+        restored.revision = later.revision + 1;
+        store.save(&restored).unwrap();
+        let mut fresh = Store::new(t.path().into()).unwrap();
+        let reloaded = serde_json::to_value(fresh.load(&p.id).unwrap()).unwrap();
+        assert_eq!(reloaded["research"], research, "restart after restore");
+        assert_eq!(reloaded["research"]["citationStyle"], "apa");
+        assert_eq!(reloaded["research"]["footnotes"][0]["narrative"], true);
+        // Control: the comparison is not vacuous.
+        let mut dropped = reloaded.clone();
+        dropped["research"].as_object_mut().unwrap().remove("citationStyle");
+        assert_ne!(dropped["research"], research);
     }
     #[test]
     fn list_counts_words_and_sections_from_the_manuscript_entries() {
@@ -2623,6 +2712,70 @@ mod tests {
         assert_eq!(loaded.extra["pageLayout"]["paper"], "legal");
         assert_eq!(loaded.extra["documentSettings"], owner_fields()["documentSettings"]);
         assert_eq!(loaded.extra["settings"], owner_fields()["settings"]);
+    }
+    /// PV-6: `research.highlights` (two PDF highlight records) rides in the header's flattened `extra`
+    /// map, so it must come back unchanged from every native save path.
+    fn research_with_highlights() -> Value {
+        let highlight = |id: &str, page: i64, start: i64, end: i64, text: &str| {
+            serde_json::json!({
+                "id": id, "v": 1, "assetId": "a".repeat(64), "holderId": "source-1",
+                "page": page, "start": start, "end": end, "text": text,
+                "before": "the words before ", "after": " and the words after",
+                "rects": [[0.1, 0.2, 0.3, 0.02], [0.1, 0.22, 0.25, 0.02]],
+                "createdAt": "2026-12-11T10:00:00.000Z"
+            })
+        };
+        serde_json::json!({
+            "sources": [], "notes": [], "footnotes": [],
+            "highlights": [highlight("h1", 0, 4, 19, "a marked phrase"), highlight("h2", 3, 120, 141, "a second marked line")]
+        })
+    }
+    #[test]
+    fn highlights_survive_save_load_snapshot_and_incremental_save() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::new(t.path().into()).unwrap();
+        let mut p = project();
+        p.extra.insert("research".into(), research_with_highlights());
+        // Full save, then read and load.
+        s.save(&p).unwrap();
+        assert_eq!(s.read(&p.id).unwrap().extra["research"], research_with_highlights());
+        assert_eq!(s.load(&p.id).unwrap().extra["research"]["highlights"], research_with_highlights()["highlights"]);
+        // A named snapshot.
+        let key = s.snapshot(&p.id, "With highlights").unwrap();
+        assert_eq!(s.version(&p.id, &key, false).unwrap().extra["research"], research_with_highlights());
+        // A second full save puts revision 1 into the automatic history; every history version has them.
+        p.revision += 1;
+        p.entries[0].text = "Changed".into();
+        s.save(&p).unwrap();
+        let history = s.versions(&p.id, true).unwrap();
+        assert!(!history.is_empty());
+        for v in &history {
+            assert_eq!(s.version(&p.id, &v.id, true).unwrap().extra["research"], research_with_highlights());
+        }
+        // The portable project.json mirror.
+        let (mut s, done) = mirror(s, &p.id);
+        done.unwrap();
+        let raw: Value = serde_json::from_slice(&fs::read(t.path().join(&p.id).join("project.json")).unwrap()).unwrap();
+        assert_eq!(raw["research"], research_with_highlights());
+        // An incremental save whose header keeps its `extra` unchanged, then a restart.
+        let mut next = p.clone();
+        next.revision += 1;
+        next.entries.push(section("More"));
+        next.order.push(next.entries[1].id.clone());
+        s.save_changes(&Change {
+            header: next.header(),
+            entries: vec![next.entries[1].clone()],
+            base_revision: Some(p.revision),
+        })
+        .unwrap();
+        drop(s);
+        let mut again = Store::new(t.path().into()).unwrap();
+        assert_eq!(again.load(&p.id).unwrap().extra["research"], research_with_highlights());
+        assert_eq!(again.load(&p.id).unwrap().entries.len(), 2);
+        // Control: the comparison is not vacuous; a research object that lost its highlights would differ.
+        let mut dropped = research_with_highlights();
+        dropped.as_object_mut().unwrap().remove("highlights");
+        assert_ne!(dropped, again.load(&p.id).unwrap().extra["research"]);
     }
     #[test]
     fn library_properties_and_values_round_trip_byte_for_byte() {

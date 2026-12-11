@@ -29,7 +29,6 @@ const DOCUMENT_SELECTORS = [
   ".read-prose",
   ".manuscript-read",
   ".read-title",
-  ".preview-content",
 ];
 // Page and footnote rules in editor.css are document typography too.
 const DOCUMENT_EDITOR_SELECTORS = ["footnote", "page-", "ProseMirror"];

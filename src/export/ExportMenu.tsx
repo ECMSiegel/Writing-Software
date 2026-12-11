@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Download } from "lucide-react";
 import { Popover, PopoverItem } from "../components/Popover";
 import { Dropdown } from "../components/Dropdown";
+import { useSetting } from "../settings/store";
+import { pdfEngineSetting } from "../settings/defs/pdfEngine";
+import { PdfEngineControl } from "./PdfEngineControl";
 import { ModalFrame } from "../app/ProjectDialogs";
 import { defaultDocumentSettings, type DocumentSettings } from "../research/types";
 import "./export-menu.css";
@@ -77,6 +80,7 @@ export function ExportMenu({
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
+  const [pdfEngine, setPdfEngine] = useSetting(pdfEngineSetting);
   const [citationIssues, setCitationIssues] = useState<CitationCheckIssue[]>([]);
   const [pendingFormat, setPendingFormat] = useState<ExportFormat | "preview" | null>(null);
   const [preview, setPreview] = useState("");
@@ -121,7 +125,7 @@ export function ExportMenu({
   const runExport = async (format: ExportFormat | "preview") => {
     if (format === "preview") {
       const assets = await collectAndResolveAssets(project);
-      const blob = await (await import("./pdf")).exportPdf(project, undefined, assets);
+      const blob = await (await import("./pdfEngine")).exportPdfChosen(project, undefined, assets);
       setPreview(URL.createObjectURL(blob));
       return;
     }
@@ -162,10 +166,20 @@ export function ExportMenu({
     // Inside the number box or a dropdown the keys belong to that control; only Escape closes.
     const inControl = (event.target as HTMLElement).closest(".export-controls");
     if (event.key === "Tab") {
-      // Tabbing out of the popover closes it; a click on the page does that through onDismiss.
-      setTimeout(() => {
-        if (menu.current && !menu.current.contains(document.activeElement)) onOpenChange(false);
-      });
+      // One ring: the five controls, then the export rows; Tab wraps at both ends and the popover stays open.
+      const ring = [
+        ...(menu.current?.querySelectorAll<HTMLElement>(
+          ".export-controls input, .export-controls button",
+        ) ?? []),
+        ...items(),
+      ];
+      if (!ring.length) return;
+      // An open Line spacing list holds the focus itself (beside its button, not inside it): it counts as that button's stop.
+      const active = document.activeElement?.closest(".dropdown")?.querySelector(".dropdown-button") ?? document.activeElement;
+      const at = ring.findIndex((el) => el === active || el.contains(active));
+      const to = event.shiftKey ? (at <= 0 ? ring.length - 1 : at - 1) : (at + 1) % ring.length;
+      event.preventDefault();
+      ring[to]?.focus();
       return;
     }
     if (inControl && event.key !== "Escape") return;
@@ -251,6 +265,12 @@ export function ExportMenu({
               />
               <span className="row-label">Include bibliography</span>
             </label>
+            <div className="row">
+              <span className="row-label">PDF engine</span>
+              <span className="row-trail">
+                <PdfEngineControl value={pdfEngine} set={setPdfEngine} width={112} />
+              </span>
+            </div>
           </div>
           <div role="separator" className="menu-rule" />
           {FORMATS.map(({ format, label }) => (

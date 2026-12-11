@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useOptionalAppContext } from "../actions/context";
 import { backupNow, listBackups } from "../native/backup";
 import { revealPath } from "../native/shell";
+import { RESTORE_BACKUP_EVENT } from "../native/restore";
 import { desktop } from "../storage";
 import { backupKeep } from "./defs/backup";
 import { useSetting } from "./store";
@@ -98,6 +99,15 @@ export function BackupBlock({ folder, setFolder }: { folder: string; setFolder: 
         </button>
         <button type="button" className="settings-button" disabled={!folder} onClick={() => void showFolder()}>
           Show in Finder
+        </button>
+        <button
+          type="button"
+          className="settings-button"
+          disabled={!desktop}
+          title={desktop ? undefined : "Restore needs the Mac app."}
+          onClick={() => window.dispatchEvent(new Event(RESTORE_BACKUP_EVENT))}
+        >
+          Restore from a backup...
         </button>
       </div>
       <p className="settings-status" role="status">

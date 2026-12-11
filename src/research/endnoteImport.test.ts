@@ -88,3 +88,16 @@ describe("EndNote XML import", () => {
     });
   });
 });
+
+describe("EndNote XML import: magazine and newspaper (CH-16)", () => {
+  it("files a Magazine Article as a marked newspaper-kind source and a Newspaper Article as a plain one", () => {
+    const xml = `<?xml version="1.0"?><xml><records>
+<record><ref-type name="Magazine Article">19</ref-type><titles><title>Tides</title><secondary-title>Sea Monthly</secondary-title></titles><dates><year>2020</year></dates></record>
+<record><ref-type name="Newspaper Article">23</ref-type><titles><title>Floods</title><secondary-title>The Daily</secondary-title></titles><dates><year>2020</year></dates></record>
+</records></xml>`;
+    const result = parseEndnoteXml(xml, []);
+    expect(result.sources[0]).toMatchObject({ kind: "newspaper", periodicalKind: "magazine" });
+    expect(result.sources[1].kind).toBe("newspaper");
+    expect(result.sources[1].periodicalKind).toBeUndefined();
+  });
+});

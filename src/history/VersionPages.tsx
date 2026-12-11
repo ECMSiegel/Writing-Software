@@ -6,7 +6,8 @@ import type { RestorePatch } from "../organization/revisionDiff";
 import { PagedSheet } from "../components/PagedSheet";
 import { ReadDocument } from "../components/ReadDocument";
 import { defaultPageLayout } from "../editor/formatting";
-import { footnoteText } from "../research/citations";
+import { footnoteParts } from "../research/citations";
+import { Cite } from "../research/Cite";
 import { exportSettings } from "../research/documentSettingsDefaults";
 import { useSetting } from "../settings/store";
 import { reader as readerSetting } from "../settings/defs/reader";
@@ -96,7 +97,7 @@ export function VersionPages({
             const note = version.research!.footnotes.find((n) => n.id === id);
             return (
               <p key={id}>
-                <sup>{numbers[id]}</sup> {note ? footnoteText(note, version.research!) : "Missing note"}
+                <sup>{numbers[id]}</sup> {note ? <Cite parts={footnoteParts(note, version.research!)} /> : "Missing note"}
               </p>
             );
           }),

@@ -147,8 +147,15 @@ export function runMarksOf(
 ): { bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean } {
   const out: { bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean } = {};
   for (const id of styleIds) {
-    for (const s of styleChain(table, id)) {
-      for (const k of ["bold", "italic", "underline", "strike"] as const) if (s[k] !== undefined) out[k] = s[k];
+    const chain = styleChain(table, id);
+    // Word's Hyperlink style underlines; a link imports plain, so no style in a chain that holds Hyperlink gives an underline
+    // (only a w:u written on the run itself does).
+    const linkChain = chain.some((s) => /^hyperlink$/i.test(s.name));
+    for (const s of chain) {
+      for (const k of ["bold", "italic", "underline", "strike"] as const) {
+        if (k === "underline" && linkChain) continue;
+        if (s[k] !== undefined) out[k] = s[k];
+      }
     }
   }
   return out;

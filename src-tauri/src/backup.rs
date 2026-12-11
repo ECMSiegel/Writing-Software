@@ -61,6 +61,129 @@ pub fn list_backups(
     list_backups_at(&root, &id, &folder_path)
 }
 
+/// What a finished backup folder holds that Restore needs: the project's JSON text and the
+/// attachment files with their sizes. Reading never writes, creates or deletes anything.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupFile {
+    pub name: String,
+    pub byte_length: u64,
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupContents {
+    pub project_json: String,
+    pub files: Vec<BackupFile>,
+}
+
+#[tauri::command]
+pub fn read_backup(folder: String) -> Result<BackupContents> {
+    read_backup_at(Path::new(&folder))
+}
+
+/// Raw bytes of one attachment of a backup, built the way `read_asset` does.
+#[tauri::command]
+pub fn read_backup_file(folder: String, name: String) -> Result<tauri::ipc::Response> {
+    read_backup_file_at(Path::new(&folder), &name).map(tauri::ipc::Response::new)
+}
+
+const NOT_A_BACKUP: &str = "This folder is not a finished backup: choose one of the dated folders inside a project's backup folder.";
+const NOT_REGULAR: &str = "A backup file is not a regular file.";
+
+/// The folder must be a real directory (not a link) holding a marker with a valid project id.
+fn finished_backup_id(folder: &Path) -> Result<String> {
+    match fs::symlink_metadata(folder) {
+        Ok(meta) if meta.file_type().is_dir() => {}
+        _ => return Err(NOT_A_BACKUP.into()),
+    }
+    let marker = folder.join(MARKER);
+    match fs::symlink_metadata(&marker) {
+        Ok(meta) if meta.file_type().is_file() => {}
+        _ => return Err(NOT_A_BACKUP.into()),
+    }
+    let bytes = read_regular_file(&marker)?;
+    let marker: Marker = serde_json::from_slice(&bytes).map_err(|_| NOT_A_BACKUP.to_string())?;
+    let id = Uuid::parse_str(&marker.project_id).map_err(|_| NOT_A_BACKUP.to_string())?;
+    Ok(id.to_string())
+}
+
+/// `<64 lowercase hex>.<png|jpg|pdf|html>`: the names the store gives attachments.
+fn is_attachment_name(name: &str) -> bool {
+    match name.split_once('.') {
+        Some((stem, extension)) => {
+            stem.len() == 64
+                && stem.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+                && ["png", "jpg", "pdf", "html"].contains(&extension)
+        }
+        None => false,
+    }
+}
+
+fn read_backup_at(folder: &Path) -> Result<BackupContents> {
+    let marker_id = finished_backup_id(folder)?;
+    let project_path = folder.join("project.json");
+    match fs::symlink_metadata(&project_path) {
+        Ok(meta) if meta.file_type().is_file() => {}
+        Ok(_) => return Err(NOT_REGULAR.into()),
+        Err(_) => return Err("This backup has no project.json.".into()),
+    }
+    let project_json = String::from_utf8(read_regular_file(&project_path)?)
+        .map_err(|_| "This backup's project.json cannot be read.".to_string())?;
+    let parsed: serde_json::Value = serde_json::from_str(&project_json)
+        .map_err(|_| "This backup's project.json cannot be read.".to_string())?;
+    let project_id = parsed
+        .get("id")
+        .and_then(|id| id.as_str())
+        .and_then(|id| Uuid::parse_str(id).ok())
+        .map(|id| id.to_string());
+    if project_id.as_deref() != Some(marker_id.as_str()) {
+        return Err("This backup's marker does not match its project.".into());
+    }
+
+    let attachments = folder.join("attachments");
+    let mut files = Vec::new();
+    match fs::symlink_metadata(&attachments) {
+        Ok(meta) if meta.file_type().is_dir() => {
+            for entry in fs::read_dir(&attachments).map_err(err)? {
+                let entry = entry.map_err(err)?;
+                let meta = fs::symlink_metadata(entry.path()).map_err(err)?;
+                if !meta.file_type().is_file() {
+                    return Err(NOT_REGULAR.into());
+                }
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if is_attachment_name(&name) {
+                    files.push(BackupFile {
+                        name,
+                        byte_length: meta.len(),
+                    });
+                }
+            }
+        }
+        Ok(_) => return Err(NOT_REGULAR.into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(err(error)),
+    }
+    files.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(BackupContents { project_json, files })
+}
+
+fn read_backup_file_at(folder: &Path, name: &str) -> Result<Vec<u8>> {
+    if !is_attachment_name(name) {
+        return Err("That is not the name of a backup attachment.".into());
+    }
+    finished_backup_id(folder)?;
+    let path = folder.join("attachments").join(name);
+    let meta = fs::symlink_metadata(&path).map_err(err)?;
+    if !meta.file_type().is_file() {
+        return Err(NOT_REGULAR.into());
+    }
+    if meta.len() > crate::assets::MAX_ASSET_BYTES as u64 {
+        return Err("A backup file is too large.".into());
+    }
+    read_regular_file(&path)
+}
+
 fn backup_at(
     root: &Path,
     id: &str,
@@ -515,6 +638,267 @@ mod tests {
             fs::read(source.join(&pdf_name)).unwrap()
         );
         assert!(path.join(MARKER).is_file());
+    }
+
+    fn backup_with_files() -> (tempfile::TempDir, tempfile::TempDir, String, PathBuf) {
+        let storage = tempdir().unwrap();
+        let destination = tempdir().unwrap();
+        let id = Uuid::new_v4().to_string();
+        project(storage.path(), &id, "Readable");
+        let made = backup_at(storage.path(), &id, destination.path(), 10, at(1)).unwrap();
+        (storage, destination, id, made)
+    }
+
+    fn attachment_named(folder: &Path, extension: &str) -> String {
+        fs::read_dir(folder.join("attachments"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .find(|name| name.ends_with(extension))
+            .unwrap()
+    }
+
+    #[test]
+    fn read_backup_returns_the_project_json_and_lists_the_attachments() {
+        let (_storage, _destination, _id, made) = backup_with_files();
+
+        let contents = read_backup_at(&made).unwrap();
+
+        assert_eq!(
+            contents.project_json,
+            fs::read_to_string(made.join("project.json")).unwrap()
+        );
+        assert_eq!(contents.files.len(), 2);
+        for extension in [".png", ".pdf"] {
+            let name = attachment_named(&made, extension);
+            let length = fs::metadata(made.join("attachments").join(&name)).unwrap().len();
+            assert!(contents
+                .files
+                .contains(&BackupFile { name, byte_length: length }));
+        }
+    }
+
+    #[test]
+    fn read_backup_file_returns_exactly_the_pdfs_bytes() {
+        let (_storage, _destination, _id, made) = backup_with_files();
+        let pdf = attachment_named(&made, ".pdf");
+
+        let bytes = read_backup_file_at(&made, &pdf).unwrap();
+
+        assert_eq!(bytes, fs::read(made.join("attachments").join(&pdf)).unwrap());
+    }
+
+    #[test]
+    fn read_backup_refuses_a_folder_without_the_finished_marker() {
+        let (_storage, _destination, _id, made) = backup_with_files();
+        let words = "This folder is not a finished backup: choose one of the dated folders inside a project's backup folder.";
+        fs::remove_file(made.join(MARKER)).unwrap();
+        assert_eq!(read_backup_at(&made).unwrap_err(), words);
+        let pdf = attachment_named(&made, ".pdf");
+        assert_eq!(read_backup_file_at(&made, &pdf).unwrap_err(), words);
+        // A folder that does not exist, and a plain file, are refused the same way.
+        assert_eq!(read_backup_at(&made.join("nowhere")).unwrap_err(), words);
+        assert_eq!(read_backup_at(&made.join("project.json")).unwrap_err(), words);
+    }
+
+    #[test]
+    fn read_backup_refuses_a_marker_that_belongs_to_another_project() {
+        let (_storage, _destination, _id, made) = backup_with_files();
+        let other = Uuid::new_v4().to_string();
+        fs::write(
+            made.join(MARKER),
+            format!(r#"{{"projectId":"{other}","madeAt":"2026-12-01T14:05:00Z"}}"#),
+        )
+        .unwrap();
+
+        assert_eq!(
+            read_backup_at(&made).unwrap_err(),
+            "This backup's marker does not match its project."
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_backup_refuses_a_symlink_in_attachments() {
+        let (_storage, _destination, _id, made) = backup_with_files();
+        let outside = tempdir().unwrap();
+        fs::write(outside.path().join("secret.png"), b"secret").unwrap();
+        let png = made.join("attachments").join(attachment_named(&made, ".png"));
+        fs::remove_file(&png).unwrap();
+        std::os::unix::fs::symlink(outside.path().join("secret.png"), &png).unwrap();
+
+        assert_eq!(
+            read_backup_at(&made).unwrap_err(),
+            "A backup file is not a regular file."
+        );
+        let name = png.file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(
+            read_backup_file_at(&made, &name).unwrap_err(),
+            "A backup file is not a regular file."
+        );
+    }
+
+    #[test]
+    fn read_backup_refuses_an_attachment_folder_entry_that_is_not_a_file() {
+        let (_storage, _destination, _id, made) = backup_with_files();
+        fs::create_dir(made.join("attachments").join("a-folder")).unwrap();
+
+        assert_eq!(
+            read_backup_at(&made).unwrap_err(),
+            "A backup file is not a regular file."
+        );
+    }
+
+    #[test]
+    fn read_backup_file_refuses_odd_names_and_oversize_files() {
+        let (_storage, _destination, _id, made) = backup_with_files();
+        let good = "a".repeat(64);
+        for bad in [
+            "".to_string(),
+            "../project.json".to_string(),
+            "a.pdf".to_string(),
+            format!("../{good}.pdf"),
+            format!("{good}.exe"),
+            format!("{}.pdf", "a".repeat(63)),
+            format!("{good}.PDF"),
+        ] {
+            assert_eq!(
+                read_backup_file_at(&made, &bad).unwrap_err(),
+                "That is not the name of a backup attachment.",
+                "name {bad:?}"
+            );
+        }
+        let big = made.join("attachments").join(format!("{good}.pdf"));
+        let file = File::create(&big).unwrap();
+        file.set_len(crate::assets::MAX_ASSET_BYTES as u64 + 1).unwrap();
+        assert_eq!(
+            read_backup_file_at(&made, &format!("{good}.pdf")).unwrap_err(),
+            "A backup file is too large."
+        );
+        file.set_len(16).unwrap();
+        assert_eq!(read_backup_file_at(&made, &format!("{good}.pdf")).unwrap().len(), 16);
+        // A well-formed name that is not in the folder is an error, not a created file.
+        let absent = format!("{}.png", "b".repeat(64));
+        assert!(read_backup_file_at(&made, &absent).is_err());
+        assert!(!made.join("attachments").join(&absent).exists());
+    }
+
+    #[test]
+    fn reading_a_backup_changes_nothing_on_disk() {
+        let (_storage, _destination, _id, made) = backup_with_files();
+        let listing = |dir: &Path| {
+            let mut all = Vec::new();
+            let mut stack = vec![dir.to_path_buf()];
+            while let Some(d) = stack.pop() {
+                for entry in fs::read_dir(&d).unwrap() {
+                    let path = entry.unwrap().path();
+                    if path.is_dir() {
+                        stack.push(path);
+                    } else {
+                        all.push((path.clone(), fs::read(&path).unwrap()));
+                    }
+                }
+            }
+            all.sort();
+            all
+        };
+        let before = listing(&made);
+        read_backup_at(&made).unwrap();
+        read_backup_file_at(&made, &attachment_named(&made, ".pdf")).unwrap();
+        assert_eq!(before, listing(&made));
+    }
+
+    /// Three PDFs of about 20 MB each (sparse on creation) in a project's attachments.
+    fn project_with_large_pdfs(root: &Path, id: &str) -> Vec<(String, u64)> {
+        let dir = project(root, id, "Big PDFs");
+        let length = 20 * 1024 * 1024;
+        let mut made = Vec::new();
+        for digit in ["1", "2", "3"] {
+            let name = format!("{}.pdf", digit.repeat(64));
+            File::create(dir.join("attachments").join(&name))
+                .unwrap()
+                .set_len(length)
+                .unwrap();
+            made.push((name, length));
+        }
+        made
+    }
+
+    fn dated_folders(destination: &Path, id: &str) -> Vec<String> {
+        let project_folder = destination.join(format!("Big PDFs ({})", &id[..8]));
+        let mut names: Vec<String> = fs::read_dir(project_folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| is_date_folder(name))
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn a_backup_holds_three_large_pdfs_with_equal_lengths() {
+        let storage = tempdir().unwrap();
+        let destination = tempdir().unwrap();
+        let id = Uuid::new_v4().to_string();
+        let pdfs = project_with_large_pdfs(storage.path(), &id);
+
+        let made = backup_at(storage.path(), &id, destination.path(), 10, at(1)).unwrap();
+
+        for (name, length) in pdfs {
+            let copied = fs::metadata(made.join("attachments").join(&name)).unwrap();
+            assert_eq!(copied.len(), length, "{name}");
+            let original = fs::metadata(storage.path().join(&id).join("attachments").join(&name)).unwrap();
+            assert_eq!(copied.len(), original.len(), "{name}");
+        }
+        assert!(made.join(MARKER).is_file());
+    }
+
+    #[test]
+    fn seven_backups_with_keep_five_leave_the_five_newest() {
+        let storage = tempdir().unwrap();
+        let destination = tempdir().unwrap();
+        let id = Uuid::new_v4().to_string();
+        project_with_large_pdfs(storage.path(), &id);
+        let mut all = Vec::new();
+        for day in 1..=7 {
+            let made = backup_at(storage.path(), &id, destination.path(), 5, at(day)).unwrap();
+            all.push(made.file_name().unwrap().to_string_lossy().into_owned());
+        }
+
+        let left = dated_folders(destination.path(), &id);
+
+        let mut newest = all[2..].to_vec();
+        newest.sort();
+        assert_eq!(left.len(), 5);
+        assert_eq!(left, newest);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_pdf_that_cannot_be_read_fails_the_backup_and_leaves_earlier_backups_alone() {
+        use std::os::unix::fs::PermissionsExt;
+        let storage = tempdir().unwrap();
+        let destination = tempdir().unwrap();
+        let id = Uuid::new_v4().to_string();
+        let pdfs = project_with_large_pdfs(storage.path(), &id);
+        backup_at(storage.path(), &id, destination.path(), 10, at(1)).unwrap();
+        backup_at(storage.path(), &id, destination.path(), 10, at(2)).unwrap();
+        let before = dated_folders(destination.path(), &id);
+        assert_eq!(before.len(), 2);
+
+        let locked = storage.path().join(&id).join("attachments").join(&pdfs[1].0);
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        let result = backup_at(storage.path(), &id, destination.path(), 10, at(3));
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
+
+        assert!(result.is_err());
+        assert_eq!(dated_folders(destination.path(), &id), before);
+        for name in &before {
+            let folder = destination.path().join(format!("Big PDFs ({})", &id[..8])).join(name);
+            assert!(folder.join(MARKER).is_file(), "{name}");
+            for (pdf, length) in &pdfs {
+                assert_eq!(fs::metadata(folder.join("attachments").join(pdf)).unwrap().len(), *length);
+            }
+        }
     }
 
     #[test]

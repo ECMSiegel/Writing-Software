@@ -97,6 +97,9 @@ export function mergeMissingResearch(
     ...(a.pdfs || b.pdfs
       ? { pdfs: [...(a.pdfs ?? []), ...(b.pdfs ?? []).filter((x) => !a.pdfs?.some((y) => y.id === x.id))] }
       : {}),
+    ...(a.highlights || b.highlights
+      ? { highlights: [...(a.highlights ?? []), ...(b.highlights ?? []).filter((x) => !a.highlights?.some((y) => y.id === x.id))] }
+      : {}),
     notes: a.notes,
     footnotes: [
       ...a.footnotes,

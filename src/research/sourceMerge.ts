@@ -22,6 +22,8 @@ export const SOURCE_IMPORT_FIELDS = [
   "kind", "title", "shortTitle", "cslId", "edition", "authorsAndCreators", "container",
   "institution", "event", "publishedDate", "publisher", "year", "journal", "volume",
   "issue", "pages", "url", "doi", "accessed", "website", "isbn", "cslData",
+  "articleNumber", "reportNumber", "genre", "medium", "duration", "archive", "archiveLocation", "unpublished",
+  "eventPlace", "eventDate", "section", "periodicalKind", "status", "originalDate", "season", "episode", "changesOverTime",
 ] as const;
 export type SourceImportField = (typeof SOURCE_IMPORT_FIELDS)[number];
 

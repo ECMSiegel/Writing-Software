@@ -104,6 +104,14 @@ export function NotePeekHost({ peekNote, caretMarker }: { peekNote: PeekNote; ca
     const onKey = (event: KeyboardEvent) => {
       if (!["Shift", "Control", "Alt", "Meta"].includes(event.key)) hide();
     };
+    // Keyboard focus on a number shows its note (a mouse click focuses too, but is not :focus-visible).
+    const onFocusIn = (event: FocusEvent) => {
+      const el = markerOf(event.target);
+      if (!el || !(event.target as HTMLElement).matches(":focus-visible")) return;
+      hide();
+      keyboard = true;
+      show(el);
+    };
     const onSelection = () => { if (keyboard) hide(); };
     const onAction = () => {
       if (!scope.contains(document.activeElement)) return;
@@ -117,6 +125,8 @@ export function NotePeekHost({ peekNote, caretMarker }: { peekNote: PeekNote; ca
     scope.addEventListener("pointermove", move);
     scope.addEventListener("pointerout", out);
     scope.addEventListener("pointerdown", hide);
+    scope.addEventListener("focusin", onFocusIn);
+    scope.addEventListener("focusout", hide);
     window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", hide);
     document.addEventListener("keydown", onKey);
@@ -128,6 +138,8 @@ export function NotePeekHost({ peekNote, caretMarker }: { peekNote: PeekNote; ca
       scope.removeEventListener("pointermove", move);
       scope.removeEventListener("pointerout", out);
       scope.removeEventListener("pointerdown", hide);
+      scope.removeEventListener("focusin", onFocusIn);
+      scope.removeEventListener("focusout", hide);
       window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", hide);
       document.removeEventListener("keydown", onKey);

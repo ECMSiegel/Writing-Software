@@ -144,6 +144,7 @@ export function ProjectLibrary({
   const templateChoices: [string, string][] = templates?.map((t) => [t.id, t.name]) ?? [
     ["blank", "Blank"],
     ["chicago", "Chicago"],
+    ["apa", "APA 7 student paper"],
     ["screenplay", "Screenplay"],
   ];
   const needle = query.trim().toLocaleLowerCase();

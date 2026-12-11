@@ -1,38 +1,63 @@
 import type { Source } from "../types";
 import type { CitationMode, CitationPart, KindModule } from "./types";
-import { authors, namesForRole } from "./names";
-import { oneStructuredAuthor, raw, rawText } from "./csl";
-import { chicagoDate, endPeriod, quote, validHttpUrl, validIsoDate } from "./text";
+import { authors, joinNames, namesForRole } from "./names";
+import { durationOf, eventPlaceOf, isUnpublished, mediumOf, periodicalKindOf } from "./fields";
+import { endPeriod, formatDate, parseDate, quote, shortTitle, validHttpUrl } from "./text";
+
 const interviewCitation = (
   s: Source,
   mode: CitationMode,
   locator: string,
 ): CitationPart[] | null => {
-  const csl = raw(s);
-  const author = oneStructuredAuthor(s);
-  const title = s.title.trim();
-  const short = s.shortTitle?.trim() ?? "";
   const bib = mode === "bibliography";
-  if (!author || !title || !short) return null;
+  const place = eventPlaceOf(s);
+  const when = parseDate(s.publishedDate);
+  const interviewers = namesForRole(s, "interviewer");
+  const by = joinNames(interviewers);
+  const note = locator.trim();
+  const name = authors(s, bib, mode === "short", "author", bib);
+
+  if (isUnpublished(s)) {
+    // An interview the writer did: the title is stored but not printed.
+    if (!when || !name) return null;
+    const where = [place, formatDate(s.publishedDate!.trim())].filter(Boolean).join(", ");
+    if (mode === "short") return [{ text: `${name}, interview.` }];
+    if (bib) return [{ text: `${endPeriod(name)} Interview by ${by || "author"}. ${where}.` }];
+    return [{ text: `${name}, interview by ${by || "author"}, ${where}.` }];
+  }
+
+  const title = s.title.trim();
   const container = s.container?.trim() ?? "";
   const publisher = s.publisher?.trim() ?? "";
-  const date = s.publishedDate?.trim() ?? "";
-  const interviewers = namesForRole(s, "interviewer");
-  const duration = rawText(s, "dimensions");
-  if (csl.type !== "interview" || rawText(s, "medium") !== "audio" || !/^\d{1,2}:[0-5]\d$/.test(duration) || interviewers.length !== 1 || !container || !publisher || !validIsoDate(date) || !validHttpUrl(s.url) || s.doi || (mode === "full" && locator.trim())) return null;
-  const displayName = bib ? authors(s, true, false, "author", true) : mode === "short" ? authors(s, false, true) : author;
-  if (!displayName) return null;
-  const formattedDate = chicagoDate(date);
-  if (bib) return [
-    { text: `${endPeriod(displayName)} ${quote(title, ".")} Interview by ${interviewers[0]}. ` },
-    { text: container, italic: true },
-    { text: `, ${publisher}, ${formattedDate}. Audio, ${duration}. ${s.url!.trim()}.` },
-  ];
-  if (mode === "short") return [{ text: `${displayName}, interview${locator ? `, ${locator}` : ""}.` }];
+  const medium = mediumOf(s);
+  const duration = durationOf(s);
+  const url = s.url?.trim() ?? "";
+  // A printed magazine interview may carry just the month.
+  const dated = when && when.month !== undefined && (when.day !== undefined || periodicalKindOf(s) === "magazine");
+  if (!name || !title || !container || !dated || !by) return null;
+  if (duration && !/^\d{1,2}(:[0-5]\d){1,2}$/.test(duration)) return null;
+  if (url && !validHttpUrl(url)) return null;
+
+  if (mode === "short") {
+    if (medium) return [{ text: `${name}, interview${note ? `, ${note}` : ""}.` }];
+    const short = shortTitle(s).trim() || title;
+    return [{ text: `${name}, ${quote(short, note ? "," : ".")}${note ? ` ${note}.` : ""}` }];
+  }
+  const date = formatDate(s.publishedDate!.trim());
+  const where = `${publisher ? `, ${publisher}` : ""}, ${date}`;
+  if (bib) {
+    const form = [medium ? medium[0].toUpperCase() + medium.slice(1) : "", duration].filter(Boolean).join(", ");
+    return [
+      { text: `${endPeriod(name)} ${quote(title, ".")} Interview by ${by}. ` },
+      { text: container, italic: true },
+      { text: `${where}.${form ? ` ${form}.` : ""}${url ? ` ${url}.` : ""}` },
+    ];
+  }
+  const tail = [medium, duration, note, url].filter(Boolean).map((part) => `, ${part}`).join("");
   return [
-    { text: `${displayName}, ${quote(title, ",")} interview by ${interviewers[0]}, ` },
+    { text: `${name}, ${quote(title, ",")} interview by ${by}, ` },
     { text: container, italic: true },
-    { text: `, ${publisher}, ${formattedDate}, audio, ${duration}, ${s.url!.trim()}.` },
+    { text: `${where}${tail}.` },
   ];
 };
 export const interviewKind: KindModule = { build: interviewCitation };

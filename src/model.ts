@@ -230,16 +230,24 @@ export function validateProject(value: unknown): asserts value is Project {
           (source.shortTitle !== undefined &&
             typeof source.shortTitle !== "string") ||
           (source.cslId !== undefined && typeof source.cslId !== "string") ||
-          ["edition", "container", "institution", "event", "publishedDate", "manualFull", "manualShort", "manualBibliography"].some((key) => {
+          ["edition", "container", "institution", "event", "publishedDate", "manualFull", "manualShort", "manualBibliography",
+            "articleNumber", "reportNumber", "genre", "medium", "duration", "archive", "archiveLocation", "eventPlace", "eventDate",
+            "section", "status", "originalDate", "season", "episode"].some((key) => {
             const value = (source as unknown as Record<string, unknown>)[key];
             return value !== undefined && typeof value !== "string";
           }) ||
+          ["unpublished", "changesOverTime", "notInZotero"].some((key) => {
+            const value = (source as unknown as Record<string, unknown>)[key];
+            return value !== undefined && typeof value !== "boolean";
+          }) ||
+          (source.periodicalKind !== undefined && !["newspaper", "magazine"].includes(source.periodicalKind as string)) ||
           (source.pdf !== undefined && !isSourcePdf(source.pdf)) ||
           (source.snapshot !== undefined && !isSourceSnapshot(source.snapshot)) ||
           (source.cslData !== undefined && (!source.cslData || typeof source.cslData !== "object" || Array.isArray(source.cslData))) ||
           (source.creators !== undefined && (!Array.isArray(source.creators) || source.creators.some((creator) =>
             !creator || typeof creator !== "object" || Array.isArray(creator) || typeof creator.role !== "string" ||
-            [creator.given, creator.family, creator.literal].some((value) => value !== undefined && typeof value !== "string")
+            [creator.given, creator.family, creator.literal, creator.suffix, creator.abbreviation].some((value) => value !== undefined && typeof value !== "string") ||
+            (creator.organization !== undefined && typeof creator.organization !== "boolean")
           ))),
       )
     )
@@ -250,17 +258,33 @@ export function validateProject(value: unknown): asserts value is Project {
         r.pdfs.some((pdf) => typeof pdf?.id !== "string" || !isSourcePdf(pdf)))
     )
       throw new Error("Invalid research PDF.");
+    if (
+      r.highlights !== undefined &&
+      (!Array.isArray(r.highlights) ||
+        r.highlights.some(
+          (h) => !h || typeof h !== "object" || Array.isArray(h) || typeof h.id !== "string" || typeof h.assetId !== "string",
+        ))
+    )
+      throw new Error("Invalid research highlights.");
     if (r.autoShortNotes !== undefined && typeof r.autoShortNotes !== "boolean")
+      throw new Error("Invalid research data.");
+    if (r.zoteroVersion !== undefined && (typeof r.zoteroVersion !== "number" || !Number.isFinite(r.zoteroVersion)))
       throw new Error("Invalid research data.");
     const policy = r.citationPolicy as { scope?: unknown; repeats?: unknown } | undefined;
     if (policy !== undefined && (!policy || typeof policy !== "object" || Array.isArray(policy) ||
       !["manuscript", "section"].includes(policy.scope as string) || !["short", "ibid"].includes(policy.repeats as string)))
+      throw new Error("Invalid research data.");
+    if (r.citationStyle !== undefined && !["chicago", "apa"].includes(r.citationStyle as string))
       throw new Error("Invalid research data.");
     for (const note of [...r.notes, ...r.footnotes])
       if (typeof note.id !== "string" || typeof note.text !== "string")
         throw new Error("Invalid research note.");
     if (r.footnotes.some((note) => note.form !== undefined && !["auto", "full", "short"].includes(note.form)))
       throw new Error("Invalid footnote form");
+    if (r.footnotes.some((note) => note.narrative !== undefined && typeof note.narrative !== "boolean"))
+      throw new Error("Invalid research note.");
+    if (r.footnotes.some((note) => note.locatorLabel !== undefined && typeof note.locatorLabel !== "string"))
+      throw new Error("Invalid research data.");
   }
   if (
     p.annotations &&

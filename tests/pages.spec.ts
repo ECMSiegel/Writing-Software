@@ -101,6 +101,9 @@ function measure(editor: Locator) {
     const margin = num("--page-margin");
     const contentHeight = num("--page-height") - 2 * margin;
     const reserve = num("--footnote-reserve") || 0;
+    // Note space is sized page by page (card RP-15): "72,0,60" on the paper.
+    const reserves = (paper.dataset.footnoteReserves ?? "").split(",").filter(Boolean).map(Number);
+    const reserveOf = (index: number) => reserve + (reserves[index] ?? 0);
     const within = (el: HTMLElement) => {
       let y = 0;
       let node: HTMLElement | null = el;
@@ -134,7 +137,7 @@ function measure(editor: Locator) {
         const top = (r.top - surfaceTop) / zoom;
         const bottom = (r.bottom - surfaceTop) / zoom;
         const index = Math.floor((top + 1) / pitch);
-        if (bottom > index * pitch + contentHeight - reserve + 1)
+        if (bottom > index * pitch + contentHeight - reserveOf(index) + 1)
           crossings.push(`${(node.textContent ?? "").slice(0, 12)} ${top}-${bottom}`);
       }
     }
@@ -145,7 +148,7 @@ function measure(editor: Locator) {
       const top = within(el);
       const bottom = top + el.offsetHeight;
       const index = Math.floor((top + 1) / pitch);
-      if (bottom > index * pitch + contentHeight - reserve + 1)
+      if (bottom > index * pitch + contentHeight - reserveOf(index) + 1)
         crossings.push(`${(el.textContent ?? "").slice(0, 12)} ${top}-${bottom}`);
     }
     // Lines of a split paragraph above and below each spacer inside it.

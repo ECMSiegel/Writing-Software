@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { placePopover, type RectLike } from "./Popover";
+import { cappedHeight, placePopover, type RectLike } from "./Popover";
 
 // Placement rules (docs/design-system.md, Popover): window logic when no
 // scroll container is found, boundary logic otherwise, never moving a
@@ -176,5 +176,25 @@ describe("placePopover with a scroll-container boundary", () => {
       align: "start",
     });
     expect(out).toEqual({ end: false, up: false, maxWidth: null, maxHeight: 120 });
+  });
+});
+
+describe("a menu the stylesheet caps at 320 px", () => {
+  // Window 940 high; the trigger (500 to 530) leaves 410 px below and 500 above.
+  const trigger = rect(100, 500, 200, 30);
+  const input = { trigger, popupWidth: 250, viewport: { width: 1440, height: 940 }, boundary: null, align: "start" as const };
+
+  it("uses its capped height, so it opens downward when 320 px fit below", () => {
+    const out = placePopover({ ...input, popupHeight: cappedHeight(600, 320) });
+    expect(out.up).toBe(false);
+  });
+
+  it("without the cap the same menu would flip up (what the old code did)", () => {
+    expect(placePopover({ ...input, popupHeight: 600 }).up).toBe(true);
+  });
+
+  it("a menu with no stylesheet cap keeps its natural height and still flips", () => {
+    expect(cappedHeight(600, NaN)).toBe(600);
+    expect(placePopover({ ...input, popupHeight: cappedHeight(600, NaN) }).up).toBe(true);
   });
 });

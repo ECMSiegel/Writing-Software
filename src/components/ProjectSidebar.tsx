@@ -26,9 +26,10 @@ import type { PaneContent } from "../split";
 import { readSidebarPreferences, writeSidebarPreferences } from "../sidebarPreferences";
 import { allActions } from "../actions/core";
 import { requestFind } from "../editor/find";
-import { REPLACE_IN_PROJECT_EVENT, findInProject } from "../organization/replaceAll";
+import { REPLACE_IN_PROJECT_EVENT, findFootnotesInProject, findInProject } from "../organization/replaceAll";
 import { tintPaint } from "../looks/controls";
 import { ContextMenu, type ContextMenuItem, type ContextMenuSwatches } from "./ContextMenu";
+import { useClearPicksOnEscape } from "./useClearPicksOnEscape";
 import { SWATCHES, type SectionColours, type Swatch } from "../appearance";
 import { keyboardMove } from "./dragReorder";
 import { useDragReorder } from "./useDragReorder";
@@ -80,6 +81,8 @@ type Props = {
   onMoveToGroup?: (entryId: string, groupId: string) => void;
   /** beside: Cmd/Ctrl+click opens the entry in the right split pane. */
   onSelect: (id: string, beside?: boolean) => void;
+  /** A footnote hit in Find in project: opens its section and selects the marker. Without it the hit opens the section only. */
+  onGoToFootnote?: (footnoteId: string) => void;
   /** The row's open-beside button: opens the entry in the right split pane. */
   onOpenBeside?: (target: PaneContent) => void;
   onRename: (e: Entry) => void;
@@ -308,6 +311,10 @@ export function ProjectSidebar(props: Props) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const selectionAnchor = useRef<string | null>(null);
+  useClearPicksOnEscape(selectedIds.length, () => {
+    setSelectedIds([]);
+    selectionAnchor.current = null;
+  });
   useEffect(() => setCollapsed({}), [project.id]);
   useEffect(() => {
     setSelectedIds([]);
@@ -448,6 +455,7 @@ export function ProjectSidebar(props: Props) {
     .map((id) => project.entries.find((e) => e.id === id))
     .filter((e): e is Entry => !!e);
   const findHits = query ? findInProject(project, query, { caseSensitive: false, wholeWord: false }) : [];
+  const footnoteHits = query ? findFootnotesInProject(project, query, { caseSensitive: false, wholeWord: false }) : [];
   const replaceLabel = allActions().find((a) => a.id === "edit.replaceInProject")?.label ?? "";
   const matches = (e: Entry) =>
     !query || (e.title + " " + e.text).toLowerCase().includes(query.toLowerCase());
@@ -1380,7 +1388,7 @@ export function ProjectSidebar(props: Props) {
           </span>
         </div>
         <div className="stack gap-4 sidebar-body">
-        {findHits.length > 0 && (
+        {(findHits.length > 0 || footnoteHits.length > 0) && (
           <div className="stack gap-0 find-hits" aria-label="Find in project results" ref={scrollFadeRef}>
             <button
               type="button"
@@ -1407,6 +1415,28 @@ export function ProjectSidebar(props: Props) {
                   </button>
                   <span className="row">
                     <span className="row-label find-hit-snippet">{hit.snippets[0]}</span>
+                  </span>
+                </div>
+              );
+            })}
+            {footnoteHits.map((hit) => {
+              const title = project.entries.find((e) => e.id === hit.entryId)?.title || "Untitled";
+              return (
+                <div key={hit.footnoteId} className="stack gap-0">
+                  <button
+                    type="button"
+                    className="find-hit row"
+                    aria-label={`${title} footnote -- ${hit.count} ${hit.count === 1 ? "match" : "matches"}`}
+                    onClick={() => {
+                      if (props.onGoToFootnote) props.onGoToFootnote(hit.footnoteId);
+                      else onSelect(hit.entryId);
+                    }}
+                  >
+                    <span className="row-label">Footnote in {title}</span>
+                    <span className="row-trail">{hit.count}</span>
+                  </button>
+                  <span className="row">
+                    <span className="row-label find-hit-snippet">{hit.snippet}</span>
                   </span>
                 </div>
               );

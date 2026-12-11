@@ -1,0 +1,136 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { JSONContent } from "@tiptap/react";
+import { newProject } from "../../model";
+import type { ExportProject } from "../document";
+import type { ExportFontSource } from "../fontSource";
+import { imageAssets, PNG_ID } from "../media-fixtures";
+import * as fontsModule from "./fonts";
+import { bytesToBase64 } from "./bytes";
+import { exportTypstPdf, TYPST_FAILED, TYPST_NO_FONTS } from "./index";
+import type { TypstData } from "./types";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+import { invoke } from "@tauri-apps/api/core";
+const invokeMock = vi.mocked(invoke);
+
+const t = (text: string): JSONContent => ({ type: "text", text });
+const p = (...content: JSONContent[]): JSONContent => ({ type: "paragraph", content });
+
+function project(...content: JSONContent[]): ExportProject {
+  const pr = newProject("Typst index") as ExportProject;
+  pr.entries[0].content = { type: "doc", content };
+  return pr;
+}
+
+const none: ExportFontSource = { resolve: async () => null };
+const pdfBytes = Uint8Array.from([37, 80, 68, 70, 45, 49, 46, 55]); // "%PDF-1.7"
+
+/** The first thing `invoke` was called with. */
+const sent = () => invokeMock.mock.calls[0] as [string, { data: string; images: string[]; fonts: string[] }];
+
+describe("exportTypstPdf", () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+    vi.restoreAllMocks();
+  });
+
+  it("a: one call to typst_pdf with the data, the pictures and the fonts as base64, and a PDF Blob back", async () => {
+    invokeMock.mockResolvedValue(pdfBytes.buffer.slice(0));
+    const faces = [Uint8Array.from([1, 2, 3, 4]), Uint8Array.from([250, 251, 252])];
+    vi.spyOn(fontsModule, "planFonts").mockResolvedValue({
+      plan: { body: "Times New Roman", mono: "Courier New", runFamily: () => null },
+      faces,
+    });
+    const pr = project(p(t("Hello")), { type: "image", attrs: { assetId: PNG_ID, alt: "", title: null, width: 100, height: 50 } });
+    const blob = await exportTypstPdf(pr, imageAssets(), none);
+
+    expect(invokeMock).toHaveBeenCalledTimes(1);
+    const [name, args] = sent();
+    expect(name).toBe("typst_pdf");
+    expect(Object.keys(args).sort()).toEqual(["data", "fonts", "images"]);
+    expect(typeof args.data).toBe("string");
+    const data = JSON.parse(args.data) as TypstData;
+    expect(data.version).toBe(1);
+    expect(data.blocks.some((b) => b.kind === "image")).toBe(true);
+    expect(args.images).toHaveLength(1);
+    expect(args.images[0]).toBe(bytesToBase64(imageAssets().get(PNG_ID)!.bytes));
+    expect(args.fonts).toEqual(faces.map(bytesToBase64));
+
+    expect(blob).toBeInstanceOf(Blob);
+    expect(blob.type).toBe("application/pdf");
+    expect(Array.from(new Uint8Array(await blob.arrayBuffer()))).toEqual(Array.from(pdfBytes));
+  });
+
+  const failure = async (reason: unknown) => {
+    invokeMock.mockRejectedValue(reason);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const error = await exportTypstPdf(project(p(t("Hi"))), new Map(), none).then(
+      () => null,
+      (e: unknown) => e as Error,
+    );
+    return { error, logged };
+  };
+
+  it("b: a compile failure is one fixed sentence; the detail is the cause and is logged", async () => {
+    const { error, logged } = await failure("compile|boom at template line 4");
+    expect(error).toBeInstanceOf(Error);
+    expect(error!.message).toBe(
+      "The new PDF engine could not make this PDF. Choose Classic under PDF engine in the Export menu and export again.",
+    );
+    expect(error!.cause).toBe("compile|boom at template line 4");
+    expect(logged).toHaveBeenCalled();
+    expect(logged.mock.calls.flat().join(" ")).toContain("boom at template line 4");
+  });
+
+  it("c: a fonts failure has its own sentence", async () => {
+    const { error } = await failure("fonts|no serif face");
+    expect(error!.message).toBe(
+      "The new PDF engine could not find the fonts it needs on this Mac. Choose Classic under PDF engine in the Export menu and export again.",
+    );
+    expect(error!.cause).toBe("fonts|no serif face");
+  });
+
+  it("d: a rejection that is not a string, or has an unknown code, gives the first sentence", async () => {
+    for (const reason of [new Error("x"), 42, null, undefined, { code: "fonts" }, "mystery|detail", "no separator at all", ""]) {
+      const { error } = await failure(reason);
+      expect(error!.message).toBe(TYPST_FAILED);
+    }
+  });
+
+  it("e: in every failure case the message is exactly one of the two constants", async () => {
+    const codes = ["compile|a template line 9: unknown variable", "fonts|x", "data|bad json at line 3", "internal|panic", "fonts", "compile", "|", "|fonts"];
+    for (const reason of codes) {
+      const { error } = await failure(reason);
+      expect([TYPST_FAILED, TYPST_NO_FONTS]).toContain(error!.message);
+      expect(error!.message).not.toMatch(/template line|panic|json|unknown variable|\|/);
+    }
+    expect(TYPST_NO_FONTS).toBe(
+      "The new PDF engine could not find the fonts it needs on this Mac. Choose Classic under PDF engine in the Export menu and export again.",
+    );
+    expect(TYPST_FAILED).toBe(
+      "The new PDF engine could not make this PDF. Choose Classic under PDF engine in the Export menu and export again.",
+    );
+  });
+
+  it("f: the font source is passed on to planFonts", async () => {
+    invokeMock.mockResolvedValue(pdfBytes.buffer.slice(0));
+    const planFonts = vi.spyOn(fontsModule, "planFonts");
+    const source: ExportFontSource = { resolve: vi.fn(async () => null) };
+    const pr = project(p(t("Hi")));
+    await exportTypstPdf(pr, new Map(), source);
+    expect(planFonts).toHaveBeenCalledTimes(1);
+    expect(planFonts.mock.calls[0][0]).toBe(pr);
+    expect(planFonts.mock.calls[0][2]).toBe(source);
+  });
+
+  it("g: bytesToBase64 of 100,000 bytes decodes back to the same bytes", () => {
+    const bytes = Uint8Array.from({ length: 100_000 }, (_, i) => (i * 31 + (i >> 8)) & 0xff);
+    const text = bytesToBase64(bytes);
+    expect(text).toMatch(/^[A-Za-z0-9+/]*={0,2}$/);
+    const back = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+    expect(back.length).toBe(bytes.length);
+    expect(Buffer.from(back).equals(Buffer.from(bytes))).toBe(true);
+    expect(bytesToBase64(new Uint8Array(0))).toBe("");
+    expect(bytesToBase64(Uint8Array.from([1]))).toBe(btoa("\x01"));
+  });
+});

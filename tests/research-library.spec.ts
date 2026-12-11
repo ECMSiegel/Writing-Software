@@ -93,7 +93,7 @@ test("editing an editor keeps a chapter's legacy author and enables the bounded 
   await page.getByLabel("Title", { exact: true }).fill("Mapping Estuaries");
   await page.getByRole("button", { name: "Source type", exact: true }).click();
   await page.getByRole("option", { name: "Book chapter", exact: true }).click();
-  await page.getByLabel("Container title", { exact: true }).fill("Coastal Methods");
+  await page.getByLabel("Book title", { exact: true }).fill("Coastal Methods");
   await page.getByLabel("Publisher", { exact: true }).fill("Harbor Press");
   await page.getByLabel("Year", { exact: true }).fill("2024");
   await page.getByRole("button", { name: "Add editor", exact: true }).click();

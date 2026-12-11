@@ -1,30 +1,35 @@
 import type { Source } from "../types";
 import type { CitationMode, CitationPart, KindModule } from "./types";
 import { authors } from "./names";
-import { oneStructuredAuthor, raw, rawText } from "./csl";
-import { endPeriod, quote } from "./text";
+import { archiveLocationOf, archiveOf, genreOf, isUnpublished, normalizeThesisGenre } from "./fields";
+import { endPeriod, link, quote, shortTitle } from "./text";
+// Only an ordinary capitalised first word is lowered; "PhD", "MA", "M.A.", "DPhil" keep their capitals.
+const lowerFirst = (genre: string) =>
+  /^[A-Z][a-z'’]*(\s|$)/.test(genre) ? genre.charAt(0).toLowerCase() + genre.slice(1) : genre;
+const upperFirst = (genre: string) => genre.charAt(0).toUpperCase() + genre.slice(1);
 const thesisCitation = (
   s: Source,
   mode: CitationMode,
   locator: string,
 ): CitationPart[] | null => {
-  const csl = raw(s);
-  const author = oneStructuredAuthor(s);
-  const title = s.title.trim();
-  const short = s.shortTitle?.trim() ?? "";
   const bib = mode === "bibliography";
-  if (!author || !title || !short) return null;
-  const archive = rawText(s, "archive");
-  const number = rawText(s, "archive_location");
-  const year = s.year?.trim() ?? "";
+  const title = s.title.trim();
   const institution = s.institution?.trim() ?? "";
-  if (csl.type !== "thesis" || rawText(s, "genre") !== "PhD diss." || archive !== "ProQuest" || !number || !/^\d{4}$/.test(year) || !institution || s.doi || s.url) return null;
-  const displayName = bib ? authors(s, true, false, "author", true) : mode === "short" ? authors(s, false, true) : author;
-  if (!displayName) return null;
-  return [{ text: bib
-    ? `${endPeriod(displayName)} ${quote(title, ".")} PhD diss., ${institution}, ${year}. ProQuest (${number}).`
-    : mode === "short"
-      ? `${displayName}, ${quote(short, locator ? "," : ".")}${locator ? ` ${locator}.` : ""}`
-      : `${displayName}, ${quote(title, "")} (PhD diss., ${institution}, ${year}),${locator ? ` ${locator},` : ""} ProQuest (${number}).` }];
+  // The plain year wins; publishedDate supplies the year only when it is empty.
+  const year = s.year?.trim() || /^\d{4}/.exec(s.publishedDate?.trim() ?? "")?.[0] || "";
+  const genre = normalizeThesisGenre(genreOf(s));
+  if (!title || !institution || !/^\d{4}$/.test(year) || !genre) return null;
+  const name = authors(s, bib, mode === "short", "author", bib);
+  if (!name) return null;
+  if (mode === "short") {
+    const short = shortTitle(s).trim() || title;
+    return [{ text: `${name}, ${quote(short, locator ? "," : ".")}${locator ? ` ${locator}.` : ""}` }];
+  }
+  const archive = archiveOf(s), number = archiveLocationOf(s);
+  const database = isUnpublished(s) ? "" : archive ? (number ? `${archive} (${number})` : archive) : link(s);
+  if (bib)
+    return [{ text: `${endPeriod(name)} ${quote(title, ".")} ${upperFirst(genre)}, ${institution}, ${year}.${database ? ` ${endPeriod(database)}` : ""}` }];
+  const tail = [locator, database].filter(Boolean).map((part) => `, ${part}`).join("");
+  return [{ text: `${name}, ${quote(title, "")} (${lowerFirst(genre)}, ${institution}, ${year})${tail}.` }];
 };
 export const thesisKind: KindModule = { build: thesisCitation };

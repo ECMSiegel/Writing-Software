@@ -35,6 +35,7 @@ import { PaneFooter } from "./components/PaneFooter";
 import { easedScrollTo, useReadSpy, useWriteProgress } from "./components/scrollspy";
 import { FLOAT_GAP, useMarginFit } from "./components/floating";
 import { CitationCard } from "./research/CitationCard";
+import { emptyResearch } from "./research/types";
 import {
   activeOf,
   closePane,
@@ -93,6 +94,8 @@ import { buildQuoteInsertion, createCommentAnchor, migrateLegacyCommentAnchor, r
 import { CslImportPreview, type SourceFieldUpdate } from "./research/CslImportPreview";
 import type { CslImportResult } from "./research/cslImport";
 import { mergeSourceFields, validateSourceMergeUpdates } from "./research/sourceMerge";
+import { applyZoteroOutcome } from "./research/zoteroApply";
+import type { ZoteroImportResult } from "./research/zotero";
 import { ProjectTabs } from "./components/ProjectTabs";
 import { ResearchAside } from "./app/ResearchAside";
 import { createPendingPdf } from "./assets/pdf";
@@ -336,7 +339,7 @@ export default function App() {
   const [importPreview, setImportPreview] = useState<ImportDraft | ManuscriptPreview | null>(null);
   const [importBusy, setImportBusy] = useState<{ filename: string } | null>(null);
   const importAbort = useRef<AbortController | null>(null);
-  const [cslImportPreview, setCslImportPreview] = useState<(CslImportResult & { projectId: string }) | null>(null);
+  const [cslImportPreview, setCslImportPreview] = useState<(CslImportResult & { projectId: string; zotero?: ZoteroImportResult["zotero"] }) | null>(null);
   const [choice, setChoice] = useState<ChoiceDialog | null>(null);
   const [active, setActive] = useState("");
   const activeRef = useRef("");
@@ -1706,7 +1709,9 @@ export default function App() {
     const result = cslImportPreview;
     if (!before || !result || result.projectId !== before.id)
       throw new Error("The project changed. Review this source import again.");
-    if (!selectedSources.length && !updates.length) return;
+    const zoteroMarks = result.zotero && result.zotero.mode !== "unchanged"
+      ? result.zotero.removedSourceIds.length + result.zotero.backSourceIds.length : 0;
+    if (!selectedSources.length && !updates.length && !zoteroMarks) return;
     if (selectedSources.some((source) => !result.sources.includes(source)))
       throw new Error("Choose only sources from this import preview.");
     const signature = (value: unknown) => JSON.stringify(value, (_key, item) =>
@@ -1732,14 +1737,15 @@ export default function App() {
         throw new Error("A source changed or no longer matches this preview. Review the import again.");
       replacements.set(source.id, mergeSourceFields(source, candidate, update.fields));
     }
-    const nextResearch = { ...research, sources: [
+    const merged = { ...research, sources: [
       ...research.sources.map((source) => replacements.get(source.id) ?? source),
       ...selectedSources.map((source) => ({ ...source, id: crypto.randomUUID() })),
     ] };
+    const nextResearch = result.zotero ? applyZoteroOutcome(merged, result.zotero) : merged;
     validateProject({ ...before, research: nextResearch });
     await queue.flush();
     unchanged();
-    if (updates.length) {
+    if (updates.length || zoteroMarks) {
       const safetyId = await storage.snapshot(before.id, "Before updating research sources");
       const safety = await storage.version(before.id, safetyId, false);
       validateProject(safety);
@@ -1752,7 +1758,7 @@ export default function App() {
     // save queue must not apply the source additions a second time.
     setCslImportPreview(null);
     await queue.flush();
-    setNotice(updates.length ? "Source choices applied with a checked safety snapshot." : "Selected sources added.");
+    setNotice(updates.length || zoteroMarks ? "Source choices applied with a checked safety snapshot." : "Selected sources added.");
   };
   const saveTemplate = () =>
     setNameDialog({
@@ -1971,7 +1977,7 @@ export default function App() {
     setCardEpoch((n) => n + 1);
   };
   const historyProps = {
-    project, versions, history, preview, previewName,
+    versions, history,
     onShow: showVersions,
     // Closing the panel keeps a version's pages: where the panel lies over them (narrow windows)
     // this is how Back and Restore come into reach.
@@ -1986,9 +1992,6 @@ export default function App() {
         setPreviewName(v.name);
         setPreviewAt(v.createdAt);
       }),
-    onClosePreview: () => setPreview(null),
-    onRestoreEntry: restoreEntry,
-    onRestoreVersion: () => restoreVersion(),
     onRestoreLoaded: (p: Project, name: string) => restoreVersion(p, name),
     onCompareLoaded: (state: Project, name: string, createdAt: string) => { setPreview(state); setPreviewName(name); setPreviewAt(createdAt); },
     loadVersion: (v: Version) => storage.version(project!.id, v.id, true),
@@ -2220,6 +2223,7 @@ export default function App() {
           <>
             <ProjectSidebar
               key={project.id}
+              onGoToFootnote={goToFootnote}
               newFragmentId={newFragmentId}
               project={project}
               activeDestination={destination}
@@ -2428,6 +2432,8 @@ export default function App() {
                   closeSplitPane={closeSplitPane}
                   finishReattachment={finishReattachment}
                   item={item}
+                  onInsertQuote={insertResearchNote}
+                  onResearchChange={(update) => { if (current.current?.id !== project.id) return; mutate((p) => ({ ...p, research: update(p.research ?? emptyResearch()) })); }}
                   paneFooter={paneFooter}
                   project={project}
                   reattachment={reattachment}

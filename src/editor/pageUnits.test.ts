@@ -72,6 +72,9 @@ beforeEach(() => {
   quoteSwitch.split = false; // card RP-5 turned quote splitting on
   quoteSwitch.bar = false; // card RP-6 turned the quote bar on
   codeSwitch.split = false; // card RP-7 turned code splitting on
+  tableSwitch.rows = false; // card RP-9 turned table rows on
+  tableSwitch.merged = false; // card RP-10 turned merged cells on
+  tableSwitch.header = false; // card RP-11 turned the repeated header row on
   vi.stubGlobal("HTMLElement", FakeEl);
   vi.stubGlobal("getComputedStyle", () => ({ marginTop: "16px", marginBottom: "16px" }));
 });
@@ -82,10 +85,13 @@ afterEach(() => {
   quoteSwitch.split = true;
   quoteSwitch.bar = true;
   codeSwitch.split = true;
+  tableSwitch.rows = true;
+  tableSwitch.merged = true;
+  tableSwitch.header = true;
 });
 
 describe("measureUnits with every switch off", () => {
-  it("has all switches off (the list, quote and code switches are turned off in beforeEach: cards RP-3, RP-4, RP-5 and RP-7 ship them on)", () => {
+  it("has all switches off (the list, quote, code and table switches are turned off in beforeEach: cards RP-3 to RP-5, RP-7 and RP-9 ship them on)", () => {
     expect(listSwitch).toEqual({ items: false, inside: false });
     expect(quoteSwitch).toEqual({ split: false, bar: false });
     expect(codeSwitch).toEqual({ split: false });
@@ -199,5 +205,61 @@ describe("measureUnits with a collector that descends", () => {
     const { view, surface } = fakeView();
     const quote = topLevel.find((t) => t.name === "blockquote")!;
     expect(measureUnits(view, surface, 1).units.map((u) => u.pos)).not.toContain(quote.pos);
+  });
+});
+
+describe("measureUnits with note heights (card RP-14)", () => {
+  const ref = (id: string, top: number) => ({
+    dataset: { footnoteId: id },
+    getBoundingClientRect: () => ({ top, height: 10, bottom: top + 10, left: 0, width: 5 }),
+  });
+  beforeEach(() => {
+    // Three text lines, 24 px apart (client px); the paragraph starts at client 0 and its lines' tops come out 0, 2 and 26.
+    const lines = [0, 24, 48].map((top) => ({ top, bottom: top + 20, height: 20 }));
+    vi.stubGlobal("NodeFilter", { SHOW_TEXT: 4 });
+    vi.stubGlobal("document", {
+      createRange: () => ({ selectNodeContents: () => undefined, getClientRects: () => lines }),
+      createTreeWalker: () => {
+        let done = false;
+        return { nextNode: () => (done ? null : ((done = true), {})) };
+      },
+    });
+  });
+  /** A view whose first paragraph holds three references and whose table holds one. */
+  function withRefs() {
+    const { view, surface } = fakeView();
+    const paragraph = view.nodeDOM(0) as unknown as FakeEl;
+    paragraph.querySelectorAll = () => [ref("a", 30), ref("a", 40), ref("ghost", 5), ref("b", 2)] as never;
+    const tablePos = topLevel.find((t) => t.name === "table")!.pos;
+    (view.nodeDOM(tablePos) as unknown as FakeEl).querySelectorAll = () => [ref("c", 0)] as never;
+    return { view, surface };
+  }
+
+  it("leaves units without notes when no heights are given", () => {
+    const { view, surface } = withRefs();
+    expect(measureUnits(view, surface, 1).units.every((u) => u.notes === undefined)).toBe(true);
+  });
+
+  it("collects each known note once, at its first reference, and ignores unknown ids", () => {
+    const { view, surface } = withRefs();
+    const heights = new Map([["a", 20], ["b", 30], ["c", 40]]);
+    const units = measureUnits(view, surface, 1, heights).units;
+    const table = units.find((u) => u.pos === topLevel.find((t) => t.name === "table")!.pos)!;
+    expect(units[0].notes?.map((n) => [n.id, n.height])).toEqual([["a", 20], ["b", 30]]);
+    // A unit that reports no lines gives its notes no line.
+    expect(table.notes).toEqual([{ id: "c", height: 40 }]);
+    expect(units.filter((u) => u.notes).length).toBe(2);
+  });
+
+  it("names the line a reference is on for a paragraph", () => {
+    const { view, surface } = withRefs();
+    const units = measureUnits(view, surface, 1, new Map([["a", 20], ["b", 30]])).units;
+    const out = units[0].lines!();
+    expect(out).toHaveLength(3);
+    // "a" sits at client y 30..40 (middle 35): the last line starting at or above it; "b" at 2..12 is on line 0 or 1.
+    const byId = Object.fromEntries(units[0].notes!.map((n) => [n.id, n.line]));
+    expect(out).toEqual([0, 2, 26]);
+    expect(byId.a).toBe(2);
+    expect(byId.b).toBe(1);
   });
 });

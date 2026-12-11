@@ -180,7 +180,7 @@ describe("Color palette", () => {
 
 describe("Document focus ring", () => {
   it("pins --focus-ring to the Plain accent inside the document areas", () => {
-    expect(tokens(':root[data-palette="color"] :is(.writer-scroll, .manuscript-read, .preview-content)')["--focus-ring"]).toBe(
+    expect(tokens(':root[data-palette="color"] :is(.writer-scroll, .manuscript-read)')["--focus-ring"]).toBe(
       "2PX SOLID VAR(--ACCENT-PLAIN)",
     );
   });

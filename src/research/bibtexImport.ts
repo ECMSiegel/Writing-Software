@@ -1,4 +1,5 @@
 import { parseCslJson, type CslImportResult } from "./cslImport";
+import { normalizeThesisGenre } from "./chicago/fields";
 import { normalizeDoi } from "./identifiers";
 import type { Source } from "./types";
 
@@ -448,7 +449,7 @@ function buildItem(entry: RawEntry, byKey: Crossref, warnings: string[]): Record
   else if (entry.type === "misc") type = hasUrl ? "webpage" : "document";
   else {
     type = "document";
-    warnings.push(`@${entry.type} “${entry.key}” is not a supported entry type, so it is kept as a generic record. Add manual citation text before citing.`);
+    warnings.push(`@${entry.type} “${entry.key}” is not a supported entry type, so it is filed as Other and printed in a general form. Check it before citing.`);
   }
 
   const item: Record<string, unknown> = { id: entry.key, type, title };
@@ -473,7 +474,11 @@ function buildItem(entry: RawEntry, byKey: Crossref, warnings: string[]): Record
   const place = text("address", "location");
   if (place) item["publisher-place"] = place;
   const volume = text("volume"); if (volume) item.volume = volume;
-  const issue = text("number", "issue"); if (issue) item.issue = issue;
+  const number = text("number");
+  if (type === "report") { if (number) item.number = number; }
+  else if (number || text("issue")) item.issue = number ?? text("issue");
+  const articleNumber = type === "article-journal" ? text("eid", "articleno") : undefined;
+  if (articleNumber) item.number = articleNumber;
   const pages = text("pages"); if (pages) item.page = pages;
   const edition = text("edition"); if (edition) item.edition = edition;
   const note = text("note"); if (note) item.note = note;
@@ -487,8 +492,17 @@ function buildItem(entry: RawEntry, byKey: Crossref, warnings: string[]): Record
     if (doi) item.DOI = doi;
     else warnings.push(`“${title}” has a DOI that does not look valid (${texToText(rawDoi)}); it was kept only in the raw fields.`);
   }
-  if (entry.type === "phdthesis") item.genre = "PhD thesis";
-  else if (entry.type === "mastersthesis") item.genre = "Master's thesis";
+  const typeText = text("type");
+  if (typeText) item.genre = type === "thesis" ? normalizeThesisGenre(typeText) : typeText;
+  else if (entry.type === "phdthesis") item.genre = "PhD diss.";
+  else if (entry.type === "mastersthesis") item.genre = "master's thesis";
+  const venue = text("venue"); if (venue) item["event-place"] = venue;
+  const partialDate = (raw: string | undefined) => {
+    const m = raw ? /^(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?/.exec(raw) : null;
+    return m ? { "date-parts": [m.slice(1).filter(Boolean).map(Number)] } : undefined;
+  };
+  const eventDate = partialDate(text("eventdate")); if (eventDate) item["event-date"] = eventDate;
+  const originalDate = partialDate(text("origdate", "origyear")); if (originalDate) item["original-date"] = originalDate;
 
   const date = text("date");
   const dateMatch = date ? /^(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?/.exec(date) : null;

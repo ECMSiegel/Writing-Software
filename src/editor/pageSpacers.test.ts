@@ -12,6 +12,7 @@ class FakeElement {
   style: Record<string, string> = {};
   attributes: Record<string, string> = {};
   children: FakeElement[] = [];
+  replaceChildren() {}
   constructor(readonly tagName: string) {}
   setAttribute(name: string, value: string) {
     this.attributes[name] = value;
@@ -140,5 +141,74 @@ describe("buildSpacers", () => {
       const { el } = draw({ pos: 14, height: 300, split: 80, nested: true }, quoteDoc);
       expect(el.children).toHaveLength(0);
     });
+  });
+});
+
+describe("buildSpacers with a repeated header row (card RP-11)", () => {
+  const cellOf = (type: "tableCell" | "tableHeader", t: string) => schema.node(type, null, [schema.node("paragraph", null, [schema.text(t)])]);
+  const rowOf = (type: "tableCell" | "tableHeader", ...texts: string[]) =>
+    schema.node("tableRow", null, texts.map((t) => cellOf(type, t)));
+  const tableDoc = (...rows: ReturnType<typeof rowOf>[]) => schema.node("doc", null, [schema.node("table", null, rows)]);
+  // Table at 0; its first row at 1.
+  const two = tableDoc(rowOf("tableHeader", "Name", "Age"), rowOf("tableCell", "Ann", "31"), rowOf("tableCell", "Bo", "42"));
+  /** The position before row `index` of the document's table. */
+  const rowAt = (inDoc: typeof two, index: number) => {
+    let pos = 1;
+    for (let i = 0; i < index; i++) pos += inDoc.firstChild!.child(i).nodeSize;
+    return pos;
+  };
+  const secondBody = rowAt(two, 2);
+  const repeat = { pos: 1, height: 40 };
+  const boundary = { pos: secondBody, height: 24, split: 10, nested: true, row: { columns: 2 }, repeat };
+
+  const widgets = (inDoc: typeof two, b: Parameters<typeof buildSpacers>[1][number]) => {
+    vi.stubGlobal("document", { createElement: (tag: string) => new FakeElement(tag.toUpperCase()) });
+    return buildSpacers(inDoc, [b]).find() as any[];
+  };
+
+  it("draws the spacer and then one copy per header row, at the same position, both before it (side -1)", () => {
+    const list = widgets(two, boundary);
+    expect(list).toHaveLength(2);
+    expect(list.map((d) => d.from)).toEqual([secondBody, secondBody]);
+    expect(list.map((d) => d.type.side)).toEqual([-1, -1]);
+    expect(list[0].type.spec.key).toMatch(/^page-spacer-/);
+    expect(list[1].type.spec.key).toMatch(/^page-repeat-0-0-40-/);
+    expect(list.every((d) => d.type.spec.ignoreSelection === true)).toBe(true);
+  });
+
+  it("draws one copy for each leading header row", () => {
+    const three = tableDoc(rowOf("tableHeader", "A", "B"), rowOf("tableHeader", "C", "D"), rowOf("tableCell", "e", "f"), rowOf("tableCell", "g", "h"));
+    const list = widgets(three, { ...boundary, pos: rowAt(three, 3) });
+    expect(list.map((d) => d.type.spec.key.split("-").slice(0, 4).join("-"))).toEqual(["page-spacer-b0-24", "page-repeat-0-0", "page-repeat-0-1"]);
+  });
+
+  it("draws no copy for a table without header cells, or a boundary without repeat", () => {
+    const body = tableDoc(rowOf("tableCell", "a", "b"), rowOf("tableCell", "c", "d"));
+    expect(widgets(body, { ...boundary, pos: rowAt(body, 1) })).toHaveLength(1);
+    expect(widgets(two, { ...boundary, repeat: undefined })).toHaveLength(1);
+  });
+
+  it("changes the key when the header's words change, and when its height does", () => {
+    const edited = tableDoc(rowOf("tableHeader", "Name", "Years"), rowOf("tableCell", "Ann", "31"), rowOf("tableCell", "Bo", "42"));
+    const key = (inDoc: typeof two, r = repeat) => widgets(inDoc, { ...boundary, repeat: r })[1].type.spec.key as string;
+    expect(key(edited)).not.toBe(key(two));
+    expect(key(two, { pos: 1, height: 64 })).not.toBe(key(two));
+    expect(key(two)).toBe(key(two));
+  });
+
+  it("builds a table row marked for the measuring step to hide, that nothing can select or focus", () => {
+    const list = widgets(two, boundary);
+    // A view with no real row yet (the view is still updating when a widget is built): an empty shell, filled later.
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+    vi.stubGlobal("HTMLElement", FakeElement);
+    const view = { state: { doc: two }, nodeDOM: () => null } as any;
+    const el = list[1].type.toDOM(view, () => secondBody) as FakeElement;
+    expect(el.tagName).toBe("TR");
+    expect(el.className).toBe("page-repeat");
+    expect(el.dataset.measureHide).toBe("true");
+    expect(el.contentEditable).toBe("false");
+    expect(el.attributes["aria-hidden"]).toBe("true");
+    expect(el.style.pointerEvents).toBe("none");
+    expect(el.style.userSelect).toBe("none");
   });
 });

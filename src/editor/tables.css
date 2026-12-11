@@ -14,3 +14,12 @@
 .ProseMirror.resize-cursor {
   cursor: col-resize;
 }
+/* A page break inside a table (card RP-9): a spacer row between two rows. It is a table row, so
+   it takes the table's width and leaves the columns alone; its one cell draws no box. */
+.is-paged tr.page-spacer {
+  display: table-row;
+}
+.is-paged tr.page-spacer > td {
+  padding: 0;
+  border: 0;
+}

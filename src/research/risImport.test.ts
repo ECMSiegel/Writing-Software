@@ -79,3 +79,37 @@ ER  -
     expect(book.creators).toEqual([{ role: "editor", given: "Lee", family: "Lead" }]);
   });
 });
+
+describe("RIS import: new source details (CH-16)", () => {
+  it("reads C7 on a journal article as the article number and M1 on a report as the report number", () => {
+    const result = parseRis(`TY  - JOUR
+TI  - Eels
+JO  - Fish Journal
+C7  - e0457
+PY  - 2020
+ER  -
+TY  - RPRT
+TI  - Water Report
+PB  - Hydro Lab
+M1  - 21-04
+PY  - 2017
+ER  -`, []);
+    expect(result.sources[0]).toMatchObject({ kind: "journal", articleNumber: "e0457" });
+    expect(result.sources[1]).toMatchObject({ kind: "report", reportNumber: "21-04" });
+  });
+  it("files a magazine and a newspaper article as newspaper kind, marked", () => {
+    const result = parseRis(`TY  - MAG
+TI  - Tides
+T2  - Sea Monthly
+PY  - 2020
+ER  -
+TY  - NEWS
+TI  - Floods
+T2  - The Daily
+PY  - 2020
+ER  -`, []);
+    expect(result.sources[0]).toMatchObject({ kind: "newspaper", periodicalKind: "magazine" });
+    expect(result.sources[1].kind).toBe("newspaper");
+    expect(result.sources[1].periodicalKind).toBeUndefined();
+  });
+});

@@ -1,0 +1,279 @@
+{
+ "version": 1,
+ "meta": {
+  "title": "Contents"
+ },
+ "settings": {
+  "paper": {
+   "width": 612,
+   "height": 792
+  },
+  "margins": {
+   "top": 72,
+   "right": 72,
+   "bottom": 72,
+   "left": 72
+  },
+  "fontSize": 12,
+  "lineSpacing": 1,
+  "hyphenate": false,
+  "font": {
+   "body": "Times New Roman",
+   "mono": "Courier New"
+  },
+  "numbers": {
+   "show": true,
+   "position": "bottom-center",
+   "headerText": "",
+   "footerText": "",
+   "style": "n",
+   "firstDifferent": false
+  },
+  "endnotes": false
+ },
+ "layout": {
+  "id": "default",
+  "titlePageFirst": true,
+  "bibliographyTitle": "Bibliography"
+ },
+ "blocks": [
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "A Chicago-style title page"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1,
+   "align": "center"
+  },
+  {
+   "kind": "pageBreak"
+  },
+  {
+   "kind": "contents"
+  },
+  {
+   "kind": "heading",
+   "runs": [
+    {
+     "text": "Preface"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1,
+   "level": 1,
+   "outlined": true
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "Preface text, in the front matter."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "bodyStart"
+  },
+  {
+   "kind": "heading",
+   "runs": [
+    {
+     "text": "Chapter One: How the contents page works"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1,
+   "level": 1,
+   "outlined": true
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "Body of chapter one."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "heading",
+   "runs": [
+    {
+     "text": "Section one, a deeper heading"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1,
+   "level": 2,
+   "outlined": true
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "More."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "heading",
+   "runs": [
+    {
+     "text": "A third-level heading that is not listed"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1,
+   "level": 3,
+   "outlined": false
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "Text."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "pageBreak"
+  },
+  {
+   "kind": "heading",
+   "runs": [
+    {
+     "text": "Chapter Two has a title that is so long it has to wrap onto a second line of the contents page"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1,
+   "level": 1,
+   "outlined": true
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "Body of chapter two."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "pageBreak"
+  },
+  {
+   "kind": "heading",
+   "runs": [
+    {
+     "text": "Chapter Three"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1,
+   "level": 1,
+   "outlined": true
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "The end."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  }
+ ],
+ "notes": [],
+ "bibliography": null
+}

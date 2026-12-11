@@ -135,6 +135,42 @@ describe("Crossref mapping", () => {
     expect(web).toMatchObject({ kind: "website", year: "2023-01-09" });
   });
 
+  it("files chapters, proceedings papers, articles with article numbers, theses and reports (CH-17)", () => {
+    const chapter = mapCrossref(
+      { message: { type: "book-chapter", title: ["Tides"], "container-title": ["Sea Essays"], publisher: "Press",
+        author: [{ given: "Al", family: "Doe" }], editor: [{ given: "Bo", family: "Ray" }], issued: { "date-parts": [[2020]] } } },
+      "10.1/c",
+    );
+    expect(chapter).toMatchObject({ kind: "chapter", container: "Sea Essays", authors: ["Al Doe"], year: "2020" });
+    expect(chapter.creators).toEqual([{ role: "editor", given: "Bo", family: "Ray" }]);
+    const paper = mapCrossref(
+      { message: { type: "proceedings-article", title: ["Fast Tides"], "container-title": ["Proceedings of Tides"], event: { name: "Tide Conference" } } },
+      "10.1/p",
+    );
+    expect(paper).toMatchObject({ kind: "conference", container: "Proceedings of Tides", event: "Tide Conference" });
+    const article = mapCrossref(
+      { message: { type: "journal-article", title: ["Eels"], "container-title": ["Fish Journal"], "article-number": "e0457" } },
+      "10.1/a",
+    );
+    expect(article).toMatchObject({ kind: "journal", articleNumber: "e0457" });
+    const thesis = mapCrossref(
+      { message: { type: "dissertation", title: ["Waves"], institution: [{ name: "State University" }], publisher: "Other" } },
+      "10.1/t",
+    );
+    expect(thesis).toMatchObject({ kind: "thesis", institution: "State University" });
+    expect(thesis.genre).toBeUndefined();
+    const doctoral = mapCrossref(
+      { message: { type: "dissertation", title: ["Doctoral dissertation on Waves"], publisher: "State University" } },
+      "10.1/t2",
+    );
+    expect(doctoral).toMatchObject({ kind: "thesis", genre: "PhD diss.", institution: "State University" });
+    const report = mapCrossref(
+      { message: { type: "report", title: ["Water"], publisher: "Hydro Lab", "report-number": "21-04" } },
+      "10.1/r",
+    );
+    expect(report).toMatchObject({ kind: "report", reportNumber: "21-04" });
+  });
+
   it("reports a missing record", () => {
     expect(() => mapCrossref(null, "10.1/x")).toThrow(
       "No match found for that DOI",

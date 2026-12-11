@@ -59,7 +59,7 @@ export async function exportProject(
     blob = await (await import("./docx")).exportDocx(project, assets);
     name = `${safeFilename(project.title)}.docx`;
   } else if (format === "pdf") {
-    blob = await (await import("./pdf")).exportPdf(project, undefined, assets);
+    blob = await (await import("./pdfEngine")).exportPdfChosen(project, undefined, assets);
     name = `${safeFilename(project.title)}.pdf`;
   } else if (format === "markdown-bundle") {
     const { exportMarkdownBundle } = await import("./markdownBundle");

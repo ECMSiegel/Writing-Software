@@ -47,7 +47,6 @@ import { exportMarginsFromScreen, marginsLinked, withEdge } from "./page/margins
 import { paragraphRange } from "./editor/paragraphTarget";
 import { Pagination, menuPositionInCell, paginate, paginationKey } from "./editor/pagination";
 import { TableContextMenu } from "./editor/TableContextMenu";
-import { setImageSourceResolver } from "./editor/media";
 import {
   FocusMode,
   ProseCheck,
@@ -124,7 +123,6 @@ export function Writer({
   onExtract,
   onLink,
   onInsertImage,
-  resolveAsset,
   layout: controlledLayout,
   onLayoutChange,
   onDocumentSettingsChange,
@@ -413,34 +411,6 @@ export function Writer({
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [altText, setAltText] = useState("");
   const [isInsertingImage, setIsInsertingImage] = useState(false);
-
-  useEffect(() => {
-    const cache = new Map<string, string>();
-    if (resolveAsset) {
-      setImageSourceResolver(async (assetId: string) => {
-        const cached = cache.get(assetId);
-        if (cached) return cached;
-        const url = await resolveAsset(assetId);
-        if (url) cache.set(assetId, url);
-        return url;
-      });
-    } else {
-      setImageSourceResolver(null);
-    }
-    return () => {
-      setImageSourceResolver(null);
-      for (const url of cache.values()) {
-        if (url.startsWith("blob:")) {
-          try {
-            URL.revokeObjectURL(url);
-          } catch {
-            // ignore
-          }
-        }
-      }
-      cache.clear();
-    };
-  }, [resolveAsset, item.id]);
 
   useEffect(() => {
     if (pendingFile) {
@@ -799,12 +769,21 @@ export function Writer({
       layout,
       geometry,
       documentSettings,
+      placement: documentSettings?.notes ?? "foot",
       editingNote,
-      notes,
       notesKey,
       paperRef: footnotePaper,
       measureRef: footnoteMeasure,
     });
+  // Endnotes (RP-19) can need a sheet past the last text page.
+  const endNotes = documentSettings?.notes === "end" ? footnotePlan?.end : undefined;
+  const sheets = endNotes
+    ? Math.max(
+        pages,
+        endNotes.page + 1,
+        Math.floor((endNotes.top + endNotes.height - 1) / (geometry.height + geometry.gap)) + 1,
+      )
+    : pages;
   const knownNotes = useRef<Set<string> | null>(null);
   const pendingNotes = useRef<string[]>([]);
   useEffect(() => {
@@ -980,10 +959,10 @@ export function Writer({
   }, [layout.mode, layout.zoom, fitScale, geometry.height, geometry.gap]);
   useEffect(() => {
     pageStatusRef.current?.({
-      current: Math.min(currentPage, pages),
-      total: pages,
+      current: Math.min(currentPage, sheets),
+      total: sheets,
     });
-  }, [currentPage, pages, Boolean(onPageStatus)]);
+  }, [currentPage, sheets, Boolean(onPageStatus)]);
   useEffect(() => {
     if (!panel) return;
     const dismiss = (event: PointerEvent) => {
@@ -1134,7 +1113,7 @@ export function Writer({
     "--content-width": `${geometry.contentWidth}px`,
     "--content-height": `${geometry.contentHeight}px`,
     "--page-gap": `${geometry.gap}px`,
-    "--page-count": pages,
+    "--page-count": sheets,
     "--page-scale": fitScale,
     // MY56 surface settings: each is set only when it differs from today, so defaults add nothing.
     ...(caretColourValue ? { "--caret-colour": caretColourValue } : {}),
@@ -1549,7 +1528,7 @@ export function Writer({
                 scales with zoom in every engine (WebKit does not zoom a
                 gradient's px stops, which drew the gaps in the wrong place). */}
             {layout.mode === "pages" &&
-              Array.from({ length: pages }, (_, page) => (
+              Array.from({ length: sheets }, (_, page) => (
                 <div
                   key={page}
                   className="page-sheet"
@@ -1559,7 +1538,7 @@ export function Writer({
               ))}
             {layout.mode === "pages" && (
               <PageLabels
-                pages={pages}
+                pages={sheets}
                 geometry={geometry}
                 settings={exportSettings(documentSettings)}
                 templateId={templateId}
@@ -1568,7 +1547,7 @@ export function Writer({
             {layout.mode === "pages" &&
               sideRulerShown &&
               !focusMode &&
-              Array.from({ length: pages }, (_, page) => (
+              Array.from({ length: sheets }, (_, page) => (
                 <SideRuler
                   key={page}
                   pageIndex={page}
@@ -1610,7 +1589,26 @@ export function Writer({
                 />
               </div>
             )}
+            {layout.mode === "pages" && endNotes && (
+              <FootnoteBlock
+                className="page-endnotes"
+                label="Endnotes"
+                style={{
+                  left: geometry.margin,
+                  top: endNotes.top,
+                  width: geometry.contentWidth,
+                }}
+                notes={numberedNotes}
+                editingId={editingNote}
+                onEdit={setEditingNote}
+                onEditEnd={() => setEditingNote(null)}
+                onTextChange={onFootnoteTextChange}
+                onSourceDetails={onFootnote}
+                onDeleteEmpty={deleteEmptyNote}
+              />
+            )}
             {layout.mode === "pages" &&
+              documentSettings?.notes !== "end" &&
               footnotePlan?.pages.map((group) => {
                 const groupNotes = group.ids.flatMap((id) =>
                   numberedNotes.filter((note) => note.id === id),
@@ -1627,7 +1625,7 @@ export function Writer({
                         group.page * (geometry.height + geometry.gap) +
                         geometry.margin +
                         geometry.contentHeight -
-                        footnotePlan.reserve +
+                        (footnotePlan.reserves[group.page] ?? 0) +
                         8,
                       width: geometry.contentWidth,
                     }}

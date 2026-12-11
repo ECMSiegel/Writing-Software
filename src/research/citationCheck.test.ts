@@ -112,7 +112,7 @@ describe("citationCheck", () => {
     };
     const manual: Source = {
       id: "manual",
-      kind: "other",
+      kind: "journal",
       title: "Manual source",
       authors: ["Dee Writer"],
       year: "2023",
@@ -330,6 +330,60 @@ describe("citationCheck", () => {
 
     expect(() => citationCheck(project)).not.toThrow();
     expect(JSON.stringify(project)).toBe(before);
+  });
+});
+
+describe("citationCheck gates by kind (CH-21)", () => {
+  const who = { authors: ["Ada Writer"] };
+  const incompleteFor = (source: Source, locator = "1") =>
+    citationCheck(
+      projectFor([source], [{ id: "n", text: "", sourceId: source.id, locator }], ["n"]),
+    ).filter((issue) => issue.kind === "incomplete-source");
+  type Case = { name: string; source: Source; remove: Partial<Record<keyof Source, undefined>>[] };
+  const cases: Case[] = [
+    { name: "chapter", source: { id: "c", kind: "chapter", title: "T", ...who, container: "Essays", year: "2021" }, remove: [{ container: undefined }, { year: undefined }] },
+    { name: "thesis", source: { id: "t", kind: "thesis", title: "T", ...who, institution: "State U", genre: "PhD thesis", year: "2020" }, remove: [{ institution: undefined }, { genre: undefined }, { year: undefined }] },
+    { name: "report", source: { id: "r", kind: "report", title: "T", ...who, year: "2019" }, remove: [{ year: undefined }, { title: undefined }] },
+    { name: "conference (event)", source: { id: "cf", kind: "conference", title: "T", ...who, event: "Annual Meeting", eventDate: "2025-05-06" }, remove: [{ event: undefined }, { eventDate: undefined }] },
+    { name: "conference (container)", source: { id: "cf2", kind: "conference", title: "T", ...who, container: "Proceedings", year: "2018" }, remove: [{ container: undefined }, { year: undefined }] },
+    { name: "newspaper", source: { id: "np", kind: "newspaper", title: "T", ...who, container: "The Daily", publishedDate: "2025-05-06" }, remove: [{ container: undefined }, { publishedDate: undefined }] },
+    { name: "published interview", source: { id: "iv", kind: "interview", title: "T", ...who, container: "Civic Hour", publishedDate: "2025-05-06", creators: [{ role: "interviewer", given: "Eli", family: "Park" }] }, remove: [{ container: undefined }, { publishedDate: undefined }, { creators: undefined }] },
+    { name: "unpublished interview", source: { id: "iu", kind: "interview", title: "T", ...who, unpublished: true, publishedDate: "2025-05-06" }, remove: [{ publishedDate: undefined }] },
+    { name: "talk", source: { id: "tk", kind: "media", title: "T", ...who, eventDate: "2025-04-10" }, remove: [{ title: undefined }, { eventDate: undefined }] },
+    { name: "podcast", source: { id: "pc", kind: "media", title: "T", authors: [], medium: "podcast", container: "Show", publishedDate: "2025-05-06", creators: [{ role: "host", given: "Hal", family: "Moss" }] }, remove: [{ creators: undefined }] },
+    { name: "other", source: { id: "o", kind: "other", title: "T", authors: [] }, remove: [{ title: undefined }] },
+  ];
+  it.each(cases)("$name: complete gives no issue, each missing gate field gives one", ({ source, remove }) => {
+    expect(incompleteFor(source)).toEqual([]);
+    for (const gone of remove) {
+      const broken = { ...source, ...gone, title: "title" in gone ? "" : source.title } as Source;
+      expect(incompleteFor(broken), JSON.stringify(gone)).toHaveLength(1);
+    }
+  });
+  it("needs only a title for a film or an other source, with no year", () => {
+    const film: Source = { id: "f", kind: "media", title: "T", authors: [], medium: "film", year: "2020", creators: [{ role: "director", given: "Di", family: "Rector" }] };
+    expect(incompleteFor(film)).toEqual([]);
+    expect(incompleteFor({ id: "o", kind: "other", title: "Letter", authors: [] })).toEqual([]);
+  });
+  it("asks for a locator for book, chapter, journal, thesis, report and conference only", () => {
+    const needs = new Set(["book", "chapter", "journal", "thesis", "report", "conference"]);
+    const all: Source[] = [
+      { id: "book", kind: "book", title: "T", ...who, year: "2020" },
+      { id: "chapter", kind: "chapter", title: "T", ...who, container: "E", year: "2021" },
+      { id: "journal", kind: "journal", title: "T", ...who, journal: "J", year: "2022" },
+      { id: "thesis", kind: "thesis", title: "T", ...who, institution: "U", genre: "PhD thesis", year: "2020" },
+      { id: "report", kind: "report", title: "T", ...who, year: "2019" },
+      { id: "conference", kind: "conference", title: "T", ...who, event: "Meeting", year: "2018" },
+      { id: "newspaper", kind: "newspaper", title: "T", ...who, container: "Daily", publishedDate: "2025-05-06" },
+      { id: "interview", kind: "interview", title: "T", ...who, unpublished: true, publishedDate: "2025-05-06" },
+      { id: "media", kind: "media", title: "T", ...who, eventDate: "2025-04-10" },
+      { id: "other", kind: "other", title: "T", authors: [] },
+      { id: "website", kind: "website", title: "T", ...who, url: "https://example.com", year: "2024" },
+    ];
+    for (const source of all) {
+      const issues = citationCheck(projectFor([source], [{ id: "n", text: "", sourceId: source.id }], ["n"])).filter((i) => i.kind === "missing-page");
+      expect(issues.length === 1, source.kind).toBe(needs.has(source.kind));
+    }
   });
 });
 

@@ -62,9 +62,9 @@ function projectC(): ExportProject {
 }
 
 // Chapter, thesis, newspaper, interview and media carry the fields their builders in
-// src/research/citations.ts need (values copied from src/research/citationFixtures.test.ts),
+// src/research/chicago/ need (values copied from src/research/citationFixtures.test.ts),
 // so real full, short and bibliography text is recorded, not the manual-note placeholder.
-// Report, conference and other have no builder and stay placeholders.
+// Report, conference and other now have builders too (CH-9, CH-10, CH-14) and record real text from the fields below.
 const kindFields: Record<(typeof sourceKinds)[number], Partial<Source>> = {
   book: { publisher: "Harbor Press", year: "2019" },
   journal: { journal: "Journal of Examples", volume: "12", issue: "3", pages: "45-67", year: "2020" },

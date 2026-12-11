@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { textPdf } from "../src/research/pdf/testPdfs";
 
 async function createProject(page: Page, title: string, template = "Blank") {
   await page.addInitScript(() =>
@@ -404,7 +405,6 @@ test("a hidden feature row leaves the sidebar, survives reload, and stays per pr
 
 // UI wave 7: the section holding an open entry has a bold, normal-colour heading;
 // rows are never bold and stay dim until hovered, focused, or open.
-const PDF_BYTES = Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n", "ascii");
 const groupTitle = (page: Page, id: string) =>
   page.locator(`.sidebar-group[data-group="${id}"] > .group-heading .group-title`);
 const entryRow = (page: Page, title: string) =>
@@ -672,13 +672,13 @@ for (const palette of ["plain", "color"] as const)
       await source.locator('.source-pdf-field input[type="file"]').setInputFiles({
         name: "lit.pdf",
         mimeType: "application/pdf",
-        buffer: PDF_BYTES,
+        buffer: Buffer.from(await textPdf([["Lit source page one"]])),
       });
       // The attached-PDF field sits inside the collapsed "More details" box (C1): open it first.
       const moreDetails = source.locator("details.source-more");
       if (!(await moreDetails.evaluate((el) => (el as HTMLDetailsElement).open))) await moreDetails.locator("summary").click();
       await source.getByRole("button", { name: "Open beside" }).click();
-      await expect(page.locator('iframe[title="PDF: lit.pdf"]')).toBeVisible();
+      await expect(page.locator('[role="region"][aria-label="PDF: lit.pdf"]')).toBeVisible();
       await expectHeader(page, "research", true);
       await expectHeader(page, "fragments", false);
       await expectHeader(page, "manuscript", true);

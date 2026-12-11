@@ -1,0 +1,212 @@
+{
+ "version": 1,
+ "meta": {
+  "title": "Blocks"
+ },
+ "settings": {
+  "paper": {
+   "width": 612,
+   "height": 792
+  },
+  "margins": {
+   "top": 72,
+   "right": 72,
+   "bottom": 72,
+   "left": 72
+  },
+  "fontSize": 12,
+  "lineSpacing": 1,
+  "hyphenate": false,
+  "font": {
+   "body": "Times New Roman",
+   "mono": "Courier New"
+  },
+  "numbers": {
+   "show": false,
+   "position": "bottom-center",
+   "headerText": "",
+   "footerText": "",
+   "style": "n",
+   "firstDifferent": false
+  },
+  "endnotes": false
+ },
+ "layout": {
+  "id": "default",
+  "titlePageFirst": false,
+  "bibliographyTitle": "Bibliography"
+ },
+ "blocks": [
+  {
+   "kind": "heading",
+   "runs": [
+    {
+     "text": "A first-level heading"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1,
+   "level": 1,
+   "outlined": true
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "The quick brown fox jumps over the lazy dog while the five boxing wizards jump quickly. The quick brown fox jumps over the lazy dog while the five boxing wizards jump quickly. The quick brown fox jumps over the lazy dog while the five boxing wizards jump quickly."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 36,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "heading",
+   "runs": [
+    {
+     "text": "A second-level heading"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1,
+   "level": 2,
+   "outlined": true
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "First bullet item, long enough to wrap onto a second line so that the wrapped line can be seen starting at the item's own indent and not hanging."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 18,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1,
+   "marker": "• "
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "A nested bullet."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 36,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1,
+   "marker": "• "
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "Third numbered item."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 18,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1,
+   "marker": "3. "
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "A block quote, indented 36 points on the left and single spaced inside a double-spaced document of paragraphs. The quick brown fox jumps over the lazy dog while the five boxing wizards jump quickly. The quick brown fox jumps over the lazy dog while the five boxing wizards jump quickly. The quick brown fox jumps over the lazy dog while the five boxing wizards jump quickly."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 36,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "code",
+   "runs": [],
+   "text": "def greet(name):\n\tprint(\"hello\", name)\n\n\n        indented eight spaces\nlast line",
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 6,
+   "spaceAfter": 6,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "pageBreak"
+  },
+  {
+   "kind": "heading",
+   "runs": [
+    {
+     "text": "After a manual page break"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1,
+   "level": 1,
+   "outlined": true
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "This paragraph starts the second page."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  }
+ ],
+ "notes": [],
+ "bibliography": null
+}

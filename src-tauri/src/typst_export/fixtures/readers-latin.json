@@ -1,0 +1,263 @@
+{
+ "version": 1,
+ "meta": {
+  "title": "readers-latin"
+ },
+ "settings": {
+  "paper": {
+   "width": 612,
+   "height": 792
+  },
+  "margins": {
+   "top": 72,
+   "right": 72,
+   "bottom": 72,
+   "left": 72
+  },
+  "fontSize": 12,
+  "lineSpacing": 1,
+  "hyphenate": false,
+  "font": {
+   "body": "Times New Roman",
+   "mono": "Courier New"
+  },
+  "numbers": {
+   "show": false,
+   "position": "bottom-center",
+   "headerText": "",
+   "footerText": "",
+   "style": "n",
+   "firstDifferent": false
+  },
+  "endnotes": false
+ },
+ "layout": {
+  "id": "default",
+  "titlePageFirst": false,
+  "bibliographyTitle": "Bibliography"
+ },
+ "blocks": [
+  {
+   "kind": "heading",
+   "runs": [
+    {
+     "text": "Latin text for the three readers"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1,
+   "level": 1,
+   "outlined": true
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "Alexander Hamilton wrote in the Federalist papers that the separation of powers keeps any one branch from taking all the others' work."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "A second paragraph with a footnote about Hamilton"
+    },
+    {
+     "note": 1
+    },
+    {
+     "text": ", and the word separation again."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "A list follows."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "Hamilton at the first bullet"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 18,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1,
+   "marker": "• "
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "Separation at the second bullet"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 18,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1,
+   "marker": "• "
+  },
+  {
+   "kind": "table",
+   "columns": 2,
+   "headerRows": 1,
+   "rows": [
+    [
+     {
+      "header": true,
+      "colspan": 1,
+      "rowspan": 1,
+      "blocks": [
+       {
+        "kind": "paragraph",
+        "runs": [
+         {
+          "text": "Name"
+         }
+        ],
+        "lang": "en",
+        "dir": "ltr",
+        "indentLeft": 0,
+        "indentRight": 0,
+        "firstLine": 0,
+        "spaceBefore": 0,
+        "spaceAfter": 0,
+        "lineSpacing": 1
+       }
+      ]
+     },
+     {
+      "header": true,
+      "colspan": 1,
+      "rowspan": 1,
+      "blocks": [
+       {
+        "kind": "paragraph",
+        "runs": [
+         {
+          "text": "Topic"
+         }
+        ],
+        "lang": "en",
+        "dir": "ltr",
+        "indentLeft": 0,
+        "indentRight": 0,
+        "firstLine": 0,
+        "spaceBefore": 0,
+        "spaceAfter": 0,
+        "lineSpacing": 1
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "header": false,
+      "colspan": 1,
+      "rowspan": 1,
+      "blocks": [
+       {
+        "kind": "paragraph",
+        "runs": [
+         {
+          "text": "Hamilton"
+         }
+        ],
+        "lang": "en",
+        "dir": "ltr",
+        "indentLeft": 0,
+        "indentRight": 0,
+        "firstLine": 0,
+        "spaceBefore": 0,
+        "spaceAfter": 0,
+        "lineSpacing": 1
+       }
+      ]
+     },
+     {
+      "header": false,
+      "colspan": 1,
+      "rowspan": 1,
+      "blocks": [
+       {
+        "kind": "paragraph",
+        "runs": [
+         {
+          "text": "separation of powers"
+         }
+        ],
+        "lang": "en",
+        "dir": "ltr",
+        "indentLeft": 0,
+        "indentRight": 0,
+        "firstLine": 0,
+        "spaceBefore": 0,
+        "spaceAfter": 0,
+        "lineSpacing": 1
+       }
+      ]
+     }
+    ]
+   ]
+  }
+ ],
+ "notes": [
+  {
+   "number": 1,
+   "paragraphs": [
+    [
+     {
+      "text": "See Hamilton, Federalist 51, on the separation of powers."
+     }
+    ]
+   ]
+  }
+ ],
+ "bibliography": null
+}

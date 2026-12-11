@@ -165,6 +165,9 @@ export function measurePages(editor: Locator) {
     const pitch = num("--page-height") + num("--page-gap");
     const contentHeight = num("--page-height") - 2 * margin;
     const reserve = num("--footnote-reserve");
+    // Note space is sized page by page (card RP-15): "72,0,60" on the paper.
+    const reserves = (paper.dataset.footnoteReserves ?? "").split(",").filter(Boolean).map(Number);
+    const reserveOf = (index: number) => reserve + (reserves[index] ?? 0);
     // Chromium reports rects in screen px (zoomed); old WebKit divides them by
     // the element's zoom. Pick whichever the paper's width says.
     const paperRect = paper.getBoundingClientRect();
@@ -199,7 +202,7 @@ export function measurePages(editor: Locator) {
         const top = (r.top - surfaceTop) / scale;
         const bottom = (r.bottom - surfaceTop) / scale;
         const index = Math.floor((top + 1) / pitch);
-        if (bottom > index * pitch + contentHeight - reserve + 1)
+        if (bottom > index * pitch + contentHeight - reserveOf(index) + 1)
           crossings.push(`${(node.textContent ?? "").slice(0, 12)} ${top}-${bottom}`);
       }
     }
@@ -210,7 +213,7 @@ export function measurePages(editor: Locator) {
       const top = within(el);
       const bottom = top + el.offsetHeight;
       const index = Math.floor((top + 1) / pitch);
-      if (bottom > index * pitch + contentHeight - reserve + 1)
+      if (bottom > index * pitch + contentHeight - reserveOf(index) + 1)
         crossings.push(`${(el.textContent ?? "").slice(0, 12) || "(empty)"} ${top}-${bottom}`);
     }
     return { zoom, ratio, scale, pitch, margin, contentHeight, reserve, spacers: spacers.length, starts, crossings };
@@ -220,7 +223,7 @@ export function measurePages(editor: Locator) {
 /**
  * The text-area invariant (plan, Approach item 2): the caret and every empty
  * paragraph lie inside some page's text area
- * [p * pitch, p * pitch + contentHeight - reserve] (surface px, unzoomed),
+ * [p * pitch, p * pitch + contentHeight - that page's note space] (surface px, unzoomed),
  * with 1 px tolerance. `caret` is the drawn caret: the DOM selection's
  * rectangle when it has height, else ProseMirror's coordsAtPos.
  */
@@ -257,13 +260,16 @@ const invariantSource = `function invariantIn(surface) {
   const zoom = parseFloat(vars.zoom) || 1;
   const pitch = num("--page-height") + num("--page-gap");
   const margin = num("--page-margin");
-  const limit = num("--page-height") - 2 * margin - num("--footnote-reserve");
+  const baseLimit = num("--page-height") - 2 * margin - num("--footnote-reserve");
+  // Note space is sized page by page (card RP-15): "72,0,60" on the paper.
+  const reserves = (paper.dataset.footnoteReserves || "").split(",").filter(Boolean).map(Number);
   const surfaceRect = surface.getBoundingClientRect();
   const ratio = surface.offsetWidth ? surfaceRect.width / surface.offsetWidth : 1;
   const scale = Math.abs(ratio - zoom) <= Math.abs(ratio - 1) ? zoom : 1;
   const where = (top, bottom) => {
     const page = Math.max(0, Math.floor((top + 1) / pitch));
     const start = page * pitch;
+    const limit = baseLimit - (reserves[page] || 0);
     const ok = top >= start - 1 && bottom <= start + limit + 1;
     // Where it is if not: 'margin' = the page's bottom margin, 'gap' = the grey
     // gap, 'top' = the next page's top margin (all inside the spacer's span).

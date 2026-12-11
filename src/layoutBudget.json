@@ -35,11 +35,12 @@
   "src/organization/organization.css": 14,
   "src/research/citation-card.css": 14,
   "src/research/note-peek.css": 0,
+  "src/research/pdf/pdf.css": 0,
   "src/research/research.css": 53,
   "src/settings/appearance-settings.css": 5,
   "src/settings/settings-dialog.css": 3,
   "src/settings/settings-page.css": 0,
   "src/settings/shortcuts-settings.css": 4,
-  "src/styles.css": 90,
+  "src/styles.css": 89,
   "src/toolbar/toolbar-extra.css": 0
 }

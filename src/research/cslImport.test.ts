@@ -69,4 +69,43 @@ describe("Zotero CSL JSON import", () => {
     const result = parseCslJson(JSON.stringify({ items: [{ type: "post-weblog", title: "Post", "title-short": "Short", issued: { raw: "2019" }, accessed: { raw: "2024-01-02" } }] }), []);
     expect(result.sources[0]).toMatchObject({ kind: "website", title: "Post", shortTitle: "Short", year: "2019", accessed: "2024-01-02" });
   });
+  describe("new source details (CH-15)", () => {
+    const one = (item: Record<string, unknown>) => parseCslJson(JSON.stringify([item]), []).sources[0];
+    it("reads number as a report number or an article number by type", () => {
+      expect(one({ type: "report", title: "R", number: "TR-9" })).toMatchObject({ kind: "report", reportNumber: "TR-9" });
+      expect(one({ type: "article-journal", title: "A", number: "e0123" })).toMatchObject({ kind: "journal", articleNumber: "e0123" });
+      expect(one({ type: "article-journal", title: "A", number: "e0123" })).not.toHaveProperty("reportNumber");
+      expect(one({ type: "report", title: "R", number: "TR-9" })).not.toHaveProperty("articleNumber");
+    });
+    it("reads genre, medium, duration, archive, place, section and status", () => {
+      expect(one({ type: "thesis", title: "T", genre: "PhD thesis", archive: "ProQuest", archive_location: "123" })).toMatchObject({ genre: "PhD diss.", archive: "ProQuest", archiveLocation: "123" });
+      expect(one({ type: "thesis", title: "T", genre: "Master's thesis" })).toMatchObject({ genre: "master's thesis" });
+      expect(one({ type: "report", title: "R", genre: "White paper" })).toMatchObject({ genre: "White paper" });
+      expect(one({ type: "interview", title: "I", medium: "Audio", dimensions: "37:58", "event-place": "Boston", section: "A", status: "forthcoming" })).toMatchObject({ medium: "Audio", duration: "37:58", eventPlace: "Boston", section: "A", status: "forthcoming" });
+    });
+    it("writes event and original dates as yyyy, yyyy-mm or yyyy-mm-dd", () => {
+      expect(one({ type: "paper-conference", title: "C", "event-date": { "date-parts": [[2021]] } })).toMatchObject({ eventDate: "2021" });
+      expect(one({ type: "paper-conference", title: "C", "event-date": { "date-parts": [[2021, 3]] } })).toMatchObject({ eventDate: "2021-03" });
+      expect(one({ type: "paper-conference", title: "C", "event-date": { "date-parts": [[2021, 3, 9]] } })).toMatchObject({ eventDate: "2021-03-09" });
+      expect(one({ type: "book", title: "B", "original-date": { "date-parts": [[1859, 11]] } })).toMatchObject({ originalDate: "1859-11" });
+    });
+    it("reads season and episode for media", () => {
+      expect(one({ type: "broadcast", title: "M", "collection-number": "2", number: "5" })).toMatchObject({ kind: "media", season: "2", episode: "5" });
+    });
+    it("files magazine articles as newspaper kind with periodicalKind magazine", () => {
+      const magazine = one({ type: "article-magazine", title: "M", "container-title": "Harper's" });
+      expect(magazine).toMatchObject({ kind: "newspaper", periodicalKind: "magazine", container: "Harper's" });
+      expect(magazine).not.toHaveProperty("journal");
+      expect(one({ type: "article-newspaper", title: "N" })).toMatchObject({ kind: "newspaper" });
+      expect(one({ type: "article-newspaper", title: "N" })).not.toHaveProperty("periodicalKind");
+    });
+    it("keeps a month-only issued date as yyyy-mm", () => {
+      expect(one({ type: "article-magazine", title: "M", issued: { "date-parts": [[2024, 5]] } })).toMatchObject({ publishedDate: "2024-05", year: "2024" });
+      expect(one({ type: "book", title: "B", issued: { "date-parts": [[2024]] } })).not.toHaveProperty("publishedDate");
+    });
+    it("warns plainly for a type it files as Other", () => {
+      const result = parseCslJson(JSON.stringify([{ type: "dataset", title: "Tides" }]), []);
+      expect(result.warnings).toContain("“Tides” uses dataset; it is filed as Other and printed in a general form. Check it before citing.");
+    });
+  });
 });

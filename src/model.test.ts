@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { textOf, words, newProject, validateProject, isValidGoalDeadline } from "./model";
+import { textOf, words, newProject, validateProject, isValidGoalDeadline, type Project } from "./model";
+import sourceFieldsJson from "../tests/fixtures/chicago-source-fields.json";
 import { createProjectArchive, readProjectArchive } from "./projectArchive";
 import { headerOf } from "./save-queue";
 import { normalized } from "./organization/groups";
@@ -87,6 +88,50 @@ it.each([
   (p.research as { citationPolicy?: unknown }).citationPolicy = citationPolicy;
   expect(() => validateProject(p)).toThrow("Invalid research data.");
 });
+it.each([["mla"], [null], [1], ["APA"]])("rejects an invalid citation style %j", (citationStyle) => {
+  const p = newProject("x");
+  (p.research as { citationStyle?: unknown }).citationStyle = citationStyle;
+  expect(() => validateProject(p)).toThrow("Invalid research data.");
+});
+it.each([["yes"], [1], [null]])("rejects a footnote narrative flag %j that is not a boolean", (narrative) => {
+  const p = newProject("x");
+  p.research!.footnotes.push({ id: "n", text: "", narrative: narrative as unknown as boolean });
+  expect(() => validateProject(p)).toThrow("Invalid research note.");
+});
+it("accepts the APA style and a narrative flag, and a project without them is unchanged", () => {
+  const p = newProject("x");
+  expect(p.research?.citationStyle).toBeUndefined();
+  expect(() => validateProject(p)).not.toThrow();
+  p.research!.citationStyle = "apa";
+  p.research!.footnotes.push({ id: "n", text: "", narrative: true }, { id: "m", text: "", narrative: false });
+  expect(() => validateProject(p)).not.toThrow();
+});
+const goodHighlight = {
+  id: "h1", v: 1, assetId: "asset-1", holderId: "s1", page: 0, start: 0, end: 5, text: "Hello", before: "", after: " there",
+  rects: [[0.1, 0.1, 0.2, 0.02]], createdAt: "2026-12-10T10:00:00.000Z",
+};
+it("accepts PDF highlights, and a project with none", () => {
+  const p = newProject("x");
+  expect(p.research?.highlights).toBeUndefined();
+  expect(() => validateProject(p)).not.toThrow();
+  (p.research as { highlights?: unknown }).highlights = [goodHighlight, { ...goodHighlight, id: "h2", rects: "a deeper problem" }];
+  expect(() => validateProject(p)).not.toThrow();
+  (p.research as { highlights?: unknown }).highlights = [];
+  expect(() => validateProject(p)).not.toThrow();
+});
+it.each([["x"], [{ id: "a", assetId: "b" }], [null], [7]])("rejects research highlights %j that are not an array", (highlights) => {
+  const p = newProject("x");
+  (p.research as { highlights?: unknown }).highlights = highlights;
+  expect(() => validateProject(p)).toThrow("Invalid research highlights.");
+});
+it.each([[{ id: 1 }], [{ id: "a" }], [{ assetId: "b" }], [{ id: "a", assetId: 2 }], [null], ["h"], [[]]])(
+  "rejects a research highlight %j without a string id and assetId",
+  (element) => {
+    const p = newProject("x");
+    (p.research as { highlights?: unknown }).highlights = [goodHighlight, element];
+    expect(() => validateProject(p)).toThrow("Invalid research highlights.");
+  },
+);
 it("accepts a valid citation policy, keeps extra fields, and allows none", () => {
   const p = newProject("x");
   expect(p.research?.citationPolicy).toBeUndefined();
@@ -133,6 +178,39 @@ it.each([ { creators: "bad" }, { creators: [{ role: 7 }] }, { creators: [{ role:
   const p = newProject("Sources");
   p.research!.sources.push({ id: "s", kind: "book", title: "T", authors: [], ...fields } as never);
   expect(() => validateProject(p)).toThrow("Invalid research source.");
+});
+
+// CH-1: the new Chicago/APA source fields are optional, typed and checked.
+const sourceFieldsFixture = () => structuredClone(sourceFieldsJson) as unknown as Project;
+it("accepts every new source detail, and a project written without any of them", () => {
+  const p = sourceFieldsFixture();
+  expect(() => validateProject(p)).not.toThrow();
+  p.research!.sources[0].creators![0].suffix = "Jr.";
+  expect(() => validateProject(p)).not.toThrow();
+  const old = newProject("Old");
+  old.research!.sources.push({ id: "s", kind: "book", title: "T", authors: ["A B"] });
+  expect(() => validateProject(old)).not.toThrow();
+});
+it.each([
+  { articleNumber: 7 }, { reportNumber: 7 }, { genre: 7 }, { medium: 7 }, { duration: 7 }, { archive: 7 },
+  { archiveLocation: 7 }, { eventPlace: 7 }, { eventDate: 7 }, { section: 7 }, { status: 7 }, { originalDate: 7 },
+  { season: 7 }, { episode: 7 }, { unpublished: "yes" }, { changesOverTime: 1 }, { notInZotero: "no" },
+  { periodicalKind: "journal" }, { periodicalKind: 7 },
+  { creators: [{ role: "author", organization: "y" }] }, { creators: [{ role: "author", abbreviation: 3 }] },
+  { creators: [{ role: "author", suffix: 3 }] },
+])("rejects a malformed new source detail %j", (fields) => {
+  const p = newProject("Sources");
+  p.research!.sources.push({ id: "s", kind: "book", title: "T", authors: [], ...fields } as never);
+  expect(() => validateProject(p)).toThrow("Invalid research source.");
+});
+it.each([
+  ["footnote locatorLabel", (p: Project) => { p.research!.footnotes.push({ id: "f", text: "t", locatorLabel: 3 } as never); }],
+  ["zoteroVersion as text", (p: Project) => { (p.research as unknown as Record<string, unknown>).zoteroVersion = "1"; }],
+  ["zoteroVersion not finite", (p: Project) => { (p.research as unknown as Record<string, unknown>).zoteroVersion = Infinity; }],
+])("rejects a malformed %s", (_name, mutate) => {
+  const p = newProject("Research");
+  mutate(p);
+  expect(() => validateProject(p)).toThrow("Invalid research data.");
 });
 
 const validAssetId = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";

@@ -57,6 +57,8 @@ export type ImageBlockData = {
   height: number;
   alt: string;
   caption?: Inline[];
+  /** Web or mail address the picture links to (http, https or mailto only); Word export only. */
+  href?: string;
 };
 export type TableCellData = {
   header: boolean;

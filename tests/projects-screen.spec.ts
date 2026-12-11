@@ -141,7 +141,7 @@ test("open search input text clears the left border", async ({ page }) => {
     .toBeGreaterThanOrEqual(4);
 });
 
-const TEMPLATE_ITEMS = ["Blank", "Chicago", "Screenplay"];
+const TEMPLATE_ITEMS = ["Blank", "Chicago", "APA 7 student paper", "Screenplay"];
 const PANEL_ITEMS = [...TEMPLATE_ITEMS, "Import a file…", "Recover from a project.json file…"];
 
 async function openPanel(page: Page) {
@@ -605,3 +605,81 @@ for (const reduced of [false, true]) {
     await expect.poll(scaleNow).toBeCloseTo(1, 3);
   });
 }
+
+// AP-8 pictures: the two places the "APA 7 student paper" name shows on the Projects page (the empty-page
+// row and the create menu), in both palettes, light and dark, at 900, 1280 and 1600, at rest, under the
+// pointer and with keyboard focus. Also measures whether the longer name wraps or pushes anything.
+test("AP-8 pictures: APA 7 student paper in the empty-page row and the create menu", async ({ page }, testInfo) => {
+  test.setTimeout(240_000);
+  await page.goto("/");
+  const row = page.locator(".library-empty-actions");
+  const rowApa = row.getByRole("button", { name: /APA 7 student paper/ });
+  const trigger = page.getByRole("button", { name: "Start new project" });
+  const panel = page.locator("#create-panel");
+  const panelApa = panel.getByRole("button", { name: /APA 7 student paper/ });
+  const clip = async (target: typeof row, file: string) => {
+    const box = (await target.boundingBox())!;
+    const pad = 24;
+    const x = Math.max(0, box.x - pad);
+    const y = Math.max(0, box.y - pad);
+    await page.screenshot({ path: testInfo.outputPath(file), clip: { x, y, width: box.width + pad * 2, height: box.height + pad * 2 } });
+  };
+  const settled = () => panel.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => true));
+  // Line boxes of each button and whether a box overflows its container.
+  const measure = (target: typeof row) => target.evaluate((el) => {
+    const buttons = [...el.querySelectorAll("button")].map((b) => ({ text: b.textContent?.trim(), top: Math.round(b.getBoundingClientRect().top), height: Math.round(b.getBoundingClientRect().height) }));
+    return { rows: new Set(buttons.map((b) => b.top)).size, heights: [...new Set(buttons.map((b) => b.height))], overflow: el.scrollWidth > el.clientWidth, width: Math.round(el.getBoundingClientRect().width) };
+  });
+  const layout: Record<string, unknown> = {};
+  for (const palette of ["Plain", "Color"] as const) {
+    await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    await dialog.getByRole("tab", { name: "Appearance", exact: true }).click();
+    await dialog.getByRole("group", { name: "Palette" }).getByRole("button", { name: palette, exact: true }).click();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    for (const width of [900, 1280, 1600]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const scheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.waitForTimeout(200);
+        const name = `${palette.toLowerCase()}-${width}-${scheme}`;
+        // The empty-page row.
+        await page.mouse.move(0, 0);
+        await clip(row, `ap8-empty-row-${name}-rest.png`);
+        await rowApa.hover();
+        await clip(row, `ap8-empty-row-${name}-hover.png`);
+        await page.mouse.move(0, 0);
+        await row.getByRole("button", { name: /Chicago/ }).focus();
+        await page.keyboard.press("Tab");
+        await expect(rowApa).toBeFocused();
+        await clip(row, `ap8-empty-row-${name}-focus.png`);
+        await rowApa.blur();
+        layout[`row-${width}`] = await measure(row);
+        // The create menu: opened by a click, then under the pointer, then reached by the arrow keys.
+        await trigger.click();
+        await expect(panel).toBeVisible();
+        await settled();
+        await page.mouse.move(0, 0);
+        await clip(panel, `ap8-create-menu-${name}-rest.png`);
+        await panelApa.hover();
+        await clip(panel, `ap8-create-menu-${name}-hover.png`);
+        await page.keyboard.press("Escape");
+        await expect(panel).toHaveCount(0);
+        await page.mouse.move(0, 0);
+        await trigger.focus();
+        await page.keyboard.press("Enter");
+        await expect(panel.getByRole("button").first()).toBeFocused();
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("ArrowDown");
+        await expect(panelApa).toBeFocused();
+        await settled();
+        await clip(panel, `ap8-create-menu-${name}-focus.png`);
+        layout[`menu-${width}`] = await measure(panel);
+        await page.keyboard.press("Escape");
+        await expect(panel).toHaveCount(0);
+      }
+    }
+  }
+  console.log(`AP-8 layout ${JSON.stringify(layout)}`);
+});

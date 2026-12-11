@@ -16,6 +16,7 @@ import {
   openExternal,
   revealPath,
   openInPreview,
+  printPdf,
   previewOpened,
 } from "./shell";
 import { setAppMenu, onMenuClick, previewMenu, clickPreviewMenu } from "./menu";
@@ -144,6 +145,16 @@ describe("native wrappers in the browser preview", () => {
         (o) => o.kind === "reveal" && o.target === "/some/place",
       ),
     ).toBe(true);
+  });
+
+  it("printPdf in preview mode records a print and resolves preview", async () => {
+    const result = await printPdf(new Uint8Array([37, 80, 68, 70]), "Essay.pdf");
+    expect(result).toBe("preview");
+    expect(previewOpened.at(-1)).toEqual({
+      kind: "print",
+      name: "Essay.pdf",
+      size: 4,
+    });
   });
 
   it("menu model is kept and a click reaches the listener", async () => {

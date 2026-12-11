@@ -1,0 +1,154 @@
+{
+ "version": 1,
+ "meta": {
+  "title": "Notes"
+ },
+ "settings": {
+  "paper": {
+   "width": 612,
+   "height": 792
+  },
+  "margins": {
+   "top": 72,
+   "right": 72,
+   "bottom": 72,
+   "left": 72
+  },
+  "fontSize": 12,
+  "lineSpacing": 1,
+  "hyphenate": false,
+  "font": {
+   "body": "Times New Roman",
+   "mono": "Courier New"
+  },
+  "numbers": {
+   "show": false,
+   "position": "bottom-center",
+   "headerText": "",
+   "footerText": "",
+   "style": "n",
+   "firstDifferent": false
+  },
+  "endnotes": false
+ },
+ "layout": {
+  "id": "default",
+  "titlePageFirst": false,
+  "bibliographyTitle": "Bibliography"
+ },
+ "blocks": [
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "A paragraph with two notes"
+    },
+    {
+     "note": 1
+    },
+    {
+     "text": ", the second of which has two paragraphs"
+    },
+    {
+     "note": 2
+    },
+    {
+     "text": ". It goes on for a while so that it wraps onto a second line of the page, and then a third."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "A later paragraph repeats the first note"
+    },
+    {
+     "text": "1",
+     "sup": true
+    },
+    {
+     "text": " without a second entry."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  }
+ ],
+ "notes": [
+  {
+   "number": 1,
+   "paragraphs": [
+    [
+     {
+      "text": "Smith, "
+     },
+     {
+      "text": "A Book",
+      "italic": true
+     },
+     {
+      "text": " (Chicago: Press, 2020), 14."
+     }
+    ]
+   ]
+  },
+  {
+   "number": 2,
+   "paragraphs": [
+    [
+     {
+      "text": "First paragraph of the second note."
+     }
+    ],
+    [
+     {
+      "text": "Second paragraph, indented 12 pt."
+     }
+    ]
+   ]
+  }
+ ],
+ "bibliography": {
+  "title": "Bibliography",
+  "entries": [
+   {
+    "heading": false,
+    "runs": [
+     {
+      "text": "Smith, A. "
+     },
+     {
+      "text": "A Book",
+      "italic": true
+     },
+     {
+      "text": ". Chicago: Press, 2020. A long entry follows so that the line wraps and the hanging indent can be seen on the next line of this entry in the page."
+     }
+    ]
+   },
+   {
+    "heading": false,
+    "runs": [
+     {
+      "text": "Jones, B. A Paper. 2019."
+     }
+    ]
+   }
+  ]
+ }
+}

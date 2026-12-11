@@ -76,6 +76,9 @@ export function parseRis(text: string, existing: Source[] = []): CslImportResult
     const start = get("SP")[0];
     const end = get("EP")[0];
     const pages = get("pages")[0] ?? (start && end ? `${start}-${end}` : start);
+    const tyCode = get("TY")[0]?.toUpperCase() ?? "";
+    // C7 (article number) and M1 (report number) are guesses, unverified against a real export.
+    const number = tyCode === "JOUR" ? get("C7")[0] : tyCode === "RPRT" ? get("M1")[0] : undefined;
     const item: Record<string, unknown> = {
       type,
       title,
@@ -85,6 +88,7 @@ export function parseRis(text: string, existing: Source[] = []): CslImportResult
       ...(editors.length ? { editor: editors } : {}),
       ...(get("PB")[0] ? { publisher: get("PB")[0] } : {}),
       ...(get("CY")[0] ? { "publisher-place": get("CY")[0] } : {}),
+      ...(number ? { number } : {}),
       ...(get("VL")[0] ? { volume: get("VL")[0] } : {}),
       ...(get("IS")[0] ? { issue: get("IS")[0] } : {}),
       ...(pages ? { page: pages.replace(/\s*[-–]\s*/, "–") } : {}),

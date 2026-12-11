@@ -185,21 +185,42 @@ fn folded_offset_to_original(text: &str, target: usize, round_up: bool) -> usize
     text.len()
 }
 
+fn is_word(character: char) -> bool {
+    character.is_alphanumeric() || character == '_'
+}
+
+/// Up to 80 characters each side of the match (byte offsets), moved in to a whole word when the cut
+/// falls inside one (never past the match), trimmed, with an ellipsis where text was left out.
 fn snippet(text: &str, start: usize, end: usize) -> String {
-    let start_byte = text[..start]
-        .char_indices()
-        .rev()
-        .take(80)
-        .last()
-        .map_or(0, |(byte, _)| byte);
-    let end_byte = text[end..]
-        .char_indices()
-        .take(80)
-        .last()
-        .map_or(text.len(), |(byte, character)| {
-            end + byte + character.len_utf8()
-        });
-    text[start_byte..end_byte].to_owned()
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    let start_index = chars.iter().position(|(byte, _)| *byte >= start).unwrap_or(chars.len());
+    let end_index = chars.iter().position(|(byte, _)| *byte >= end).unwrap_or(chars.len());
+    let mut left = start_index.saturating_sub(80);
+    let mut right = (end_index + 80).min(chars.len());
+    if left > 0 && is_word(chars[left - 1].1) && is_word(chars[left].1) {
+        while left < start_index && is_word(chars[left].1) {
+            left += 1;
+        }
+        while left < start_index && !is_word(chars[left].1) {
+            left += 1;
+        }
+    }
+    if right < chars.len() && is_word(chars[right - 1].1) && is_word(chars[right].1) {
+        while right > end_index && is_word(chars[right - 1].1) {
+            right -= 1;
+        }
+        while right > end_index && !is_word(chars[right - 1].1) {
+            right -= 1;
+        }
+    }
+    let from = chars.get(left).map_or(text.len(), |(byte, _)| *byte);
+    let to = chars.get(right).map_or(text.len(), |(byte, _)| *byte);
+    format!(
+        "{}{}{}",
+        if left > 0 { "…" } else { "" },
+        text[from..to].trim(),
+        if right < chars.len() { "…" } else { "" }
+    )
 }
 
 #[cfg(test)]
@@ -279,6 +300,26 @@ mod tests {
     }
 
     #[test]
+    fn snippet_starts_and_ends_on_whole_words() {
+        // Non-ASCII words of 9 characters plus a space: the 80-character cuts fall inside words.
+        let word = "ünïcödéx ";
+        let text = format!("{}Erie Canal {}", word.repeat(20), word.repeat(20));
+        let start = text.find("Erie").unwrap();
+        let got = snippet(&text, start, start + 4);
+        assert!(got.starts_with("…ünïcödéx ünïcödéx "), "{got}");
+        assert!(got.contains("ünïcödéx Erie Canal ünïcödéx"), "{got}");
+        assert!(got.ends_with("ünïcödéx…"), "{got}");
+        // The cut at 80 lands 8 characters into a word, so the first kept word is the next whole one.
+        assert_eq!(got.chars().filter(|c| *c == '…').count(), 2);
+        let sentence = "The signal announced that the Erie Canal would open";
+        let at = sentence.find("Erie").unwrap();
+        assert_eq!(snippet("a cat sat", 2, 5), "a cat sat");
+        assert_eq!(snippet(sentence, at, at + 4), sentence);
+        let long = format!("{}cat{}", "x".repeat(100), "y".repeat(100));
+        assert_eq!(snippet(&long, 100, 103), "…cat…");
+    }
+
+    #[test]
     fn searches_sections_and_fragments_across_projects_and_skips_damage() {
         let temp = tempfile::tempdir().unwrap();
         let first_id = make_project(
@@ -312,10 +353,7 @@ mod tests {
         assert_eq!(hits[0].project_id, first_id);
         assert_eq!(hits[0].entry_title, "Opening");
         assert_eq!(hits[0].offset, 99);
-        assert_eq!(
-            hits[0].snippet.chars().count(),
-            160 + "chosen phrase".chars().count()
-        );
+        assert_eq!(hits[0].snippet, "…the chosen phrase…");
         assert_eq!(hits[1].project_id, second_id);
         assert_eq!(hits[1].entry_title, "A clipped note");
         assert_eq!(hits[1].offset, 7);

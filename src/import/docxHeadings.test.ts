@@ -99,3 +99,44 @@ describe("bold, italic, underline and strike from Word styles (WD-17)", () => {
     expect(b.map(textIn).join(" ").split(/\s+/)).toEqual(["T", "one", "two", "three"]);
   });
 });
+
+describe("a link imported from Word is not underlined by its style (WD-17b)", () => {
+  const styles =
+    st("Hyperlink", "Hyperlink", '<w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr>', "", "character") +
+    st("MyLink", "My Link", "<w:rPr><w:b/></w:rPr>", '<w:basedOn w:val="Hyperlink"/>', "character") +
+    st("Under", "Under", '<w:rPr><w:u w:val="single"/></w:rPr>', "", "character") +
+    st("BoldLink", "Bold Link", '<w:rPr><w:b/><w:u w:val="single"/></w:rPr>', '<w:basedOn w:val="Hyperlink"/>', "character");
+  const fld = (t: string) => `<w:r><w:fldChar w:fldCharType="${t}"/></w:r>`;
+  const link = (inner: string) =>
+    fld("begin") + `<w:r><w:instrText xml:space="preserve"> HYPERLINK "https://example.com/" </w:instrText></w:r>` + fld("separate") + inner + fld("end");
+  const styled = (id: string, text: string, extra = "") => `<w:r><w:rPr><w:rStyle w:val="${id}"/>${extra}</w:rPr><w:t>${text}</w:t></w:r>`;
+
+  it("(a) a link in the Hyperlink style has the link and no underline", async () => {
+    const b = await blocksOf({ body: p(link(styled("Hyperlink", "site"))), styles });
+    expect(markTypes(b[0].content![0])).toEqual(["link"]);
+  });
+
+  it("(b) a style based on Hyperlink gives no underline either, but keeps its own bold", async () => {
+    const b = await blocksOf({ body: p(link(styled("MyLink", "site"))), styles });
+    expect(markTypes(b[0].content![0]).sort()).toEqual(["bold", "link"]);
+  });
+
+  it("(e) a style based on Hyperlink that sets its own underline still gives none, but keeps its bold", async () => {
+    const b = await blocksOf({ body: p(link(styled("BoldLink", "site"))), styles });
+    expect(markTypes(b[0].content![0]).sort()).toEqual(["bold", "link"]);
+  });
+
+  it("(c) an underline written on the run itself is kept, on a link and on plain text", async () => {
+    const b = await blocksOf({
+      body: p(link(styled("Hyperlink", "site", '<w:u w:val="single"/>')), styled("Hyperlink", "plain", '<w:u w:val="single"/>')),
+      styles,
+    });
+    expect(markTypes(b[0].content![0]).sort()).toEqual(["link", "underline"]);
+    expect(markTypes(b[0].content![1])).toEqual(["underline"]);
+  });
+
+  it("(d) a non-link run in another style that underlines keeps the underline", async () => {
+    const b = await blocksOf({ body: p(styled("Under", "kept")), styles });
+    expect(markTypes(b[0].content![0])).toEqual(["underline"]);
+  });
+});

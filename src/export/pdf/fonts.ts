@@ -116,7 +116,8 @@ export async function loadFonts(
           tripleKey(primaryFamily(r.fontFamily), !!r.bold, !!r.italic),
         )
       : undefined;
-    for (const character of Array.from(r.text)) {
+    // A tab is drawn as four spaces: no font has a glyph for it.
+    for (const character of Array.from(r.text.replace(/\t/g, "    "))) {
       // A line end inside the text (a code block) is never drawn: wrap() ends the line there. It needs no glyph.
       if (character === "\n") {
         const before = chunks.at(-1);

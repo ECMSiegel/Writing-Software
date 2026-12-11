@@ -1,0 +1,96 @@
+import { test, expect, type Page } from "@playwright/test";
+import { deflateSync } from "node:zlib";
+
+// ED-14: Enter on a selected picture moves the cursor into its caption box; Escape comes back with the picture still selected.
+
+function crc(buf: Buffer) {
+  let c = ~0;
+  for (const b of buf) {
+    c ^= b;
+    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+  }
+  return ~c >>> 0;
+}
+function chunk(type: string, data: Buffer) {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type), data]);
+  const sum = Buffer.alloc(4);
+  sum.writeUInt32BE(crc(body));
+  return Buffer.concat([len, body, sum]);
+}
+// A 400x200 two-tone PNG, big enough that the corner handles do not cover its middle.
+function png() {
+  const w = 400,
+    h = 200;
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(w, 0);
+  head.writeUInt32BE(h, 4);
+  head.set([8, 2, 0, 0, 0], 8);
+  const rows = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) rows.set(x < w / 2 ? [70, 110, 160] : [200, 150, 80], y * (w * 3 + 1) + 1 + x * 3);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
+}
+
+test.setTimeout(120_000);
+
+async function create(page: Page, title: string) {
+  await page.getByRole("button", { name: "Start new project" }).click();
+  await page.getByRole("button", { name: "Blank", exact: true }).click();
+  await page.getByLabel("Project title").fill(title);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
+});
+
+test("Enter on a selected picture focuses its caption; Escape returns with the picture still selected", async ({ page }) => {
+  await page.goto("/");
+  await create(page, "Caption keys");
+  const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
+  await editor.click();
+  await page.keyboard.type("Before the picture.");
+  const button = page.getByRole("button", { name: "Insert image", exact: true });
+  if (!(await button.count())) await page.getByRole("button", { name: "More formatting" }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await button.click();
+  await (await chooser).setFiles({ name: "figure.png", mimeType: "image/png", buffer: png() });
+  const alt = page.locator('input[aria-label="Image alternative text"]');
+  await expect(alt).toBeVisible();
+  await alt.fill("A dot");
+  await alt.press("Enter");
+  const figure = editor.locator("figure.doc-image");
+  await expect(figure.locator("img")).toBeVisible();
+  const caption = figure.locator("input.doc-image-caption");
+  const paragraphs = () => editor.locator(":scope > p").count();
+
+  // Select the picture by clicking it.
+  await figure.locator("img").click();
+  await expect(figure).toHaveClass(/ProseMirror-selectednode/);
+  const before = await paragraphs();
+
+  await page.keyboard.press("Enter");
+  await expect(caption).toBeFocused();
+  expect(await paragraphs()).toBe(before);
+  await page.keyboard.type("Figure 1");
+  await page.keyboard.press("Escape");
+  await expect(editor).toBeFocused();
+  await expect(figure).toHaveClass(/ProseMirror-selectednode/);
+  await expect(caption).toHaveValue("Figure 1");
+
+  // Enter again goes back to the box.
+  await page.keyboard.press("Enter");
+  await expect(caption).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(editor).toBeFocused();
+
+  // Enter in a text paragraph still makes a new paragraph.
+  await editor.locator("p").first().click();
+  await page.keyboard.press("End");
+  const textParagraphs = await paragraphs();
+  await page.keyboard.press("Enter");
+  expect(await paragraphs()).toBe(textParagraphs + 1);
+});

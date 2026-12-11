@@ -1,7 +1,7 @@
 import { normalizeDoi, isValidIsbn } from "./identifiers";
 export { normalizeDoi, isValidIsbn } from "./identifiers";
 import { invoke } from "@tauri-apps/api/core";
-import type { Source } from "./types";
+import type { Source, SourceCreator } from "./types";
 
 export type SourceDraft = Omit<Source, "id">;
 export type LookupResult = {
@@ -158,7 +158,8 @@ function makeDraft(
       ([, value]) => typeof value === "string" && value.trim() !== "",
     ),
   );
-  return { ...base, ...present } as SourceDraft;
+  const creators = Array.isArray(fields.creators) && fields.creators.length ? { creators: fields.creators } : {};
+  return { ...base, ...present, ...creators } as SourceDraft;
 }
 
 type CrossrefDate = { "date-parts"?: (number | null)[][] };
@@ -166,6 +167,11 @@ type CrossrefWork = {
   type?: string;
   title?: string[];
   "container-title"?: string[];
+  editor?: { given?: string; family?: string; name?: string }[];
+  event?: { name?: string };
+  "article-number"?: string;
+  "report-number"?: string;
+  institution?: { name?: string }[];
   author?: { given?: string; family?: string; name?: string }[];
   volume?: string;
   issue?: string;
@@ -200,11 +206,30 @@ export function mapCrossref(raw: unknown, doi: string): SourceDraft {
   const kind: Source["kind"] =
     type === "journal-article"
       ? "journal"
-      : /^(book|monograph|edited-book|reference-book)$/.test(type)
-        ? "book"
-        : container
-          ? "journal"
-          : "website";
+      : type === "book-chapter"
+        ? "chapter"
+        : type === "proceedings-article"
+          ? "conference"
+          : type === "dissertation"
+            ? "thesis"
+            : type === "report"
+              ? "report"
+              : /^(book|monograph|edited-book|reference-book)$/.test(type)
+                ? "book"
+                : container
+                  ? "journal"
+                  : "website";
+  const editors: SourceCreator[] = (work.editor ?? [])
+    .map((e): SourceCreator =>
+      e.family || e.given
+        ? { role: "editor", ...(e.given ? { given: e.given } : {}), ...(e.family ? { family: e.family } : {}) }
+        : { role: "editor", literal: (e.name ?? "").trim() },
+    )
+    .filter((e) => e.given || e.family || e.literal);
+  const institution = work.institution?.[0]?.name?.trim() || undefined;
+  const doctoral = /\b(doctoral|ph\.?d|dissertation)\b/i.test(
+    `${work.title?.[0] ?? ""} ${(work as { subtype?: string }).subtype ?? ""}`,
+  );
   const date = crossrefDate(
     work.issued,
     work["published-print"],
@@ -225,12 +250,19 @@ export function mapCrossref(raw: unknown, doi: string): SourceDraft {
       year: kind === "website" ? date : date?.slice(0, 4),
       publisher: work.publisher,
       journal: kind === "journal" ? container : undefined,
+      container: kind === "chapter" || kind === "conference" ? container : undefined,
+      event: kind === "conference" ? work.event?.name : undefined,
+      articleNumber: kind === "journal" ? work["article-number"] : undefined,
+      reportNumber: kind === "report" ? work["report-number"] : undefined,
+      institution: kind === "thesis" ? (institution ?? work.publisher) : undefined,
+      genre: kind === "thesis" && doctoral ? "PhD diss." : undefined,
       website: kind === "website" ? work.publisher : undefined,
       volume: work.volume,
       issue: work.issue,
       pages: work.page?.replace(/\s*-+\s*/g, "–"),
       doi: work.DOI ?? doi,
       url,
+      creators: kind === "chapter" && editors.length ? editors : undefined,
     },
   );
 }

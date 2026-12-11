@@ -14,11 +14,13 @@ mod dock;
 mod health;
 mod menu;
 mod peek;
+mod print_pdf;
 mod quit;
 mod search;
 mod shell;
 mod sources;
 mod trash;
+mod typst_export;
 // Layout L1 print probe: the command is registered only in native-smoke builds.
 #[cfg_attr(not(feature = "native-smoke"), allow(dead_code))]
 mod printing;
@@ -290,6 +292,7 @@ pub fn run() {
         export_bytes,
         delete_project,
         lookup::lookup_fetch,
+        typst_export::typst_pdf,
         zotero::zotero_read,
         dropped::read_dropped_file,
         dropped::read_dropped_pdf,
@@ -306,6 +309,8 @@ pub fn run() {
         trash::sweep_trash,
         backup::backup_now,
         backup::list_backups,
+        backup::read_backup,
+        backup::read_backup_file,
         search::search_projects,
         peek::peek_project,
         health::project_health,
@@ -313,6 +318,7 @@ pub fn run() {
         shell::open_external,
         shell::reveal_path,
         shell::open_in_preview,
+        print_pdf::print_pdf,
         menu::set_app_menu,
         appicon::set_dock_icon,
         dock::set_dock_recent,
@@ -351,6 +357,7 @@ pub fn run() {
         export_bytes,
         delete_project,
         lookup::lookup_fetch,
+        typst_export::typst_pdf,
         zotero::zotero_read,
         dropped::read_dropped_file,
         dropped::read_dropped_pdf,
@@ -367,6 +374,8 @@ pub fn run() {
         trash::sweep_trash,
         backup::backup_now,
         backup::list_backups,
+        backup::read_backup,
+        backup::read_backup_file,
         search::search_projects,
         peek::peek_project,
         health::project_health,
@@ -374,6 +383,7 @@ pub fn run() {
         shell::open_external,
         shell::reveal_path,
         shell::open_in_preview,
+        print_pdf::print_pdf,
         menu::set_app_menu,
         appicon::set_dock_icon,
         dock::set_dock_recent,

@@ -3,16 +3,27 @@ export const naturalName = (creator: SourceCreator) =>
   creator.literal || [[creator.given, creator.family].filter(Boolean).join(" "), creator.suffix].filter(Boolean).join(" ");
 export const invertedName = (creator: SourceCreator) =>
   creator.literal || [[creator.family, creator.given].filter(Boolean).join(", "), creator.suffix].filter(Boolean).join(", ");
-export const surname = (name: string) => name.trim().split(/\s+/).at(-1) ?? name;
-export const inverted = (name: string) => {
-  const parts = name.trim().split(/\s+/);
-  return parts.length < 2 ? name : `${parts.pop()}, ${parts.join(" ")}`;
+/** A legacy name string written with a trailing suffix ("Mary Smith Jr.", "Mary Smith, III"): the name and the suffix apart. */
+const splitSuffix = (name: string): { base: string; suffix: string } => {
+  const match = /^(.*?\S)\s*,?\s+(Jr\.?|Sr\.?|II|III|IV)$/i.exec(name.trim());
+  return match && match[1].trim().split(/\s+/).length >= 2 ? { base: match[1].trim(), suffix: match[2] } : { base: name.trim(), suffix: "" };
 };
+const plainNatural = (name: string) => {
+  const { base, suffix } = splitSuffix(name);
+  return suffix ? `${base} ${suffix}` : name;
+};
+export const surname = (name: string) => splitSuffix(name).base.split(/\s+/).at(-1) ?? name;
+export const inverted = (name: string) => {
+  const { base, suffix } = splitSuffix(name);
+  const parts = base.split(/\s+/);
+  return parts.length < 2 ? name : `${parts.pop()}, ${parts.join(" ")}${suffix ? `, ${suffix}` : ""}`;
+};
+export const isOrganization = (creator: SourceCreator) => creator.organization === true;
 export function authors(s: Source, bib = false, short = false, role: "author" | "editor" = "author", serial = false): string {
   const structured = s.creators?.filter((creator) => creator.role === role);
   const a = structured?.length
     ? structured.map(naturalName)
-    : role === "author" ? s.authors.filter(Boolean) : [];
+    : role === "author" ? s.authors.filter(Boolean).map(plainNatural) : [];
   const shortName = (index: number) => structured?.[index]
     ? structured[index].literal || structured[index].family || structured[index].given || ""
     : surname(a[index]);
@@ -26,13 +37,11 @@ export function authors(s: Source, bib = false, short = false, role: "author" | 
       (a.length > 2 ? " et al." : a.length === 2 ? ` and ${shortName(1)}` : "")
     );
   if (!bib && a.length > 2) return a[0] + " et al.";
-  const names = bib ? [firstInverted, ...a.slice(1, a.length > 6 ? 3 : 6)] : a;
-  return (
-    names
-      .join(names.length === 2 ? (serial ? ", and " : " and ") : ", ")
-      .replace(/, ([^,]+)$/, names.length > 2 ? ", and $1" : ", $1") +
-    (bib && a.length > 6 ? ", et al." : "")
-  );
+  if (bib && a.length > 6) return [firstInverted, ...a.slice(1, 3)].join(", ") + ", et al.";
+  const names = bib ? [firstInverted, ...a.slice(1)] : a;
+  return names
+    .join(names.length === 2 ? (serial ? ", and " : " and ") : ", ")
+    .replace(/, ([^,]+)$/, names.length > 2 ? ", and $1" : ", $1");
 }
 
 /** The name a source leads with: its authors, or for a book with no author its editors (Chicago 18 puts the editor first). Used by the note printer and the bibliography sort, so they agree. */

@@ -2,6 +2,7 @@ import { reviewSourceImport, type SourceImportReview } from "./sourceMerge";
 import type { SourceCreator } from "./types";
 import type { Source } from "./types";
 import type { SourceDraft } from "./lookup";
+import { normalizeThesisGenre } from "./chicago/fields";
 
 export type CslImportResult = {
   sources: SourceDraft[];
@@ -16,7 +17,7 @@ type CslItem = Record<string, unknown>;
 const knownTypes: Record<string, Source["kind"]> = {
   book: "book",
   "article-journal": "journal",
-  "article-magazine": "journal",
+  "article-magazine": "newspaper",
   "article-newspaper": "newspaper",
   chapter: "chapter", thesis: "thesis", report: "report", paper: "conference",
   "paper-conference": "conference", interview: "interview", broadcast: "media",
@@ -67,6 +68,21 @@ const accessedValue = (value: unknown): string | undefined => {
   const raw = string(date.raw);
   return raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : undefined;
 };
+// A CSL date as yyyy, yyyy-mm or yyyy-mm-dd, from date-parts or a raw string that already has that shape.
+const partialDate = (value: unknown): string | undefined => {
+  if (!value || typeof value !== "object") return undefined;
+  const date = value as Record<string, unknown>;
+  const part = Array.isArray(date["date-parts"]) ? (date["date-parts"] as unknown[])[0] : undefined;
+  if (Array.isArray(part)) {
+    const [year, month, day] = part.map((item) => string(item));
+    if (!year) return undefined;
+    if (!month) return year.padStart(4, "0");
+    if (!day) return `${year.padStart(4, "0")}-${month.padStart(2, "0")}`;
+    return `${year.padStart(4, "0")}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+  }
+  const raw = string(date.raw)?.trim();
+  return raw && /^\d{4}(-\d{2}(-\d{2})?)?$/.test(raw) ? raw : undefined;
+};
 const creators = (item: CslItem): SourceCreator[] =>
   ["author", "editor", "translator", "interviewer", "director", "composer"].flatMap((role) => {
     const entries = item[role];
@@ -108,7 +124,7 @@ export function parseCslJson(text: string, existing: Source[]): CslImportResult 
     const item = value as CslItem;
     const type = string(item.type) ?? "unknown";
     const kind = Object.hasOwn(knownTypes, type) ? knownTypes[type] : "other";
-    if (kind === "other") warnings.push(`“${string(first(item.title)) ?? type}” uses ${type}; raw fields are retained. Add manual citation text before citing.`);
+    if (kind === "other") warnings.push(`“${string(first(item.title)) ?? type}” uses ${type}; it is filed as Other and printed in a general form. Check it before citing.`);
     const title = string(first(item.title))?.trim();
     if (!title) {
       increment(skipped, "invalid");
@@ -118,6 +134,26 @@ export function parseCslJson(text: string, existing: Source[]): CslImportResult 
     const itemAuthors = authors(item.author);
     const cslId = string(item.id);
     const doi = string(item.DOI);
+    const text = (key: string): string | undefined => string(first(item[key]))?.trim() || undefined;
+    const number = text("number");
+    const issued = accessedValue(item.issued) ?? (partialDate(item.issued)?.length === 7 ? partialDate(item.issued) : undefined);
+    const details: Partial<SourceDraft> = {
+      ...(number && kind === "report" ? { reportNumber: number } : {}),
+      ...(number && type === "article-journal" ? { articleNumber: number } : {}),
+      ...(number && kind === "media" ? { episode: number } : {}),
+      ...(kind === "media" && text("collection-number") ? { season: text("collection-number") } : {}),
+      ...(text("genre") ? { genre: kind === "thesis" ? normalizeThesisGenre(text("genre")!) : text("genre") } : {}),
+      ...(text("medium") ? { medium: text("medium") } : {}),
+      ...(text("dimensions") ? { duration: text("dimensions") } : {}),
+      ...(text("archive") ? { archive: text("archive") } : {}),
+      ...(text("archive_location") ? { archiveLocation: text("archive_location") } : {}),
+      ...(text("event-place") ? { eventPlace: text("event-place") } : {}),
+      ...(partialDate(item["event-date"]) ? { eventDate: partialDate(item["event-date"]) } : {}),
+      ...(text("section") ? { section: text("section") } : {}),
+      ...(text("status") ? { status: text("status") } : {}),
+      ...(partialDate(item["original-date"]) ? { originalDate: partialDate(item["original-date"]) } : {}),
+      ...(type === "article-magazine" ? { periodicalKind: "magazine" as const } : {}),
+    };
     const draft: SourceDraft = {
       kind,
       title,
@@ -127,7 +163,7 @@ export function parseCslJson(text: string, existing: Source[]): CslImportResult 
       ...(string(first(item["container-title"])) ? { container: string(first(item["container-title"])) } : {}),
       ...(string(item.institution) ? { institution: string(item.institution) } : {}),
       ...(string(item["event-title"]) ? { event: string(item["event-title"]) } : {}),
-      ...(accessedValue(item.issued) ? { publishedDate: accessedValue(item.issued) } : {}),
+      ...(issued ? { publishedDate: issued } : {}),
       authors: itemAuthors,
       lookupNote: "Imported from Zotero",
       ...(cslId ? { cslId } : {}),
@@ -143,6 +179,7 @@ export function parseCslJson(text: string, existing: Source[]): CslImportResult 
       ...(string(item.ISBN)?.trim().split(/\s+/)[0] ? { isbn: string(item.ISBN)!.trim().split(/\s+/)[0] } : {}),
       ...(string(item.URL) ? { url: string(item.URL) } : {}),
       ...(accessedValue(item.accessed) ? { accessed: accessedValue(item.accessed) } : {}),
+      ...details,
     };
     sources.push(draft);
   }

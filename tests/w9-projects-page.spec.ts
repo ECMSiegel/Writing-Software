@@ -137,7 +137,7 @@ test("with no projects the list area offers one sentence and text controls, no i
   await expect(area.getByText("No projects yet.")).toHaveCount(0);
   await expect(area.locator("img, svg, canvas")).toHaveCount(0);
   const labels = await area.locator(".library-empty-actions button").allTextContents();
-  expect(labels.map((l) => l.trim())).toEqual(["Blank", "Chicago", "Screenplay", "Import writing"]);
+  expect(labels.map((l) => l.trim())).toEqual(["Blank", "Chicago", "APA 7 student paper", "Screenplay", "Import writing"]);
 
   // Blank does what the menu's Blank does.
   await area.locator(".library-empty-actions button", { hasText: "Chicago" }).click();

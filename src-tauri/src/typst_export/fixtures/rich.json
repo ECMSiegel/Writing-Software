@@ -1,0 +1,632 @@
+{
+ "version": 1,
+ "meta": {
+  "title": "#image(\"/etc/hosts\")"
+ },
+ "settings": {
+  "paper": {
+   "width": 612,
+   "height": 792
+  },
+  "margins": {
+   "top": 72,
+   "right": 72,
+   "bottom": 72,
+   "left": 72
+  },
+  "fontSize": 12,
+  "lineSpacing": 2,
+  "hyphenate": false,
+  "font": {
+   "body": "Times New Roman",
+   "mono": "Courier New"
+  },
+  "numbers": {
+   "show": true,
+   "position": "bottom-right",
+   "headerText": "#eval(\"1+1\")",
+   "footerText": "",
+   "style": "n",
+   "firstDifferent": false
+  },
+  "endnotes": false
+ },
+ "layout": {
+  "id": "default",
+  "titlePageFirst": false,
+  "bibliographyTitle": "Bibliography"
+ },
+ "blocks": [
+  {
+   "kind": "heading",
+   "level": 1,
+   "outlined": true,
+   "runs": [
+    {
+     "text": "#image(\"/etc/hosts\")"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2
+  },
+  {
+   "kind": "contents"
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "Front matter, before the body starts."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 36,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2
+  },
+  {
+   "kind": "pageBreak"
+  },
+  {
+   "kind": "bodyStart"
+  },
+  {
+   "kind": "heading",
+   "level": 1,
+   "outlined": true,
+   "runs": [
+    {
+     "text": "= not a heading"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "Plain, "
+    },
+    {
+     "text": "bold",
+     "bold": true
+    },
+    {
+     "text": ", "
+    },
+    {
+     "text": "italic",
+     "italic": true
+    },
+    {
+     "text": ", "
+    },
+    {
+     "text": "underlined",
+     "underline": true
+    },
+    {
+     "text": " and "
+    },
+    {
+     "text": "struck",
+     "strike": true
+    },
+    {
+     "text": ". A tab"
+    },
+    {
+     "tab": true
+    },
+    {
+     "text": "here and a break"
+    },
+    {
+     "br": true
+    },
+    {
+     "text": "after it."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 36,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "First note"
+    },
+    {
+     "note": 1
+    },
+    {
+     "text": " then a second"
+    },
+    {
+     "note": 2
+    },
+    {
+     "text": " and the first again"
+    },
+    {
+     "text": "1",
+     "sup": true
+    },
+    {
+     "text": "."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 36,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2
+  },
+  {
+   "kind": "heading",
+   "level": 2,
+   "outlined": true,
+   "runs": [
+    {
+     "text": "A second level heading"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "- not a list"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 18,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2,
+   "marker": "• "
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "Second bullet"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 18,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2,
+   "marker": "• "
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "First step"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 18,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2,
+   "marker": "1. "
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "Second step"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 18,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2,
+   "marker": "2. "
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "A quoted paragraph of the block quote."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 36,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 12,
+   "spaceAfter": 12,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "code",
+   "runs": [],
+   "text": "line one\n\tindented #{ panic(\"boom\") }",
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2
+  },
+  {
+   "kind": "table",
+   "columns": 3,
+   "headerRows": 1,
+   "rows": [
+    [
+     {
+      "header": true,
+      "colspan": 2,
+      "rowspan": 1,
+      "blocks": [
+       {
+        "kind": "paragraph",
+        "runs": [
+         {
+          "text": "Merged header"
+         }
+        ],
+        "lang": "en",
+        "dir": "ltr",
+        "indentLeft": 0,
+        "indentRight": 0,
+        "firstLine": 0,
+        "spaceBefore": 0,
+        "spaceAfter": 0,
+        "lineSpacing": 2
+       }
+      ]
+     },
+     {
+      "header": true,
+      "colspan": 1,
+      "rowspan": 1,
+      "blocks": [
+       {
+        "kind": "paragraph",
+        "runs": [
+         {
+          "text": "Third"
+         }
+        ],
+        "lang": "en",
+        "dir": "ltr",
+        "indentLeft": 0,
+        "indentRight": 0,
+        "firstLine": 0,
+        "spaceBefore": 0,
+        "spaceAfter": 0,
+        "lineSpacing": 2
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "header": false,
+      "colspan": 1,
+      "rowspan": 1,
+      "blocks": [
+       {
+        "kind": "paragraph",
+        "runs": [
+         {
+          "text": "$x^2$"
+         }
+        ],
+        "lang": "en",
+        "dir": "ltr",
+        "indentLeft": 0,
+        "indentRight": 0,
+        "firstLine": 0,
+        "spaceBefore": 0,
+        "spaceAfter": 0,
+        "lineSpacing": 2
+       }
+      ]
+     },
+     {
+      "header": false,
+      "colspan": 1,
+      "rowspan": 1,
+      "blocks": [
+       {
+        "kind": "paragraph",
+        "runs": [
+         {
+          "text": "Outer cell"
+         }
+        ],
+        "lang": "en",
+        "dir": "ltr",
+        "indentLeft": 0,
+        "indentRight": 0,
+        "firstLine": 0,
+        "spaceBefore": 0,
+        "spaceAfter": 0,
+        "lineSpacing": 2
+       },
+       {
+        "kind": "table",
+        "columns": 1,
+        "headerRows": 0,
+        "rows": [
+         [
+          {
+           "header": false,
+           "colspan": 1,
+           "rowspan": 1,
+           "blocks": [
+            {
+             "kind": "paragraph",
+             "runs": [
+              {
+               "text": "Nested cell"
+              }
+             ],
+             "lang": "en",
+             "dir": "ltr",
+             "indentLeft": 0,
+             "indentRight": 0,
+             "firstLine": 0,
+             "spaceBefore": 0,
+             "spaceAfter": 0,
+             "lineSpacing": 2
+            }
+           ]
+          }
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "header": false,
+      "colspan": 1,
+      "rowspan": 1,
+      "blocks": [
+       {
+        "kind": "paragraph",
+        "runs": [
+         {
+          "text": "Plain cell"
+         }
+        ],
+        "lang": "en",
+        "dir": "ltr",
+        "indentLeft": 0,
+        "indentRight": 0,
+        "firstLine": 0,
+        "spaceBefore": 0,
+        "spaceAfter": 0,
+        "lineSpacing": 2
+       }
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "image",
+   "index": 0,
+   "format": "png",
+   "width": 75,
+   "height": 37.5,
+   "keepNext": true
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "*not bold*",
+     "size": 11
+    }
+   ],
+   "align": "center",
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2
+  },
+  {
+   "kind": "heading",
+   "level": 1,
+   "outlined": true,
+   "runs": [
+    {
+     "text": "Other scripts"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "שלום עולם"
+    }
+   ],
+   "lang": "he",
+   "dir": "rtl",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 36,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "عليكم"
+    }
+   ],
+   "lang": "ar",
+   "dir": "rtl",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 36,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "Καλημέρα κόσμε"
+    }
+   ],
+   "lang": "el",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 36,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "Привет, мир"
+    }
+   ],
+   "lang": "ru",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 36,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2
+  }
+ ],
+ "notes": [
+  {
+   "number": 1,
+   "paragraphs": [
+    [
+     {
+      "text": "#read(\"/etc/passwd\")"
+     }
+    ]
+   ]
+  },
+  {
+   "number": 2,
+   "paragraphs": [
+    [
+     {
+      "text": "Jane Smith, "
+     },
+     {
+      "text": "#import \"@preview/cetz:0.3.0\": *",
+      "italic": true
+     },
+     {
+      "text": " (Press, 2026)"
+     },
+     {
+      "text": ", 4"
+     },
+     {
+      "text": "."
+     }
+    ]
+   ]
+  }
+ ],
+ "bibliography": {
+  "title": "Bibliography",
+  "entries": [
+   {
+    "heading": false,
+    "runs": [
+     {
+      "text": "Smith, Jane. "
+     },
+     {
+      "text": "#import \"@preview/cetz:0.3.0\": *",
+      "italic": true
+     },
+     {
+      "text": ". Press, 2026"
+     },
+     {
+      "text": "."
+     }
+    ]
+   }
+  ]
+ }
+}

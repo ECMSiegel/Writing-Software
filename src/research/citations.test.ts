@@ -89,7 +89,7 @@ describe("Chicago 18 common-source citations", () => {
       "Smith, “Why Now!”",
     );
     expect(formatCitation(article, "short", "p. 12")).toBe(
-      "Smith, “Did It Work?,” p. 12.",
+      "Smith, “Did It Work?” p. 12.",
     );
   });
   it("does not add a period after a short book title ending in question or exclamation punctuation", () => {
@@ -207,7 +207,7 @@ describe("MY34d: Chicago 18 punctuation and name fixes", () => {
   });
   it("moves punctuation inside the quote for a website with no author, starting at the first title", () => {
     expect(formatCitation(noAuthorSite, "full", "")).toBe("“Pg,” W, accessed January 2, 2024, https://e.org.");
-    expect(formatCitation(noAuthorSite, "bibliography")).toBe("“Pg.” W. Accessed January 2, 2024. https://e.org.");
+    expect(formatCitation(noAuthorSite, "bibliography")).toBe("W. “Pg.” Accessed January 2, 2024. https://e.org.");
   });
   it("puts a comma before 'and' in a bibliography entry with two names, but not in notes", () => {
     expect(formatCitation(twoAuthors, "bibliography")).toBe("Smith, Jane, and John Doe. Title. Press, 2020.");
@@ -230,12 +230,12 @@ describe("MY34d repair: editors, quotes, n.d. URLs, serial comma", () => {
   it("moves punctuation inside the quote for a journal article with no author", () => {
     const s: Source = { id: "jna", kind: "journal", title: "Art", authors: [], journal: "J", volume: "1", year: "2020", pages: "1-2" };
     expect(formatCitation(s, "full", "5")).toBe("“Art,” J 1 (2020): 5.");
-    expect(formatCitation(s, "bibliography")).toBe("“Art.” J 1 (2020): 1-2.");
+    expect(formatCitation(s, "bibliography")).toBe("“Art.” J 1 (2020): 1\u20132.");
   });
   it("drops the comma or full stop after a quoted title ending in ? or !", () => {
     const noAuthor: Source = { id: "wq", kind: "website", title: "Why?", authors: [], website: "W", url: "https://e.org" };
     expect(formatCitation(noAuthor, "full")).toBe("“Why?” W, https://e.org.");
-    expect(formatCitation(noAuthor, "bibliography")).toBe("“Why?” W. https://e.org.");
+    expect(formatCitation(noAuthor, "bibliography")).toBe("W. “Why?” https://e.org.");
     const journal: Source = { id: "jq", kind: "journal", title: "Why?", authors: ["Jane Smith"], journal: "J", year: "2020" };
     expect(formatCitation(journal, "full")).toBe("Jane Smith, “Why?” J (2020).");
   });

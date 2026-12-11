@@ -1,8 +1,15 @@
 // Find and replace across every section and fragment of a project. Pure functions: the
 // sidebar and the replace dialog call them, and App.tsx saves the result through its usual
-// project mutation. Footnote records, sources, notes and comments are never touched.
+// project mutation. Footnote text the writer typed is searched and replaced; the citation built from a
+// source is never stored in it. Synopses, a fragment's origin context and the quoted words of comments change too
+// (never a comment's own text); sources and notes are never touched.
+import { getSchema } from "@tiptap/core";
+import type { Schema } from "@tiptap/pm/model";
 import type { JSONContent } from "@tiptap/react";
-import { now, textOf, type Entry, type Project } from "../model";
+import { now, textOf, type Annotation, type Entry, type Project } from "../model";
+import { documentExtensions } from "../editor/extensions";
+import { migrateLegacyCommentAnchor } from "../editor/commentAnchors";
+import { footnoteLocations } from "../derived/footnoteLocations";
 import { LEAF, findTextRanges, type FindOptions } from "./findCore";
 
 /** Window event: the replace dialog opens; detail.query is the sidebar's find text. */
@@ -11,6 +18,7 @@ export const REPLACE_IN_PROJECT_EVENT = "personal-word:replace-in-project";
 export type { FindOptions };
 export type ReplaceOptions = FindOptions & { titles?: boolean };
 export type ProjectHit = { entryId: string; count: number; snippets: string[] };
+export type FootnoteHit = { footnoteId: string; entryId: string; count: number; snippet: string };
 
 const INLINE = new Set(["text", "hardBreak", "footnoteReference", "image"]);
 
@@ -97,44 +105,198 @@ export function replaceInContent(content: JSONContent, query: string, replacemen
   return { content: result.node, count: result.count };
 }
 
+const WORD = /[\p{L}\p{N}_]/u;
+const isWord = (ch: string | undefined) => ch !== undefined && WORD.test(ch);
+
+/**
+ * A short piece of `text` around the match [from, to) (UTF-16 offsets): up to `reach` characters each side,
+ * moved in to a whole word when the cut falls inside one (never past the match), trimmed, and marked with an
+ * ellipsis on each side where text was left out. Browser stand-in (src/native/search.ts) and Rust (search.rs) follow the same rule.
+ */
+export function makeSnippet(text: string, from: number, to: number, reach: number): string {
+  const chars = Array.from(text);
+  let start = 0;
+  let end = chars.length;
+  let at = 0;
+  for (let i = 0; i < chars.length; i++) {
+    if (at === from) start = i;
+    at += chars[i].length;
+    if (at === to) end = i + 1;
+  }
+  let left = Math.max(0, start - reach);
+  let right = Math.min(chars.length, end + reach);
+  if (left > 0 && isWord(chars[left - 1]) && isWord(chars[left])) {
+    while (left < start && isWord(chars[left])) left++;
+    while (left < start && !isWord(chars[left])) left++;
+  }
+  if (right < chars.length && isWord(chars[right - 1]) && isWord(chars[right])) {
+    while (right > end && isWord(chars[right - 1])) right--;
+    while (right > end && !isWord(chars[right - 1])) right--;
+  }
+  const cutLeft = left > 0;
+  const cutRight = right < chars.length;
+  return (cutLeft ? "…" : "") + chars.slice(left, right).join("").trim() + (cutRight ? "…" : "");
+}
+
+/** Every text block of a document, as the text `rewriteRun` matches in (non-text inline nodes are LEAF). */
+function blockTexts(node: JSONContent, out: string[]) {
+  if (!node.content) return;
+  if (!isTextblock(node)) {
+    node.content.forEach((child) => blockTexts(child, out));
+    return;
+  }
+  out.push(node.content.map((child) => (child.type === "text" ? child.text ?? "" : LEAF)).join(""));
+}
+
 /** Sections and fragments that contain the query, with their match counts and a few snippets of context. */
 export function findInProject(project: Project, query: string, opts: FindOptions): ProjectHit[] {
   const hits: ProjectHit[] = [];
   for (const entry of project.entries) {
-    const count = replaceInContent(entry.content, query, null, opts).count;
+    const blocks: string[] = [];
+    blockTexts(entry.content, blocks);
+    let count = 0;
+    const snippets: string[] = [];
+    for (const block of blocks) {
+      const ranges = findRanges(block, query, opts);
+      count += ranges.length;
+      const shown = block.replace(/[\s￼]/g, " ");
+      for (const [from, to] of ranges) {
+        if (snippets.length < 3) snippets.push(makeSnippet(shown, from, to, 30));
+      }
+    }
     if (count === 0) continue;
-    const text = textOf(entry.content).replace(/\s+/g, " ");
-    const snippets = findRanges(text, query, opts).slice(0, 3).map(([from, to]) =>
-      text.slice(Math.max(0, from - 30), from).trimStart() + text.slice(from, to) + text.slice(to, to + 30).trimEnd());
     hits.push({ entryId: entry.id, count, snippets });
   }
   return hits;
 }
 
-function replaceEntry(entry: Entry, query: string, replacement: string, opts: ReplaceOptions): { entry: Entry; replaced: number } {
+/** Footnotes whose typed text holds the query, in the order of the footnote records. A footnote no section or fragment references is not listed. */
+export function findFootnotesInProject(project: Project, query: string, opts: FindOptions): FootnoteHit[] {
+  const hits: FootnoteHit[] = [];
+  const where = footnoteLocations(project);
+  for (const note of project.research?.footnotes ?? []) {
+    const place = where.get(note.id);
+    if (!place) continue;
+    const ranges = findRanges(note.text, query, opts);
+    if (ranges.length === 0) continue;
+    const shown = note.text.replace(/\s/g, " ");
+    hits.push({ footnoteId: note.id, entryId: place.entryId, count: ranges.length, snippet: makeSnippet(shown, ranges[0][0], ranges[0][1], 30) });
+  }
+  return hits;
+}
+
+function replaceEntry(entry: Entry, query: string, replacement: string, opts: ReplaceOptions): { entry: Entry; replaced: number; hidden: number } {
   const body = replaceInContent(entry.content, query, replacement, opts);
   const title = opts.titles ? replaceInText(entry.title, query, replacement, opts) : { text: entry.title, count: 0 };
-  const replaced = body.count + title.count;
-  if (replaced === 0) return { entry, replaced: 0 };
+  // Texts the writer does not see on the page: the synopsis and a fragment's origin context.
+  const synopsis = entry.synopsis ? replaceInText(entry.synopsis, query, replacement, opts) : { text: "", count: 0 };
+  const origin = entry.origin?.context ? replaceInText(entry.origin.context, query, replacement, opts) : { text: "", count: 0 };
+  const hidden = synopsis.count + origin.count;
+  const replaced = body.count + title.count + hidden;
+  if (replaced === 0) return { entry, replaced: 0, hidden: 0 };
   const next: Entry = { ...entry, title: title.text, updatedAt: now() };
+  if (synopsis.count > 0) next.synopsis = synopsis.text;
+  if (origin.count > 0 && entry.origin) next.origin = { ...entry.origin, context: origin.text };
   if (body.count > 0) {
     // The stored plain-text copy and the revision move with the document, as in an ordinary edit.
     next.content = body.content;
     next.text = textOf(body.content);
     next.contentRevision = (entry.contentRevision ?? 0) + 1;
   }
-  return { entry: next, replaced };
+  return { entry: next, replaced, hidden };
 }
 
-/** Replaces every match in every section and fragment (and in titles when `titles` is set). Returns the project and how many matches changed. */
-export function replaceInProject(project: Project, query: string, replacement: string, opts: ReplaceOptions): { project: Project; replaced: number } {
-  if (!query) return { project, replaced: 0 };
+let schema: Schema | undefined;
+
+/**
+ * The quote of a comment with the query replaced. Whole word looks at the quote with its stored neighbours
+ * (anchor prefix and suffix) and rewrites only matches that lie wholly inside the quote; with no anchor it leaves the quote.
+ */
+function replaceInQuote(a: Annotation, query: string, replacement: string, opts: FindOptions): { quote: string; count: number } {
+  if (!a.quote) return { quote: a.quote, count: 0 };
+  if (!opts.wholeWord) {
+    const out = replaceInText(a.quote, query, replacement, opts);
+    return { quote: out.text, count: out.count };
+  }
+  if (!a.anchor) return { quote: a.quote, count: 0 };
+  const lo = a.anchor.prefix.length;
+  const hi = lo + a.quote.length;
+  const text = a.anchor.prefix + a.quote + a.anchor.suffix;
+  let quote = "";
+  let pos = lo;
+  let count = 0;
+  for (const [from, to] of findRanges(text, query, opts)) {
+    if (from < lo || to > hi) continue;
+    quote += text.slice(pos, from) + replacement;
+    pos = to;
+    count++;
+  }
+  return { quote: quote + text.slice(pos, hi), count };
+}
+
+/**
+ * Comments whose quote changed. A comment that was attached to a section whose text changed is anchored again
+ * to its new quote when that quote is found once in the new text (as a legacy comment is); otherwise it is
+ * detached by the usual rule at the project mutation boundary. Comment text is never touched.
+ */
+function replaceInAnnotations(before: Project, entries: Entry[], query: string, replacement: string, opts: FindOptions): { annotations: Annotation[] | undefined; replaced: number } {
+  const list = before.annotations;
+  if (!list?.length) return { annotations: list, replaced: 0 };
   let replaced = 0;
+  const next = list.map((a) => {
+    const out = replaceInQuote(a, query, replacement, opts);
+    if (out.count === 0) return a;
+    replaced += out.count;
+    const was = before.entries.find((e) => e.id === a.entryId);
+    const after = entries.find((e) => e.id === a.entryId);
+    if (a.anchor?.status !== "attached" || !was || !after || was.content === after.content) return { ...a, quote: out.quote };
+    try {
+      schema ??= getSchema(documentExtensions());
+      return migrateLegacyCommentAnchor({ ...a, quote: out.quote, anchor: undefined }, schema.nodeFromJSON(after.content), after.contentRevision ?? 0);
+    } catch {
+      return { ...a, quote: out.quote };
+    }
+  });
+  return { annotations: replaced > 0 ? next : list, replaced };
+}
+
+/**
+ * Replaces every match in every section and fragment (and in titles when `titles` is set), and in synopses, fragment origin
+ * contexts and the quoted words of comments. Returns the project and how many matches changed; `hidden` is the part of
+ * that count in synopses, origin contexts and comment quotes, which the writer does not see on the page.
+ */
+export function replaceInProject(project: Project, query: string, replacement: string, opts: ReplaceOptions): { project: Project; replaced: number; hidden: number } {
+  if (!query) return { project, replaced: 0, hidden: 0 };
+  let replaced = 0;
+  let hidden = 0;
   const entries = project.entries.map((entry) => {
     const result = replaceEntry(entry, query, replacement, opts);
     replaced += result.replaced;
+    hidden += result.hidden;
     return result.entry;
   });
-  if (replaced === 0) return { project, replaced: 0 };
-  return { project: { ...project, entries }, replaced };
+  const quotes = replaceInAnnotations(project, entries, query, replacement, opts);
+  replaced += quotes.replaced;
+  hidden += quotes.replaced;
+  // Referenced footnotes: the typed text only. A note with a source and no text has nothing to match.
+  const where = footnoteLocations(project);
+  const data = project.research;
+  let research = data;
+  if (data) {
+    let changed = false;
+    const footnotes = data.footnotes.map((note) => {
+      if (!where.has(note.id)) return note;
+      const result = replaceInText(note.text, query, replacement, opts);
+      if (result.count === 0) return note;
+      changed = true;
+      replaced += result.count;
+      return { ...note, text: result.text };
+    });
+    if (changed) research = { ...data, footnotes };
+  }
+  if (replaced === 0) return { project, replaced: 0, hidden: 0 };
+  const next: Project = { ...project, entries };
+  if (research !== data) next.research = research;
+  if (quotes.replaced > 0) next.annotations = quotes.annotations;
+  return { project: next, replaced, hidden };
 }

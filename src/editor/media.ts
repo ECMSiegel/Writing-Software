@@ -103,6 +103,15 @@ export const Image = Node.create({
         parseHTML: (el) => captionText(el.querySelector("figcaption")?.textContent),
         renderHTML: () => ({}),
       },
+      // A picture that is a link in a Word file (WD-20). Optional: older builds ignore it. Never shown or edited here.
+      href: {
+        default: null,
+        validate: (value: unknown) => {
+          if (value != null && typeof value !== "string") throw new RangeError("Invalid image href");
+        },
+        parseHTML: () => null,
+        renderHTML: () => ({}),
+      },
     };
   },
   parseHTML() {
@@ -140,7 +149,16 @@ export const Image = Node.create({
         return true;
       });
     };
-    return { "Shift-ArrowLeft": step(-1), "Shift-ArrowRight": step(1) };
+    // Enter on a selected picture moves the cursor into its caption box (Enter or Escape there comes back). Not a picture: left to the editor.
+    const openCaption = () => {
+      const { selection } = this.editor.state;
+      if (!(selection instanceof NodeSelection) || selection.node.type.name !== this.name) return false;
+      const box = (this.editor.view.nodeDOM(selection.from) as HTMLElement | null)?.querySelector<HTMLInputElement>(".doc-image-caption");
+      if (!box) return false;
+      box.focus();
+      return true;
+    };
+    return { "Shift-ArrowLeft": step(-1), "Shift-ArrowRight": step(1), Enter: openCaption };
   },
   addCommands() {
     return {

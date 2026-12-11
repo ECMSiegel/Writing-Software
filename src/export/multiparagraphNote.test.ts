@@ -7,6 +7,8 @@ import { newProject } from "../model";
 import { exportDocx } from "./docx";
 import { exportPdf } from "./pdf";
 import { note, para, text } from "./media-fixtures";
+import { notesFixture } from "./wordFixtures";
+import { wordParts } from "./wordParts";
 
 // T043: footnotes whose text has blank-line paragraph breaks.
 const sha = (v: string) => createHash("sha256").update(v).digest("hex");
@@ -159,7 +161,10 @@ const unchangedProject = () => {
 };
 const UNCHANGED = {
   docxFootnotes: "9ceb1cc2cccb1ad5dd7b810651d7b7338b853e2b7e67a97590c272929f30cc20",
-  docxDocument: "3de52ed1ab8ee286534e02a167b53e08c285bb6c82e16069ba285e4156eb4511",
+  // 0.6.0 WD-8b: was 3de52ed1... . The only difference in word/document.xml is the Bibliography
+  // paragraph, which WD-7 turned into a Heading 1 with the old look (pStyle Heading1, spacing 0/0,
+  // non-bold run). WD-6 (link/caption styles) and WD-8 (folded page break) change nothing here.
+  docxDocument: "304c7e9ff8ecc701dab6fe904e0b588e299ebd5634854af5da54e386f24e0418",
   pdfPages: 2,
   pdfContent: "5d831a1bc5942d4ddce9937c20fa44afeb909528d21c56a6ec7f7b4471984c8c",
 };
@@ -184,3 +189,28 @@ it("leaves DOCX and PDF output for notes without newlines identical to the pre-f
   const content = sha(streams.join("\n").replace(/\/([A-Za-z]+)-[0-9]+ /g, "/$1 "));
   expect({ ...got, pdfPages: pdf.getPageCount(), pdfContent: content }).toEqual(UNCHANGED);
 }, 20_000);
+
+// WD-3: later paragraphs of a note get a first-line indent of 12 pt (240 twips), the measure the PDF uses.
+it("DOCX indents the second and later note paragraphs by 240 twips, the first not at all (footnotes)", async () => {
+  const { footnotes } = await wordParts(await exportDocx(notesFixture()));
+  const ps = paragraphs(footnoteBody(footnotes, 1));
+  expect(ps).toHaveLength(2);
+  expect(ps[0]).not.toContain("<w:ind w:firstLine=");
+  expect(ps[1]).toContain('<w:ind w:firstLine="240"');
+});
+
+it("DOCX indents the second and later note paragraphs the same way (endnotes)", async () => {
+  const fixture = notesFixture();
+  fixture.documentSettings = { ...fixture.documentSettings, notes: "end" };
+  const { endnotes } = await wordParts(await exportDocx(fixture));
+  const body = endnotes.match(/<w:endnote w:id="1">([\s\S]*?)<\/w:endnote>/)![1];
+  const ps = paragraphs(body);
+  expect(ps).toHaveLength(2);
+  expect(ps[0]).not.toContain("<w:ind w:firstLine=");
+  expect(ps[1]).toContain('<w:ind w:firstLine="240"');
+});
+
+it("a one-paragraph note has no indent", async () => {
+  const xml = footnoteBody(await noteXml(project({ n: { text: "Only one paragraph." } })), 1);
+  expect(xml).not.toContain("<w:ind");
+});

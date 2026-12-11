@@ -3,7 +3,7 @@
 // a `BlockBox`; today every unit is one top-level block.
 import type { Boundary } from "./pagination";
 
-/** A footnote referenced inside a unit, with the height its note needs. Not used yet. */
+/** A footnote referenced inside a unit, with the height its note needs; `line` is the line of the unit it is on. */
 export type NoteRef = { id: string; height: number; line?: number };
 
 /** A planned boundary: before block `pos`, or before its line `line`. */
@@ -28,9 +28,9 @@ export type BlockBox = {
   lines?: () => number[];
   /** How deep the unit sits inside lists and quotes (0 = top level). Not used yet. */
   depth?: number;
-  /** Footnotes referenced inside the unit, for per-page note space. Not used yet. */
+  /** Footnotes referenced inside the unit, for per-page note space (card RP-14). */
   notes?: NoteRef[];
-  /** A table row that repeats its header row at the top of the next page. Not used yet. */
+  /** A table row below a header row: when it starts a page, a copy of the header (`pos` of its first row, `height` of all header rows) is drawn first and the row starts that far lower (card RP-11). */
   repeat?: { pos: number; height: number };
   /** The unit is a table row: draw its spacer as a row. Not used yet. */
   row?: { columns: number };
@@ -44,9 +44,9 @@ export type PageGeometry = {
   marginTop?: number;
   marginBottom?: number;
   reserve: number;
-  /** Space kept below a page's last note; default 12. Not used yet. */
+  /** Space kept below a page's last note; default 12. */
   notePadding?: number;
-  /** Most space notes may take on one page; default half the text height. Not used yet. */
+  /** Most space notes may take on one page; default half the text height. */
   noteCap?: number;
 };
 
@@ -73,7 +73,16 @@ const carried = (b: BlockBox) => ({
  */
 export function planPages(
   blocks: BlockBox[],
-  { pageHeight, gap, margin, marginTop = margin, marginBottom = margin, reserve }: PageGeometry,
+  {
+    pageHeight,
+    gap,
+    margin,
+    marginTop = margin,
+    marginBottom = margin,
+    reserve,
+    notePadding = 12,
+    noteCap,
+  }: PageGeometry,
 ): {
   boundaries: PlannedBoundary[];
   pageCount: number;
@@ -86,7 +95,27 @@ export function planPages(
     return { boundaries: [], pageCount: 1 };
   const contentHeight = pageHeight - marginTop - marginBottom;
   const pitch = pageHeight + gap;
-  const limitOf = (page: number) => page * pitch + contentHeight - reserve;
+  const cap = noteCap ?? contentHeight / 2;
+  const anyNotes = blocks.some((b) => b.notes?.length);
+  /** Heights of the notes placed on each page so far. */
+  const used: number[] = [];
+  const usedOn = (p: number) => used[p] ?? 0;
+  const needOf = (n: number) => (n > 0 ? n + notePadding : 0);
+  /** Where the page's text ends once `n` px of notes (and their padding) sit under it. */
+  const limitWith = (page: number, n: number) =>
+    page * pitch + contentHeight - reserve - Math.min(cap, needOf(n));
+  /** Notes of unit `i` on its lines `from` up to (not including) `to`. A unit without lines has all its notes on its line 0. */
+  const notesIn = (i: number, from: number, to = Infinity) => {
+    let sum = 0;
+    for (const n of blocks[i].notes ?? []) {
+      // Only a part of the unit asks which line a note is on; a whole unit does not.
+      const line = from <= 0 && to === Infinity ? 0 : blocks[i].lines ? (n.line ?? 0) : 0;
+      if (line >= from && line < to) sum += n.height > 0 ? n.height : 0;
+    }
+    return sum;
+  };
+  /** Which page each segment of a unit (a whole unit, or a run of lines) landed on, for `pageNotes`. */
+  const segments: { from: number; page: number }[][] = [];
   const paperBottomOf = (page: number) => page * pitch + contentHeight + marginBottom;
   // ys[i] is block i's top in the paginated layout. Distances between
   // neighbours come from the rendered layout; across a current spacer the
@@ -119,7 +148,8 @@ export function planPages(
       ...carried(blocks[k]),
     });
     pageFirst = k;
-    return target;
+    // A table row that repeats its header: the copy stands between the spacer and the row (card RP-11).
+    return target + (blocks[k].repeat?.height ?? 0);
   };
   /**
    * How many of block i's lines, from line `from`, stay on the current page:
@@ -131,7 +161,16 @@ export function planPages(
     const n = lines.length;
     const lineBottom = (k: number) => (k + 1 < n ? lines[k + 1] : blocks[i].height);
     let fit = from;
-    while (fit < n && ys[i] + extra[i] + lineBottom(fit) <= limitOf(page) + 0.5) fit++;
+    // Line `fit` stays when it ends above the page's notes (those of the lines
+    // kept with it included) and, off the page's start, the notes fit under the cap.
+    const stays = (k: number) => {
+      const notes = usedOn(page) + notesIn(i, from, k + 1);
+      return (
+        ys[i] + extra[i] + lineBottom(k) <= limitWith(page, notes) + 0.5 &&
+        (atStart || needOf(notes) <= cap)
+      );
+    };
+    while (fit < n && stays(fit)) fit++;
     if (fit >= n) return n - from;
     const keep = Math.min(fit, n - 2) - from;
     if (keep >= 2) return keep;
@@ -144,7 +183,8 @@ export function planPages(
     let top = i === 0 ? b.top : naturalTop(i);
     ys[i] = top;
     if (i > 0 && i !== pageFirst) {
-      const fits = top + b.height <= limitOf(page) + 0.5;
+      const own = usedOn(page) + notesIn(i, 0);
+      const fits = top + b.height <= limitWith(page, own) + 0.5 && needOf(own) <= cap;
       const lines = !fits && !forceNext ? b.lines?.() : undefined;
       if (forceNext) top = startPage(i);
       else if (!fits && !(lines && keepLines(i, lines, 0, false) >= 2)) {
@@ -155,9 +195,17 @@ export function planPages(
         else if (k > pageFirst) {
           // Move the heading run; block i follows it and is never moved
           // again (a unit taller than a page runs across the gap).
+          const before = page;
           const moved = startPage(k);
           const delta = moved - ys[k];
-          for (let j = k; j < i; j++) ys[j] += delta;
+          for (let j = k; j < i; j++) {
+            ys[j] += delta;
+            // The headings' notes go with them.
+            const h = notesIn(j, 0);
+            used[before] = usedOn(before) - h;
+            used[page] = usedOn(page) + h;
+            segments[j] = [{ from: 0, page }];
+          }
           top = naturalTop(i);
         }
         // else: only headings stand above block i on this page; keeping them
@@ -166,12 +214,17 @@ export function planPages(
     }
     forceNext = b.pageBreak;
     ys[i] = top;
+    segments[i] = [{ from: 0, page }];
     // A paragraph that still crosses its page's end splits between lines.
     let from = 0;
-    while (b.lines && bottomOf(i) > limitOf(page) + 0.5) {
+    while (b.lines) {
+      const atStart = from > 0 || i === pageFirst;
+      const notes = usedOn(page) + notesIn(i, from);
+      if (bottomOf(i) <= limitWith(page, notes) + 0.5 && (atStart || needOf(notes) <= cap)) break;
       const lines = b.lines();
-      const keep = keepLines(i, lines, from, from > 0 || i === pageFirst);
+      const keep = keepLines(i, lines, from, atStart);
       if (keep < 1 || from + keep >= lines.length) break;
+      used[page] = usedOn(page) + notesIn(i, from, from + keep);
       from += keep;
       const spacerTop = top + extra[i] + lines[from];
       const ended = page;
@@ -186,8 +239,25 @@ export function planPages(
         ...carried(b),
       });
       extra[i] += target - spacerTop;
+      segments[i].push({ from, page });
     }
+    // What is left of the unit (all of it, unless it was split) stands on the page it ended on.
+    used[page] = usedOn(page) + notesIn(i, from);
     page = Math.max(page, Math.floor(bottomOf(i) / pitch));
   }
-  return { boundaries, pageCount: page + 1 };
+  const pageCount = page + 1;
+  if (!anyNotes) return { boundaries, pageCount };
+  const reserves: number[] = Array.from({ length: pageCount }, (_, p) =>
+    usedOn(p) > 0 ? Math.min(cap, needOf(usedOn(p))) : 0,
+  );
+  const pageNotes: string[][] = Array.from({ length: pageCount }, () => []);
+  blocks.forEach((b, i) => {
+    for (const n of b.notes ?? []) {
+      const line = b.lines && segments[i].length > 1 ? (n.line ?? 0) : 0;
+      const seg = [...segments[i]].reverse().find((s) => s.from <= line) ?? segments[i][0];
+      pageNotes[Math.min(seg.page, pageCount - 1)].push(n.id);
+    }
+  });
+  const overlong = reserves.some((_, p) => usedOn(p) > 0 && needOf(usedOn(p)) > cap);
+  return { boundaries, pageCount, reserves, pageNotes, overlong };
 }

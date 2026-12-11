@@ -205,7 +205,7 @@
 :root[data-palette="color"][data-tint-research="indigo"] { --tint-research: var(--swatch-indigo); }
 :root[data-palette="color"][data-tint-research="purple"] { --tint-research: var(--swatch-purple); }
 /* The document areas keep today's accent and danger colours in every palette. */
-:root[data-palette="color"] :is(.writer-scroll, .manuscript-read, .preview-content) {
+:root[data-palette="color"] :is(.writer-scroll, .manuscript-read) {
   --accent: var(--accent-plain);
   --danger: var(--danger-plain);
   --focus-ring: 2px solid var(--accent-plain);
@@ -430,7 +430,6 @@ button:focus-visible {
     .ProseMirror a,
     .writing-surface a,
     .manuscript-read a,
-    .preview-content a,
     :disabled,
     [aria-disabled="true"],
     .emph-row
@@ -465,7 +464,6 @@ button:focus-visible {
     .ProseMirror a,
     .writing-surface a,
     .manuscript-read a,
-    .preview-content a,
     :disabled,
     [aria-disabled="true"],
     .emph-row
@@ -990,6 +988,15 @@ p {
 [data-setting] .swatch-chip {
   outline: 1px solid var(--line);
 }
+/* In dark mode the edge is --muted, so a near-black chip does not show a hard edge against the dark surface. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) [data-setting] .swatch-chip {
+    outline: 1px solid var(--muted);
+  }
+}
+:root[data-theme="dark"] [data-setting] .swatch-chip {
+  outline: 1px solid var(--muted);
+}
 .reattach-banner {
   border-top: 1px solid var(--line);
   margin-top: 36px;
@@ -1260,39 +1267,6 @@ p {
   font-size: var(--type-small);
   color: var(--muted);
 }
-.preview-dialog {
-  background: var(--paper);
-  padding: var(--space-6);
-  width: 720px;
-  max-height: 85vh;
-}
-.preview-dialog h2 {
-  font:
-    var(--type-display) Futura,
-    sans-serif;
-}
-.preview-dialog p,
-.preview-dialog .panel-heading {
-  font-size: var(--type-small);
-  color: var(--muted);
-}
-.preview-content {
-  overflow: auto;
-  flex: 1;
-}
-/* Direct children only: the comparison's own column sections are not separate
-   document sections and must not take this gap above "Restore this section". */
-.preview-content > section {
-  margin-bottom: var(--space-6);
-}
-.preview-content h3 {
-  font:
-    22px Futura,
-    sans-serif;
-}
-.preview-dialog > .primary {
-  align-self: flex-end;
-}
 .read-prose {
   font:
     18px/1.85 Futura,
@@ -1381,7 +1355,6 @@ p {
 button,
 input,
 .dialog,
-.preview-dialog,
 .damaged,
 .notice,
 .error-banner,
@@ -1704,11 +1677,9 @@ button[aria-pressed="true"],
 }
 .manuscript-read h1,
 .read-title,
-.preview-content h3,
 .empty-editor h1,
 .dialog h2,
-.panel-heading h2,
-.preview-dialog h2 {
+.panel-heading h2 {
   font-family: var(--ui-font);
 }
 .proximity-nav {

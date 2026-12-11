@@ -479,3 +479,126 @@ for (const width of [900, 1280, 1600])
       rows[Math.max(i, 0)].scrollIntoView({ block: "center" });
     }), "scope-marks");
   });
+
+// AP-8: the Citation style row (project reach, Chicago by default) sits among the page and note rows,
+// chooses between Chicago and APA 7, and choosing Chicago again removes the stored key.
+test("the Citation style row switches a project to APA 7 and back, and saves only research.citationStyle", async ({ page }, testInfo) => {
+  await openSettings(page, "Citation style");
+  await tab(page, "Writing");
+  const row = page.locator('[data-setting="research.citationStyle"]');
+  const choose = row.getByRole("button", { name: "Citation style" });
+  await row.scrollIntoViewIfNeeded();
+  await expect(choose).toHaveText("Chicago");
+  await expect(row.locator(".settings-reach")).toHaveText("This project");
+  const ids = await page.locator('[data-setting^="page."], [data-setting="research.citationStyle"]').evaluateAll((els) => els.map((el) => el.getAttribute("data-setting")));
+  expect(ids.indexOf("research.citationStyle"), "after the page number rows, before Note placement").toBeGreaterThan(ids.indexOf("page.frontMatterEnd"));
+  expect(ids.indexOf("research.citationStyle")).toBeLessThan(ids.indexOf("page.notes"));
+
+  const stored = () => page.evaluate(() => {
+    const key = Object.keys(localStorage).find((name) => name.startsWith("folio.preview.project."));
+    const project = key ? JSON.parse(localStorage.getItem(key) ?? "{}") : {};
+    return { style: project.research?.citationStyle, template: project.templateId, notes: project.documentSettings?.notes };
+  });
+  const shoot = async (name: string) => {
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.waitForTimeout(200);
+      await row.screenshot({ path: testInfo.outputPath(`ap8-${name}-${scheme}.png`) });
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+  };
+  const before = await stored();
+  expect(before.style).toBeUndefined();
+  await shoot("chicago");
+
+  await choose.click();
+  await page.getByRole("option", { name: "APA 7", exact: true }).click();
+  await expect(choose).toHaveText("APA 7");
+  await expect.poll(stored).toMatchObject({ style: "apa" });
+  expect(await stored(), "only the style key changed").toEqual({ ...before, style: "apa" });
+  await shoot("apa");
+
+  await choose.click();
+  await page.getByRole("option", { name: "Chicago", exact: true }).click();
+  await expect(choose).toHaveText("Chicago");
+  await expect.poll(stored).toMatchObject({ style: undefined });
+});
+
+// AP-8 pictures: the Citation style row in place under "Page numbers and notes", with the rows above and
+// below it, in both palettes, light and dark, at 900, 1280 and 1600, at rest, under the pointer and with
+// keyboard focus reached by Tab; once more under Reduce Motion.
+test("AP-8 pictures: the Citation style row in place in every look", async ({ page }, testInfo) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openSettings(page, "Citation style pictures");
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  const panel = page.getByRole("tabpanel");
+  const heading = panel.getByRole("heading", { name: "Page numbers and notes", exact: true });
+  const row = page.locator('[data-setting="research.citationStyle"]');
+  const choose = row.getByRole("button", { name: "Citation style" });
+  const shot = (name: string) => dialog.screenshot({ path: testInfo.outputPath(`ap8-row-${name}.png`) });
+  const place = async () => {
+    await heading.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await expect(heading).toBeInViewport();
+    await expect(row).toBeInViewport({ ratio: 1 });
+  };
+  for (const palette of ["Plain", "Color"] as const) {
+    await tab(page, "Appearance");
+    await page.getByRole("group", { name: "Palette" }).getByRole("button", { name: palette, exact: true }).click();
+    await tab(page, "Writing");
+    for (const width of [900, 1280, 1600]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const scheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.waitForTimeout(200); // the look's extras follow the system change on a timer
+        await place();
+        const name = `${palette.toLowerCase()}-${width}-${scheme}`;
+        await page.mouse.move(0, 0);
+        await shot(`${name}-rest`);
+        await choose.hover();
+        await shot(`${name}-hover`);
+        await page.mouse.move(0, 0);
+        // Focus the control before the dropdown, then Tab onto it.
+        await choose.evaluate((el) => {
+          const all = [...el.closest('[role="tabpanel"]')!.querySelectorAll<HTMLElement>("button, input, select, textarea, [tabindex]")]
+            .filter((e) => e.tabIndex >= 0 && !(e as HTMLButtonElement).disabled && e.getClientRects().length);
+          all[all.indexOf(el) - 1].focus();
+        });
+        await page.keyboard.press("Tab");
+        await expect(choose).toBeFocused();
+        expect(await choose.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+        await place();
+        await shot(`${name}-focus`);
+        await choose.blur();
+      }
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  await page.waitForTimeout(200);
+  await place();
+  await choose.hover();
+  await shot("color-1280-light-hover-reduced-motion");
+});
+
+// TY-13: the PDF engine row sits on Writing and reads Classic by default. In the browser preview Typst needs the
+// Mac app, so its option is greyed out and cannot be chosen; light and dark pictures of the row.
+test("the PDF engine row reads Classic, and Typst is greyed out outside the Mac app", async ({ page }, testInfo) => {
+  await openSettings(page, "PDF engine");
+  await tab(page, "Writing");
+  const row = page.locator('[data-setting="export.pdfEngine"]');
+  const choose = row.getByRole("button", { name: "PDF engine" });
+  await row.scrollIntoViewIfNeeded();
+  await expect(choose).toHaveText("Classic");
+  await choose.click();
+  const typst = page.getByRole("option", { name: "Typst -- needs the Mac app", exact: true });
+  await expect(typst).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Escape");
+  await expect(choose).toHaveText("Classic");
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(200);
+    await row.screenshot({ path: testInfo.outputPath(`ty13-pdf-engine-${scheme}.png`) });
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+});

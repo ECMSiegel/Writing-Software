@@ -1,4 +1,5 @@
 import {
+  Bookmark,
   EndnotePosition,
   FootnotePosition,
   NoteNumberRestart,
@@ -32,6 +33,9 @@ export function noteParagraphs(parts: Inline[]): Inline[][] {
   return kept.length ? kept : [[]];
 }
 
+// Second and later paragraphs of a note: 12 pt (240 twips) first-line indent, the measure the PDF uses.
+const LATER_PARAGRAPH_INDENT = 240;
+
 // Footnote bodies for Word, keyed by the reference id used in each marker.
 export const footnotesFor = (notes: { number: number; referenceId?: number; parts: Inline[] }[]) =>
   Object.fromEntries(
@@ -39,9 +43,10 @@ export const footnotesFor = (notes: { number: number; referenceId?: number; part
       n.referenceId ?? n.number,
       {
         children: noteParagraphs(n.parts).map(
-          (para) =>
+          (para, i) =>
             new Paragraph({
               spacing: { line: 240 },
+              ...(i > 0 ? { indent: { firstLine: LATER_PARAGRAPH_INDENT } } : {}),
               children: para.map(
                 (p) =>
                   new TextRun({ text: p.text, italics: p.italic, size: 20 }),
@@ -57,10 +62,12 @@ export const endnotesFor = (
   notes: { referenceId?: number; number: number; parts: Inline[]; sectionId?: string }[],
   sectionTitles: Record<string, string> = {},
   numbering: "continuous" | "per-section" = "continuous",
+  // WD-10: a bookmark name to put at the end of the last paragraph of the last endnote (the last page of the document).
+  lastPageBookmark?: string,
 ) => {
   const firstBySection = new Set<string>();
   return Object.fromEntries(
-    notes.map((note) => {
+    notes.map((note, noteIndex) => {
       const children: Paragraph[] = [];
       if (numbering === "per-section" && note.sectionId && !firstBySection.has(note.sectionId)) {
         firstBySection.add(note.sectionId);
@@ -73,14 +80,19 @@ export const endnotesFor = (
             }),
           );
       }
+      const paragraphs = noteParagraphs(note.parts);
       children.push(
-        ...noteParagraphs(note.parts).map(
-          (para) =>
+        ...paragraphs.map(
+          (para, i) =>
             new Paragraph({
               spacing: { line: 240 },
-              children: para.map(
-                (part) => new TextRun({ text: part.text, italics: part.italic, size: 20 }),
-              ),
+              ...(i > 0 ? { indent: { firstLine: LATER_PARAGRAPH_INDENT } } : {}),
+              children: [
+                ...para.map((part) => new TextRun({ text: part.text, italics: part.italic, size: 20 })),
+                ...(lastPageBookmark && noteIndex === notes.length - 1 && i === paragraphs.length - 1
+                  ? [new Bookmark({ id: lastPageBookmark, children: [new TextRun({ text: "", size: 2 })] })]
+                  : []),
+              ],
             }),
         ),
       );

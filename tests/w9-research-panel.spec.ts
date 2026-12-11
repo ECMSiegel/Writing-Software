@@ -50,9 +50,10 @@ test("an open source reads Source, Citation, More details, Used in", async ({ pa
   // (b) Cite here is close to the top of the open source. The bound was 700 at a 420 px panel; FP3B's line
   // rail now takes a 24 px gutter (scrollspy.css, `.research-panel.has-rail`), so the Note preview wraps one
   // more line (+19.5 px: 686 -> 706). 720 allows that one line and still fails on any further growth.
+  // CH-20: the "Add ..." name buttons are one more row on every kind (+25 px: 745), so 760.
   const titleTop = (await page.locator(".source-title").first().boundingBox())!.y;
   const citeTop = (await page.getByRole("button", { name: "Cite here", exact: true }).boundingBox())!.y;
-  expect(citeTop - titleTop).toBeLessThan(720);
+  expect(citeTop - titleTop).toBeLessThan(760);
 
   // (c) More details is collapsed and holds the rest.
   const more = panel.locator("details.source-more");

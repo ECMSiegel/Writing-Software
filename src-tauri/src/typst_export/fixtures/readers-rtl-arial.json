@@ -1,0 +1,233 @@
+{
+ "version": 1,
+ "meta": {
+  "title": "readers-rtl-arial"
+ },
+ "settings": {
+  "paper": {
+   "width": 612,
+   "height": 792
+  },
+  "margins": {
+   "top": 72,
+   "right": 72,
+   "bottom": 72,
+   "left": 72
+  },
+  "fontSize": 12,
+  "lineSpacing": 1,
+  "hyphenate": false,
+  "font": {
+   "body": "Arial",
+   "mono": "Courier New"
+  },
+  "numbers": {
+   "show": false,
+   "position": "bottom-center",
+   "headerText": "",
+   "footerText": "",
+   "style": "n",
+   "firstDifferent": false
+  },
+  "endnotes": false
+ },
+ "layout": {
+  "id": "default",
+  "titlePageFirst": false,
+  "bibliographyTitle": "Bibliography"
+ },
+ "blocks": [
+  {
+   "kind": "heading",
+   "runs": [
+    {
+     "text": "Right to left and other scripts"
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1,
+   "level": 1,
+   "outlined": true
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "Hello, a plain English line before the other scripts."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "Καλημέρα κόσμε"
+    }
+   ],
+   "lang": "el",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "Привет, мир"
+    }
+   ],
+   "lang": "ru",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "السلام"
+    }
+   ],
+   "lang": "ar",
+   "dir": "rtl",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "قال المعلم السلام عليكم يا طلاب"
+    }
+   ],
+   "lang": "ar",
+   "dir": "rtl",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "وعليكم السلام ورحمة الله"
+    }
+   ],
+   "lang": "ar",
+   "dir": "rtl",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "English with Arabic inline: "
+    },
+    {
+     "text": "السلام عليكم"
+    },
+    {
+     "text": " and Hebrew inline: "
+    },
+    {
+     "text": "שלום עולם"
+    },
+    {
+     "text": " end."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "שלום עולם"
+    }
+   ],
+   "lang": "he",
+   "dir": "rtl",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "שלום חברים, ברוכים הבאים לירושלים"
+    }
+   ],
+   "lang": "he",
+   "dir": "rtl",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "שָׁלוֹם עוֹלָם"
+    }
+   ],
+   "lang": "he",
+   "dir": "rtl",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 1
+  }
+ ],
+ "notes": [],
+ "bibliography": null
+}

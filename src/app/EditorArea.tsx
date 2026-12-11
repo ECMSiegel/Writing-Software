@@ -1,7 +1,7 @@
 import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { X } from "lucide-react";
 import type { Entry, Project } from "../model";
-import type { Source } from "../research/types";
+import type { ResearchData, ResearchNote, Source } from "../research/types";
 import { PdfPane } from "../research/PdfPane";
 import { SplitDivider } from "../components/SplitDivider";
 import { canClose, focusPane, shares, type PaneContent, type Split } from "../split";
@@ -12,6 +12,8 @@ export function EditorArea({
   closeSplitPane,
   finishReattachment,
   item,
+  onInsertQuote,
+  onResearchChange,
   paneFooter,
   project,
   reattachment,
@@ -28,6 +30,8 @@ export function EditorArea({
   closeSplitPane: (index: number) => void;
   finishReattachment: () => void;
   item: Entry;
+  onInsertQuote: (note: ResearchNote) => void;
+  onResearchChange: (update: (research: ResearchData) => ResearchData) => void;
   paneFooter: (entry: Entry, side: PaneName, first: boolean) => ReactNode;
   project: Project;
   reattachment: { projectId: string; entryId: string; selection: { from: number; to: number } | null } | null;
@@ -122,7 +126,7 @@ export function EditorArea({
                       </>
                     )
                   : pdfSource
-                    ? <PdfPane projectId={project.id} source={pdfSource} />
+                    ? <PdfPane projectId={project.id} source={pdfSource} research={project.research} onResearchChange={onResearchChange} onInsertQuote={onInsertQuote} />
                     : <p role="alert">This PDF is not stored in this project.</p>}
               </section>
             </Fragment>

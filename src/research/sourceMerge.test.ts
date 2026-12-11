@@ -271,7 +271,23 @@ describe("mergeSourceFields", () => {
     expect(merged.cslId).toBe("local-csl-id");
   });
 
-  it.each(["id", "__proto__", "constructor", "manualFull", "manualShort", "manualBibliography", "lookupNote", "unexpected"])(
+  it("copies each new source detail when it is selected, and leaves it alone otherwise", () => {
+    const fields = {
+      articleNumber: "e0457", reportNumber: "21-04", genre: "PhD diss.", medium: "audio", duration: "37:58", archive: "ProQuest",
+      archiveLocation: "9876543", unpublished: true, eventPlace: "Riverton, OR", eventDate: "2025-05-06", section: "A", periodicalKind: "magazine",
+      status: "in press", originalDate: "1843", season: "2", episode: "14", changesOverTime: true,
+    } as const;
+    const old = existing("stable-id", { genre: "Old", unpublished: false });
+    const imported = candidate({ ...fields });
+    for (const name of Object.keys(fields) as (keyof typeof fields)[]) {
+      const merged = mergeSourceFields(old, imported, [name]);
+      expect(merged[name]).toEqual(fields[name]);
+      expect(Object.keys(merged).filter((key) => !(key in old) && key !== name)).toEqual([]);
+    }
+    expect(mergeSourceFields(old, imported, ["title"]).genre).toBe("Old");
+  });
+
+  it.each(["id", "notInZotero", "__proto__", "constructor", "manualFull", "manualShort", "manualBibliography", "lookupNote", "unexpected"])(
     "rejects unsupported selected token %s",
     (token) => {
       const old = existing("stable-id", { manualFull: "Keep" });

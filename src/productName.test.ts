@@ -51,7 +51,7 @@ const NEVER_CHANGE: [string, string][] = [
   ["personal-word-keys", "src/actions/keyset.ts"],
   ["personal-word-template", "src/templates/templateFile.ts"],
   ["personal-word-markdown-bundle", "src/export/markdownBundle.ts"],
-  ["`personal-word-${list.kind}-${list.id}`", "src/export/docx/index.ts"],
+  ["`personal-word-${list.kind}-${list.id}`", "src/export/docx/numbering.ts"],
   [".personal-word-backup.json", "src-tauri/src/backup.rs"],
   ["personal-word-instance.lock", "src-tauri/src/lib.rs"],
   ["personal-word-preview", "src-tauri/src/shell.rs"],

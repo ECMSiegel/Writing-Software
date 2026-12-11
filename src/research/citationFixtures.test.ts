@@ -44,9 +44,13 @@ describe("Chicago 18 edited-book chapter fixture", () => {
     pages: "10–25",
   };
 
-  it("requires manual review when a chapter carries an edition outside the bounded fixture", () => {
-    for (const mode of ["full", "short", "bibliography"] as const)
-      expect(formatCitation({ ...chapter, edition: "2" }, mode)).toContain("[Manual ");
+  // F17 (unverified Chicago text): an edition now formats instead of asking for manual text.
+  it("formats a chapter that carries an edition", () => {
+    const edited = { ...chapter, edition: "2", title: "Counting Gulls", container: "Pier Studies", publisher: "Tern Press", year: "2020",
+      creators: [{ role: "author" as const, given: "Odile", family: "Marsh" }, { role: "editor" as const, given: "Hugo", family: "Teague" }] };
+    expect(formatCitation(edited, "full", "14")).toBe("Odile Marsh, “Counting Gulls,” in Pier Studies, 2nd ed., ed. Hugo Teague (Tern Press, 2020), 14.");
+    expect(formatCitation(edited, "short", "14")).toBe("Marsh, “Counting Gulls,” 14.");
+    expect(formatCitation(edited, "bibliography")).toBe("Marsh, Odile. “Counting Gulls.” In Pier Studies, 2nd ed., edited by Hugo Teague. Tern Press, 2020.");
   });
 
   // Official Chicago 18 Notes & Bibliography sample, "Chapter or other part of an edited book":
@@ -211,7 +215,9 @@ describe("Chicago 18 qualified thesis, newspaper, interview, and media fixtures"
       "Nora Bell, “Listening to the Harbor,” interview by Eli Park, Civic Hour, Public Radio, May 6, 2025, audio, 37:58, https://example.org/audio.",
     );
     expect(formatCitation(interview, "short", "at 4:12")).toBe("Bell, interview, at 4:12.");
-    expect(formatCitation(interview, "full", "at 4:12")).toBe("[Manual note required: Listening to the Harbor]");
+    expect(formatCitation(interview, "full", "at 4:12")).toBe(
+      "Nora Bell, “Listening to the Harbor,” interview by Eli Park, Civic Hour, Public Radio, May 6, 2025, audio, 37:58, at 4:12, https://example.org/audio.",
+    );
     expect(formatCitation({ ...interview, manualFull: "Reviewed interview note." }, "full", "at 4:12")).toBe("Reviewed interview note.");
     expect(formatCitation(interview, "bibliography")).toBe(
       "Bell, Nora. “Listening to the Harbor.” Interview by Eli Park. Civic Hour, Public Radio, May 6, 2025. Audio, 37:58. https://example.org/audio.",
@@ -228,7 +234,9 @@ describe("Chicago 18 qualified thesis, newspaper, interview, and media fixtures"
       "Mercer, “Tidal Futures,” at 6:09–17.",
     );
     expect(formatCitation(talk, "short")).toBe("Mercer, “Tidal Futures.”");
-    expect(formatCitation(talk, "full", "at 6:09–17")).toBe("[Manual note required: Tidal Futures]");
+    expect(formatCitation(talk, "full", "at 6:09–17")).toBe(
+      "Ilan Mercer, “Tidal Futures,” TED Talk, Boston, MA, April 2025, 9 min., 15 sec., at 6:09–17, https://example.org/talk.",
+    );
     expect(formatCitation({ ...talk, manualFull: "Reviewed talk note." }, "full", "at 6:09–17")).toBe("Reviewed talk note.");
     expect(formatCitation(talk, "bibliography", "at 6:09–17")).toBe(
       "Mercer, Ilan. “Tidal Futures.” TED Talk, Boston, MA, April 2025. Video, 9 min., 15 sec. https://example.org/talk.",
@@ -243,18 +251,11 @@ describe("Chicago 18 qualified thesis, newspaper, interview, and media fixtures"
 
   it("keeps unqualified or unsupported source records on the manual-required path", () => {
     const unsupported = [
-      { ...thesis, cslData: { ...thesis.cslData, genre: "Master's thesis" } },
-      { ...thesis, cslData: { type: "thesis", genre: "PhD diss.", archive: "ProQuest" } },
       { ...newspaper, publishedDate: "2025-02-30" },
-      { ...newspaper, creators: [] },
-      { ...newspaper, url: undefined },
       { ...interview, cslData: { ...interview.cslData, dimensions: "37:99" } },
       { ...interview, url: "file:///recording.wav" },
       { ...interview, creators: [{ role: "author", given: "Nora", family: "Bell" }] },
-      { ...talk, cslData: { ...talk.cslData, type: "motion_picture" } },
       { ...talk, cslData: { ...talk.cslData, "event-date": { "date-parts": [[2025, 13]] } } },
-      { ...talk, cslData: { ...talk.cslData, medium: "film" } },
-      { ...talk, cslData: { ...talk.cslData, "event-place": "" } },
       { ...talk, cslData: { ...talk.cslData, dimensions: "9 min., 99 sec." } },
       { ...talk, cslData: { ...talk.cslData, dimensions: "0 min., 15 sec." } },
       { ...talk, cslData: { ...talk.cslData, "event-date": { "date-parts": [[0, 4]] } } },

@@ -4,6 +4,7 @@ import { SOURCE_IMPORT_FIELDS, type SourceImportField } from "./sourceMerge";
 import { ModalFrame } from "../app/ProjectDialogs";
 import type { CslImportResult } from "./cslImport";
 import type { SourceDraft } from "./lookup";
+import type { ZoteroRefreshInfo } from "./zotero";
 
 export type SourceFieldUpdate = { candidateIndex: number; existingSourceId: string; fields: SourceImportField[] };
 const fieldLabels: Record<SourceImportField, string> = {
@@ -11,6 +12,10 @@ const fieldLabels: Record<SourceImportField, string> = {
   authorsAndCreators: "Authors and creators", container: "Container title", institution: "Institution", event: "Event",
   publishedDate: "Published date", publisher: "Publisher", year: "Year", journal: "Journal", volume: "Volume", issue: "Issue",
   pages: "Pages", url: "URL", doi: "DOI", accessed: "Accessed date", website: "Website", isbn: "ISBN", cslData: "Original CSL fields (replace)",
+  articleNumber: "Article number", reportNumber: "Report number", genre: "Type of work", medium: "Medium", duration: "Duration",
+  archive: "Archive", archiveLocation: "Archive location", unpublished: "Unpublished", eventPlace: "Event place", eventDate: "Event date",
+  section: "Section", periodicalKind: "Newspaper or magazine", status: "Status", originalDate: "Original date", season: "Season",
+  episode: "Episode", changesOverTime: "Changes over time",
 };
 const display = (value: unknown) => value === undefined ? "Not supplied" : typeof value === "string" ? value || "(empty)" : JSON.stringify(value);
 const fieldValue = (source: SourceDraft, field: SourceImportField) => field === "authorsAndCreators" ? { authors: source.authors, creators: source.creators } : source[field];
@@ -58,10 +63,14 @@ export function CslImportPreview({ result, busy = false, onCancel, onAdd }: {
   const count = selected.filter(Boolean).length;
   const chosenUpdates: SourceFieldUpdate[] = Object.entries(updates).flatMap(([index, choice]) => choice.existingSourceId && choice.fields.length ? [{ candidateIndex: Number(index), ...choice }] : []);
   const pages = Math.max(1, Math.ceil(result.sources.length / 50));
+  const zotero = (result as { zotero?: ZoteroRefreshInfo }).zotero;
+  const gone = (zotero?.removedSourceIds ?? []).flatMap((id) => result.existingSources.filter((source) => source.id === id).map((source) => source.title || "Untitled source"));
+  const marks = zotero && zotero.mode !== "unchanged" ? zotero.removedSourceIds.length + zotero.backSourceIds.length : 0;
   return <ModalFrame title={isBibtex ? "Import sources" : isFileImport ? "Import research sources" : "Import Zotero sources"} busy={busy} onCancel={onCancel}>
     <p>{count} sources to add</p>
     <p>Review each record before adding. Identifier matches start unchecked; select one to keep both records. Field updates change only the fields you choose and keep existing notes linked to the same source.</p>
     {Object.keys(updates).length > 0 && <p>{chosenUpdates.length} existing sources to update. Manual citation text and unselected fields stay unchanged. A checked safety snapshot is kept first.</p>}
+    {gone.length > 0 && <div><p>No longer in Zotero -- kept in your project</p><ul>{gone.map((title, i) => <li key={i}>{title}</li>)}</ul></div>}
     {Object.entries(result.skipped).length > 0 && <div><p>Invalid items skipped:</p><ul>{Object.entries(result.skipped).map(([type, n]) => <li key={type}>{n} {type === "invalid" ? (isBibtex ? "sources" : "CSL items") : type}</li>)}</ul></div>}
     {result.warnings.length > 0 && <details><summary>Import warnings ({result.warnings.length})</summary><ul>{result.warnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul></details>}
     <ol aria-label="Source preview" start={page * 50 + 1}>{result.sources.slice(page * 50, (page + 1) * 50).map((source, offset) => {
@@ -103,6 +112,6 @@ export function CslImportPreview({ result, busy = false, onCancel, onAdd }: {
       </li>;
     })}</ol>
     {pages > 1 && <nav aria-label="Source preview pages"><button disabled={busy || page === 0} onClick={() => setPage((n) => n - 1)}>Previous sources</button><span>Page {page + 1} of {pages}</span><button disabled={busy || page + 1 === pages} onClick={() => setPage((n) => n + 1)}>Next sources</button></nav>}
-    <div className="dialog-actions cluster gap-4"><button type="button" disabled={busy} onClick={onCancel}>Cancel</button><button type="button" className="primary" disabled={busy || (count === 0 && chosenUpdates.length === 0)} onClick={() => onAdd(result.sources.filter((_, index) => selected[index]), chosenUpdates)}>{busy ? "Applying…" : Object.keys(updates).length ? "Apply source choices" : "Add sources"}</button></div>
+    <div className="dialog-actions cluster gap-4"><button type="button" disabled={busy} onClick={onCancel}>Cancel</button><button type="button" className="primary" disabled={busy || (count === 0 && chosenUpdates.length === 0 && marks === 0)} onClick={() => onAdd(result.sources.filter((_, index) => selected[index]), chosenUpdates)}>{busy ? "Applying…" : Object.keys(updates).length ? "Apply source choices" : "Add sources"}</button></div>
   </ModalFrame>;
 }

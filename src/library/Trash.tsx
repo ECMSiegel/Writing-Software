@@ -16,6 +16,7 @@ export function Trash({ onClose }: { onClose: () => void }) {
   const focusAfter = useRef<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const questionId = useId();
+  const titleId = useId();
   useEffect(() => {
     const which = focusAfter.current;
     focusAfter.current = null;
@@ -94,16 +95,18 @@ export function Trash({ onClose }: { onClose: () => void }) {
                 <span className="trash-name trash-item-title" title={item.title} id={asked ? questionId : undefined}>
                   {asked ? "Send to the Mac's Trash?" : item.title}
                 </span>
+                {asked && <span className="visually-hidden" id={titleId}>{item.title}</span>}
                 <span className="trash-date trash-item-meta">
                   {item.deletedAt ? new Date(item.deletedAt).toLocaleDateString() : "Not recorded"}
                 </span>
                 <span className="trash-words trash-item-meta">{item.wordCount.toLocaleString()}</span>
                 {asked ? (
-                  <>
+                  // The group's name (question, then the hidden title) tells a screen reader which project is asked about (CB-5b).
+                  <span className="cluster gap-3" role="group" aria-labelledby={`${questionId} ${titleId}`}>
                     <button className="trash-act" type="button" data-ask={`cancel:${item.id}`} aria-describedby={questionId} disabled={busy} onClick={() => ask(null, `delete-now:${item.id}`)}>Cancel</button>
                     {/* Delete takes the place of Delete now, so the second click of a double-click (detail 2) must not confirm; a key press has detail 0. */}
                     <button className="trash-act trash-delete" type="button" aria-describedby={questionId} disabled={busy} onClick={(e) => { if (e.detail > 1) return; setAsking(null); void act(item, trashNow); }}>Delete</button>
-                  </>
+                  </span>
                 ) : (
                   <>
                     <button className="trash-act" type="button" disabled={busy} onClick={() => void act(item, restoreProject)}>Restore</button>

@@ -1,6 +1,4 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import React from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { entry, newProject } from "./model";
 import { exportDocx } from "./export/docx";
 import { exportPdf } from "./export/pdf";
@@ -10,7 +8,6 @@ import {
   safeFilename,
   type ExportProject,
 } from "./export/document";
-import { ExportPanel } from "./export/ExportPanel";
 import { storage } from "./storage";
 import {
   collectAssetIds,
@@ -761,19 +758,6 @@ describe("Adversarial WP3 — Export Asset Resolution & Resolver Lifecycle", () 
   // 5. ExportPanel Component Rendering & Interactive State Integrity
   // =========================================================================
   describe("5. ExportPanel UI Rendering, Settings & Filename Sanitization", () => {
-    it("renders ExportPanel with all 5 export actions and accessible markup", () => {
-      const p = newProject("Export Test Title");
-      const html = renderToStaticMarkup(React.createElement(ExportPanel, { project: p }));
-
-      expect(html).toContain('aria-label="Export document"');
-      expect(html).toContain("Export DOCX");
-      expect(html).toContain("Export Markdown");
-      expect(html).toContain("Export plain text");
-      expect(html).toContain("Export PDF");
-      expect(html).toContain("Preview PDF");
-      expect(html).toContain('role="status"');
-    });
-
     it("safeFilename strips path traversal sequences, control characters, and slashes", () => {
       // Path traversal attempts: slashes are sanitized to underscores preventing path navigation
       expect(safeFilename("../../etc/passwd")).toBe(".._.._etc_passwd");

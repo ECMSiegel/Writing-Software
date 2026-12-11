@@ -22,11 +22,11 @@ export const leadParts = (s: Source, mode: CitationMode, locator: string): Citat
     if (s.kind !== "book")
       parts[parts.length - 1].text = parts[parts.length - 1].text.replace(
         /”$/,
-        (locator ? "," : /[?!]$/.test(noteTitle) ? "" : ".") + "”",
+        (locator ? (/[?!]$/.test(noteTitle) ? "" : ",") : /[?!]$/.test(noteTitle) ? "" : ".") + "”",
       );
     parts.push({
       text: locator
-        ? `${s.kind === "book" ? ", " : " "}${locator}.`
+        ? `${s.kind === "book" && !/[?!]$/.test(noteTitle) ? ", " : " "}${locator}.`
         : s.kind === "book"
           ? /[?!]$/.test(noteTitle)
             ? ""

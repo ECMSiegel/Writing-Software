@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { JSONContent } from "@tiptap/react";
-import type { Entry, Project } from "../model";
-import { findInProject, findRanges, replaceInContent, replaceInProject } from "./replaceAll";
+import { getSchema } from "@tiptap/core";
+import type { Annotation, Entry, Project } from "../model";
+import { documentExtensions } from "../editor/extensions";
+import { createCommentAnchor, resolveCommentAnchor, withCommentRevisions } from "../editor/commentAnchors";
+import { findFootnotesInProject, findInProject, findRanges, makeSnippet, replaceInContent, replaceInProject } from "./replaceAll";
 
 const plain = { caseSensitive: false, wholeWord: false };
 const para = (...content: JSONContent[]): JSONContent => ({ type: "paragraph", content });
@@ -110,6 +113,44 @@ describe("findInProject", () => {
   });
 });
 
+describe("snippets", () => {
+  const sentence = "The signal announced that the Erie Canal would open";
+  const at = sentence.indexOf("Erie");
+
+  it("starts and ends on whole words and marks each cut with an ellipsis", () => {
+    expect(makeSnippet(sentence, at, at + 4, 8)).toBe("…the Erie Canal…");
+  });
+
+  it("has no ellipsis on a side where the text simply ends", () => {
+    expect(makeSnippet("a cat sat", 2, 5, 30)).toBe("a cat sat");
+    expect(makeSnippet(sentence, at, at + 4, 30)).toBe(sentence);
+  });
+
+  it("keeps the text from the start for a match in the first 30 characters", () => {
+    expect(makeSnippet(sentence, 4, 10, 30)).toBe("The signal announced that the Erie Canal…");
+  });
+
+  it("never moves past the match when the match sits inside one long word", () => {
+    const word = "x".repeat(60) + "cat" + "y".repeat(60);
+    expect(makeSnippet(word, 60, 63, 10)).toBe("…cat…");
+  });
+
+  it("findInProject: the count and the snippets come from the same text blocks, never from image alt text", () => {
+    const image = { type: "image", attrs: { src: "x.png", alt: "a cat in a hat" } };
+    const p = project([entry("a", "One", doc(para(image), para(txt("the cat sat"))))]);
+    const [hit] = findInProject(p, "cat", plain);
+    expect(hit.count).toBe(1);
+    expect(hit.snippets).toEqual(["the cat sat"]);
+  });
+
+  it("findInProject: a snippet cut mid-word moves in to whole words", () => {
+    const long = "Long before dawn the signal announced that the Erie Canal would open and the whole of the state rejoiced";
+    const p = project([entry("a", "One", doc(para(txt(long))))]);
+    const [hit] = findInProject(p, "Erie", plain);
+    expect(hit.snippets[0]).toBe("…the signal announced that the Erie Canal would open and the…");
+  });
+});
+
 describe("replaceInProject", () => {
   it("updates content, the stored plain text copy and the revision of changed entries only", () => {
     const untouched = entry("b", "Two", doc(para(txt("dog"))));
@@ -136,5 +177,163 @@ describe("replaceInProject", () => {
     const out = replaceInProject(p, "cat", "hen", plain);
     expect(out.replaced).toBe(0);
     expect(out.project).toBe(p);
+  });
+});
+
+describe("footnote text in project find and replace (ED-5)", () => {
+  const ref = (id: string): JSONContent => ({ type: "footnoteReference", attrs: { id } });
+  function withNotes(): Project {
+    const base = project([
+      entry("e1", "Opening", doc(para(txt("Body"), ref("f1"), txt(" and "), ref("f2")))),
+      entry("e2", "Cat notes", doc(para(txt("A cat again."), ref("f4")))),
+    ]);
+    return {
+      ...base,
+      research: {
+        sources: [],
+        notes: [],
+        footnotes: [
+          { id: "f1", text: "The cat sat" },
+          { id: "f2", text: "", sourceId: "s1" },
+          { id: "f3", text: "A cat nobody references" },
+          { id: "f4", text: "Cat and cat" },
+        ],
+      },
+    } as Project;
+  }
+
+  it("lists a referenced footnote's text with its section, count and snippet; skips one no section references", () => {
+    const hits = findFootnotesInProject(withNotes(), "cat", plain);
+    expect(hits).toEqual([
+      { footnoteId: "f1", entryId: "e1", count: 1, snippet: "The cat sat" },
+      { footnoteId: "f4", entryId: "e2", count: 2, snippet: "Cat and cat" },
+    ]);
+    expect(findFootnotesInProject(withNotes(), "", plain)).toEqual([]);
+    expect(findFootnotesInProject(withNotes(), "nobody", plain)).toEqual([]);
+  });
+
+  it("replaceInProject changes referenced footnote text, counts it, and leaves source-only and unreferenced footnotes alone", () => {
+    const before = withNotes();
+    const out = replaceInProject(before, "cat", "dog", plain);
+    // body: "A cat again." (1); footnotes: f1 (1), f4 (2); f3 is not referenced.
+    expect(out.replaced).toBe(4);
+    const notes = out.project.research!.footnotes;
+    expect(notes.find((n) => n.id === "f1")!.text).toBe("The dog sat");
+    expect(notes.find((n) => n.id === "f4")!.text).toBe("dog and dog");
+    expect(notes.find((n) => n.id === "f3")!.text).toBe("A cat nobody references");
+    expect(notes.find((n) => n.id === "f2")).toBe(before.research!.footnotes[1]);
+    expect(before.research!.footnotes[0].text).toBe("The cat sat");
+  });
+
+  it("returns the same research object when no footnote changes", () => {
+    const before = withNotes();
+    const out = replaceInProject(before, "sat", "stood", plain);
+    expect(out.replaced).toBe(1);
+    expect(out.project.research!.footnotes.find((n) => n.id === "f1")!.text).toBe("The cat stood");
+    const none = replaceInProject(before, "A cat again", "x", plain);
+    expect(none.project.research).toBe(before.research);
+  });
+});
+
+describe("synopses, fragment origins and comment quotes in project replace (ED-6)", () => {
+  const schema = getSchema(documentExtensions());
+  const wholeWord = { caseSensitive: false, wholeWord: true };
+
+  /** One section "The cat sat." with a synopsis and a comment on "cat" (anchored unless `anchored` is false). */
+  function withComment(content: JSONContent, quote: string, anchored = true): { project: Project; annotation: Annotation } {
+    const e = entry("e1", "Opening", content);
+    const node = schema.nodeFromJSON(content);
+    let from = -1;
+    node.descendants((n, pos) => {
+      if (from < 0 && n.isText && n.text!.includes(quote)) from = pos + n.text!.indexOf(quote);
+    });
+    const anchor = anchored ? createCommentAnchor(node, from, from + quote.length, e.contentRevision!) ?? undefined : undefined;
+    const annotation: Annotation = {
+      id: "a1", entryId: "e1", quote, text: "cat is wrong", resolved: false, createdAt: "2026-01-01T00:00:00.000Z",
+      kind: "comment", ...(anchor ? { anchor } : {}),
+    };
+    return { project: { ...project([e]), annotations: [annotation] }, annotation };
+  }
+
+  it("rewrites a synopsis and a fragment's origin context, counts them in replaced and hidden, and leaves the body, plain text and revision alone", () => {
+    const e = entry("e1", "Opening", doc(para(txt("Nothing here."))));
+    e.text = "Nothing here.";
+    e.synopsis = "the cat";
+    e.origin = { sectionId: "s0", sectionTitle: "Old", from: 0, to: 3, context: "a cat sat", removedAt: "2026-01-01T00:00:00.000Z" };
+    const before = project([e]);
+    const out = replaceInProject(before, "cat", "dog", plain);
+    expect(out.replaced).toBe(2);
+    expect(out.hidden).toBe(2);
+    const next = out.project.entries[0];
+    expect(next.synopsis).toBe("the dog");
+    expect(next.origin!.context).toBe("a dog sat");
+    expect(next.content).toBe(e.content);
+    expect(next.text).toBe("Nothing here.");
+    expect(next.contentRevision).toBe(3);
+    expect(before.entries[0].synopsis).toBe("the cat");
+  });
+
+  it("counts body matches in replaced but not in hidden", () => {
+    const e = entry("e1", "Opening", doc(para(txt("The cat sat."))));
+    e.synopsis = "cat";
+    const out = replaceInProject(project([e]), "cat", "dog", plain);
+    expect(out.replaced).toBe(2);
+    expect(out.hidden).toBe(1);
+    expect(out.project.entries[0].contentRevision).toBe(4);
+  });
+
+  it("rewrites a comment's quote but never its text", () => {
+    const { project: p } = withComment(doc(para(txt("The cat sat."))), "cat", false);
+    const out = replaceInProject(p, "cat", "dog", plain);
+    expect(out.replaced).toBe(2);
+    expect(out.hidden).toBe(1);
+    const a = out.project.annotations![0];
+    expect(a.quote).toBe("dog");
+    expect(a.text).toBe("cat is wrong");
+  });
+
+  it("returns the same annotations array when no quote changes", () => {
+    const { project: p } = withComment(doc(para(txt("The cat sat."))), "cat", false);
+    const out = replaceInProject(p, "sat", "ran", plain);
+    expect(out.project.annotations).toBe(p.annotations);
+    expect(out.hidden).toBe(0);
+  });
+
+  it("Whole word: a quote that is only part of a longer word in the document keeps its quote", () => {
+    const { project: p } = withComment(doc(para(txt("A tomcat sat."))), "cat");
+    expect(p.annotations![0].anchor!.prefix).toBe("A tom");
+    const out = replaceInProject(p, "cat", "dog", wholeWord);
+    expect(out.replaced).toBe(0);
+    expect(out.project).toBe(p);
+  });
+
+  it("Whole word: a quote that is a whole word in the document is rewritten", () => {
+    const { project: p } = withComment(doc(para(txt("The cat sat."))), "cat");
+    const out = replaceInProject(p, "cat", "dog", wholeWord);
+    expect(out.replaced).toBe(2);
+    expect(out.project.annotations![0].quote).toBe("dog");
+  });
+
+  it("Whole word with no anchor: the quote is left unchanged", () => {
+    const { project: p } = withComment(doc(para(txt("The cat sat."))), "cat", false);
+    const out = replaceInProject(p, "cat", "dog", wholeWord);
+    expect(out.replaced).toBe(1);
+    expect(out.hidden).toBe(0);
+    expect(out.project.annotations![0].quote).toBe("cat");
+  });
+
+  it("through the project mutation boundary the comment stays attached to the new word", () => {
+    const { project: p } = withComment(doc(para(txt("The cat sat."))), "cat");
+    const next = withCommentRevisions(p, replaceInProject(p, "cat", "dog", plain).project);
+    const a = next.annotations![0];
+    expect(a.quote).toBe("dog");
+    expect(a.anchor!.status).toBe("attached");
+    expect(resolveCommentAnchor(a, schema.nodeFromJSON(next.entries[0].content))).toBeTruthy();
+  });
+
+  it("a quote that is no longer unique after the replace is detached, not attached to the wrong word", () => {
+    const { project: p } = withComment(doc(para(txt("The cat sat. The dog ran."))), "cat");
+    const next = withCommentRevisions(p, replaceInProject(p, "cat", "dog", plain).project);
+    expect(next.annotations![0].anchor!.status).toBe("detached");
   });
 });

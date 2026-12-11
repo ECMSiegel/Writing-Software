@@ -53,3 +53,21 @@ describe("EndNote tagged (.enw) import", () => {
     expect(() => parseEnw("x".repeat(5 * 1024 * 1024 + 1), [])).toThrow(/larger than 5 MB/i);
   });
 });
+
+describe("ENW import: magazine and newspaper (CH-16)", () => {
+  it("files a Magazine Article as a marked newspaper-kind source and a Newspaper Article as a plain one", () => {
+    const result = parseEnw(`%0 Magazine Article
+%T Tides
+%J Sea Monthly
+%D 2020
+
+%0 Newspaper Article
+%T Floods
+%J The Daily
+%D 2020
+`, []);
+    expect(result.sources[0]).toMatchObject({ kind: "newspaper", periodicalKind: "magazine" });
+    expect(result.sources[1].kind).toBe("newspaper");
+    expect(result.sources[1].periodicalKind).toBeUndefined();
+  });
+});

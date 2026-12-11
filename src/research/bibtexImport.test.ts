@@ -81,7 +81,7 @@ describe("BibTeX import", () => {
     expect(byId("chen2020")).toMatchObject({ container: "Coastal Methods", publisher: "Oak Press" });
     expect(byId("chen2020").creators).toEqual([{ role: "author", given: "Mina", family: "Chen" }, { role: "editor", given: "Sam", family: "Ng" }, { role: "editor", literal: "Research Collective" }]);
     expect(byId("conf1")).toMatchObject({ container: "Proceedings of the Tide Conference", pages: "1–9" });
-    expect(byId("tr1")).toMatchObject({ institution: "Hydro Lab", publisher: "Hydro Lab", issue: "TR-9" });
+    expect(byId("tr1")).toMatchObject({ institution: "Hydro Lab", publisher: "Hydro Lab", reportNumber: "TR-9" });
     expect(byId("ocon2015")).toMatchObject({ institution: "State University" });
   });
   it("reads url, dates and organization for online entries", () => {
@@ -212,5 +212,53 @@ describe("BibTeX import", () => {
     expect(shape(a)).toEqual(shape(b));
     expect(shape(a).dup.length).toBeGreaterThanOrEqual(1);
     expect(a.sources.map((s) => ({ ...s, lookupNote: "", cslData: undefined }))).toEqual(b.sources.map((s) => ({ ...s, lookupNote: "", cslData: undefined })));
+  });
+});
+
+describe("BibTeX import: new source details (CH-16)", () => {
+  const bib = `
+@techreport{tr9, author = {Rivers, Pat}, title = {Water Report}, institution = {Hydro Lab}, number = {21-04}, year = 2017}
+@article{art1, author = {Doe, Al}, title = {Eel Counts}, journal = {Fish Journal}, volume = {3}, number = {2}, eid = {e0457}, year = 2020}
+@article{art2, author = {Doe, Al}, title = {Eel Counts Two}, journal = {Fish Journal}, articleno = {e0458}, year = 2020}
+@phdthesis{phd1, author = {Ng, B.}, title = {Tides}, school = {State University}, year = 2015}
+@mastersthesis{ms1, author = {Ng, B.}, title = {Waves}, school = {State University}, year = 2016}
+@phdthesis{th1, author = {Ng, B.}, title = {Swells}, school = {State University}, type = {unpublished manuscript}, year = 2016}
+@inproceedings{conf2, author = {Ito, Y.}, title = {Fast Tides}, booktitle = {Proceedings}, venue = {Riverton, OR}, eventdate = {2014-05-06}, year = 2014}
+@book{reprint1, author = {Old, Ann}, title = {Reprinted}, publisher = {Press}, year = 2020, origdate = {1950-03}}
+@book{reprint2, author = {Old, Ann}, title = {Reprinted Two}, publisher = {Press}, year = 2020, origyear = {1951}}
+@unknownthing{u1, title = {Odd}, year = 2020}
+@misc{m1, title = {Notes}, type = {Masterclass handout}, year = 2020}
+@techreport{tr10, author = {Rivers, Pat}, title = {Review}, institution = {Hydro Lab}, type = {PhD programme review}, year = 2018}
+`;
+  const res = parseBibtex(bib, []);
+  const get = (id: string) => res.sources.find((s) => s.cslId === id)!;
+  it("keeps a report number as the report number, not the issue", () => {
+    expect(get("tr9")).toMatchObject({ kind: "report", reportNumber: "21-04" });
+    expect(get("tr9").issue).toBeUndefined();
+    expect((get("tr9").cslData as any).number).toBe("21-04");
+    expect((get("tr9").cslData as any).issue).toBeUndefined();
+  });
+  it("reads eid and articleno as the article number", () => {
+    expect(get("art1")).toMatchObject({ kind: "journal", articleNumber: "e0457", issue: "2" });
+    expect(get("art2")).toMatchObject({ kind: "journal", articleNumber: "e0458" });
+  });
+  it("writes the thesis types as Chicago prints them, and reads the type field", () => {
+    expect(get("phd1").genre).toBe("PhD diss.");
+    expect(get("ms1").genre).toBe("master's thesis");
+    expect((get("phd1").cslData as any).genre).toBe("PhD diss.");
+    expect(get("th1").genre).toBe("unpublished manuscript");
+  });
+  it("keeps the type field as typed for entries that are not theses", () => {
+    expect(get("m1").genre).toBe("Masterclass handout");
+    expect((get("m1").cslData as any).genre).toBe("Masterclass handout");
+    expect(get("tr10").genre).toBe("PhD programme review");
+  });
+  it("reads venue, eventdate and origdate or origyear", () => {
+    expect(get("conf2")).toMatchObject({ eventPlace: "Riverton, OR", eventDate: "2014-05-06" });
+    expect(get("reprint1").originalDate).toBe("1950-03");
+    expect(get("reprint2").originalDate).toBe("1951");
+  });
+  it("words the unsupported-type warning like the CSL one", () => {
+    expect(res.warnings).toContain("@unknownthing “u1” is not a supported entry type, so it is filed as Other and printed in a general form. Check it before citing.");
   });
 });

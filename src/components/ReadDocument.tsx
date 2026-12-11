@@ -128,7 +128,7 @@ export function ReadDocument({
       case "horizontalRule":
         return <hr key={key} />;
       case "footnoteReference":
-        return <sup key={key} data-footnote-id={node.attrs?.id}>{numbers[node.attrs?.id] ?? "?"}</sup>;
+        return <sup key={key} data-footnote-id={node.attrs?.id} tabIndex={0} role="doc-noteref">{numbers[node.attrs?.id] ?? "?"}</sup>;
       case "pageBreak":
         return null;
       case "image":

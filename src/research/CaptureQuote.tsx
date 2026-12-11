@@ -4,15 +4,18 @@ import { ModalFrame } from "../app/ProjectDialogs";
 import { pasteIntoQuote, quoteTextForStorage } from "./quoteText";
 import type { Source } from "./types";
 
-export function CaptureQuote({ sources, initialSourceId, onCancel, onSave }: {
+export function CaptureQuote({ sources, initialSourceId, initialText, initialLocator, onCancel, onSave }: {
   sources: Source[];
   initialSourceId?: string;
+  /** Seeds the Quotation and Page boxes (the PDF viewer fills them from a selection). */
+  initialText?: string;
+  initialLocator?: string;
   onCancel: () => void;
   onSave: (quote: { sourceId: string; text: string; locator?: string }, insert: boolean) => void;
 }) {
   const [sourceId, setSourceId] = useState(initialSourceId ?? "");
-  const [text, setText] = useState("");
-  const [locator, setLocator] = useState("");
+  const [text, setText] = useState(initialText ?? "");
+  const [locator, setLocator] = useState(initialLocator ?? "");
   const valid = Boolean(sourceId && text.trim());
   const save = (insert: boolean) => {
     if (valid) onSave({ sourceId, text: quoteTextForStorage(text), locator: locator.trim() || undefined }, insert);

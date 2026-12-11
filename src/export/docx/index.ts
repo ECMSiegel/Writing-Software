@@ -2,17 +2,19 @@ import {
   AlignmentType,
   Bookmark,
   Document,
-  LevelFormat,
+  HeadingLevel,
   Packer,
   PageBreak,
   Paragraph,
   SectionType,
+  Table,
   TableOfContents,
   TextRun,
 } from "docx";
+import type { PageNumberEstimator } from "docx";
 import type { AssetId, PendingAsset } from "../../assets/types";
 import { projectLayout } from "../../layoutTraits";
-import { documentBlocks, type ExportProject } from "../document";
+import { documentBlocks, type Block, type ExportProject } from "../document";
 import { defaultFontSource, type ExportFontSource } from "../fontSource";
 import {
   endnoteProperties,
@@ -25,11 +27,35 @@ import { tocEntries } from "../document/toc";
 import { createPageLabels, hyphenationOptions, LAST_PAGE_BOOKMARK, sectionPage, type SectionRole } from "./page";
 import { frontMatterBlockCount } from "../frontMatter";
 import { pageNumberingOf } from "../pageLabel";
+import { numberingConfig } from "./numbering";
 import { createParagraph, embeddedFonts } from "./runs";
 import { createBlockToDocx, tableWidth } from "./tables";
 import { exportMargins } from "../../page/margins";
 import { customTypeface } from "../../editor/documentFont";
 import { paperPt } from "../../page/paper";
+
+// The layout code takes about half a second per thousand words and grows faster than the text (measured 2026-12-10:
+// 20,000 words about 10 s, 40,000 about 24 s, 100,000 about 230 s), so a longer project keeps today's file.
+const LAYOUT_WORD_LIMIT = 20_000;
+const wordsIn = (blocks: Block[]): number =>
+  blocks.reduce(
+    (sum, b) =>
+      sum +
+      b.runs.reduce((n, r) => n + (r.text.trim() ? r.text.trim().split(/\s+/).length : 0), 0) +
+      (b.table ? b.table.rows.reduce((n, row) => n + row.reduce((m, cell) => m + wordsIn(cell.blocks), 0), 0) : 0),
+    0,
+  );
+
+/** True when the packed file's contents has entries and every one shows a page number (a blank one means Word would show none). */
+async function everyEntryHasNumber(blob: Blob): Promise<boolean> {
+  const { default: JSZip } = await import("jszip");
+  const xml = (await (await JSZip.loadAsync(await blob.arrayBuffer())).file("word/document.xml")?.async("string")) ?? "";
+  const sdt = xml.match(/<w:sdt>[\s\S]*?<\/w:sdt>/)?.[0] ?? "";
+  const entries = sdt.match(/PAGEREF _Toc[^<]*<\/w:instrText>/g)?.length ?? 0;
+  const numbered =
+    sdt.match(/PAGEREF _Toc[^<]*<\/w:instrText><w:fldChar w:fldCharType="separate"\/><w:t[^>]*>[^<]+<\/w:t>/g)?.length ?? 0;
+  return entries > 0 && entries === numbered;
+}
 
 export async function exportDocx(
   project: ExportProject,
@@ -55,6 +81,10 @@ export async function exportDocx(
   // Chicago's unnumbered title page too, so those cases keep a bookmark on the last paragraph (PAGEREF).
   const totalPages = !numbering.frontMatterEnd && !layout.titlePageUnnumbered;
   const labelWidth = Math.round((paperPt(project.pageLayout?.paper).width - (exportMargins(s).left + exportMargins(s).right) * 72) * 20);
+  // With native endnotes the last page of the document is where the endnotes end, so the "of Y" bookmark goes into the
+  // last endnote's last paragraph (word/endnotes.xml) and not after the body. Everything else keeps the body bookmark.
+  const needsLastPageBookmark = !!s.pageNumbers && numbering.style === "n-of-total" && !totalPages;
+  const lastPageInEndnotes = needsLastPageBookmark && s.notes === "end" && s.noteNumbering !== "per-section" && d.notes.length > 0;
   const { footer, header } = createPageLabels(s, { ...numbering, totalPages }, labelWidth);
   // Roman front pages read "ii", never "page ii of 6": the PDF does the same.
   const front = createPageLabels(s, { ...numbering, style: "n" }, labelWidth);
@@ -83,25 +113,76 @@ export async function exportDocx(
   const gatheredNotes = gathered ? createEndnoteBlocks(d.notes, endnoteTitles, "per-section") : [];
   // Contents (setting off: nothing changes). A real Word table-of-contents field over Heading 1-2, written after the
   // title page (Chicago) or the title line; Word shows the cached headings now and the page numbers once fields update.
-  const contents = s.toc
-    ? [
-        new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: "Contents", bold: true })] }),
-        new TableOfContents("Contents", {
-          hyperlink: true,
-          headingStyleRange: "1-2",
-          cachedEntries: tocEntries([...d.blocks, ...gatheredNotes]).map(({ level, text }) => ({ title: text, level })),
-        }),
-        new Paragraph({ children: [new PageBreak()] }),
-      ]
-    : [];
-  const bodyChildren = (blocks: typeof d.blocks, first: boolean) => {
-    const children = blocks.map((block) => blockToDocx(block, false));
-    if (!contents.length || !first) return children;
-    const at =
-      layout.titlePage
-        ? blocks.findIndex((block) => block.kind === "pageBreak") + 1
-        : project.title.trim() ? 1 : 0;
-    return [...children.slice(0, at), ...contents, ...children.slice(at)];
+  const contentsTitle = (breakBefore: boolean) =>
+    new Paragraph({
+      style: "TOCHeading",
+      ...(breakBefore ? { pageBreakBefore: true } : {}),
+      alignment: AlignmentType.CENTER,
+      children: [new TextRun({ text: "Contents", bold: true })],
+    });
+  // `numbered`: the library writes the entries itself from the document's Heading 1-2 paragraphs, each linked to a
+  // bookmark, which is what lets it write the page numbers (it cannot number the cached entries below: they have no
+  // bookmark to ask about). The headings it finds are the ones listed below, in the same order.
+  const contentsField = (numbered: boolean) =>
+    new TableOfContents("Contents", {
+      hyperlink: true,
+      headingStyleRange: "1-2",
+      ...(numbered
+        ? {}
+        : {
+            cachedEntries: [
+              ...tocEntries([...d.blocks, ...gatheredNotes]),
+              // The Bibliography and Notes headings are Heading 1 paragraphs written after the body (see below).
+              ...(d.bibliography.length ? [{ level: 1, text: "Bibliography" }] : []),
+              ...(s.notes === "end" && !gathered ? [{ level: 1, text: "Notes" }] : []),
+            ].map(({ level, text }) => ({ title: text, level })),
+          }),
+    });
+  // A centred line on a new page that Word lists in the contents: Heading 1, with the Heading 1 look (bold, spacing) held off.
+  const contentsHeading = (text: string) =>
+    new Paragraph({
+      heading: HeadingLevel.HEADING_1,
+      pageBreakBefore: true,
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 0, after: 0 },
+      children: [new TextRun({ text, bold: false })],
+    });
+  // The section's blocks, with the contents laid in after the title page (Chicago) or the title line. A page break
+  // that is followed by a paragraph is not written as an empty paragraph: the next paragraph starts its page itself,
+  // so no blank line sits at the top of the page. A break before a table, another break, or nothing stays as it was.
+  const bodyChildren = (blocks: typeof d.blocks, first: boolean, numbered: boolean) => {
+    type Item = { block: (typeof d.blocks)[number] } | { contents: "title" | "field" | "break" };
+    const items: Item[] = blocks.map((block) => ({ block }));
+    if (s.toc && first) {
+      const at =
+        layout.titlePage
+          ? blocks.findIndex((block) => block.kind === "pageBreak") + 1
+          : project.title.trim() ? 1 : 0;
+      items.splice(at, 0, { contents: "title" }, { contents: "field" }, { contents: "break" });
+    }
+    const isBreak = (item: Item) => ("block" in item ? item.block.kind === "pageBreak" : item.contents === "break");
+    const startsAPage = (item: Item | undefined) =>
+      !!item && !isBreak(item) && ("block" in item ? !item.block.table : item.contents === "title");
+    const out: (Paragraph | Table | TableOfContents)[] = [];
+    let breakBefore = false;
+    items.forEach((item, i) => {
+      if (isBreak(item) && startsAPage(items[i + 1])) {
+        breakBefore = true;
+        return;
+      }
+      const lead = breakBefore;
+      breakBefore = false;
+      if ("contents" in item)
+        out.push(
+          item.contents === "title"
+            ? contentsTitle(lead)
+            : item.contents === "field"
+              ? contentsField(numbered)
+              : new Paragraph({ children: [new PageBreak()] }),
+        );
+      else out.push(lead && !item.block.table ? paragraph(item.block, false, true) : blockToDocx(item.block, false));
+    });
+    return out;
   };
   // "Body starts at": cut the sections where the body begins so the front pages get roman numerals in a section
   // of their own and the body restarts at 1 (setting unset: nothing is cut and no role is set).
@@ -119,7 +200,7 @@ export async function exportDocx(
         return [{ ...section, role: counted <= frontBlocks ? ("front" as const) : start === frontBlocks ? ("body-start" as const) : ("body" as const) }];
       })
     : documentSections;
-  const wordSections = roled.map((section, index) => {
+  const wordSections = (numbered: boolean) => roled.map((section, index) => {
     const last = index === roled.length - 1;
     const role = "role" in section ? section.role : undefined;
     return {
@@ -141,15 +222,11 @@ export async function exportDocx(
       footers: (role === "front" ? front.footer : footer) ? { default: (role === "front" ? front.footer : footer)! } : undefined,
       headers: (role === "front" ? front.header : header) ? { default: (role === "front" ? front.header : header)! } : undefined,
       children: [
-        ...bodyChildren(section.blocks, index === 0),
+        ...bodyChildren(section.blocks, index === 0, numbered),
         ...(last && gathered ? gatheredNotes.map((block) => blockToDocx(block, false)) : []),
         ...(last && d.bibliography.length
           ? [
-              new Paragraph({
-                text: "Bibliography",
-                pageBreakBefore: true,
-                alignment: AlignmentType.CENTER,
-              }),
+              contentsHeading("Bibliography"),
               ...d.bibliography.map((item) =>
                 item.heading
                   ? new Paragraph({
@@ -168,15 +245,11 @@ export async function exportDocx(
           : []),
         ...(last && s.notes === "end" && !gathered
           ? [
-              new Paragraph({
-                text: "Notes",
-                pageBreakBefore: true,
-                alignment: AlignmentType.CENTER,
-              }),
+              contentsHeading("Notes"),
             ]
           : []),
         // "page 3 of 12": an empty one-point line at the very end carries the bookmark the footer asks about.
-        ...(last && s.pageNumbers && numbering.style === "n-of-total" && !totalPages
+        ...(last && needsLastPageBookmark && !lastPageInEndnotes
           ? [
               new Paragraph({
                 spacing: { before: 0, after: 0, line: 20 },
@@ -187,47 +260,49 @@ export async function exportDocx(
       ],
     };
   });
-  const buildDoc = (docFonts: typeof fonts) => {
+  // `numbered` is the contents the library can put page numbers on; `pageNumbers` is what works them out.
+  const buildDoc = (docFonts: typeof fonts, numbered = false, pageNumbers?: PageNumberEstimator) => {
     return new Document({
+    ...(pageNumbers ? { pageNumbers } : {}),
     ...(docFonts.length ? { fonts: docFonts } : {}),
+    title: project.title,
+    creator: "",
+    lastModifiedBy: "",
     ...hyphenationOptions(s),
-    numbering: {
-      config: [
-        ...new Map(
-          d.blocks.filter((b) => b.list).map((b) => [b.list!.id, b.list!]),
-        ).values(),
-      ].map((list) => ({
-        reference: `personal-word-${list.kind}-${list.id}`,
-        levels: Array.from({ length: 9 }, (_, level) => ({
-          level,
-          format:
-            list.kind === "ordered" ? LevelFormat.DECIMAL : LevelFormat.BULLET,
-          text:
-            list.kind === "ordered"
-              ? `%${level + 1}.`
-              : ["•", "◦", "▪"][level % 3],
-          alignment: AlignmentType.START,
-          start:
-            level === list.level && list.kind === "ordered" ? list.start : 1,
-          style: {
-            paragraph: { indent: { left: 720 * (level + 1), hanging: 360 } },
-          },
-        })),
-      })),
-    },
+    numbering: { config: numberingConfig(d.blocks) },
     styles: {
-      paragraphStyles: [1, 2, 3, 4, 5, 6].map((level) => ({
-        id: `Heading${level}`,
-        name: `Heading ${level}`,
-        basedOn: "Normal",
-        next: "Normal",
-        quickFormat: true,
-        run: { font, size: s.fontSize * 2, color: "000000", bold: true },
-        paragraph: { spacing: { before: 240, after: 120 } },
-      })),
-      default: {
-        document: {
+      paragraphStyles: [
+        ...[1, 2, 3, 4, 5, 6].map((level) => ({
+          id: `Heading${level}`,
+          name: `Heading ${level}`,
+          basedOn: "Normal",
+          next: "Normal",
+          quickFormat: true,
+          run: { font, size: s.fontSize * 2, color: "000000", bold: true },
+          paragraph: { spacing: { before: 240, after: 120 } },
+        })),
+        // The contents styles Word writes itself, with the document font, so an updated contents keeps it.
+        ...[
+          ["TOC1", "toc 1"],
+          ["TOC2", "toc 2"],
+          ["TOCHeading", "TOC Heading"],
+        ].map(([id, name]) => ({
+          id,
+          name,
+          basedOn: "Normal",
+          next: "Normal",
           run: { font, size: s.fontSize * 2 },
+          // Level 2 keeps Word's own one-step indent (240 twips), as the PDF contents does.
+          ...(id === "TOC2" ? { paragraph: { indent: { left: 240 } } } : {}),
+        })),
+        // A caption keeps the look written on its paragraph; the style only gives Word the name.
+        { id: "Caption", name: "caption", basedOn: "Normal", next: "Normal", quickFormat: true },
+      ],
+      default: {
+        // The link keeps the surrounding text's look: no blue, no underline (a link's own underline is its run's).
+        hyperlink: { run: {} },
+        document: {
+          run: { font, size: s.fontSize * 2, ...(s.hyphenate ? { language: { value: "en-US" } } : {}) },
           paragraph: {
             spacing: { line: Math.round(s.lineSpacing * 240), after: 0 },
           },
@@ -242,18 +317,35 @@ export async function exportDocx(
             d.notes,
             endnoteTitles,
             s.noteNumbering ?? "continuous",
+            lastPageInEndnotes ? LAST_PAGE_BOOKMARK : undefined,
           ),
         }
       : { footnotes: footnotesFor(d.notes) }),
-    sections: wordSections,
+    sections: wordSections(numbered),
     });
   };
+  // The contents with its page numbers, when the layout code can lay the whole document out as Word does and every
+  // entry then holds a number. Anything else (a stop, a number left blank, an error) gives undefined, and the file is
+  // the one written without numbers: a dirty field, which Word asks to update when it opens the file.
+  const numberedContents = async (docFonts: typeof fonts): Promise<Blob | undefined> => {
+    // The layout reads the body only: it gives a bookmark in an endnote the page of the note's reference, not of the
+    // note, so the footer's "of Y" would be written wrong and Word would not ask to update it. Word fills it itself.
+    if (!s.toc || lastPageInEndnotes || wordsIn(d.blocks) >= LAYOUT_WORD_LIMIT) return undefined;
+    try {
+      const { estimatePageNumbers, layoutDocument } = await import("docx/layout");
+      if (layoutDocument(buildDoc(docFonts, true)).stoppedAt !== undefined) return undefined;
+      const blob = await Packer.toBlob(buildDoc(docFonts, true, estimatePageNumbers));
+      return (await everyEntryHasNumber(blob)) ? blob : undefined;
+    } catch {
+      return undefined;
+    }
+  };
   try {
-    return await Packer.toBlob(buildDoc(fonts));
+    return (await numberedContents(fonts)) ?? (await Packer.toBlob(buildDoc(fonts)));
   } catch (error) {
     // One font the packer rejects must not fail the whole export: rebuild once
     // without fonts, so the file is exactly the no-font export as before.
     if (!fonts.length) throw error;
-    return Packer.toBlob(buildDoc([]));
+    return (await numberedContents([])) ?? Packer.toBlob(buildDoc([]));
   }
 }

@@ -331,3 +331,30 @@ test("Escape with a dialog open and focus on the page closes the dialog and leav
   await expect(dialog).toHaveCount(0);
   await expect(findBox(page)).toHaveCount(1);
 });
+
+// ED-3c ("One press, one thing"): with the sidebar unpinned and nothing picked, Escape hides the
+// sidebar only; the next Escape closes the bar.
+test("Escape with the sidebar unpinned hides the sidebar only and a second Escape closes the bar", async ({ page }) => {
+  const editor = await newProject(page, "one two one");
+  await page.getByRole("button", { name: "Unpin sidebar" }).click();
+  await page.mouse.move(700, 400);
+  const shell = page.locator(".sidebar-shell");
+  await expect(shell).not.toHaveClass(/is-revealed/);
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+f");
+  await expect(findBox(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "Show sidebar" }).click();
+  await expect(shell).toHaveClass(/is-revealed/);
+  const opening = page.locator('[data-group="manuscript"] .entry-row').filter({ hasText: "Opening" }).locator(".entry-main");
+  await expect(async () => {
+    await opening.focus({ timeout: 1000 });
+    await expect(opening).toBeFocused({ timeout: 1000 });
+  }).toPass();
+  await expect(opening).toHaveAttribute("aria-selected", "false");
+  await page.mouse.move(700, 400);
+  await page.keyboard.press("Escape");
+  await expect(shell).not.toHaveClass(/is-revealed/);
+  await expect(findBox(page)).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(findBox(page)).toHaveCount(0);
+});

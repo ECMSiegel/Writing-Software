@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { desktop, storage } from "../storage";
 import type { Entry } from "../model";
+import { makeSnippet } from "../organization/replaceAll";
 
 export type Hit = {
   projectId: string;
@@ -78,14 +79,5 @@ function findPhrase(text: string, needle: string): { start: number; end: number 
 }
 
 function snippet(text: string, start: number, end: number): string {
-  const characters = Array.from(text);
-  let offset = 0;
-  let startIndex = 0;
-  let endIndex = characters.length;
-  for (let i = 0; i < characters.length; i += 1) {
-    if (offset === start) startIndex = i;
-    if (offset < end && offset + characters[i].length >= end) endIndex = i + 1;
-    offset += characters[i].length;
-  }
-  return characters.slice(Math.max(0, startIndex - 80), Math.min(characters.length, endIndex + 80)).join("");
+  return makeSnippet(text, start, end, 80);
 }

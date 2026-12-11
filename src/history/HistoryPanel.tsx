@@ -1,21 +1,14 @@
 import { History, Plus, X } from "lucide-react";
-import type { Entry, Project, Version } from "../model";
-import type { RestorePatch } from "../organization/revisionDiff";
+import type { Project, Version } from "../model";
 import { TimeSlider } from "./TimeSlider";
 
 type Props = {
-  project: Project | null;
   versions: Version[] | null;
   history: boolean;
-  preview: Project | null;
-  previewName: string;
   onShow: (automatic: boolean) => void;
   onClose: () => void;
   onSnapshot: () => void;
   onOpenVersion: (v: Version) => void;
-  onClosePreview: () => void;
-  onRestoreEntry: (entry: Entry, patch?: RestorePatch) => void;
-  onRestoreVersion: () => void;
   loadVersion: (v: Version) => Promise<Project>;
   onRestoreLoaded: (state: Project, name: string) => void;
   onCompareLoaded: (state: Project, name: string, createdAt: string) => void;

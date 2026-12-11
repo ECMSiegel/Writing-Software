@@ -4,6 +4,9 @@ import { SpyRail, type RailItem } from "../components/SpyRail";
 import { prefersReducedMotion } from "../motion";
 import type { Project } from "../model";
 import { useLookup } from "./useLookup";
+import { PdfSearchPanel } from "./pdf/PdfSearchPanel";
+import { QuoteCheckPanel } from "./pdf/QuoteCheckPanel";
+import { requestPdfJump, type PdfJump } from "./pdf/jump";
 import { Cite, Field, Preview } from "./Cite";
 import { firstWords, kindLabels, sourceSummary, addCitation, addManualSource, patchResearchNote, patchSource as patchSourceData, patchFootnote as patchFootnoteData, removeSource } from "./citationActions";
 export { sourceSummary } from "./citationActions";
@@ -29,7 +32,7 @@ import { pdfDetails } from "./pdfDetails";
 // The explicit .tsx keeps this from resolving to the lower-case helper folderSources.ts beside it (same as Outline.tsx in ProjectLibrary.tsx).
 import { FolderSources } from "./FolderSources.tsx";
 import { PageCopyView } from "./PageCopyView";
-import { fetchAllZoteroItems, previewZoteroChanges } from "./zotero";
+import { pollZoteroUpdates, refreshFromZotero, zoteroStatusText } from "./zotero";
 import { CaptureQuote } from "./CaptureQuote";
 import { MAX_MANUSCRIPT_BYTES } from "../import/manuscript";
 import type { CitationPolicy, NoteForm } from "./types";
@@ -46,7 +49,7 @@ import "../components/scroll-fade.css";
 import { watchScrollFade } from "../components/scrollFade";
 import { readCollapsed, writeCollapsed, type ResearchCollapseState } from "./collapsePreferences";
 
-export type ResearchTab = "sources" | "notes" | "folder";
+export type ResearchTab = "sources" | "notes" | "folder" | "pdfs";
 const emptyResearchData: ResearchData = { sources: [], notes: [], footnotes: [] };
 const ZOTERO_HINT = "In Zotero, enable the local API in Settings > Advanced before refreshing.";
 
@@ -112,6 +115,14 @@ export function ResearchPanel({
   const [tab, setTab] = useState<ResearchTab>(
     initialTab === "notes" ? "notes" : "sources",
   );
+  const showInPdf = (holderId: string, jump: PdfJump) => {
+    requestPdfJump(jump);
+    onOpenPdf?.(holderId);
+  };
+  const hasPdfs = data.sources.some((source) => source.pdf) || (data.pdfs ?? []).length > 0;
+  useEffect(() => {
+    if (tab === "pdfs" && !hasPdfs) setTab("sources");
+  }, [tab, hasPdfs]);
   const [collapsed, setCollapsed] = useState<ResearchCollapseState>(() => {
     try {
       return readCollapsed(window.localStorage);
@@ -132,6 +143,7 @@ export function ResearchPanel({
   const [zoteroConnected, setZoteroConnected] = useState(false);
   const [zoteroLoading, setZoteroLoading] = useState(false);
   const [zoteroMessage, setZoteroMessage] = useState<string>("");
+  const zoteroVersion = data.zoteroVersion;
   const [sourceAnnouncement, setSourceAnnouncement] = useState("");
   const importFile = useRef<HTMLInputElement>(null);
   const pdfFile = useRef<HTMLInputElement>(null);
@@ -145,6 +157,29 @@ export function ResearchPanel({
   }, []);
   const latest = useRef(data);
   latest.current = data;
+  // Reads Zotero once: only what changed since the stored version, or everything (which also finds removed items).
+  const refreshZotero = async (full: boolean) => {
+    setZoteroLoading(true);
+    setZoteroMessage("Reading Zotero…");
+    try {
+      const { result, zotero } = await refreshFromZotero(latest.current.sources, { since: latest.current.zoteroVersion, full });
+      setZoteroMessage(zoteroStatusText(zotero));
+      if (result && onImportCsl) onImportCsl(result);
+    } catch (err) {
+      setZoteroMessage(err instanceof Error ? err.message : "Failed to refresh from Zotero.");
+    }
+    setZoteroLoading(false);
+  };
+  // While connected, look for changes in the background; nothing is applied until the writer refreshes.
+  useEffect(() => {
+    if (!zoteroConnected) return;
+    const abort = new AbortController();
+    void pollZoteroUpdates({
+      resource: "users/0/items", since: zoteroVersion, signal: abort.signal,
+      onUpdate: () => setZoteroMessage("Zotero has changes -- choose Refresh from Zotero to review them."),
+    });
+    return () => abort.abort();
+  }, [zoteroConnected, zoteroVersion, project?.id]);
   const rail = useResearchRail(panel);
   const sourceIds = data.sources.map((source) => source.id);
   const sourceDrag = useDragReorder({
@@ -575,6 +610,7 @@ export function ResearchPanel({
             ["sources", "Sources"],
             ["notes", "Notes"],
             ...(project ? [["folder", "From this folder"] as const] : []),
+            ...(project && hasPdfs ? [["pdfs", "PDFs"] as const] : []),
           ] as const
         ).map(([value, label]) => (
           <button
@@ -596,6 +632,11 @@ export function ResearchPanel({
             setOpenId(source.id);
           }}
         />
+      ) : tab === "pdfs" && project ? (
+        <>
+          <PdfSearchPanel project={project} onShowInPdf={showInPdf} />
+          <QuoteCheckPanel project={project} onGoToFootnote={onGoToFootnote} onShowInPdf={showInPdf} />
+        </>
       ) : tab === "sources" ? (
         <>
           <FilePicker
@@ -730,31 +771,11 @@ export function ResearchPanel({
                     <button
                       type="button"
                       disabled={zoteroLoading}
-                      onClick={async () => {
-                        setZoteroLoading(true);
-                        setZoteroMessage("Connecting to local Zotero…");
-                        try {
-                          const res = await fetchAllZoteroItems({ resource: "users/0/items" });
-                          setZoteroLoading(false);
-                          if (res.notModified) {
-                            setZoteroMessage("Connected to local Zotero -- library is up to date.");
-                          } else if (res.items.length === 0) {
-                            setZoteroMessage("Connected to local Zotero -- no items found.");
-                          } else {
-                            const result = previewZoteroChanges(latest.current.sources, res.items, res.version);
-                            setZoteroMessage(`Connected to local Zotero -- received ${res.items.length} ${res.items.length === 1 ? "item" : "items"}.`);
-                            if (onImportCsl) {
-                              onImportCsl(result);
-                            }
-                          }
-                        } catch (err) {
-                          setZoteroLoading(false);
-                          setZoteroMessage(err instanceof Error ? err.message : "Failed to refresh from Zotero.");
-                        }
-                      }}
+                      onClick={() => void refreshZotero(false)}
                     >
                       {zoteroLoading ? "Refreshing…" : "Refresh from Zotero"}
                     </button>
+                    <button type="button" disabled={zoteroLoading} onClick={() => void refreshZotero(true)}>Refresh everything</button>
                     <button
                       type="button"
                       disabled={zoteroLoading}
@@ -861,6 +882,7 @@ export function ResearchPanel({
                         {kindLabels[source.kind]} --{" "}
                         {plural(counts.footnotes, "footnote")},{" "}
                         {plural(counts.quotes, "quote")}
+                        {source.notInZotero && <> -- <span className="source-not-in-zotero">No longer in Zotero</span></>}
                       </small>
                     </span>
                     <ChevronRight size={14} aria-hidden="true" />

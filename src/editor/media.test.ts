@@ -36,7 +36,7 @@ const table2x2: JSONContent = {
     { type: "tableRow", content: [cell("tableCell", "1"), cell("tableCell", "2")] },
   ],
 };
-const image: JSONContent = { type: "image", attrs: { assetId: ID, alt: "A cat", title: null, width: 100, height: 50, caption: null } };
+const image: JSONContent = { type: "image", attrs: { assetId: ID, alt: "A cat", title: null, width: 100, height: 50, caption: null, href: null } };
 
 function shape(editor: Editor) {
   const rows: string[][] = [];
@@ -276,6 +276,34 @@ describe("image caption and resize (MY29)", () => {
     const d = documentBlocks(p, imageAssets());
     const img = d.blocks.find((b) => b.kind === "image")!;
     expect(img.image!.width).toBeLessThanOrEqual(612 - d.settings.marginInches * 144 + 0.001);
+  });
+});
+
+describe("Enter on a selected picture opens its caption (ED-14)", () => {
+  // No view is mounted (no DOM): run the extension's own Enter shortcut with a stand-in editor whose picture is a small fake element.
+  function enterOn(editor: Editor, focused: string[]) {
+    const ext = editor.extensionManager.extensions.find((e) => e.name === "image")!;
+    const caption = { focus: () => focused.push("caption") };
+    const figure = { querySelector: (sel: string) => (sel === ".doc-image-caption" ? caption : null) };
+    const standIn = { state: editor.state, view: { nodeDOM: () => figure } };
+    const keys = (ext.config.addKeyboardShortcuts as any).call({ name: ext.name, options: ext.options, storage: ext.storage, editor: standIn });
+    return keys.Enter() as boolean;
+  }
+
+  it("with the picture selected, Enter focuses the caption box and takes the key", () => {
+    const editor = make({ type: "doc", content: [p("before"), image, p("after")] });
+    editor.commands.setNodeSelection(editor.state.doc.child(0).nodeSize);
+    const focused: string[] = [];
+    expect(enterOn(editor, focused)).toBe(true);
+    expect(focused).toEqual(["caption"]);
+  });
+
+  it("with a text selection, Enter is left to the editor", () => {
+    const editor = make({ type: "doc", content: [p("before"), image, p("after")] });
+    editor.commands.setTextSelection(2);
+    const focused: string[] = [];
+    expect(enterOn(editor, focused)).toBe(false);
+    expect(focused).toEqual([]);
   });
 });
 

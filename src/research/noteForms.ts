@@ -1,6 +1,7 @@
 import type { Project } from "../model";
 import type { Footnote, ResearchData, ResolvedNoteForm } from "./types";
 import { needsManualNote } from "./citations";
+import { citationStyleOf, markKind } from "./citationStyle";
 
 export type SectionReferences = { sectionId: string; ids: string[] }[];
 export type CitationContext = Record<string, { number: number; form: ResolvedNoteForm; locator: string; sectionId: string }>;
@@ -55,6 +56,18 @@ function ibidEligible(previous: Footnote | undefined, note: Footnote, data: Rese
   return Boolean(locator) || locator === (previous.locator?.trim() ?? "");
 }
 
+/** APA: in-text citations get no entry; the remaining footnotes are numbered from 1, always in full form. */
+function apaCitationContext(ordered: { id: string; sectionId: string }[], data: ResearchData): CitationContext {
+  const result: CitationContext = {};
+  let number = 0;
+  for (const { id, sectionId } of ordered) {
+    const note = data.footnotes.find((candidate) => candidate.id === id);
+    if (!note || markKind(note, data) === "inline") continue;
+    setOwn(result, id, { number: ++number, form: "full", locator: note.locator ?? "", sectionId });
+  }
+  return result;
+}
+
 /**
  * The single numbering and note-form context shared by the editor, reader,
  * research panel and every export. Without a citation policy the forms are
@@ -66,6 +79,7 @@ export function resolveCitationContext(
 ): CitationContext {
   const data = project.research ?? { sources: [], notes: [], footnotes: [] };
   const ordered = firstOccurrences(sections);
+  if (citationStyleOf(data) === "apa") return apaCitationContext(ordered, data);
   const policy = data.citationPolicy;
   const legacy = policy ? undefined : resolveNoteForms(ordered.map(({ id }) => id), data);
   const result: CitationContext = {};

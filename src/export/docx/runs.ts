@@ -3,8 +3,11 @@ import {
   ExternalHyperlink,
   EndnoteReferenceRun,
   FootnoteReferenceRun,
+  NoBreakHyphen,
   Paragraph,
   ShadingType,
+  SoftHyphen,
+  Tab,
   TextRun,
 } from "docx";
 import type { Block, Inline } from "../document";
@@ -17,7 +20,7 @@ const runFont = (fontFamily?: string) =>
   fontFamily?.split(",")[0].replaceAll("'", "").replaceAll('"', "");
 
 // Fonts applied to runs that a Word file can carry: one per family, the
-// regular face when several styles resolved. Preview-only and restricted
+// regular face, plus the bold, italic and bold italic faces the source found. Preview-only and restricted
 // fonts are not embedded (a Word file is editable), and only TrueType
 // outlines are embedded: the first four bytes must be 00 01 00 00 or "true"
 // ("OTTO"/CFF and anything else is skipped). Never throws.
@@ -50,22 +53,35 @@ export async function embeddedFonts(
   };
   walk(blocks);
   notes.forEach((n) => visit(n.parts));
-  const byFamily = new Map<string, { regular: boolean; bytes: Uint8Array }>();
+  type Faces = { regular?: Uint8Array; bold?: Uint8Array; italic?: Uint8Array; boldItalic?: Uint8Array; any?: Uint8Array };
+  const byFamily = new Map<string, Faces>();
   for (const { family, bold, italic } of triples.values()) {
     try {
       const got = await source.resolve(family, bold, italic);
       if (!got || (got.embedding !== "installable" && got.embedding !== "editable")) continue;
       if (!isTrueType(got.bytes)) continue;
-      const regular = !bold && !italic;
-      const have = byFamily.get(family);
-      if (!have || (regular && !have.regular)) byFamily.set(family, { regular, bytes: got.bytes });
+      const faces = byFamily.get(family) ?? {};
+      byFamily.set(family, faces);
+      // A face stands in for a style only when the source really found that style; the first face found is kept
+      // as the regular face when no regular one exists, as before.
+      faces.any ??= got.bytes;
+      if (!bold && !italic) faces.regular = got.bytes;
+      else if (got.exact) {
+        if (bold && italic) faces.boldItalic = got.bytes;
+        else if (bold) faces.bold = got.bytes;
+        else faces.italic = got.bytes;
+      }
     } catch {
       // A font that cannot be found is simply not embedded.
     }
   }
-  return [...byFamily].map(([name, { bytes }]) => ({
+  const buf = (b?: Uint8Array) => b as unknown as Buffer | undefined;
+  return [...byFamily].map(([name, f]) => ({
     name,
-    data: bytes as unknown as Buffer,
+    data: buf(f.regular ?? f.any)!,
+    ...(f.bold ? { bold: buf(f.bold) } : {}),
+    ...(f.italic ? { italic: buf(f.italic) } : {}),
+    ...(f.boldItalic ? { boldItalic: buf(f.boldItalic) } : {}),
   }));
 }
 
@@ -77,19 +93,39 @@ const tint = (r: Inline) => ({
     : undefined,
 });
 
-export const run = (r: Inline) =>
+// Text a Word run cannot hold as one plain string: a line end, a tab, a soft hyphen (U+00AD) or a no-break hyphen
+// (U+2011). A line end becomes a break, a tab and the two hyphens become their own Word elements.
+const SPECIAL = /[\r\n\t\u00AD\u2011]/;
+const pieces = (line: string): (string | Tab | SoftHyphen | NoBreakHyphen)[] =>
+  line
+    .split(/([\t\u00AD\u2011])/)
+    .filter((part) => part !== "")
+    .map((part) =>
+      part === "\t" ? new Tab() : part === "\u00AD" ? new SoftHyphen() : part === "\u2011" ? new NoBreakHyphen() : part,
+    );
+// One run per line; every line after the first starts with a break. Text without any of those characters is one
+// run written exactly as before.
+const textRuns = (text: string, props: Record<string, unknown>): TextRun[] =>
+  !SPECIAL.test(text)
+    ? [new TextRun({ text, ...props })]
+    : text.split(/\r\n|\r|\n/).map(
+        (line, i) =>
+          new TextRun({ ...props, ...(i > 0 ? { break: 1 } : {}), ...(line ? { children: pieces(line) } : {}) }),
+      );
+
+export const run = (r: Inline): (TextRun | EndnoteReferenceRun | FootnoteReferenceRun | ExternalHyperlink)[] =>
   r.lineBreak
-    ? new TextRun({ break: 1 })
+    ? [new TextRun({ break: 1 })]
     : r.endnote
-      ? new EndnoteReferenceRun(r.endnote)
+      ? [new EndnoteReferenceRun(r.endnote)]
       : r.footnote
-      ? new FootnoteReferenceRun(r.footnote)
+      ? [new FootnoteReferenceRun(r.footnote)]
       : r.link && /^(https?|mailto):/i.test(r.link)
-        ? new ExternalHyperlink({
-            link: r.link,
-            children: [
-              new TextRun({
-                text: r.text,
+        ? [
+            new ExternalHyperlink({
+              link: r.link,
+              children: textRuns(r.text, {
+                style: "Hyperlink",
                 font: r.fontFamily
                   ?.split(",")[0]
                   .replaceAll("'", "")
@@ -101,10 +137,9 @@ export const run = (r: Inline) =>
                 strike: r.strike,
                 ...tint(r),
               }),
-            ],
-          })
-        : new TextRun({
-            text: r.text,
+            }),
+          ]
+        : textRuns(r.text, {
             font: r.fontFamily
               ?.split(",")[0]
               .replaceAll("'", "")
@@ -119,10 +154,12 @@ export const run = (r: Inline) =>
           });
 
 // One Word paragraph from a block; settings supply the default spacing and indents.
-export const createParagraph = (s: DocumentSettings) => (b: Block, inCell: boolean) =>
+export const createParagraph = (s: DocumentSettings) => (b: Block, inCell: boolean, breakBefore?: boolean) =>
     new Paragraph({
-      children: b.image ? [imageRun(b)] : b.runs.map(run),
-      pageBreakBefore: b.kind === "pageBreak",
+      children: b.image
+        ? [b.image.href ? new ExternalHyperlink({ link: b.image.href, children: [imageRun(b)] }) : imageRun(b)]
+        : b.runs.flatMap(run),
+      pageBreakBefore: b.kind === "pageBreak" || breakBefore,
       keepNext: b.keepNext || undefined,
       numbering: b.list
         ? {
@@ -161,6 +198,7 @@ export const createParagraph = (s: DocumentSettings) => (b: Block, inCell: boole
         after: b.spaceAfter !== undefined ? b.spaceAfter * 20 : 0,
         line: Math.round((b.lineHeight ?? s.lineSpacing) * 240),
       },
+      ...(b.style === "caption" ? { style: "Caption" } : {}),
       ...(b.kind === "heading"
         ? {
             heading:

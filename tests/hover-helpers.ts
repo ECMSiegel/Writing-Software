@@ -65,7 +65,7 @@ export async function crawlControls(page: Page, screen: string): Promise<Control
         if (cs.visibility === "hidden" || cs.display === "none") return;
         if (el.closest("[aria-hidden='true'], [inert]")) return;
         // the user's document is never emphasised (review finding 1): its links are not controls
-        if (el.matches("a[href]") && el.closest(".ProseMirror, .writing-surface, .manuscript-read, .preview-content")) return;
+        if (el.matches("a[href]") && el.closest(".ProseMirror, .writing-surface, .manuscript-read")) return;
         if ((el as HTMLElement).dataset.h1Id === undefined) (el as HTMLElement).dataset.h1Id = "c" + counter++;
         const text = visibleText(el);
         out.push({

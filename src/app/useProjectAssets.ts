@@ -7,6 +7,8 @@ import type { PendingAsset } from "../assets/types";
 
 // The open project's pictures: the resolver that turns an asset id into a blob address, its three
 // caches (cleared and revoked whenever the open project changes), and the insert-image path.
+// The shared resolver is set and cleared only here, per project: editor panes never touch it,
+// so closing one pane cannot blank or kill the pictures another pane shows (CB-1).
 export function useProjectAssets(
   current: MutableRefObject<Project | null>,
   project: Project | null,
@@ -27,6 +29,8 @@ export function useProjectAssets(
 
     const projectId = project.id;
     const resolver = async (assetId: string): Promise<string | null> => {
+      const cached = imageCache.current.get(assetId);
+      if (cached) return cached;
       try {
         const asset =
           assetBytesCache.current.get(assetId) ??
@@ -64,6 +68,8 @@ export function useProjectAssets(
     async (assetId: string): Promise<string | null> => {
       if (!current.current?.id) return null;
       const projectId = current.current.id;
+      const cached = imageCache.current.get(assetId);
+      if (cached) return cached;
       try {
         const asset =
           assetBytesCache.current.get(assetId) ??

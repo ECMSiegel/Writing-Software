@@ -41,7 +41,6 @@
    list (.library) keep their bar. */
 :is(
   .dialog,
-  .preview-content,
   .import-preview-text,
   .time-slider-preview,
   .popover,
@@ -65,7 +64,6 @@
 }
 :is(
   .dialog,
-  .preview-content,
   .import-preview-text,
   .time-slider-preview,
   .popover,

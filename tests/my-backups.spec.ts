@@ -21,6 +21,9 @@ for (const scheme of ["light", "dark"] as const) {
     const action = settings.getByRole("button", { name: "Back up now", exact: true });
     await expect(action).toBeEnabled();
     await expect(settings.getByRole("button", { name: "Show in Finder", exact: true })).toBeEnabled();
+    const restore = settings.getByRole("button", { name: "Restore from a backup...", exact: true });
+    await expect(restore).toBeVisible();
+    await expect(restore).toBeDisabled();
     if (SHOTS) await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/storage-${scheme}.png`) });
 
     await action.click();

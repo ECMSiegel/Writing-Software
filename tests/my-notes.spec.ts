@@ -112,9 +112,9 @@ test("Endnotes: the note area is labelled Notes", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Notes", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Footnotes", exact: true })).toHaveCount(0);
   expect(await markerNumbers(page)).toEqual([1, 2]);
-  // Page view: each page's area reads "Notes, page N".
+  // Page view: no per-page areas; one "Endnotes" block follows the last paragraph (RP-19).
   await setPageView(page, true);
-  await expect(page.getByRole("region", { name: /^Notes, page 1$/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Endnotes", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: /^Footnotes/ })).toHaveCount(0);
 });
 

@@ -93,7 +93,7 @@ describe("citation policy", () => {
   });
   it("refuses Ibid. after a source that still needs a manual citation", () => {
     const research = data([note("r1", "r"), note("r2", "r"), note("a1", "a"), note("a2", "a")], { citationPolicy: { scope: "manuscript", repeats: "ibid" } });
-    research.sources.push({ id: "r", kind: "report", title: "Unformatted report", authors: ["Rae Port"] });
+    research.sources.push({ id: "r", kind: "thesis", title: "Unformatted report", authors: ["Rae Port"] });
     const p = project([["r1", "r2", "a1", "a2"]], research);
     expect(forms(p)).toEqual({ r1: "full", r2: "short", a1: "full", a2: "ibid" });
     expect(footnoteText(research.footnotes[1], research, "short")).toBe("[Manual short note required: Unformatted report]");

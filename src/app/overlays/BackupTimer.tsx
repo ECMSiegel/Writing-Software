@@ -8,6 +8,8 @@ import { defineOverlay } from "../overlays";
 
 const DAY = 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
+// A tab close is seen by the tab observer and by the project-id cleanup; one backup is enough.
+const CLOSE_WINDOW = 5000;
 
 export class BackupFailureBackoff {
   private readonly failedAt = new Map<string, number>();
@@ -52,13 +54,17 @@ function BackupTimer({ ctx }: { ctx: AppContext }) {
   const currentId = useRef(project?.id);
   const effectLive = useRef(false);
   const close = useRef<(id: string) => void>(() => {});
+  const closedAt = useRef(new Map<string, number>());
   currentId.current = project?.id;
   notify.current = ctx.notify;
 
   for (const [id, config] of configs.current) configs.current.set(id, { ...config, folder, keep });
-  if (project) configs.current.set(project.id, { project, folder, keep });
+  const recentlyClosed = (id: string) => Date.now() - (closedAt.current.get(id) ?? -Infinity) < CLOSE_WINDOW;
+  if (project && !recentlyClosed(project.id)) configs.current.set(project.id, { project, folder, keep });
 
   close.current = (id) => {
+    if (recentlyClosed(id)) return;
+    closedAt.current.set(id, Date.now());
     // Moved to the Trash: its folder is gone, so a backup would only fail and replace the Undo notice.
     if (takeSetAside(id)) {
       configs.current.delete(id);
@@ -107,6 +113,7 @@ function BackupTimer({ ctx }: { ctx: AppContext }) {
     if (!id) return;
     // Opened again (Undo of a Trash): a mark no close took must not skip its next ordinary close.
     takeSetAside(id);
+    closedAt.current.delete(id);
     effectLive.current = true;
     return () => {
       effectLive.current = false;

@@ -20,9 +20,12 @@ export function useFootnoteNumbers(
           // Per-section numbering: this editor holds one section, so its own order restarts at 1.
           const number =
             (restartPerSection ? undefined : footnoteNumbers?.[id]) ?? seen.get(id)!;
-          el.textContent = String(number);
-          el.setAttribute("aria-label", `Edit footnote ${number}`);
-          el.setAttribute("role", "button");
+          // Runs on every transaction: write only what changed (RP-16: rewriting
+          // every marker cost about 24 ms per keystroke with 130 notes).
+          const label = `Edit footnote ${number}`;
+          if (el.textContent !== String(number)) el.textContent = String(number);
+          if (el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
+          if (el.getAttribute("role") !== "button") el.setAttribute("role", "button");
         });
     };
     numberReferences();

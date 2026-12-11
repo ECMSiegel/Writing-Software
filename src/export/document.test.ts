@@ -614,7 +614,7 @@ function mediaProject() {
 const sha = (v: string) => createHash("sha256").update(v).digest("hex");
 const baseline = {
   blocks: "302960c29afbcf6f0012fedc8f4309014ac8b5764d3162600d39cd86bcbfaae5",
-  doc: "85eff7993ecaa2d8d7998c82033d09e6a1ef5c6cbdc8da510aae5d15ec4542f0",
+  doc: "05f14a59e4b9d444edd12caee95619d8cf4c32df66fcdd853d3f90cd3df1897b",
   fn: "921aab319d0fa36419743516cc40e15304b1600f7f216158780d49c6057aeb9d",
   md: "699c47590e5c74b38d98c99367c9f5e06fc848ba351b23cc72a5373e5f78c03b",
   txt: "bf7ec93d321aba309346be3e75d3d7f0cc87e45a3481a35dfaf069ed1b0b2bd0",
@@ -860,7 +860,7 @@ it("PDF page 1 prints the project title and the first section title, in order", 
 // Pre-fix hashes: produced by the pre-T054 documentBlocks (HEAD 72732d8) on this exact project.
 const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
 const UNTITLED_CHICAGO = {
-  docxDocument: "8f15422fbcf970745394193da8ba0399a4fca58743386425ed3172daf66fce3d",
+  docxDocument: "fc5b5e3b03a8545addf29631ae2dcbcdd4ed94a9f6edee5d426fc01468dce660",
   pdfPages: 3,
   pdfContent: "05e78737d83548047c4afa7aa2e8fbf05e24c5c81b79da20cdc9a3e1c408c09f",
 };

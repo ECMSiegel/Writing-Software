@@ -668,7 +668,7 @@ describe("DOCX colours match Word's palette by hue (MY50 repair 2)", () => {
   // some darker shades, and the re-review's cases. undefined = no colour.
   const TEXT: [string, string | undefined][] = [
     // Standard row
-    ["C00000", "red"], ["FF0000", "red"], ["FFC000", "yellow"], ["FFFF00", undefined], ["92D050", "green"],
+    ["C00000", "red"], ["FF0000", "red"], ["FFC000", "orange"], ["FFFF00", undefined], ["92D050", "green"],
     ["00B050", "green"], ["00B0F0", "blue"], ["0070C0", "blue"], ["002060", "blue"], ["7030A0", "purple"],
     // Theme row
     ["FFFFFF", undefined], ["000000", undefined], ["E7E6E6", undefined], ["44546A", undefined], ["4472C4", "blue"],

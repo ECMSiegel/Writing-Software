@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
+import { textPdf } from "../src/research/pdf/testPdfs";
 
 const crossrefWork = {
   status: "ok",
@@ -797,7 +798,7 @@ test("Notes tab: exactly one rendered line between two notes, no two lines withi
 });
 
 test("Upload PDF stores a standalone PDF with no source, opens beside, survives reload, and removes", async ({ page }) => {
-  const pdfBytes = Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n", "ascii");
+  const pdfBytes = Buffer.from(await textPdf([["Loose paper page one"]]));
   await page.goto("/");
   await create(page, "Loose PDF");
   await openResearch(page);
@@ -830,10 +831,9 @@ test("Upload PDF stores a standalone PDF with no source, opens beside, survives 
   await expect(page.locator(".source-item")).toHaveCount(1);
   await expect(page.getByLabel("Title", { exact: true })).toBeVisible();
   await page.locator(".pdf-item").getByRole("button", { name: "Open beside" }).click();
-  const frame = page.locator('iframe[title="PDF: Loose Paper.pdf"]');
-  await expect(frame).toBeVisible();
-  const blobUrl = await frame.getAttribute("src");
-  expect(await page.evaluate(async (u) => (await (await fetch(u!)).arrayBuffer()).byteLength, blobUrl)).toBe(pdfBytes.length);
+  // PV-4: the pane is the viewer, a scroll region named for the PDF, not the browser's PDF frame.
+  await expect(page.locator('[role="region"][aria-label="PDF: Loose Paper.pdf"]')).toBeVisible();
+  await expect(page.locator("iframe")).toHaveCount(0);
   await page.reload();
   await page.getByRole("button", { name: /Loose PDF/ }).first().click().catch(() => {});
   await openResearch(page);
