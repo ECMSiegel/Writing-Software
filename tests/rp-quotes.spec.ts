@@ -144,7 +144,7 @@ test.describe("block quotes across a page break", () => {
     const to = (await textStart(page, around.below)) + 3;
     await setPageView(page, false);
     expect(await docJson(page)).toEqual(original);
-    expect(await spacerCount(page)).toBe(0);
+    await expect.poll(() => spacerCount(page)).toBe(0);
     const typing = async () => {
       await selectRange(page, from);
       await page.keyboard.type("x");

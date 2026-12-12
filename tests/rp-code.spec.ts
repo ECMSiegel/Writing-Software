@@ -124,7 +124,7 @@ test.describe("code blocks across a page break", () => {
     const mid = first + text.indexOf("line 20 ") + 3;
     await setPageView(page, false);
     expect(await docJson(page)).toEqual(original);
-    expect(await spacerCount(page)).toBe(0);
+    await expect.poll(() => spacerCount(page)).toBe(0);
     await setPageView(page, true);
     await settle(page);
     await selectRange(page, first, last);

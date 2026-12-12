@@ -29,6 +29,9 @@ for (const reduced of [true, false]) {
         const menu = await openMore(page);
         await menu.getByRole("button", { name: "Align", exact: true }).click();
         await page.getByRole("menu", { name: "Align" }).getByRole("menuitemradio", { name, exact: true }).click();
+        // CI-3s6: the row's action gives the editor focus one frame later (Tiptap's focus()); wait for it, or it can land
+        // after More is open again and take the second Escape below away from More.
+        await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeFocused();
       };
       const check = async (name: string) => {
         const menu = await openMore(page);
@@ -36,6 +39,7 @@ for (const reduced of [true, false]) {
         await expect(page.getByRole("menu", { name: "Align" }).getByRole("menuitemradio", { name, exact: true })).toHaveAttribute("aria-checked", "true");
         await page.keyboard.press("Escape");
         await page.keyboard.press("Escape");
+        await expect(page.getByRole("button", { name: "More formatting", exact: true })).toHaveAttribute("aria-expanded", "false");
       };
       await pick("Align center");
       await check("Align center");
@@ -51,13 +55,23 @@ for (const reduced of [true, false]) {
       await menu.getByRole("button", { name: "Align", exact: true }).focus();
       await page.keyboard.press("Enter");
       const align = page.getByRole("menu", { name: "Align" });
-      await align.getByRole("menuitemradio", { name: "Align right", exact: true }).focus();
+      const row = (name: string) => align.getByRole("menuitemradio", { name, exact: true });
+      // The Align menu moves focus to its checked row on the next frame; a key sent before that lands elsewhere. Wait for
+      // that focus, then move to the row as a keyboard user does.
+      await expect(row("Align left")).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      await expect(row("Align right")).toBeFocused();
       await page.keyboard.press("Enter");
+      // CI-3s6: the row's action gives the editor focus one frame later (Tiptap's focus()); wait for it, or it can land
+      // after More is open again and take the second Escape below away from More.
+      await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeFocused();
       menu = await openMore(page);
       await menu.getByRole("button", { name: "Align", exact: true }).click();
       await expect(page.getByRole("menu", { name: "Align" }).getByRole("menuitemradio", { name: "Align right", exact: true })).toHaveAttribute("aria-checked", "true");
       await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
+      await expect(page.getByRole("button", { name: "More formatting", exact: true })).toHaveAttribute("aria-expanded", "false");
       menu = await openMore(page);
       await menu.getByRole("button", { name: "Page view", exact: true }).focus();
       await page.keyboard.press("Enter");

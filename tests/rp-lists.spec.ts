@@ -156,7 +156,7 @@ test.describe("lists across a page break", () => {
     // (a) the document in page view equals the document in continuous view.
     await setPageView(page, false);
     expect(await docJson(page)).toEqual(original);
-    expect(await spacerCount(page)).toBe(0);
+    await expect.poll(() => spacerCount(page)).toBe(0);
 
     // (b) one typing script leaves the saved entry equal with page view off and on.
     const typingScript = async () => {
@@ -498,7 +498,7 @@ async function sameDoc(page: Page, selector: string) {
   expect(to).toBeGreaterThan(from);
   await setPageView(page, false);
   expect(await docJson(page)).toEqual(original);
-  expect(await spacerCount(page)).toBe(0);
+  await expect.poll(() => spacerCount(page)).toBe(0);
   const typingScript = async () => {
     await selectRange(page, from);
     await page.keyboard.type("x");

@@ -56,7 +56,7 @@ test("a plain paragraph split changes nothing in the document (SAME-DOC a to e)"
   // (a) the document in page view equals the document in continuous view.
   await setPageView(page, false);
   expect(await docJson(page)).toEqual(original);
-  expect(await spacerCount(page)).toBe(0);
+  await expect.poll(() => spacerCount(page)).toBe(0);
 
   // (b) one typing script leaves the saved entry equal with page view off and on. The entry is
   // read while "x" is typed (a real change, so a save always happens), then Backspace removes it.

@@ -16,20 +16,25 @@ const state = (loc: Locator) =>
     mask: getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage || "none",
   }));
 
+/** Both fade marks from one read. The app sets them on the animation frame after a scroll or a change
+ *  of content (scrollFade.ts), so they are polled, never read once (CI-3a). */
+const marks = async (loc: Locator) => {
+  const { top, bottom } = await state(loc);
+  return { top, bottom };
+};
+
 /** The bar is hidden, the fade marks follow the scroll position, and the wheel still scrolls. */
 async function expectQuiet(page: Page, loc: Locator, label: string) {
   const first = await state(loc);
   expect(first.overflows, `${label} has more content than fits`).toBe(true);
   expect(first.bar, `${label} scrollbar-width`).toBe("none");
-  expect(first.top, `${label} data-scroll-top at the top`).toBe(false);
-  expect(first.bottom, `${label} data-scroll-bottom at the top`).toBe(true);
+  await expect.poll(() => marks(loc), `${label} data-scroll-top / data-scroll-bottom at the top`).toEqual({ top: false, bottom: true });
   await loc.hover();
   await page.mouse.wheel(0, 6000);
   await expect.poll(async () => (await state(loc)).scrollTop, `${label} wheel scrolls`).toBeGreaterThan(0);
   // A long surface may need more than one wheel turn: go to the very end for the end marks.
   await loc.evaluate((el) => { el.scrollTop = el.scrollHeight; });
-  await expect.poll(async () => (await state(loc)).bottom, `${label} data-scroll-bottom at the end`).toBe(false);
-  expect((await state(loc)).top, `${label} data-scroll-top at the end`).toBe(true);
+  await expect.poll(() => marks(loc), `${label} data-scroll-top / data-scroll-bottom at the end`).toEqual({ top: true, bottom: false });
 }
 
 /** A framed surface (dialog, popover, menu): the bar is hidden and there is no fade at all, because

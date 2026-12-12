@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { editorCaughtUp } from "./editor-sync";
 
 // FP3D: resting on a footnote number shows its note as bare text in the right page margin; never over text.
 
@@ -43,11 +44,14 @@ const revision = (page: Page) =>
 test("resting on a number shows the note in the right margin, level with it and clear of the text", async ({ page }, testInfo) => {
   const { editor, marker } = await setUp(page, "Peek note words");
   await editor.click();
+  // CI-3b: let the editor's post-focus timer pass before setting the selection (it would put the click's caret back),
+  // then wait until the editor has read it (GitHub run 48915936716).
+  await editorCaughtUp(editor);
   await editor.evaluate((el) => {
     const text = el.querySelector("p")!.firstChild!;
     getSelection()!.setBaseAndExtent(text, 0, text, 3);
   });
-  await page.waitForTimeout(100);
+  await editorCaughtUp(editor);
   const caret = await focusAndSelection(page);
   expect(caret).toMatchObject({ editorFocused: true, selected: "Evi", anchorOffset: 0, focusOffset: 3 });
   const before = await revision(page);

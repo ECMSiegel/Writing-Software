@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { editorCaughtUp } from "./editor-sync";
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor" });
 const rows = (page: Page) =>
@@ -31,15 +32,14 @@ async function stored(page: Page) {
   });
 }
 
-// The editor reads its caret from the page after a selectionchange; two frames let ArrowLeft land
-// before the palette takes focus (a person is never that fast, a scripted key press is).
-const settle = (page: Page) =>
-  page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
-
 async function splitAtMiddle(page: Page) {
   await editor(page).fill("Alpha beta");
+  // The editor reads its caret from the page after a selectionchange; the palette takes focus, so open it only once
+  // the editor has read the arrows' caret (a person is never that fast, a scripted key press is). CI-3s1.
+  await editorCaughtUp(editor(page));
   for (let i = 0; i < 4; i++) await editor(page).press("ArrowLeft");
-  await settle(page);
+  await editorCaughtUp(editor(page));
+  expect(await editor(page).evaluate((el: any) => el.editor.state.selection.head)).toBe(7); // "Alpha |beta"
   await runPaletteAction(page, "Split section at cursor");
   await expect(rows(page)).toHaveText(["Opening", "New section"]);
   await expect(editor(page)).toHaveText("beta");

@@ -64,6 +64,9 @@ test("keyboard choice still closes the list and returns focus to the trigger", a
   await newProject(page, "T10 keys");
   await page.locator(".export-menu-button").click();
   const typeface = page.getByRole("menu", { name: "Export" }).getByRole("button", { name: "Line spacing", exact: true });
+  // The popover moves focus to its first row on the next frame; wait for it, or it lands after ours and the keys
+  // below drive the export rows.
+  await expect(page.getByRole("menu", { name: "Export" }).getByRole("menuitem").first()).toBeFocused();
   await typeface.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("option").first()).toBeVisible();

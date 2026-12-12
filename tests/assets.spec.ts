@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { editorCaughtUp } from "./editor-sync";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -175,7 +176,12 @@ test("table manipulation controls insert and delete rows, columns, toggle header
   await expect(table).toBeVisible();
 
   // Focus inside a cell to activate table controls
+  // CI-3s2: the editor reads a click's caret on the selectionchange that follows; give it focus first (its post-focus
+  // timer would put the old caret back), then wait until it has read the click before acting.
+  await editor.focus();
+  await editorCaughtUp(editor);
   await table.locator("td").first().click();
+  await editorCaughtUp(editor);
 
   // The project title contains "Table controls" as a substring, so the
   // trigger must be matched exactly. The panel stays open after each
@@ -270,7 +276,12 @@ test("table persists across reload in preview storage and remains editable", asy
   ).toHaveText("Alpha");
 
   // Edit after reload
+  // CI-3s2: the editor reads a click's caret on the selectionchange that follows; give it focus first (its post-focus
+  // timer would put the old caret back), then wait until it has read the click before acting.
+  await reloadedEditor.focus();
+  await editorCaughtUp(reloadedEditor);
   await reloadedTable.locator("tr").nth(1).locator("td").nth(0).click();
+  await editorCaughtUp(reloadedEditor);
   await reloadedEditor.pressSequentially(" Plus");
   await expect(
     reloadedTable.locator("tr").nth(1).locator("td").nth(0),

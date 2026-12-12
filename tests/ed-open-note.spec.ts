@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { editorCaughtUp } from "./editor-sync";
 
 // ED-16: "Open note at caret" opens the note of the footnote number next to the caret.
 
@@ -35,6 +36,9 @@ test("the palette's Open note at caret opens the note of the number next to the 
 
 test("away from a footnote number the action is not offered", async ({ page }) => {
   const editor = await setUp(page);
+  // Focus first and let ProseMirror's post-focus timer pass: it would put the old caret back over the new one (CI-3s1).
+  await editor.focus();
+  await editorCaughtUp(editor);
   await editor.click();
   await page.keyboard.press("Meta+ArrowUp");
   // ED-16b: the browser moves the caret at once, but the editor reads it only on the next

@@ -89,6 +89,8 @@ test("Escape and a click outside close it", async ({ page }) => {
   await createProject(page, "Export close");
   await exportButton(page).click();
   await expect(popover(page)).toBeVisible();
+  // The popover moves focus to its first row on the next frame; until then a key goes to the Export button, outside it.
+  await expect(popover(page).getByRole("menuitem").first()).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(popover(page)).toHaveCount(0);
   await exportButton(page).click();

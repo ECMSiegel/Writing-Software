@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { closeSettings } from "./helpers/settings";
+import { editorCaughtUp } from "./editor-sync";
 
 async function createProject(page: Page, title: string) {
   await page.goto("/");
@@ -171,11 +172,17 @@ test("a modal closes the palette, and the palette will not open over a modal", a
 });
 
 async function caretMidText(page: Page) {
+  // Focus first, and open the palette only once the editor has read the arrows' caret (CI-3s1): the palette takes
+  // focus, and the editor no longer reads the page's selection.
+  await editor(page).focus();
+  await editorCaughtUp(editor(page));
   await editor(page).click();
   await page.keyboard.type("hello world");
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
+  await editorCaughtUp(editor(page));
+  expect(await editor(page).evaluate((el: any) => el.editor.state.selection.head)).toBe(9); // "hello wo|rld"
   await page.keyboard.press("Meta+Shift+p");
   await expect(palette(page)).toBeVisible();
 }

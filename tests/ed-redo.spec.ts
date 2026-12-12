@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { editorCaughtUp } from "./editor-sync";
 
 // ED-9: Shift+Cmd+Z and the toolbar Redo redo a project change, and Cmd+Z works from a sidebar row.
 async function createProject(page: Page) {
@@ -260,8 +261,12 @@ test.describe("ED-10 redo for every kind of project change", () => {
     await undoKey(page);
     await expect(titles(page)).toHaveText(["Opening", "Bee", "Cee"]);
     await rowButton(page, "Opening").click();
+    // Focus, click, and type only once the editor has read the click's caret (CI-3s1); End is a scroll on a Mac.
+    await editor.focus();
+    await editorCaughtUp(editor);
     await editor.click();
     await page.keyboard.press("End");
+    await editorCaughtUp(editor);
     await page.keyboard.type("x");
     await expect(editor).toContainText("Opening words.x");
     await expect(page.locator('button.toolbar-icon[aria-label="Redo"]')).toBeDisabled();

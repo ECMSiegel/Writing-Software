@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { openProjectWithEntry } from "./layout-helpers";
 import { closeSettings } from "./helpers/settings";
+import { editorCaughtUp } from "./editor-sync";
 
 test.use({ viewport: { width: 1440, height: 900 } });
 const SHOTS = process.env.MY_SHOTS ? "my12-shots" : "";
@@ -33,7 +34,14 @@ test("toolbar settings reorder and hide groups, and a hidden group stays in the 
   await page.locator(".sidebar .entry-main").first().click();
 
   // A hidden group's action remains available through the command palette.
+  // CI-3b: selectText gives focus and selects at once; the editor's post-focus timer would put its old caret back, and
+  // the palette takes focus before the editor has read the selection (GitHub run 48915936716). Focus first, let the
+  // timer pass, select, and wait until the editor has read it.
+  await editor.focus();
+  await editorCaughtUp(editor);
   await editor.selectText("opening paragraph");
+  await editorCaughtUp(editor);
+  expect(await editor.evaluate((el: any) => el.editor.state.doc.textBetween(el.editor.state.selection.from, el.editor.state.selection.to))).toContain("opening paragraph");
   await page.keyboard.press("Meta+Shift+p");
   const palette = page.getByRole("dialog", { name: "Command palette" });
   await palette.getByRole("combobox", { name: "Search commands" }).fill("Bold");

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { editorCaughtUp } from "./editor-sync";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -308,7 +309,12 @@ test("a real paste the table library cannot do changes nothing, saves, and reloa
   await expect(editor.locator("th[rowspan='49']")).toHaveCount(1);
   await expect(page.locator(".save-status")).toHaveText("Saved");
   const before = await tableTexts(page);
+  // CI-3s2: the editor reads a click's caret on the selectionchange that follows; give it focus first (its post-focus
+  // timer would put the old caret back), then wait until it has read the click before acting.
+  await editor.focus();
+  await editorCaughtUp(editor);
   await editor.locator("table").nth(1).locator("th").first().click();
+  await editorCaughtUp(editor);
   await realPaste(page, "<table><tr><td>pa</td><td>pb</td></tr><tr><td>pc</td><td>pd</td></tr></table>", "pa\tpb\npc\tpd");
   await page.waitForTimeout(1000);
   expect.soft(errors).toEqual([]);

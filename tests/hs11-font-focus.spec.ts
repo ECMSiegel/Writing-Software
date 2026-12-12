@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { editorCaughtUp } from "./editor-sync";
 
 // HS11: choosing from a toolbar dropdown must hand the keyboard back to the editor at once.
 // Tiptap's focus() waits one frame, and until then keys landed on the dropdown button and were lost
@@ -80,8 +81,14 @@ test("pointer click on Undo focuses the editor immediately and undoes the typing
 
 test("pointer click on font size + changes the selection's size and keeps the selection", async ({ page }) => {
   const editor = await openBlankEditor(page);
+  // CI-3s6: the click's focus starts ProseMirror's 20 ms post-focus timer; let it pass before the keys select.
+  await editorCaughtUp(editor);
   await page.keyboard.type("Alpha Beta");
   for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowLeft");
+  // CI-3b: the editor reads the keys' selection on the selectionchange that follows; the click below takes focus
+  // from it first, so without this the size went to its old caret (GitHub run 48928099752).
+  await editorCaughtUp(editor);
+  expect(await editor.evaluate((el: any) => el.editor.state.doc.textBetween(el.editor.state.selection.from, el.editor.state.selection.to))).toBe("Beta");
   const before = parseFloat(await sizeBox(page).inputValue());
   expect(await pointerClick(page, "Increase font size")).toBe("Writing editor");
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("Beta");

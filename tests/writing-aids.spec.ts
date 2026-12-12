@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
 import { closeSettings } from "./helpers/settings";
+import { editorCaughtUp } from "./editor-sync";
 
 async function create(page: any, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
@@ -34,16 +35,10 @@ test("focus mode dims other paragraphs and the shortcut toggles it", async ({ pa
   await editor.press("ArrowUp");
   await editor.press("Home");
   // Wait until the editor's own selection is in the first paragraph, so the
-  // focus-mode decoration is computed from the settled caret, not a stale one.
-  await expect
-    .poll(() =>
-      editor.evaluate((el) => {
-        const node = el.ownerDocument.getSelection()?.anchorNode;
-        const p = node && (node.nodeType === 3 ? node.parentElement : (node as Element))?.closest("p");
-        return p ? Array.from(el.querySelectorAll("p")).indexOf(p) : -1;
-      }),
-    )
-    .toBe(0);
+  // focus-mode decoration is computed from the settled caret, not a stale one (CI-3s1: the editor's, not the page's;
+  // the Focus mode click takes focus, and the editor no longer reads the page's selection).
+  await editorCaughtUp(editor);
+  expect(await editor.evaluate((el: any) => el.editor.state.selection.$head.index(0))).toBe(0);
   await showAids(page);
   await page.getByRole("button", { name: "Focus mode", exact: true }).click();
   await expect(editor.locator("p").nth(1)).toHaveClass(/focus-dim/);

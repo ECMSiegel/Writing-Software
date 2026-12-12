@@ -79,8 +79,20 @@ describe("EndNote XML import", () => {
     it("flood of '<' inside a title", async () => {
       await expectLinear(parse, (size) => "<xml><record><title>" + repeatTo("<", size) + "</title></record></xml>", options);
     });
+    // The 1 MB base with a 4x span (limit 8) was too tight for this case: the "< " flood measures about twice linear, because
+    // clean()'s /\s+/g replace makes two million matches at 4 MB and the allocation costs more per match than at 256 KB.
+    // That is not a slow algorithm, so the span is wider and the limit sits between what linear measures here (up to about 47x
+    // at 16x) and quadratic (256x). The base is 256 KB and the big input 4 MB, under the 5 MB cap.
+    // Each run also checks the parser really read the whole title, so a refused or truncated input cannot pass as fast.
+    const FLOOD_SPAN = { n: 256 * 1024, factor: 16, maxRatio: 100 };
+    const parseWhole = (text: string) => {
+      const result = parseEndnoteXml(text, []);
+      const title = result.sources[0]?.title ?? "";
+      // The wrapper around the title is 43 characters; the title is trimmed of its last space.
+      if (result.sources.length !== 1 || title.length < text.length - 44) throw new Error(`the parser kept ${title.length} of ${text.length} characters`);
+    };
     it("flood of '< ' inside a title", async () => {
-      await expectLinear(parse, (size) => "<xml><record><title>" + repeatTo("< ", size) + "</title></record></xml>", options);
+      await expectLinear(parseWhole, (size) => "<xml><record><title>" + repeatTo("< ", size) + "</title></record></xml>", FLOOD_SPAN);
     });
     it("keeps entities and DTDs unexpanded", () => {
       const xml = `<?xml version="1.0"?><!DOCTYPE x [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><xml><records><record><titles><title>&xxe; &amp; T</title></titles></record></records></xml>`;

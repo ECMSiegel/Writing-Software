@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { create, dense, seedBlocks, setPageView } from "./pages-helpers";
+import { editorCaughtUp } from "./editor-sync";
 
 // ED-11: Cmd+Home and Cmd+End move to the start and the end of the document.
 async function openLongDocument(page: import("@playwright/test").Page) {
@@ -7,7 +8,10 @@ async function openLongDocument(page: import("@playwright/test").Page) {
   await seedBlocks(page, dense(60));
   await setPageView(page, false);
   const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
-  // The caret goes in the middle paragraph.
+  // Focus first and let ProseMirror's post-focus timer pass, so it cannot put its old caret back over the click's
+  // (CI-3s1). The caret goes in the middle paragraph.
+  await editor.focus();
+  await editorCaughtUp(editor);
   await editor.locator(":scope > p").nth(30).click();
   await caretSettledIn(page, "P30");
   return editor;

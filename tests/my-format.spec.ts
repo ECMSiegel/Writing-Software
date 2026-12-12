@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { editorCaughtUp } from "./editor-sync";
 
 // MY24: alignment buttons, highlighter and text colour. A justified paragraph and a highlighted
 // word survive a reload; every swatch is readable on the page in both themes.
@@ -65,7 +66,11 @@ for (const scheme of ["light", "dark"] as const) {
   test(`justify and highlight a word, reload, both persist (${scheme})`, async ({ page }) => {
     const editor = await start(page, scheme);
     await editor.click();
+    // CI-3s2: the editor reads the word's selection on the selectionchange that follows; the toolbar click below would
+    // act on the old caret before then. The editor has focus (fill, click): let its post-focus timer pass, select, wait.
+    await editorCaughtUp(editor);
     await selectWord(page, "quick");
+    await editorCaughtUp(editor);
     await page.getByRole("button", { name: "Text colour and highlight" }).click();
     await page.getByRole("button", { name: "Highlight yellow" }).click();
     await page.getByRole("button", { name: "Text colour red" }).click();
@@ -95,7 +100,11 @@ for (const scheme of ["light", "dark"] as const) {
   test(`each swatch reads on the ${scheme} page`, async ({ page }) => {
     const editor = await start(page, scheme);
     await editor.click();
+    // CI-3s2: the editor reads the word's selection on the selectionchange that follows; the toolbar click below would
+    // act on the old caret before then. The editor has focus (fill, click): let its post-focus timer pass, select, wait.
+    await editorCaughtUp(editor);
     await selectWord(page, "quick");
+    await editorCaughtUp(editor);
     const names = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"];
     const worst: string[] = [];
     await page.getByRole("button", { name: "Text colour and highlight" }).click();
@@ -138,6 +147,9 @@ test("the Align trigger's icon follows the caret from a centred paragraph to a l
   await editor.press("Enter");
   await editor.pressSequentially("second");
   await pickAlign(page, "Align center");
+  // CI-3s6: the Align row's action also focuses the editor on the next frame (Tiptap's focus()), which writes the
+  // editor's caret back on the page; a click before that frame lost its caret for good. A frame requested now runs after it.
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
   const icon = async () => (await alignTrigger(page)).locator("svg").getAttribute("class");
   expect(await icon()).toContain("lucide-align-center");
   await editor.locator("p").first().click();
@@ -226,7 +238,11 @@ for (const scheme of ["light", "dark"] as const) {
 test("Clear highlight removes the highlight and keeps the text colour", async ({ page }) => {
   const editor = await start(page, "light");
   await editor.click();
+  // CI-3s6: the toolbar acts on the editor's own selection, read only on the selectionchange that follows.
+  await editorCaughtUp(editor);
   await selectWord(page, "quick");
+  await editorCaughtUp(editor);
+  expect(await editor.evaluate((el: any) => el.editor.state.doc.textBetween(el.editor.state.selection.from, el.editor.state.selection.to))).toBe("quick");
   await page.getByRole("button", { name: "Text colour and highlight" }).click();
   await page.getByRole("button", { name: "Highlight yellow" }).click();
   await page.getByRole("button", { name: "Text colour red" }).click();

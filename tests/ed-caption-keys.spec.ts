@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { deflateSync } from "node:zlib";
+import { editorCaughtUp } from "./editor-sync";
 
 // ED-14: Enter on a selected picture moves the cursor into its caption box; Escape comes back with the picture still selected.
 
@@ -64,6 +65,9 @@ test("Enter on a selected picture focuses its caption; Escape returns with the p
   await alt.press("Enter");
   const figure = editor.locator("figure.doc-image");
   await expect(figure.locator("img")).toBeVisible();
+  // The insert gives the editor focus back on the next frame: wait for it, or that late focus can pull the cursor out of
+  // the caption box and the typing would replace the selected picture.
+  await editorCaughtUp(editor);
   const caption = figure.locator("input.doc-image-caption");
   const paragraphs = () => editor.locator(":scope > p").count();
 
@@ -89,7 +93,9 @@ test("Enter on a selected picture focuses its caption; Escape returns with the p
 
   // Enter in a text paragraph still makes a new paragraph.
   await editor.locator("p").first().click();
-  await page.keyboard.press("End");
+  // Enter must act on the click's caret, not on the picture still selected: wait until the editor has read the click.
+  await editorCaughtUp(editor);
+  expect(await editor.evaluate((el: any) => el.editor.state.selection.$head.parent.type.name)).toBe("paragraph");
   const textParagraphs = await paragraphs();
   await page.keyboard.press("Enter");
   expect(await paragraphs()).toBe(textParagraphs + 1);

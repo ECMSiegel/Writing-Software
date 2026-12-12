@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { existsSync } from "node:fs";
 import { closeSettings } from "./helpers/settings";
+import { editorCaughtUp } from "./editor-sync";
 
 const fontFiles = [
   "/System/Library/Fonts/Supplemental/Trebuchet MS.ttf",
@@ -183,7 +184,12 @@ test("interface and document font choices persist and added styles are shared", 
   await page.keyboard.press("Escape");
   await closeSettings(page);
   await page.locator(".group-title").filter({ hasText: /^Manuscript$/ }).click();
+  // CI-3s2: the editor reads a click's caret on the selectionchange that follows; give it focus first (its post-focus
+  // timer would put the old caret back), then wait until it has read the click before acting.
+  await editor.focus();
+  await editorCaughtUp(editor);
   await editor.click();
+  await editorCaughtUp(editor);
   await fontMenu.click();
   await expect(page.getByRole("option", { name: "Trebuchet MS" })).toHaveCount(0);
   await page.keyboard.press("Escape");

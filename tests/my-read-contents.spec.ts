@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { editorCaughtUp } from "./editor-sync";
 
 // MY45w: Read shows a Contents list exactly when the project's Table of contents setting is on.
 async function seed(page: Page, toc: boolean) {
@@ -30,7 +31,12 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 async function typeCaptionedImage(page: Page) {
   const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
   await editor.click();
-  await page.keyboard.press("Control+End");
+  await editorCaughtUp(editor);
+  // The picture goes in at the end, after "First words.": only there is the new picture selected. (Control+End moves
+  // nothing in a Mac browser; Cmd+Down is the Mac key for the end of the document.)
+  await page.keyboard.press("Meta+ArrowDown");
+  await editorCaughtUp(editor);
+  await expect.poll(() => editor.evaluate((el: any) => el.editor.state.selection.head === el.editor.state.doc.content.size - 1)).toBe(true);
   const button = page.getByRole("button", { name: "Insert image", exact: true });
   if (!(await button.count())) await page.getByRole("button", { name: "More formatting" }).click();
   const chooser = page.waitForEvent("filechooser");
@@ -42,6 +48,9 @@ async function typeCaptionedImage(page: Page) {
   await alt.press("Enter");
   const figure = editor.locator("figure.doc-image");
   await expect(figure.locator("img")).toBeVisible();
+  // The insert gives the editor focus back on the next frame: wait for it, or that late focus can pull the cursor out of
+  // the caption box and the typing would replace the selected picture.
+  await expect(editor).toBeFocused();
   // The new image is already selected, so its caption box is showing.
   const caption = figure.locator("input.doc-image-caption");
   await expect(caption).toBeVisible();

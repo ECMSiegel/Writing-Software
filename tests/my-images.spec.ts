@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { deflateSync } from "node:zlib";
 import { mkdirSync } from "node:fs";
 import { setZoom, settle } from "./pages-helpers";
+import { editorCaughtUp } from "./editor-sync";
 
 // MY29: a selected image shows corner handles that set its width (never wider than the text
 // column), and an optional caption sits under it and is edited in place.
@@ -218,7 +219,11 @@ test("Shift+Left and Shift+Right resize a selected picture by 10 percent of the 
   expect((await imageAttrs(page)).width).toBe(widthBefore);
 
   // With the cursor in text, Shift+Arrow still selects text.
+  // CI-3s2: until the editor has read the click's caret it still holds the picture, and Shift+Arrow resizes it.
+  await editor.focus();
+  await editorCaughtUp(editor);
   await editor.locator("p").first().click();
+  await editorCaughtUp(editor);
   await page.keyboard.press("End");
   await page.keyboard.press("Shift+ArrowLeft");
   expect(await page.evaluate(() => String(window.getSelection()))).toBe(".");
@@ -229,7 +234,10 @@ test("screenshots: selected image with handles and a caption, light and dark", a
   mkdirSync(SHOTS, { recursive: true });
   await page.goto("/");
   await create(page, "Image shots");
-  const { figure } = await insertImage(page);
+  const { editor, figure } = await insertImage(page);
+  // CI-3s6: inserting gives the editor focus a frame later (Tiptap's focus()); a click on the picture before that lost
+  // its selection, so the caption box never showed.
+  await editorCaughtUp(editor);
   await figure.locator("img").click();
   const caption = figure.locator("input.doc-image-caption");
   await caption.click();

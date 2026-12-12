@@ -399,7 +399,7 @@ test.describe("tables across a page break", () => {
     // (a) the document in page view equals the document in continuous view.
     await setPageView(page, false);
     expect(await docJson(page)).toEqual(original);
-    expect(await spacerCount(page)).toBe(0);
+    await expect.poll(() => spacerCount(page)).toBe(0);
 
     // (b) one typing script leaves the saved entry equal with page view off and on.
     const typingScript = async () => {
@@ -706,7 +706,7 @@ test.describe("tables with merged cells across a page break (card RP-10)", () =>
     const to = await cellTextEnd(page, 4, 0);
     await setPageView(page, false);
     expect(await docJson(page)).toEqual(original);
-    expect(await spacerCount(page)).toBe(0);
+    await expect.poll(() => spacerCount(page)).toBe(0);
     const typingScript = async () => {
       await selectRange(page, from);
       await page.keyboard.type("x");
@@ -1052,7 +1052,7 @@ test.describe("a table's header row repeats on the next page (RP-11)", () => {
     const original = await docJson(page);
     expect(await copyCount(page)).toBeGreaterThanOrEqual(1);
     await setPageView(page, false);
-    expect(await copyCount(page)).toBe(0);
+    await expect.poll(() => copyCount(page)).toBe(0);
     expect(await docJson(page)).toEqual(original);
     await setPageView(page, true);
     await settle(page);
