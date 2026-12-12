@@ -51,3 +51,18 @@ Run by the follow-up coordinator (board id agent-fd30, Opus 5.5 high) from 19:45
 | `scripts/verify-release.py` manifest | In a scratch clone of HEAD, a manifest made the way `release.yml` makes it passes `source_evidence(...)`; the "do not exactly match" failure in HANDOFF came from `scripts/package-source.py`'s manifest, whose own path check drops `src/designTokens.test.ts` (substring "token"; not fixed here). |
 
 Logs: `node_modules/.cache/personal-word-beta/v6/FU-logs/` (`tsc.log`, `quick.log`, `unit.log`, `rerun-unit.log`, `cargo-cold.log`, `cargo.log`, `e2e.log`, `rerun-e2e.log`). Against the final gate above: the same checks, +2 unit tests and +1 browser test (AP-24b), no new real failure.
+
+## Follow-up 2 (2026-12-11 late evening, after the first GitHub run on `570c181`)
+
+GitHub run 48915936716 (macos-15, Apple silicon): Rust 276 passed; browser parts 2-5 passed (4 tests only on a retry); two failures, both fixed in tests only (no product code changed; cards CI-2a, CI-2b in `PLAN-FU-follow-up.md`, notes `notes/CI-2a.md`, `notes/CI-2b.md`, both approved by an Opus reviewer).
+- `tests/ap-switch.spec.ts:199` (both styles): Backspace was pressed before the editor had read the click's caret (and Playwright's `End` on a Mac scrolls, it does not move the caret), so it acted on the old caret and removed nothing. The test now focuses the editor, clicks the line's end and waits until the editor's own caret is there before Backspace. Fail-first with the caret update held back 400 ms: old test 4/4 failed with the runner's message, new test 6/6 passed.
+- `src/research/pdfDetails.test.ts` scaling (9.0x vs limit 8x): the code is linear; process CPU time also counts garbage-collector and compiler threads. `src/test/expectLinear.ts` now times each run as the smaller of CPU and wall time and accepts a wider span; the two pdfDetails scaling tests run 120 KB to 1,920 KB (limit 64x, linear about 16x) and check the packet was read. Fail-first: a quadratic XMP scan fails at 109.7x (reviewer's own check: 192.8x).
+
+| Check (final tree, coordinator) | Result |
+|---|---|
+| TSC | PASS: exit 0 |
+| BUDGET, GUARDS, RATCHET, PINNED | PASS: 6 files, 50 passed; `git status --short src/export/__snapshots__` empty (snapshot unchanged) |
+| The five users of `expectLinear` (`expectLinear`, `pdfDetails`, `xmlScan`, `endnoteImport`, `pageCopy`), `CI=1`, five times | PASS: 55 passed each time (5/5) |
+| `tests/ap-switch.spec.ts`, whole file, `CI=1`, 1 worker, no retries, `--repeat-each 10` (slot 2) | PASS: 60 passed (6.6 min) |
+
+Only tests changed, so the full unit and browser suites were not re-run. Logs: `node_modules/.cache/personal-word-beta/v6/CI2-logs/` (`tsc.log`, `unit-final.log`, `e2e-final.log`, the run's logs). CLAIMED until the next GitHub run.

@@ -209,9 +209,26 @@ for (const style of ["Chicago", "APA 7"] as const) {
     const recordsBefore = await records();
 
     // The first paragraph ends with the mark of fn-c1 (under APA the switch put the full stop after it).
-    await editor.locator("p").first().click();
-    await page.keyboard.press("End");
-    if (style === "APA 7") await page.keyboard.press("ArrowLeft");
+    // CI-2a: a click to the right of the short first line puts the caret at its end. (Playwright's End on a Mac is
+    // the scroll command, not end of line, so it never placed the caret.) The editor reads a click's or an arrow
+    // key's caret only on the selectionchange that follows, and Backspace acts on the editor's own caret: pressed
+    // before that, it found the caret at the start of the text and did nothing (GitHub run 48915936716). So wait
+    // until the editor itself has the caret where the key should act. The editor takes focus first: on focus
+    // ProseMirror sets a 20 ms timer that puts its own caret back on the page when the page's differs, which
+    // would undo a click whose caret it has not read yet (as RP-17b); the 20 ms timer set after it runs after it.
+    const head = () => editor.evaluate((el: any) => el.editor.state.selection.head as number);
+    const lineEnd = await editor.evaluate((el: any) => el.editor.state.doc.firstChild.nodeSize - 1);
+    await editor.focus();
+    await expect.poll(() => editor.evaluate((el: any) => el.editor.view.hasFocus() as boolean)).toBe(true);
+    await editor.evaluate(() => new Promise((done) => setTimeout(done, 20)));
+    const first = editor.locator("p").first();
+    const box = (await first.boundingBox())!;
+    await first.click({ position: { x: box.width - 4, y: box.height / 2 } });
+    await expect.poll(head).toBe(lineEnd);
+    if (style === "APA 7") {
+      await page.keyboard.press("ArrowLeft");
+      await expect.poll(head).toBe(lineEnd - 1);
+    }
     await page.keyboard.press("Backspace");
     await expect(marks).toHaveCount(5);
     await expect(editor.locator('[data-footnote-id="fn-c1"]')).toHaveCount(0);

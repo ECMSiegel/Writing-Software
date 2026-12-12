@@ -12,6 +12,10 @@ async function pdfWithXmpPacket(text: string): Promise<Uint8Array> {
   return pdf.save();
 }
 
+// A wide span keeps the scaling tests clear of timing noise: linear is about 16x, quadratic about 256x, and the limit is 64x.
+// The big packet (1,920 KB) stays under the 2 MB metadata limit, and every timed run checks that the packet was really read.
+const XMP_SPAN = { n: 120 * 1024, factor: 16 };
+
 vi.setConfig({ testTimeout: 120_000 }); // expectLinear runs eight timed passes; the 30 s backstop is the hang guard
 describe("PDF details", () => {
   it("reads info fields and matches a DOI in metadata text", async () => {
@@ -97,8 +101,9 @@ describe("PDF details in a worker", () => {
 
   it("scales linearly on a hostile XMP packet of '<dc:title '", async () => {
     await expectLinear(
-      (saved: Uint8Array) => pdfDetails(saved),
-      (size) => pdfWithXmpPacket(repeatTo("<dc:title ", size)),
+      async (saved: Uint8Array) => expect(await pdfDetails(saved)).toEqual({ doi: "10.1234/read" }),
+      (size) => pdfWithXmpPacket(repeatTo("<dc:title ", size) + " 10.1234/read"),
+      XMP_SPAN,
     );
   });
 
@@ -121,8 +126,9 @@ describe("PDF details in a worker", () => {
 
   it("scales linearly on an XMP packet of the same field repeated", async () => {
     await expectLinear(
-      (saved: Uint8Array) => pdfDetails(saved),
+      async (saved: Uint8Array) => expect(await pdfDetails(saved)).toEqual({ title: "x" }),
       (size) => pdfWithXmpPacket(repeatTo("<dc:title>x</dc:title>", size)),
+      XMP_SPAN,
     );
   });
 });

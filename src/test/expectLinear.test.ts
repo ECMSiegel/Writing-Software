@@ -31,6 +31,11 @@ describe("expectLinear", () => {
     await expect(expectLinear(quadratic, fill, { n: 2048 })).rejects.toThrow(/grows/i);
   });
 
+  it("with a wider span, passes a linear function and fails a quadratic one at the span's own limit", async () => {
+    await expectLinear(linear, fill, { n: 64 * 1024, factor: 16 });
+    await expect(expectLinear(quadratic, fill, { n: 2048, factor: 8 })).rejects.toThrow(/grows .* when input grows 8x .*limit 22\.6/i);
+  });
+
   it("supports an async function", async () => {
     await expectLinear(async (text: string) => linear(text), fill);
   });
