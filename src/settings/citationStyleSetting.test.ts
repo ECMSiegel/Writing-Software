@@ -127,6 +127,8 @@ describe("switching the citation style through the setting", () => {
     const app = {
       current: start,
       log: [] as string[],
+      notices: [] as string[],
+      notify: (text: string) => void app.notices.push(text),
       undo: [] as unknown[],
       rebind: true,
       mutate: ((change, _edit, undo) => {
@@ -135,14 +137,14 @@ describe("switching the citation style through the setting", () => {
         app.current = { ...next, revision: p.revision + 1 };
         if (undo?.undo) app.undo.push(undo);
         app.log.push(`mutate ${citationStyleOf(app.current.research)}`);
-        if (app.rebind) bindProject(app.current, app.mutate, app.snapshot);
+        if (app.rebind) bindProject(app.current, app.mutate, app.snapshot, app.notify);
       }) as ProjectMutate,
       snapshot: async (name: string) => {
         app.log.push(`snapshot ${name}`);
         await snapshot(name);
       },
     };
-    bindProject(start, app.mutate, app.snapshot);
+    bindProject(start, app.mutate, app.snapshot, app.notify);
     return app;
   }
   const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
@@ -233,6 +235,43 @@ describe("switching the citation style through the setting", () => {
     await settle();
     expect(app.log).toEqual(["snapshot Before switching citation style"]);
     expect(app.current).toBe(start);
+  });
+
+  it("a snapshot that fails: the notice is called once, with the plain text", async () => {
+    const app = fakeApp(movable(), async () => {
+      throw new Error("disk full");
+    });
+    writeSetting(citationStyleSetting, "apa");
+    await settle();
+    expect(app.notices).toEqual(["Could not save a snapshot -- the citation style was not changed."]);
+  });
+
+  it("no notice on the other returns: same style, nothing to move, another project opened, no snapshot route, a good snapshot", async () => {
+    const same = fakeApp(movable());
+    writeSetting(citationStyleSetting, "chicago");
+    await settle();
+    expect(same.notices).toEqual([]);
+    const plain = fakeApp(withSources());
+    writeSetting(citationStyleSetting, "apa");
+    await settle();
+    expect(plain.notices).toEqual([]);
+    const moved = fakeApp(movable());
+    writeSetting(citationStyleSetting, "chicago");
+    writeSetting(citationStyleSetting, "apa");
+    await settle();
+    expect(moved.notices).toEqual([]);
+    const other = fakeApp(movable(), async () => {
+      bindProject({ ...withSources(), id: "other" }, other.mutate, other.snapshot, other.notify);
+    });
+    writeSetting(citationStyleSetting, "apa");
+    await settle();
+    expect(other.notices).toEqual([]);
+    const notes: string[] = [];
+    const app = fakeApp(movable());
+    bindProject(app.current, app.mutate, null, (t) => void notes.push(t));
+    writeSetting(citationStyleSetting, "apa");
+    await settle();
+    expect(notes).toEqual([]);
   });
 
   it("two quick choices end on the last one: APA then Chicago gives back the text", async () => {

@@ -6,6 +6,8 @@ Note (2026-12-07): the product was renamed Writing Software in 0.5.0. Records be
 
 Everything in 0.6.0 is CLAIMED: it has Chromium, unit and cargo evidence, and nothing in it has been run or seen in the Mac app by the owner. The Mac-only checks (the PDF viewer in the app's web view, Typst export and its sample in Preview, the print dialog, page view at several zooms with a split list, quote and table, and Word files opened in Microsoft Word) are on the hand-test sheet. The first build after adding the Typst crates takes about an hour on this Mac when other work is running.
 
+On GitHub (`.github/workflows/ci.yml`) the browser suite runs in five parts (`--shard=N/5`, one worker each) beside one unit job and one Rust job (which installs poppler for the Typst tests); under `CI` a failing browser test is retried twice and reported as flaky if it then passes. Locally nothing is retried. None of this has run on GitHub yet.
+
 ## Final polish, waves 0-4 (2026-12-05 to 2026-12-07, CLAIMED)
 
 Writing Software 0.5.0, renamed from Personal Word. The final gate passed on the Wave 4 tree:

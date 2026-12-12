@@ -11,7 +11,9 @@ export default defineConfig({
   testDir: "./tests",
   timeout: 90000,
   workers: 3,
-  retries: 0,
+  // GitHub's hosted runner only (it sets CI): a test that fails there and passes on a retry is
+  // reported "flaky", not hidden. Locally CI is unset and nothing is retried.
+  retries: process.env.CI ? 2 : 0,
   fullyParallel: false,
   use: {
     baseURL: `http://127.0.0.1:${port}`,

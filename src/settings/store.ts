@@ -70,6 +70,8 @@ export type OpenProject = {
   project: Project | null;
   mutate: ProjectMutate | null;
   snapshot: ((name: string) => Promise<void>) | null;
+  /** App's notice line, for a setting that has to say something (AP-24b: the snapshot before a citation switch failed). Optional. */
+  notify?: ((text: string) => void) | null;
 };
 let binding: OpenProject = { project: null, mutate: null, snapshot: null };
 /** Project settings whose write is more than `project.set` (AP-24: the citation style switch moves citations). */
@@ -94,9 +96,10 @@ export function bindProject(
   project: Project | null,
   mutate: ProjectMutate | null,
   snapshot: OpenProject["snapshot"] = null,
+  say: OpenProject["notify"] = null,
 ): void {
   const changed = binding.project !== project;
-  binding = { project, mutate, snapshot };
+  binding = { project, mutate, snapshot, notify: say };
   if (changed) notify();
 }
 

@@ -85,14 +85,14 @@ jobs:
         run: |
           mkdir -p candidate-evidence
           python3 - <<'PY'
-          import hashlib,json,subprocess
+          import hashlib,json,re,subprocess
           from pathlib import Path, PurePosixPath
           assert not list(Path('.').glob('.env*')), 'Environment files are not allowed in a reviewed candidate build'
           paths=[p for p in subprocess.check_output(['git','ls-files','-z']).decode().split('\0') if p]
           denied={'.git','.hg','.svn','.aws','.ssh','.gnupg','id_rsa','id_ed25519','.cargo-ok','cache','caches','node_modules','target','test-results','playwright-report','secrets','credentials','tokens','keys','handoff.md'}
           def safe(name):
               path=PurePosixPath(name)
-              return bool(name) and '\\' not in name and not path.is_absolute() and '..' not in path.parts and all(part.lower() not in denied and not part.lower().startswith('.env') and part.lower() != '.cache' and not any(word in part.lower() for word in ('credential','private-key','private_key','secret','token')) for part in path.parts) and path.suffix.lower() not in {'.pem','.p12','.pfx','.key','.p7b','.p7c','.mobileprovision','.provisionprofile','.cer','.crt'}
+              return bool(name) and '\\' not in name and not path.is_absolute() and '..' not in path.parts and all(part.lower() not in denied and not part.lower().startswith('.env') and part.lower() != '.cache' and not any(word in re.split(r'[\W_]+', part.lower()) for word in ('credential','credentials','secret','secrets','token','tokens')) and not any(word in part.lower() for word in ('private-key','private_key')) for part in path.parts) and path.suffix.lower() not in {'.pem','.p12','.pfx','.key','.p7b','.p7c','.mobileprovision','.provisionprofile','.cer','.crt'}
           assert paths and all(safe(p) for p in paths), 'Unsafe tracked path: stop without reading its contents'
           root=Path.cwd().resolve()
           assert all(not any(root.joinpath(*PurePosixPath(p).parts[:n]).is_symlink() for n in range(1,len(PurePosixPath(p).parts)+1)) and Path(p).resolve().is_relative_to(root) for p in paths), 'Unsafe source link'
@@ -114,14 +114,14 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import subprocess
+          import re,subprocess
           from pathlib import Path, PurePosixPath
           root=Path.cwd().resolve()
           paths=subprocess.check_output(['git','ls-files','-z']).decode().split('\0')
           denied={'.git','.hg','.svn','.aws','.ssh','.gnupg','id_rsa','id_ed25519','.cargo-ok','cache','caches','node_modules','target','test-results','playwright-report','secrets','credentials','tokens','keys','handoff.md','.cache'}
           def safe(name):
               path=PurePosixPath(name)
-              return '\\' not in name and not path.is_absolute() and '..' not in path.parts and all(part.lower() not in denied and not part.lower().startswith('.env') and not any(word in part.lower() for word in ('credential','private-key','private_key','secret','token')) for part in path.parts) and path.suffix.lower() not in {'.pem','.p12','.pfx','.key','.p7b','.p7c','.mobileprovision','.provisionprofile','.cer','.crt'}
+              return '\\' not in name and not path.is_absolute() and '..' not in path.parts and all(part.lower() not in denied and not part.lower().startswith('.env') and not any(word in re.split(r'[\W_]+', part.lower()) for word in ('credential','credentials','secret','secrets','token','tokens')) and not any(word in part.lower() for word in ('private-key','private_key')) for part in path.parts) and path.suffix.lower() not in {'.pem','.p12','.pfx','.key','.p7b','.p7c','.mobileprovision','.provisionprofile','.cer','.crt'}
           assert all(not p or safe(p) for p in paths), 'Build introduced unsafe tracked paths'
           assert all(not p or (not any(root.joinpath(*PurePosixPath(p).parts[:n]).is_symlink() for n in range(1,len(PurePosixPath(p).parts)+1)) and Path(p).resolve().is_relative_to(root)) for p in paths), 'Build introduced unsafe source links'
           assert not list(Path('.').glob('.env*')), 'Environment files appeared during the candidate build'

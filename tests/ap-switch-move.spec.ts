@@ -204,3 +204,36 @@ test("switching to APA moves each citation before its punctuation; Undo, Read, W
   await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
   await expect(page.locator(".versions").getByRole("button", { name: /Before switching citation style/ }).first()).toBeVisible();
 });
+
+// AP-24b: when the safety snapshot cannot be saved the switch ends, the style and the text stay as they were, and one
+// plain notice says so. The failure is made in this spec only (the preview's snapshot write throws).
+test("a snapshot that cannot be saved: a notice, the style still Chicago, the text unchanged", async ({ page }, testInfo) => {
+  await createChicago(page, "Switch snapshot fails");
+  await seed(page);
+  await openIntroduction(page);
+  const before = await stored(page);
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key.includes("snapshots.")) throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+      return original.call(this, key, value);
+    };
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  await chooseStyle(page, "APA 7");
+  const notice = page.locator(".notice");
+  await expect(notice).toContainText("Could not save a snapshot -- the citation style was not changed.");
+  await expect(notice).not.toContainText("Snapshot “Before switching citation style” saved");
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.screenshot({ path: testInfo.outputPath(`snapshot-failed-notice-${scheme}-1280.png`) });
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+
+  await expect(editorOf(page)).toContainText("Tide pools matter.");
+  await expect(editorOf(page)).not.toContainText("(Okafor, 2019, p. 42)");
+  const after = await stored(page);
+  expect(after.research.citationStyle).toBeUndefined();
+  expect(intro(after).content).toEqual(intro(before).content);
+});

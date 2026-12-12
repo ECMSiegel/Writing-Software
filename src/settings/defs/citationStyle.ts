@@ -52,7 +52,7 @@ async function switchTo(value: CitationStyleId, open: () => OpenProject) {
   const id = first.id;
   const { switchMove } = await import("../../research/apa/switchMove");
   for (let snapped = false; ; snapped = true) {
-    const { project, mutate, snapshot } = open();
+    const { project, mutate, snapshot, notify } = open();
     if (!project || project.id !== id || !mutate) return; // another project was opened meanwhile
     let needsSnapshot = false;
     try {
@@ -75,6 +75,12 @@ async function switchTo(value: CitationStyleId, open: () => OpenProject) {
       if (error !== stop) throw error;
     }
     if (!needsSnapshot || !snapshot) return; // no way to take a snapshot: no text is changed
-    await snapshot("Before switching citation style"); // a failed snapshot ends the switch: nothing changes
+    try {
+      await snapshot("Before switching citation style");
+    } catch {
+      // A failed snapshot (or the save flush inside it) ends the switch: nothing changes, and the person is told once.
+      notify?.("Could not save a snapshot -- the citation style was not changed.");
+      return;
+    }
   }
 }
