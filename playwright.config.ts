@@ -18,6 +18,8 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     headless: true,
+    // WebKit only when a card asks for it: PW_BROWSER=webkit
+    browserName: process.env.PW_BROWSER === "webkit" ? "webkit" : "chromium",
     trace: "retain-on-failure",
   },
   webServer: {

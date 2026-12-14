@@ -1,0 +1,117 @@
+import type { ComponentProps, Dispatch, SetStateAction } from "react";
+import type { Transaction } from "@tiptap/pm/state";
+import type { Project } from "../model";
+import type { ProjectSidebar } from "../components/ProjectSidebar";
+
+export type SidebarHandlersInput = {
+  project: Project;
+  preview: Project | null;
+  setPreview: Dispatch<SetStateAction<Project | null>>;
+  scrollToSection: (id: string, viaKeyboard: boolean) => void;
+  setSettingsOpen: Dispatch<SetStateAction<boolean>>;
+  openCard: (footnoteId?: string) => void;
+  setDestination: Dispatch<SetStateAction<string>>;
+  setFocusSource: Dispatch<SetStateAction<string | undefined>>;
+  setMode: Dispatch<SetStateAction<"write" | "read">>;
+  setFullResearch: Dispatch<SetStateAction<boolean>>;
+  setResearchTab: Dispatch<SetStateAction<"sources" | "notes" | "footnotes">>;
+  setFocusFootnote: Dispatch<SetStateAction<string | undefined>>;
+  setResearchEpoch: Dispatch<SetStateAction<number>>;
+  addAnnotation: () => void;
+  snapshot: () => void;
+  mutate: (
+    change: (p: Project) => Project,
+    edit?: { entryId: string; transaction: Transaction },
+    undo?: { label?: string; undo?: boolean; restore?: boolean },
+  ) => void;
+};
+
+export function makeSidebarHandlers({
+  project,
+  preview,
+  setPreview,
+  scrollToSection,
+  setSettingsOpen,
+  openCard,
+  setDestination,
+  setFocusSource,
+  setMode,
+  setFullResearch,
+  setResearchTab,
+  setFocusFootnote,
+  setResearchEpoch,
+  addAnnotation,
+  snapshot,
+  mutate,
+}: SidebarHandlersInput): Pick<
+  ComponentProps<typeof ProjectSidebar>,
+  "onScrollToSection" | "onDestination" | "onCollectionSelect" | "onCollectionAdd"
+> {
+  return {
+    onScrollToSection: (id, viaKeyboard) => {
+      if (!preview) return scrollToSection(id, viaKeyboard);
+      setPreview(null); // leave the version first; Read is drawn again by the next frame
+      requestAnimationFrame(() => scrollToSection(id, viaKeyboard));
+    },
+    onDestination: (id) => {
+      if (id === "settings") { setSettingsOpen(true); return; }
+      if (id === "research") openCard();
+      setPreview(null); // any sidebar destination leaves a version's pages
+      setDestination(id);
+      setFocusSource(undefined);
+      if (id === "read") setMode("read");
+      else if (id !== "history") setMode("write");
+    },
+    onCollectionSelect: (group, id) => {
+      setPreview(null);
+      setDestination(group);
+      setMode("write");
+      if (group === "research" && id === "bibliography")
+        setDestination("bibliography");
+      else if (
+        group === "research" &&
+        project.research?.notes.some((n) => n.id === id)
+      ) {
+        setFullResearch(true);
+        setResearchTab("notes");
+        setFocusFootnote(undefined);
+        setFocusSource(undefined);
+        setResearchEpoch((n) => n + 1);
+      } else if (group === "research") {
+        setFullResearch(true);
+        setResearchTab("sources");
+        setFocusFootnote(undefined);
+        setFocusSource(id);
+        setResearchEpoch((n) => n + 1);
+      }
+    },
+    onCollectionAdd: (group) => {
+      if (group === "comments") addAnnotation();
+      else if (group === "history") snapshot();
+      else {
+        // Adding a research note needs the panel's Notes tab.
+        setFullResearch(true);
+        setDestination(group);
+        setMode("write");
+        setResearchTab("notes");
+        setFocusFootnote(undefined);
+        setFocusSource(undefined);
+        setResearchEpoch((n) => n + 1);
+        mutate((p) => ({
+          ...p,
+          research: {
+            ...(p.research ?? {
+              sources: [],
+              notes: [],
+              footnotes: [],
+            }),
+            notes: [
+              ...(p.research?.notes ?? []),
+              { id: crypto.randomUUID(), kind: "personal", text: "" },
+            ],
+          },
+        }));
+      }
+    },
+  };
+}

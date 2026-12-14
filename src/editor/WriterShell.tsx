@@ -1,0 +1,533 @@
+import {
+  type Editor,
+  type JSONContent,
+} from "@tiptap/react";
+import { NotePeekHost, type PeekNote } from "../research/NotePeek.tsx";
+import { markerNextToCaret } from "../research/notePeek.ts";
+import type { CitationPart } from "../research/citations";
+import { type Transaction } from "@tiptap/pm/state";
+import {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import {
+  defaultPageLayout,
+  paperGeometry,
+  type PageLayout,
+} from "./formatting";
+import "./editor.css";
+import "./toolbar-motion.css";
+import { useDock } from "../components/dock";
+import { FindBar } from "./FindBar";
+import { exportMarginsFromScreen } from "../page/margins";
+import { paragraphRange } from "./paragraphTarget";
+import { TableContextMenu } from "./TableContextMenu";
+// Here, where the old Writer imported writingAids: SectionBody brings it (and its focus-options stylesheet) in at the same place in the CSS order.
+import { SectionBody } from "./SectionBody";
+import type { ProseIssue } from "./proseCheck";
+import type { ToolbarPanel } from "../toolbar/registry";
+import { useAppContext, type AppContext, type WriterCommands } from "../actions/context";
+import { type ShortcutOverrides } from "../shortcuts/store";
+import { type FootnoteNote } from "./FootnoteArea";
+import type { LayoutTraits } from "../layoutTraits";
+import { blankPageClick } from "./blankClick";
+import { editorSettings } from "../research/documentSettingsDefaults";
+import {
+  type DocumentSettings,
+} from "../research/types";
+import { type Entry } from "../model";
+import { useDocumentFontOptions, useInterfaceFont } from "../fonts/registry";
+import { documentFontStack } from "./documentFont";
+import { useSetting } from "../settings/store";
+import { caretBlink, caretColour, currentLineSetting, selectionColour } from "../settings/defs/surface";
+import { contrastRatio } from "../looks/controls";
+import { rulerDragHandlers, type RulerDrag } from "./rulerDrag";
+import { RulerStrip } from "./RulerStrip";
+import { useFocusBarReveal } from "./useFocusBarReveal";
+import { usePaneScale } from "./usePaneScale";
+import { FormatBar } from "./FormatBar";
+import { useRulerPrefs } from "./useRulerPrefs";
+import { toolbarHidden, toolbarOrder as toolbarOrderSetting } from "../settings/defs/toolbar";
+import { focusHideToolbar } from "../settings/defs/focus";
+
+const NO_SHORTCUT_OVERRIDES: ShortcutOverrides = {};
+
+/** The props of one pane's writer (the shell); unchanged from the old `Writer`. */
+export type WriterProps = {
+  /** Split view: the format bar renders into this shared slot instead. */
+  toolbarTarget?: HTMLElement | null;
+  /** Split view: only the focused pane shows its format bar. */
+  showToolbar?: boolean;
+  editorLabel?: string;
+  documentSettings?: Partial<DocumentSettings>;
+  templateId?: string;
+  /** The project's page-layout traits (APA numbers the title page); read only by the page labels. */
+  layoutTraits?: LayoutTraits;
+  footnoteNumbers?: Record<string, number>;
+  /** APA in-text citations by marker id: drawn in the sentence, never numbered or listed as notes. */
+  inlineCitations?: Record<string, CitationPart[]>;
+  footnotes?: FootnoteNote[];
+  onFootnote?: (id: string) => void;
+  /** The note a footnote number shows in the margin when the pointer rests on it (FP3D). */
+  peekNote?: PeekNote;
+  onFootnoteTextChange?: (id: string, text: string) => void;
+  /** Called just before an empty source-less note's marker is deleted. */
+  onFootnoteDelete?: (id: string) => void;
+  onEditorReady?: (editor: Editor | null) => void;
+  /** Hands the app this writer's commands while it is on screen, null when it leaves. */
+  onWriterCommands?: (commands: WriterCommands | null) => void;
+  layout?: PageLayout;
+  /** `exported` carries the matching export margins in inches when the margins changed. */
+  onLayoutChange?: (layout: PageLayout, exported?: ReturnType<typeof exportMarginsFromScreen>) => void;
+  onDocumentSettingsChange?: (patch: Partial<DocumentSettings>) => void;
+  onPageCountChange?: (count: number) => void;
+  onPageStatus?: (status: { current: number; total: number }) => void;
+  onComment?: () => void;
+  onSelectionChange?: (editor: Editor) => void;
+  header?: ReactNode;
+  footer?: ReactNode;
+  /** The user's rebound chords; empty means the defaults. */
+  shortcuts?: ShortcutOverrides;
+  focusMode?: boolean;
+  proseCheck?: boolean;
+  onToggleFocusMode?: () => void;
+  onToggleProseCheck?: () => void;
+  item: Entry;
+  onEdit: (
+    content: JSONContent,
+    text: string,
+    transaction: Transaction,
+  ) => void;
+  onExtract: (editor: Editor) => void;
+  onLink: (current: string, apply: (url: string) => void) => void;
+  onInsertImage?: (file: File) => Promise<{
+    assetId: string;
+    alt: string;
+    width?: number | null;
+    height?: number | null;
+  } | null>;
+  resolveAsset?: (id: string) => Promise<string | null>;
+};
+
+/** One pane's writer: the formatting bar, Find, rulers, layout and scale, around one `SectionBody`. */
+export function WriterShell({
+  item,
+  onEdit,
+  onExtract,
+  onLink,
+  onInsertImage,
+  layout: controlledLayout,
+  onLayoutChange,
+  onDocumentSettingsChange,
+  onPageCountChange,
+  onPageStatus,
+  onEditorReady,
+  onWriterCommands,
+  onComment,
+  onSelectionChange,
+  documentSettings,
+  templateId,
+  layoutTraits,
+  footnoteNumbers,
+  inlineCitations,
+  footnotes,
+  onFootnote,
+  peekNote,
+  onFootnoteTextChange,
+  onFootnoteDelete,
+  header,
+  footer,
+  focusMode = false,
+  proseCheck = false,
+  onToggleFocusMode,
+  onToggleProseCheck,
+  toolbarTarget,
+  showToolbar = true,
+  editorLabel = "Writing editor",
+  shortcuts = NO_SHORTCUT_OVERRIDES,
+}: WriterProps) {
+  const appContext = useAppContext();
+  const [savedToolbarOrder] = useSetting(toolbarOrderSetting);
+  const [hiddenToolbarGroups] = useSetting(toolbarHidden);
+  const [focusHidesToolbar] = useSetting(focusHideToolbar);
+  const [caretColourValue] = useSetting(caretColour);
+  const [caretBlinks] = useSetting(caretBlink);
+  const [selectionColourValue] = useSetting(selectionColour);
+  const [currentLineOn] = useSetting(currentLineSetting);
+  const actionCtxRef = useRef<AppContext>(appContext);
+  const documentFontOptions = useDocumentFontOptions();
+  const itemRef = useRef(item);
+  itemRef.current = item;
+  const callbacksRef = useRef({
+    onToggleFocusMode,
+    onToggleProseCheck,
+    onExtract,
+  });
+  callbacksRef.current = { onToggleFocusMode, onToggleProseCheck, onExtract };
+  const [proseIssues, setProseIssues] = useState<ProseIssue[]>([]);
+  const [prosePending, setProsePending] = useState(false);
+  const [proseUnavailable, setProseUnavailable] = useState(false);
+  const [dismissedIssues, setDismissedIssues] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [prosePage, setProsePage] = useState(0);
+  const pageStatusRef = useRef(onPageStatus);
+  pageStatusRef.current = onPageStatus;
+  const interfaceFont = useInterfaceFont();
+  const editorLook = editorSettings(documentSettings);
+  const defaultFont = documentFontStack(editorLook.font, interfaceFont, documentSettings?.screenFont);
+  const defaultSize = editorLook.fontSize;
+  const defaultLine = editorLook.lineSpacing;
+  const [localLayout, setLocalLayout] = useState<PageLayout>({
+    ...defaultPageLayout,
+    margin: editorLook.marginInches * 96,
+  });
+  const { rulerShown, sideRulerShown, toggleRuler } = useRulerPrefs();
+  const [rulerPreview, setRulerPreview] = useState<RulerDrag | null>(null);
+  const layout = controlledLayout ?? localLayout;
+  const setLayout = (patch: Partial<PageLayout>) => {
+    const next = { ...layout, ...patch };
+    setLocalLayout(next);
+    onLayoutChange?.(next, patch.margins ? exportMarginsFromScreen(patch.margins) : undefined);
+  };
+  const [currentPage, setCurrentPage] = useState(1);
+  const [fitScale, setFitScale] = useState(1);
+  const [panel, setPanel] = useState<ToolbarPanel | null>(null);
+  const [tableMenuAt, setTableMenuAt] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  const rulerRef = useRef<HTMLDivElement>(null);
+  const rulerDragRef = useRef<RulerDrag | null>(null);
+  const barRef = useRef<HTMLDivElement | null>(null);
+  // State, not just a ref, so the observer re-attaches when the bar remounts.
+  const [barEl, setBarEl] = useState<HTMLDivElement | null>(null);
+  const setBar = useCallback((el: HTMLDivElement | null) => {
+    barRef.current = el;
+    setBarEl(el);
+  }, []);
+  useDock(barRef, barEl);
+  const { hidesBar, revealed, revealByKey, reveal, scheduleHide, hideNow, focusToolbarRef } = useFocusBarReveal({
+    focusMode,
+    focusHidesToolbar,
+    showToolbar,
+    toolbarTarget,
+    panel,
+    barRef,
+  });
+  const geometry = paperGeometry(layout);
+  const {
+    shownMargins, shownTopGap, startRulerDrag, updateRulerDrag, finishRulerDrag,
+    cancelRulerDrag, adjustMarginWithKey, adjustMarginWithSideKey, adjustTopGapWithKey,
+  } = rulerDragHandlers({
+    layout, geometry, fitScale, rulerPreview, setRulerPreview, rulerDragRef, rulerRef,
+    paper: () => paperRef.current, setLayout,
+  });
+  // Handed up by the body (SectionBody) in its layout effects, before the browser paints.
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [sheets, setSheets] = useState(1);
+  const [overlong, setOverlong] = useState(false);
+  // Today's per-transaction re-render: the body's editor bumps it on every selection change and transaction.
+  const [, setTick] = useState(0);
+  const editorRef = useRef<Editor | null>(null);
+  editorRef.current = editor;
+  const paperRef = useRef<HTMLDivElement>(null);
+  const writerRootRef = useRef<HTMLDivElement>(null);
+  // Stable hand-up object: each call reads the latest commands through actionCtxRef.
+  const handUp = useRef<WriterCommands>({
+    focusMode: () => actionCtxRef.current.writer?.focusMode(),
+    focusToolbar: () => actionCtxRef.current.writer?.focusToolbar(),
+    keepAsFragment: () => actionCtxRef.current.writer?.keepAsFragment(),
+    canKeepAsFragment: () => !!actionCtxRef.current.writer?.canKeepAsFragment(),
+    canComment: () => !!actionCtxRef.current.writer?.canComment(),
+    link: () => actionCtxRef.current.writer?.link(),
+    comment: () => actionCtxRef.current.writer?.comment(),
+    zoomStep: (d) => actionCtxRef.current.writer?.zoomStep(d),
+    togglePageView: () => actionCtxRef.current.writer?.togglePageView(),
+  });
+  useEffect(() => {
+    if (!editor) return;
+    onWriterCommands?.(handUp.current);
+    return () => onWriterCommands?.(null);
+  }, [editor, onWriterCommands]);
+  usePaneScale({
+    editor, viewport, rulerRef, layout, geometry, fitScale, setFitScale, setCurrentPage, rulerShown, focusMode, currentPage, sheets,
+    pageStatusRef, hasPageStatus: Boolean(onPageStatus),
+  });
+  useEffect(() => {
+    if (!panel) return;
+    const dismiss = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (!target?.closest?.("[data-toolbar-panel]")) setPanel(null);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [panel]);
+  // What actions can reach in this writer: the app's context plus this editor and its chrome.
+  const actionCtx: AppContext | null = editor ? {
+    ...appContext,
+    editor,
+    writer: {
+      focusMode: () => callbacksRef.current.onToggleFocusMode?.(),
+      focusToolbar: () => focusToolbarRef.current(),
+      keepAsFragment: () => {
+        const range = paragraphRange(editor.state);
+        if (!range) return;
+        if (editor.state.selection.empty) editor.commands.setTextSelection(range);
+        callbacksRef.current.onExtract(editor);
+      },
+      // The same guards as the toolbar's Keep as fragment and Comment on selection buttons.
+      canKeepAsFragment: () => itemRef.current.kind === "section" && paragraphRange(editor.state) !== null,
+      canComment: () => paragraphRange(editor.state) !== null,
+      comment: () => {
+        const range = paragraphRange(editor.state);
+        if (!range) return;
+        if (editor.state.selection.empty) editor.commands.setTextSelection(range);
+        onComment?.();
+      },
+      link: () =>
+        onLink(editor.getAttributes("link").href ?? "", (url) =>
+          editor.chain().focus().setLink({ href: url }).run(),
+        ),
+      zoomStep: (direction) => {
+        const steps = [50, 75, 100, 125, 150];
+        const next = direction > 0
+          ? steps.find((n) => n > layout.zoom)
+          : [...steps].reverse().find((n) => n < layout.zoom);
+        if (next) setLayout({ zoom: next });
+      },
+      togglePageView: () => setLayout({ mode: layout.mode === "pages" ? "continuous" : "pages" }),
+    },
+  } : null;
+  if (actionCtx) actionCtxRef.current = actionCtx;
+  // Page variables are set on the viewport as well as the paper, so the ruler
+  // (a sibling of the paper) resolves --page-width to the same box.
+  const pageVars = {
+    "--paper-zoom": layout.zoom / 100,
+    "--document-font": defaultFont,
+    "--document-size": `${defaultSize}pt`,
+    "--document-line": defaultLine,
+    "--document-indent": editorLook.firstLineIndent ? "0.5in" : "0",
+    "--page-width": `${geometry.width}px`,
+    "--page-height": `${geometry.height}px`,
+    "--page-margin": `${geometry.margin}px`,
+    "--page-margin-top": `${geometry.margins.top}px`,
+    "--page-margin-right": `${geometry.margins.right}px`,
+    "--page-margin-bottom": `${geometry.margins.bottom}px`,
+    "--page-margin-left": `${geometry.margins.left}px`,
+    "--page-top-gap": `${shownTopGap}px`,
+    "--content-width": `${geometry.contentWidth}px`,
+    "--content-height": `${geometry.contentHeight}px`,
+    "--page-gap": `${geometry.gap}px`,
+    "--page-count": sheets,
+    "--page-scale": fitScale,
+    // MY56 surface settings: each is set only when it differs from today, so defaults add nothing.
+    ...(caretColourValue ? { "--caret-colour": caretColourValue } : {}),
+    // Selected text is black or white, whichever reads better on the chosen colour.
+    ...(selectionColourValue
+      ? {
+          "--selection-colour": selectionColourValue,
+          "--selection-text":
+            contrastRatio(selectionColourValue, "#000000") >= contrastRatio(selectionColourValue, "#ffffff") ? "#000000" : "#ffffff",
+        }
+      : {}),
+    // Continuous view: the column is this many characters of the document font; the paper and ruler follow it.
+    ...(layout.lineLength && layout.lineLength >= 50 && layout.lineLength <= 110
+      ? {
+          "--line-paper-width": `calc(${Math.round(layout.lineLength)}ch + var(--page-margin-left) + var(--page-margin-right))`,
+          "--line-font": defaultFont,
+          "--line-size": `${defaultSize}pt`,
+        }
+      : {}),
+    ...(documentSettings?.paragraphLook === "indent" ? { "--document-indent": "0.5in" } : {}),
+    ...(documentSettings?.paragraphLook === "space"
+      ? { "--document-indent": "0", "--paragraph-margin": "0 0 1em" }
+      : {}),
+  } as CSSProperties;
+  const pageStyle = {
+    ...pageVars,
+    zoom: (layout.zoom / 100) * (layout.mode === "pages" ? fitScale : 1),
+  } as CSSProperties;
+  return (
+    <div
+      className="writer"
+      ref={writerRootRef}
+      data-focus-toolbar={hidesBar ? "" : undefined}
+    >
+      {editor && actionCtx && (
+        <FormatBar
+          editor={editor}
+          editorRef={editorRef}
+          actionCtx={actionCtx}
+          item={item}
+          layout={layout}
+          setLayout={setLayout}
+          documentSettings={documentSettings}
+          onDocumentSettingsChange={onDocumentSettingsChange}
+          onInsertImage={onInsertImage}
+          documentFontOptions={documentFontOptions}
+          defaultFont={defaultFont}
+          defaultSize={defaultSize}
+          defaultLine={defaultLine}
+          focusMode={focusMode}
+          onToggleFocusMode={onToggleFocusMode}
+          proseCheck={proseCheck}
+          onToggleProseCheck={onToggleProseCheck}
+          proseIssues={proseIssues}
+          dismissedIssues={dismissedIssues}
+          setDismissedIssues={setDismissedIssues}
+          prosePending={prosePending}
+          proseUnavailable={proseUnavailable}
+          prosePage={prosePage}
+          setProsePage={setProsePage}
+          rulerShown={rulerShown}
+          sideRulerShown={sideRulerShown}
+          toggleRuler={toggleRuler}
+          panel={panel}
+          setPanel={setPanel}
+          savedToolbarOrder={savedToolbarOrder}
+          hiddenToolbarGroups={hiddenToolbarGroups}
+          showToolbar={showToolbar}
+          toolbarTarget={toolbarTarget}
+          barRef={barRef}
+          barEl={barEl}
+          setBar={setBar}
+          hidesBar={hidesBar}
+          revealed={revealed}
+          revealByKey={revealByKey}
+          reveal={reveal}
+          scheduleHide={scheduleHide}
+          hideNow={hideNow}
+        />
+      )}
+      {editor && <FindBar editor={editor} />}
+      <div className="writer-scroll">
+        {header && <div className="writer-slot">{header}</div>}
+        {layout.mode === "pages" && overlong && (
+          <div className="footnote-overflow" role="status">
+            <span>A footnote is too long to fit on its page.</span>
+            <button
+              type="button"
+              onClick={() => setLayout({ mode: "continuous" })}
+            >
+              Switch to continuous view
+            </button>
+          </div>
+        )}
+        <div
+          onClick={(event) => {
+            const target = (event.target as HTMLElement).closest<HTMLElement>(
+              "[data-footnote-id]",
+            );
+            if (target?.dataset.footnoteId)
+              onFootnote?.(target.dataset.footnoteId);
+          }}
+          onMouseDown={(event) => {
+            // The pinned ruler strip is chrome, not paper: its grey ends are not a blank-page click.
+            // preventDefault keeps the browser from selecting the tick numbers (the markers still work).
+            if ((event.target as HTMLElement).closest(".ruler-strip")) {
+              if (!(event.target as HTMLElement).closest("[role='slider']")) event.preventDefault();
+              return;
+            }
+            if (editor) blankPageClick(editor.view, event.nativeEvent);
+          }}
+          ref={viewport}
+          className={`editor-viewport ${layout.mode === "pages" ? "is-paged" : "is-continuous"}${currentLineOn ? " show-current-line" : ""}${caretBlinks ? "" : " caret-steady"}${selectionColourValue ? " has-selection-colour" : ""}${documentSettings?.hyphenate ? " hyphenate-on" : ""}`}
+          style={pageVars}
+        >
+          {peekNote && editor && (
+            <NotePeekHost
+              peekNote={peekNote}
+              caretMarker={() => {
+                if (!editor) return null;
+                const markers: { id: string; pos: number }[] = [];
+                editor.state.doc.descendants((node, pos) => {
+                  if (node.type.name === "footnoteReference") markers.push({ id: node.attrs.id, pos });
+                });
+                return markerNextToCaret(markers, editor.state.selection.from);
+              }}
+            />
+          )}
+          {rulerShown && !focusMode && (
+            <RulerStrip
+              rulerRef={rulerRef}
+              zoom={pageStyle.zoom as number}
+              shownMargins={shownMargins}
+              layout={layout}
+              geometry={geometry}
+              defaultSize={defaultSize}
+              startRulerDrag={startRulerDrag}
+              updateRulerDrag={updateRulerDrag}
+              finishRulerDrag={finishRulerDrag}
+              cancelRulerDrag={cancelRulerDrag}
+              adjustMarginWithKey={adjustMarginWithKey}
+            />
+          )}
+          <SectionBody
+            item={item}
+            editorLabel={editorLabel}
+            layout={layout}
+            geometry={geometry}
+            paperStyle={pageStyle}
+            fitScale={fitScale}
+            documentSettings={documentSettings}
+            templateId={templateId}
+            layoutTraits={layoutTraits}
+            footnoteNumbers={footnoteNumbers}
+            inlineCitations={inlineCitations}
+            footnotes={footnotes}
+            onFootnote={onFootnote}
+            onFootnoteTextChange={onFootnoteTextChange}
+            onFootnoteDelete={onFootnoteDelete}
+            focusMode={focusMode}
+            proseCheck={proseCheck}
+            shortcuts={shortcuts}
+            onEdit={onEdit}
+            onSelectionChange={onSelectionChange}
+            onEditorReady={onEditorReady}
+            onPageCountChange={onPageCountChange}
+            actionCtxRef={actionCtxRef}
+            writerRootRef={writerRootRef}
+            paperRef={paperRef}
+            setTableMenuAt={setTableMenuAt}
+            setTick={setTick}
+            prose={{
+              dismissed: dismissedIssues,
+              setIssues: setProseIssues,
+              setPending: setProsePending,
+              setUnavailable: setProseUnavailable,
+              setPage: setProsePage,
+            }}
+            ruler={{
+              shown: rulerShown,
+              sideShown: sideRulerShown,
+              shownTopGap,
+              startRulerDrag,
+              updateRulerDrag,
+              finishRulerDrag,
+              cancelRulerDrag,
+              adjustMarginWithSideKey,
+              adjustTopGapWithKey,
+            }}
+            onEditor={setEditor}
+            onSheets={setSheets}
+            onOverlongFootnote={setOverlong}
+          />
+        </div>
+        {footer && <div className="writer-slot">{footer}</div>}
+      </div>
+      {editor && (
+        <TableContextMenu
+          editor={editor}
+          at={tableMenuAt}
+          onClose={() => setTableMenuAt(null)}
+        />
+      )}
+    </div>
+  );
+}

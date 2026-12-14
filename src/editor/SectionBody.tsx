@@ -1,0 +1,363 @@
+import {
+  EditorContent,
+  type Editor,
+  type JSONContent,
+} from "@tiptap/react";
+import type { CitationPart } from "../research/citations";
+import { useFootnoteNumbers } from "./useFootnoteNumbers";
+import { type Transaction } from "@tiptap/pm/state";
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type CSSProperties,
+  type Dispatch,
+  type MutableRefObject,
+  type RefObject,
+  type SetStateAction,
+} from "react";
+import type { PageLayout, paperGeometry } from "./formatting";
+import { OPEN_FIND_EVENT, openFind, takePendingFind } from "./find";
+import { paginate, paginationKey } from "./pagination";
+import { focusModeKey, proseCheckKey } from "./writingAids";
+import type { ProseIssue } from "./proseCheck";
+import type { AppContext } from "../actions/context";
+import type { ShortcutOverrides } from "../shortcuts/store";
+import type { FootnoteNote } from "./FootnoteArea";
+import { SideRuler } from "./SideRuler";
+import { PageLabels } from "./PageLabels";
+import type { LayoutTraits } from "../layoutTraits";
+import { exportSettings } from "../research/documentSettingsDefaults";
+import type { DocumentSettings } from "../research/types";
+import type { Entry } from "../model";
+import type { rulerDragHandlers } from "./rulerDrag";
+import { useSectionNotes } from "./useSectionNotes";
+import { SectionNotes } from "./SectionNotes";
+import { useSectionEditor } from "./useSectionEditor";
+
+export type SectionBodyProps = {
+  item: Entry;
+  editorLabel: string;
+  layout: PageLayout;
+  geometry: ReturnType<typeof paperGeometry>;
+  /** The shell's page style; the body sets the page count variable from its own sheets on top. */
+  paperStyle: CSSProperties;
+  fitScale: number;
+  documentSettings?: Partial<DocumentSettings>;
+  templateId?: string;
+  layoutTraits?: LayoutTraits;
+  footnoteNumbers?: Record<string, number>;
+  inlineCitations?: Record<string, CitationPart[]>;
+  footnotes?: FootnoteNote[];
+  onFootnote?: (id: string) => void;
+  onFootnoteTextChange?: (id: string, text: string) => void;
+  onFootnoteDelete?: (id: string) => void;
+  focusMode: boolean;
+  proseCheck: boolean;
+  shortcuts: ShortcutOverrides;
+  onEdit: (content: JSONContent, text: string, transaction: Transaction) => void;
+  onSelectionChange?: (editor: Editor) => void;
+  /** App's registration, unchanged (src/app/paneWriter.tsx). */
+  onEditorReady?: (editor: Editor | null) => void;
+  onPageCountChange?: (count: number) => void;
+  /** The shell's; the body's key handler runs actions through it. */
+  actionCtxRef: MutableRefObject<AppContext>;
+  /** The shell's root, for the table menu position. */
+  writerRootRef: RefObject<HTMLDivElement | null>;
+  /** Created by the shell (its ruler drag reads it), set on the paper here. */
+  paperRef: RefObject<HTMLDivElement | null>;
+  setTableMenuAt: Dispatch<SetStateAction<{ x: number; y: number } | null>>;
+  /** The shell's re-render on every selection change and transaction. */
+  setTick: Dispatch<SetStateAction<number>>;
+  prose: {
+    dismissed: Set<string>;
+    setIssues: Dispatch<SetStateAction<ProseIssue[]>>;
+    setPending: Dispatch<SetStateAction<boolean>>;
+    setUnavailable: Dispatch<SetStateAction<boolean>>;
+    setPage: Dispatch<SetStateAction<number>>;
+  };
+  ruler: { shown: boolean; sideShown: boolean; shownTopGap: number } & Pick<
+    ReturnType<typeof rulerDragHandlers>,
+    | "startRulerDrag"
+    | "updateRulerDrag"
+    | "finishRulerDrag"
+    | "cancelRulerDrag"
+    | "adjustMarginWithSideKey"
+    | "adjustTopGapWithKey"
+  >;
+  /** The shell's setEditor. */
+  onEditor: (editor: Editor | null) => void;
+  /** The shell's setSheets. */
+  onSheets: (count: number) => void;
+  /** The shell's setOverlong. */
+  onOverlongFootnote: (overlong: boolean) => void;
+};
+
+/** One section's editor, its notes and its paper. Hands its editor, sheet count and overlong-note flag up before paint. */
+export function SectionBody({
+  item,
+  editorLabel,
+  layout,
+  geometry,
+  paperStyle,
+  fitScale,
+  documentSettings,
+  templateId,
+  layoutTraits,
+  footnoteNumbers,
+  inlineCitations,
+  footnotes,
+  onFootnote,
+  onFootnoteTextChange,
+  onFootnoteDelete,
+  focusMode,
+  proseCheck,
+  shortcuts,
+  onEdit,
+  onSelectionChange,
+  onEditorReady,
+  onPageCountChange,
+  actionCtxRef,
+  writerRootRef,
+  paperRef,
+  setTableMenuAt,
+  setTick,
+  prose,
+  ruler,
+  onEditor,
+  onSheets,
+  onOverlongFootnote,
+}: SectionBodyProps) {
+  const settingsRef = useRef(documentSettings);
+  settingsRef.current = documentSettings;
+  const shortcutsRef = useRef(shortcuts);
+  shortcutsRef.current = shortcuts;
+  const focusModeRef = useRef(focusMode);
+  focusModeRef.current = focusMode;
+  const proseCheckRef = useRef(proseCheck);
+  proseCheckRef.current = proseCheck;
+  const itemRef = useRef(item);
+  itemRef.current = item;
+  const analysisRevisionRef = useRef({
+    entryId: item.id,
+    revision: item.contentRevision ?? 0,
+  });
+  if (analysisRevisionRef.current.entryId !== item.id) {
+    analysisRevisionRef.current = {
+      entryId: item.id,
+      revision: item.contentRevision ?? 0,
+    };
+  } else if (
+    (item.contentRevision ?? 0) > analysisRevisionRef.current.revision
+  ) {
+    analysisRevisionRef.current.revision = item.contentRevision ?? 0;
+  }
+  const dismissedIssuesRef = useRef(prose.dismissed);
+  dismissedIssuesRef.current = prose.dismissed;
+  const [pages, setPages] = useState(1);
+  const { editor } = useSectionEditor({
+    item,
+    editorLabel,
+    onEdit,
+    onSelectionChange,
+    focusModeRef,
+    proseCheckRef,
+    itemRef,
+    analysisRevisionRef,
+    dismissedIssuesRef,
+    settingsRef,
+    shortcutsRef,
+    actionCtxRef,
+    writerRootRef,
+    setTableMenuAt,
+    setProseIssues: prose.setIssues,
+    setProsePage: prose.setPage,
+    setProsePending: prose.setPending,
+    setProseUnavailable: prose.setUnavailable,
+    setTick,
+  });
+  const restartPerSection = documentSettings?.noteNumbering === "per-section";
+  useFootnoteNumbers(editor, footnoteNumbers, restartPerSection, inlineCitations);
+  useEffect(() => {
+    if (!editor) return;
+    editor.view.dispatch(
+      editor.state.tr
+        .setMeta(focusModeKey, "refresh")
+        .setMeta(proseCheckKey, "refresh"),
+    );
+  }, [editor, focusMode, proseCheck]);
+  useEffect(() => {
+    prose.setUnavailable(false);
+    prose.setPending(proseCheck);
+    prose.setPage(0);
+    if (!editor) return;
+    editor.view.dispatch(editor.state.tr.setMeta(proseCheckKey, "refresh"));
+  }, [editor, prose.dismissed, item.id, proseCheck]);
+  const {
+    notes,
+    numberedNotes,
+    footnotePlan,
+    hasOverlongFootnote,
+    endNotes,
+    sheets,
+    editingNote,
+    setEditingNote,
+    deleteEmptyNote,
+    footnoteMeasure,
+  } = useSectionNotes({
+    editor,
+    itemId: item.id,
+    inlineCitations,
+    footnotes,
+    restartPerSection,
+    layout,
+    geometry,
+    documentSettings,
+    paperRef,
+    onFootnoteDelete,
+    pages,
+  });
+  useEffect(() => {
+    onEditorReady?.(editor);
+    return () => onEditorReady?.(null);
+  }, [editor, onEditorReady]);
+  // A pane keeps its editor when another pane opens beside it, so its name ("middle pane") follows.
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const props = editor.options.editorProps;
+    if (props.attributes && (props.attributes as Record<string, string>)["aria-label"] === editorLabel) return;
+    editor.setOptions({ editorProps: { ...props, attributes: { ...props.attributes, "aria-label": editorLabel } } });
+  }, [editor, editorLabel]);
+  useEffect(() => {
+    if (!editor) return;
+    const read = () => {
+      const count =
+        layout.mode === "pages"
+          ? (paginationKey.getState(editor.state)?.pageCount ?? 1)
+          : 1;
+      setPages(count);
+      onPageCountChange?.(count);
+    };
+    // Layout props change the CSS variables the pagination plugin reads (and
+    // the margins it caches); measure again once they are painted.
+    const frame = requestAnimationFrame(() => {
+      paginate(editor.view, true);
+      read();
+    });
+    editor.on("transaction", read);
+    return () => {
+      editor.off("transaction", read);
+      cancelAnimationFrame(frame);
+    };
+  }, [
+    editor,
+    layout.mode,
+    layout.paper,
+    layout.margin,
+    documentSettings,
+    layout.zoom,
+    fitScale,
+    onPageCountChange,
+  ]);
+  // A find asked for from the Projects page (src/editor/find.ts requestFind): take it now or when it arrives.
+  useEffect(() => {
+    if (!editor) return;
+    const take = () => { const query = takePendingFind(item.id); if (query !== null) openFind(editor, query); };
+    take();
+    window.addEventListener(OPEN_FIND_EVENT, take);
+    return () => window.removeEventListener(OPEN_FIND_EVENT, take);
+  }, [editor, item.id]);
+  // Hand the editor, the sheet count and the overlong-note flag to the shell before the browser paints.
+  useLayoutEffect(() => {
+    onEditor(editor);
+    return () => onEditor(null);
+  }, [onEditor, editor]);
+  useLayoutEffect(() => {
+    onSheets(sheets);
+  }, [onSheets, sheets]);
+  useLayoutEffect(() => {
+    onOverlongFootnote(hasOverlongFootnote);
+  }, [onOverlongFootnote, hasOverlongFootnote]);
+  if (!editor) return null;
+  return (
+    <div
+      className="editor-paper"
+      style={{ ...paperStyle, "--page-count": sheets } as CSSProperties}
+      ref={paperRef}
+    >
+      {ruler.shown && !focusMode && layout.mode === "continuous" && (
+        <div
+          className="continuous-top-gap-handle"
+          role="slider"
+          aria-label="Adjust continuous view top gap"
+          aria-valuemin={0}
+          aria-valuemax={200}
+          aria-valuenow={Math.round(ruler.shownTopGap)}
+          aria-valuetext={`${Math.round(ruler.shownTopGap)} pixels`}
+          tabIndex={0}
+          onPointerDown={(event) => ruler.startRulerDrag("topGap", undefined, event)}
+          onPointerMove={ruler.updateRulerDrag}
+          onPointerUp={ruler.finishRulerDrag}
+          onPointerCancel={ruler.cancelRulerDrag}
+          onKeyDown={ruler.adjustTopGapWithKey}
+        >
+          <span className="sr-only">Top of document spacing</span>
+        </div>
+      )}
+      {/* One sheet per page, laid out inside the zoomed paper so it
+          scales with zoom in every engine (WebKit does not zoom a
+          gradient's px stops, which drew the gaps in the wrong place). */}
+      {layout.mode === "pages" &&
+        Array.from({ length: sheets }, (_, page) => (
+          <div
+            key={page}
+            className="page-sheet"
+            aria-hidden="true"
+            style={{ top: page * (geometry.height + geometry.gap) }}
+          />
+        ))}
+      {layout.mode === "pages" && (
+        <PageLabels
+          pages={sheets}
+          geometry={geometry}
+          settings={exportSettings(documentSettings)}
+          templateId={templateId}
+          layout={layoutTraits}
+        />
+      )}
+      {layout.mode === "pages" &&
+        ruler.sideShown &&
+        !focusMode &&
+        Array.from({ length: sheets }, (_, page) => (
+          <SideRuler
+            key={page}
+            pageIndex={page}
+            geometry={geometry}
+            onDragStart={(event, edge) =>
+              ruler.startRulerDrag("margin", edge, event, "y")}
+            onDragMove={ruler.updateRulerDrag}
+            onDragEnd={ruler.finishRulerDrag}
+            onDragCancel={ruler.cancelRulerDrag}
+            onKeyDown={ruler.adjustMarginWithSideKey}
+          />
+        ))}
+      <EditorContent editor={editor} />
+      <SectionNotes
+        mode={layout.mode}
+        notes={notes}
+        numberedNotes={numberedNotes}
+        documentSettings={documentSettings}
+        editingNote={editingNote}
+        setEditingNote={setEditingNote}
+        onFootnoteTextChange={onFootnoteTextChange}
+        onFootnote={onFootnote}
+        deleteEmptyNote={deleteEmptyNote}
+        footnoteMeasure={footnoteMeasure}
+        endNotes={endNotes}
+        geometry={geometry}
+        footnotePlan={footnotePlan}
+      />
+    </div>
+  );
+}

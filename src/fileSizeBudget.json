@@ -1,4 +1,6 @@
 {
-  "src/App.tsx": 2699,
-  "src/Writer.tsx": 1678
+  "src/App.tsx": 2394,
+  "src/Writer.tsx": 101,
+  "src/editor/WriterShell.tsx": 633,
+  "src/editor/SectionBody.tsx": 463
 }

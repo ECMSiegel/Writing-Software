@@ -3,10 +3,6 @@ import type { Editor } from "@tiptap/react";
 import type { Transaction } from "@tiptap/pm/state";
 import { invoke } from "@tauri-apps/api/core";
 import {
-  X,
-  AlertCircle,
-} from "lucide-react";
-import {
   entry,
   newProject,
   now,
@@ -32,12 +28,10 @@ import {
 import "./components/split.css";
 import "./components/pane-footer.css";
 import { PaneFooter } from "./components/PaneFooter";
-import { easedScrollTo, useReadSpy, useWriteProgress } from "./components/scrollspy";
-import { FLOAT_GAP, useMarginFit } from "./components/floating";
-import { CitationCard } from "./research/CitationCard";
+import { useSidebarSpy } from "./app/useSidebarSpy";
+import { useFloatLayout } from "./app/useFloatLayout";
+import { FLOAT_GAP } from "./components/floating";
 import { emptyResearch } from "./research/types";
-import { listTitle } from "./research/citationStyle";
-import { projectLayout } from "./layoutTraits";
 import {
   activeOf,
   closePane,
@@ -54,6 +48,15 @@ import {
 import { useGoals } from "./app/useGoals";
 import { useProjectAssets } from "./app/useProjectAssets";
 import { useGlobalKeys } from "./app/useGlobalKeys";
+import { usePointerInput } from "./app/usePointerInput";
+import { useTabSync } from "./app/useTabSync";
+import { makePdfUploads } from "./app/pdfUploads";
+import { makeHistoryProps } from "./app/historyProps";
+import { makeSidebarHandlers } from "./app/sidebarHandlers";
+import { ErrorBanner } from "./app/ErrorBanner";
+import { ImportDialogs } from "./app/ImportDialogs";
+import { CitationCardFloat } from "./app/CitationCardFloat";
+import { LibraryHome } from "./app/LibraryHome";
 import { renderPaneWriter } from "./app/paneWriter";
 import { WritingGoals } from "./components/WritingGoals";
 import { createProjectIndex } from "./derived/projectIndex";
@@ -63,15 +66,11 @@ import { removeSource } from "./research/citationActions";
 import { applyRestorePatch, type RestorePatch } from "./organization/revisionDiff";
 import { recoveredProject } from "./organization/duplicate";
 import { addGroup, addSectionEntry, deleteGroup, groupTitle, moveEntryToGroup, normalized, renameGroup, reorderInGroup, setGroupColour, setHeaderColour } from "./organization/groups";
-import { ProjectLibrary } from "./components/ProjectLibrary";
 import { ProjectSidebar } from "./components/ProjectSidebar";
 import { moveWithin, reorder as reorderList, reorderKind } from "./components/dragReorder";
-import { ReadView } from "./app/ReadView";
-import { EditorArea } from "./app/EditorArea";
-import { defaultPageLayout } from "./editor/formatting";
+import { MainPane } from "./app/MainPane";
 import { fileProject, parseLibrary } from "./library/folders";
 import {
-  SWATCHES,
   applyAppearance,
   type Swatch,
   nextTheme,
@@ -93,23 +92,19 @@ import { OverlayHost } from "./app/OverlayHost";
 import { CommandPalette } from "./components/CommandPalette";
 import { positionAfterOuterQuote } from "./editor/insertQuote";
 import { buildQuoteInsertion, createCommentAnchor, migrateLegacyCommentAnchor, resolveCommentAnchor, withCommentRevisions } from "./editor/commentAnchors";
-import { CslImportPreview, type SourceFieldUpdate } from "./research/CslImportPreview";
+import type { SourceFieldUpdate } from "./research/CslImportPreview";
 import type { CslImportResult } from "./research/cslImport";
 import { mergeSourceFields, validateSourceMergeUpdates } from "./research/sourceMerge";
 import { applyZoteroOutcome } from "./research/zoteroApply";
 import type { ZoteroImportResult } from "./research/zotero";
 import { ProjectTabs } from "./components/ProjectTabs";
 import { ResearchAside } from "./app/ResearchAside";
-import { createPendingPdf } from "./assets/pdf";
-import { BibliographyPage } from "./research/BibliographyPage";
 import { exportSettings } from "./research/documentSettingsDefaults";
 import { writingTemplates, type WritingTemplate } from "./templates";
-import { CommentsPanel } from "./organization/CommentsPanel";
 import { FragmentAside } from "./app/FragmentAside";
 import { HistoryAside } from "./history/HistoryPanel";
-import { VersionPages } from "./history/VersionPages";
 import type { ManuscriptPreview } from "./import/manuscript";
-import { ImportPreview, ImportBusy, type ImportDraft } from "./import/ImportPreview";
+import type { ImportDraft } from "./import/ImportPreview";
 import { previewWriting } from "./import/docxImport";
 import { ProjectDialogs, type NameDialog, type ChoiceDialog } from "./app/ProjectDialogs";
 import "./organization/organization.css";
@@ -490,36 +485,7 @@ export default function App() {
       setError(String(e));
     }
   }, []);
-  const attachPdf = (sourceId: string, file: File) => run(async () => {
-    const target = current.current;
-    if (!target) return;
-    const pdf = await createPendingPdf(new Uint8Array(await file.arrayBuffer()));
-    await storage.stagePdf(target.id, pdf);
-    if (current.current?.id !== target.id) return;
-    mutate((p) => ({
-      ...p,
-      research: {
-        ...(p.research ?? { sources: [], notes: [], footnotes: [] }),
-        sources: (p.research?.sources ?? []).map((source) => source.id === sourceId
-          ? { ...source, pdf: { assetId: pdf.id, name: file.name, byteLength: pdf.meta.byteLength } }
-          : source),
-      },
-    }));
-  });
-  const uploadPdf = (file: File) => run(async () => {
-    const target = current.current;
-    if (!target) return;
-    const pdf = await createPendingPdf(new Uint8Array(await file.arrayBuffer()));
-    await storage.stagePdf(target.id, pdf);
-    if (current.current?.id !== target.id) return;
-    mutate((p) => ({
-      ...p,
-      research: {
-        ...(p.research ?? { sources: [], notes: [], footnotes: [] }),
-        pdfs: [...(p.research?.pdfs ?? []), { id: crypto.randomUUID(), name: file.name, assetId: pdf.id, byteLength: pdf.meta.byteLength }],
-      },
-    }));
-  });
+  const { attachPdf, uploadPdf } = makePdfUploads({ run, current, mutate });
   // A third pane needs room: every pane of the new split must be at least MIN_PANE_WIDTH wide,
   // measured as the room the panes will have after the open (no sidebar). Otherwise it is refused with a notice.
   // The workspace is there in every view (Comments and Read too, where .split-panes is not), and both
@@ -847,20 +813,7 @@ export default function App() {
     download(p.title + ".json", archive, "application/json");
   };
   useGlobalKeys({ shortcuts, getCtx: () => appCtx(), editorRef, current, active });
-  useEffect(() => {
-    if (project) {
-      locations.current[project.id] = { active, mode, destination };
-      setTabs((tabs) =>
-        tabs.some((t) => t.id === project.id)
-          ? tabs.map((t) =>
-              t.id === project.id && t.title !== project.title
-                ? { ...t, title: project.title }
-                : t,
-            )
-          : [...tabs, { id: project.id, title: project.title }],
-      );
-    }
-  }, [project?.id, project?.title, active, mode, destination]);
+  useTabSync({ project, active, mode, destination, locations, setTabs });
   useEffect(() => {
     if (project && destination === "bibliography" && !showBibliography(project))
       setDestination("manuscript");
@@ -1863,112 +1816,17 @@ export default function App() {
       for (const pane of split.panes) openIds.add(pane.kind === "entry" ? pane.id : `pdf:${pane.sourceId}`);
     } else if (active) openIds.add(active);
   }
-  // Scrollspy lines (R1): in Read mode the sidebar line of the section being read is
-  // active; a line click eases the Read view to that section (instant from a keyboard
-  // or under Reduce Motion), and a wheel or touch by the reader cancels the scroll.
-  const readScroller = () => document.querySelector<HTMLElement>(".manuscript-read");
-  const readSpy = useReadSpy(mode === "read", sections.map((e) => e.id), readScroller);
-  const readActiveId = readSpy.id;
-  // Wave 5 A3: the active line fills as the focused pane's editor scrolls (Write mode) or
-  // as the reader moves through the section (Read mode). `.writer-scroll` is the element
-  // that scrolls in every layout (measured; see scrollspy.ts).
-  const writeScroller = () =>
-    document.querySelector<HTMLElement>(`.split-pane[data-focused] .writer-scroll`) ??
-    document.querySelector<HTMLElement>(".writer-scroll");
-  const writeProgress = useWriteProgress(writing, writeScroller);
-  const spyProgress = mode === "read" ? readSpy.progress : writeProgress;
-  const cancelReadScroll = useRef<() => void>(() => {});
-  const scrollToSection = (id: string, viaKeyboard: boolean) => {
-    const scroller = readScroller();
-    const target = document.getElementById("read-" + id);
-    if (!scroller || !target || !scroller.contains(target)) return;
-    cancelReadScroll.current();
-    const top =
-      target.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 100;
-    const stop = () => cancelReadScroll.current();
-    let cancel = () => {};
-    cancelReadScroll.current = () => {
-      cancel();
-      scroller.removeEventListener("wheel", stop);
-      scroller.removeEventListener("touchstart", stop);
-      cancelReadScroll.current = () => {};
-    };
-    scroller.addEventListener("wheel", stop, { passive: true });
-    scroller.addEventListener("touchstart", stop, { passive: true });
-    // The listeners go as soon as the scroll finishes on its own, not only on the next click or wheel.
-    cancel = easedScrollTo(scroller, Math.max(0, top), {
-      instant: viaKeyboard,
-      onDone: () => cancelReadScroll.current(),
-    });
-  };
+  const { readActiveId, spyProgress, scrollToSection } = useSidebarSpy({ mode, sections, writing });
   focusedEntry.current = focusedEntryId;
   useEffect(() => {
     const editor = paneEditors.current[focusedEntryId] ?? null;
     if (editorRef.current !== editor) editorReady(editor);
   }, [focusedEntryId, editorReady]);
-  // Floating sidebar (wave 5 C2, consumed by C3): measure the room beside the
-  // document column with C1's useMarginFit, and pass the left fit + vertical
-  // extent down. Read mode, page view and split view feed the context; a
-  // destination page or Versions hides the document (no fit), and the key
-  // re-measures on changes that resize nothing the hook observes (C3).
-  const documentOnScreen = (mode === "read" || writing) && !versions;
-  const floatKey = [project?.id, destination, active, project?.pageLayout?.zoom, focusMode].join("|");
-  const floatCtx = useMemo(
-    () => ({
-      mode,
-      paged: project?.pageLayout?.mode === "pages",
-      split: !!split,
-      documentOnScreen,
-      key: floatKey,
-      zoom: project?.pageLayout?.zoom,
-    }),
-    [mode, project?.pageLayout?.mode, split, documentOnScreen, floatKey, project?.pageLayout?.zoom],
-  );
-  // Room the pinned sidebar takes when docked (its --sidebar-width, whether it floats now or
-  // not) and the room an open aside takes (panel + the resizer's 3 px: 6 px less its -3 px
-  // margin). The fit lays out each floating/docked combination from these, so it never depends
-  // on which one is on screen now. Only the research panel gives way to the card.
-  const dockedRoom = () => {
-    const shell = document.querySelector<HTMLElement>(".sidebar-shell");
-    const pinned = !!shell && shell.classList.contains("is-pinned");
-    const asideOpen = destination === "fragments" || destination === "research";
-    return {
-      sidebar: pinned && shell ? parseFloat(shell.style.getPropertyValue("--sidebar-width")) || 0 : 0,
-      aside: asideOpen ? asideWidth + 3 : 0,
-      asideStays: destination === "fragments" || fullResearch,
-    };
-  };
-  const floatFitRaw = useMarginFit(workspaceRef, floatCtx, floating, SIDEBAR_MAX, dockedRoom);
-  const floatFit = {
-    fits: floatFitRaw.left.fits,
-    width: floatFitRaw.left.width,
-    top: floatFitRaw.top,
-    bottom: floatFitRaw.bottom,
-  };
-  // Citation card (C5): shown instead of the research panel while floating is
-  // on, the right margin has room and there is one pane. Otherwise the panel
-  // renders exactly as before, so the fallback is automatic.
-  const cardFits = floating && floatFitRaw.right.fits && !split;
-  const showCard = cardFits && !fullResearch && destination === "research";
-  // The toast sits left of an aside, and left of the card only when the card reaches down to
-  // the toast's corner; otherwise it stays in the corner, clear of the card and the sheet.
-  const asideOnScreen = destination === "fragments" || (destination === "research" && !showCard);
-  const [cardLow, setCardLow] = useState(false);
-  const noticeClear = showCard ? (cardLow ? floatFitRaw.right.width + FLOAT_GAP : 0) : asideOnScreen ? asideWidth : 0;
-  // Last input was a pointer (not a key): a pointer open animates, a key open
-  // never does. Focus-visible cannot tell: the editor always matches it, and
-  // WebKit does not focus a clicked button.
-  const pointerInput = useRef(false);
-  useEffect(() => {
-    const pointer = () => { pointerInput.current = true; };
-    const key = () => { pointerInput.current = false; };
-    window.addEventListener("pointerdown", pointer, true);
-    window.addEventListener("keydown", key, true);
-    return () => {
-      window.removeEventListener("pointerdown", pointer, true);
-      window.removeEventListener("keydown", key, true);
-    };
-  }, []);
+  const { floatFitRaw, floatFit, cardFits, showCard, setCardLow, noticeClear } = useFloatLayout({
+    workspaceRef, mode, writing, versions, project, destination, active, focusMode, split, floating, asideWidth, fullResearch,
+    sidebarMax: SIDEBAR_MAX,
+  });
+  const pointerInput = usePointerInput();
   const researchAside = useRef<HTMLElement>(null);
   useResearchAsideEntrance(researchAside, destination === "research" && !showCard, () => pointerInput.current);
   useProjectSwapMotion(!!project, () => pointerInput.current);
@@ -1979,26 +1837,7 @@ export default function App() {
     setFullResearch(false);
     setCardEpoch((n) => n + 1);
   };
-  const historyProps = {
-    versions, history,
-    onShow: showVersions,
-    // Closing the panel keeps a version's pages: where the panel lies over them (narrow windows)
-    // this is how Back and Restore come into reach.
-    onClose: () => setVersions(null),
-    onSnapshot: snapshot,
-    onOpenVersion: (v: Version) =>
-      void run(async () => {
-        const startedIn = project!.id;
-        const loaded = await storage.version(startedIn, v.id, history);
-        if (current.current?.id !== startedIn) return; // another project opened during the read
-        setPreview(loaded);
-        setPreviewName(v.name);
-        setPreviewAt(v.createdAt);
-      }),
-    onRestoreLoaded: (p: Project, name: string) => restoreVersion(p, name),
-    onCompareLoaded: (state: Project, name: string, createdAt: string) => { setPreview(state); setPreviewName(name); setPreviewAt(createdAt); },
-    loadVersion: (v: Version) => storage.version(project!.id, v.id, true),
-  };
+  const historyProps = makeHistoryProps({ versions, history, showVersions, setVersions, snapshot, run, project, current, setPreview, setPreviewName, setPreviewAt, restoreVersion });
   // Command palette (E3w). A modal that is up (or opens) keeps the palette shut:
   // the palette sits below .modal-backdrop in z-order.
   const modalOpen = !!(nameDialog || choice || importBusy || importPreview || cslImportPreview || preview);
@@ -2172,38 +2011,29 @@ export default function App() {
       />
       <div className="app">
         {!project ? (
-          <ProjectLibrary
-            projects={library}
-            listed={libraryListed}
-            templates={[
-              ...writingTemplates.filter((t) => !t.hidden),
-              ...customTemplates,
-            ].map((t) => ({
-              id: t.id,
-              name: t.name,
-            }))}
-            onCreate={create}
-            colours={
-              appearance.palette === "color"
-                ? SWATCHES.map((s) => ({
-                    id: s,
-                    label: s[0].toUpperCase() + s.slice(1),
-                    colour: `var(--swatch-${s})`,
-                  }))
-                : undefined
-            }
-            onOpen={(id) => void run(() => open(id))}
-            onDelete={(s) => void trashProject(s.id)}
-            onTrashMany={(list) => void trashProjects(list.map((s) => s.id))}
-            onImport={(file) => void run(() => importProject(file))}
-            onImportWriting={(file) => void run(() => importWriting(file))}
-            dropEnabled={!busy && !importBusy && !importPreview && !nameDialog && !choice}
-            onDropError={(message) => setError(message)}
-            onOpenSettings={() => setSettingsOpen(true)}
+          <LibraryHome
+            library={library}
+            libraryListed={libraryListed}
+            customTemplates={customTemplates}
+            create={create}
+            palette={appearance.palette}
+            run={run}
+            open={open}
+            trashProject={trashProject}
+            trashProjects={trashProjects}
+            importProject={importProject}
+            importWriting={importWriting}
+            busy={busy}
+            importBusy={importBusy}
+            importPreview={importPreview}
+            nameDialog={nameDialog}
+            choice={choice}
+            setError={setError}
+            setSettingsOpen={setSettingsOpen}
             damagedJournals={damagedJournals}
-            onExportJournal={(d) =>
-              download(d.key + ".txt", d.raw, "text/plain")
-            }
+            download={download}
+            damagedFolders={damagedFolders}
+            path={path}
             onDiscardJournal={(d) =>
               void run(async () => {
                 discardJournal(
@@ -2213,8 +2043,6 @@ export default function App() {
                 await refreshLibrary();
               })
             }
-            damagedFolders={damagedFolders}
-            path={path}
             onSetAside={(id) =>
               void run(async () => {
                 await storage.delete(id);
@@ -2232,11 +2060,7 @@ export default function App() {
               activeDestination={destination}
               openIds={openIds}
               readActiveId={readActiveId}
-              onScrollToSection={(id, viaKeyboard) => {
-                if (!preview) return scrollToSection(id, viaKeyboard);
-                setPreview(null); // leave the version first; Read is drawn again by the next frame
-                requestAnimationFrame(() => scrollToSection(id, viaKeyboard));
-              }}
+              {...makeSidebarHandlers({ project, preview, setPreview, scrollToSection, setSettingsOpen, openCard, setDestination, setFocusSource, setMode, setFullResearch, setResearchTab, setFocusFootnote, setResearchEpoch, addAnnotation, snapshot, mutate })}
               spyProgress={spyProgress}
               activeResearchId={destination === "research" ? focusSource : undefined}
               groupOrder={project.sidebarOrder}
@@ -2250,67 +2074,7 @@ export default function App() {
                   undo: true,
                 })
               }
-              onDestination={(id) => {
-                if (id === "settings") { setSettingsOpen(true); return; }
-                if (id === "research") openCard();
-                setPreview(null); // any sidebar destination leaves a version's pages
-                setDestination(id);
-                setFocusSource(undefined);
-                if (id === "read") setMode("read");
-                else if (id !== "history") setMode("write");
-              }}
               collectionItems={sidebarCollections(project)}
-              onCollectionSelect={(group, id) => {
-                setPreview(null);
-                setDestination(group);
-                setMode("write");
-                if (group === "research" && id === "bibliography")
-                  setDestination("bibliography");
-                else if (
-                  group === "research" &&
-                  project.research?.notes.some((n) => n.id === id)
-                ) {
-                  setFullResearch(true);
-                  setResearchTab("notes");
-                  setFocusFootnote(undefined);
-                  setFocusSource(undefined);
-                  setResearchEpoch((n) => n + 1);
-                } else if (group === "research") {
-                  setFullResearch(true);
-                  setResearchTab("sources");
-                  setFocusFootnote(undefined);
-                  setFocusSource(id);
-                  setResearchEpoch((n) => n + 1);
-                }
-              }}
-              onCollectionAdd={(group) => {
-                if (group === "comments") addAnnotation();
-                else if (group === "history") snapshot();
-                else {
-                  // Adding a research note needs the panel's Notes tab.
-                  setFullResearch(true);
-                  setDestination(group);
-                  setMode("write");
-                  setResearchTab("notes");
-                  setFocusFootnote(undefined);
-                  setFocusSource(undefined);
-                  setResearchEpoch((n) => n + 1);
-                  mutate((p) => ({
-                    ...p,
-                    research: {
-                      ...(p.research ?? {
-                        sources: [],
-                        notes: [],
-                        footnotes: [],
-                      }),
-                      notes: [
-                        ...(p.research?.notes ?? []),
-                        { id: crypto.randomUUID(), kind: "personal", text: "" },
-                      ],
-                    },
-                  }));
-                }
-              }}
               active={active}
               mode={mode}
               query={query}
@@ -2368,99 +2132,57 @@ export default function App() {
                 snapshot={snapshot}
               />
               <ReadSectionNav mode={mode} sections={sections} />
-              {preview ? (
-                <VersionPages
-                  version={preview}
-                  name={previewName}
-                  createdAt={previewAt}
-                  current={project}
-                  onRestore={() => restoreVersion()}
-                  onRestoreEntry={restoreEntry}
-                  onClose={() => setPreview(null)}
-                />
-              ) : destination === "bibliography" ? (
-                <BibliographyPage
-                  items={bibliography}
-                  settings={project.documentSettings}
-                  paged={reader.paged}
-                  onPagedChange={(paged) => setReader({ ...reader, paged })}
-                  layout={project.pageLayout ?? { ...defaultPageLayout, mode: "pages" }}
-                  pageSettings={exportSettings(project.documentSettings)}
-                  templateId={project.templateId}
-                  traits={projectLayout(project)}
-                  title={listTitle(project.research)}
-                  revision={`${project.id}|${project.revision}`}
-                  onChange={(patch) =>
-                    mutate((p) => ({
-                      ...p,
-                      documentSettings: {
-                        ...p.documentSettings,
-                        ...patch,
-                      },
-                    }))
-                  }
-                />
-              ) : destination === "comments" ? (
-                <CommentsPanel
-                  project={project}
-                  onChange={(annotations) =>
-                    mutate((p) => ({ ...p, annotations }))
-                  }
-                  onAdd={() => addAnnotation()}
-                  onReattach={startReattachment}
-                  onJump={(annotation) => {
+              <MainPane
+                preview={preview}
+                previewName={previewName}
+                previewAt={previewAt}
+                project={project}
+                restoreVersion={restoreVersion}
+                restoreEntry={restoreEntry}
+                setPreview={setPreview}
+                destination={destination}
+                bibliography={bibliography}
+                reader={reader}
+                setReader={setReader}
+                mutate={mutate}
+                addAnnotation={addAnnotation}
+                startReattachment={startReattachment}
+                mode={mode}
+                citationContext={citationContext}
+                download={download}
+                footnoteNumbers={footnoteNumbers}
+                inlineCitations={inlineCitations}
+                apa={apa}
+                openEntry={openEntry}
+                peekNote={peekNote}
+                resolveAsset={resolveAsset}
+                sections={sections}
+                setMode={setMode}
+                item={item}
+                changeSplit={changeSplit}
+                closeSplitPane={closeSplitPane}
+                finishReattachment={finishReattachment}
+                insertResearchNote={insertResearchNote}
+                paneFooter={paneFooter}
+                reattachment={reattachment}
+                renderWriter={renderWriter}
+                resizePanes={resizePanes}
+                setDestination={setDestination}
+                setReattachment={setReattachment}
+                setSplitToolbar={setSplitToolbar}
+                split={split}
+                splitOn={splitOn}
+                splitSources={splitSources}
+                add={add}
+                onCommentJump={(annotation) => {
                     pendingJump.current = annotation.id;
                     openEntry(annotation.entryId);
                     setMode("write");
                     setDestination("manuscript");
                     setNotice(annotation.quote ? "Opened commented passage." : "Opened section.");
                   }}
-                />
-              ) : mode === "read" ? (
-                <ReadView
-                  bibliography={bibliography}
-                  citationContext={citationContext}
-                  download={download}
-                  footnoteNumbers={footnoteNumbers}
-                  inline={inlineCitations}
-                  apa={apa}
-                  openEntry={openEntry}
-                  peekNote={peekNote}
-                  project={project}
-                  reader={reader}
-                  resolveAsset={resolveAsset}
-                  sections={sections}
-                  setMode={setMode}
-                  setReader={setReader}
-                />
-              ) : item ? (
-                <EditorArea
-                  changeSplit={changeSplit}
-                  closeSplitPane={closeSplitPane}
-                  finishReattachment={finishReattachment}
-                  item={item}
-                  onInsertQuote={insertResearchNote}
-                  onResearchChange={(update) => { if (current.current?.id !== project.id) return; mutate((p) => ({ ...p, research: update(p.research ?? emptyResearch()) })); }}
-                  paneFooter={paneFooter}
-                  project={project}
-                  reattachment={reattachment}
-                  renderWriter={renderWriter}
-                  resizePanes={resizePanes}
-                  setDestination={setDestination}
-                  setReattachment={setReattachment}
-                  setSplitToolbar={setSplitToolbar}
-                  split={split}
-                  splitOn={splitOn}
-                  splitSources={splitSources}
-                />
-              ) : (
-                <div className="empty-editor">
-                  <h1>A little room to begin.</h1>
-                  <button className="primary" onClick={() => add("section")}>
-                    Create a section
-                  </button>
-                </div>
-              )}
+                onResearchChange={(update) => { if (current.current?.id !== project.id) return; mutate((p) => ({ ...p, research: update(p.research ?? emptyResearch()) })); }}
+              />
               {!(splitOn && item && mode !== "read") && (
                 <PaneFooter
                   side="single"
@@ -2473,32 +2195,24 @@ export default function App() {
                 />
               )}
               {showCard && (
-                // z-index 39: above the document, below the format bar, its
-                // menus and every Popover (all 40), so no menu opens under it.
-                <div
-                  ref={cardBox}
-                  className="citation-card-float"
-                  style={{ position: "absolute", right: FLOAT_GAP, zIndex: "var(--layer-card)" }}
-                >
-                  <CitationCard
-                    key={cardEpoch}
-                    data={project.research ?? { sources: [], notes: [], footnotes: [] }}
-                    onChange={(research) => { if (current.current?.id !== project.id) return; mutate((p) => ({ ...p, research })); }}
-                    onInsertFootnote={editorRef.current ? insertFootnote : undefined}
-                    footnoteId={cardFootnote}
-                    citationContext={citationContext}
-                    width={floatFitRaw.right.width}
-                    animateIn={cardAnimate}
-                    onOpenFullPanel={(target) => {
-                      setFocusSource(target.sourceId);
-                      setFocusFootnote(target.footnoteId);
-                      setResearchTab("sources");
-                      setResearchEpoch((n) => n + 1);
-                      setFullResearch(true);
-                    }}
-                    onClose={closeCard}
-                  />
-                </div>
+                <CitationCardFloat
+                  cardBox={cardBox}
+                  cardEpoch={cardEpoch}
+                  project={project}
+                  currentRef={current}
+                  mutate={mutate}
+                  onInsertFootnote={editorRef.current ? insertFootnote : undefined}
+                  cardFootnote={cardFootnote}
+                  citationContext={citationContext}
+                  width={floatFitRaw.right.width}
+                  animateIn={cardAnimate}
+                  setFocusSource={setFocusSource}
+                  setFocusFootnote={setFocusFootnote}
+                  setResearchTab={setResearchTab}
+                  setResearchEpoch={setResearchEpoch}
+                  setFullResearch={setFullResearch}
+                  onClose={closeCard}
+                />
               )}
             </main>
             {(destination === "fragments" || (destination === "research" && !showCard)) &&
@@ -2554,26 +2268,7 @@ export default function App() {
           </>
         )}
         {(error || status.state === "error" || mirrorError) && (
-          <div className="error-banner" role="alert">
-            <AlertCircle size={16} />
-            <span>
-              {error ||
-                (status.state === "error" ? status.message : mirrorError)}
-            </span>
-            <button
-              onClick={() =>
-                void run(async () => {
-                  await saveAll();
-                  await refreshLibrary();
-                })
-              }
-            >
-              Retry
-            </button>
-            <button aria-label="Dismiss error" onClick={() => setError("")}>
-              <X size={16} />
-            </button>
-          </div>
+          <ErrorBanner error={error} status={status} mirrorError={mirrorError} run={run} saveAll={saveAll} refreshLibrary={refreshLibrary} setError={setError} />
         )}
         {notice && (
           <Notice
@@ -2591,20 +2286,7 @@ export default function App() {
         />
         {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)}>{settingsPage}</SettingsDialog>}
         <ProjectDialogs name={nameDialog} choice={choice} busy={busy} setName={setNameDialog} setChoice={setChoice} setBusy={setBusy} run={run} />
-        {importBusy && <ImportBusy filename={importBusy.filename} onCancel={cancelImport} />}
-        {importPreview && <ImportPreview preview={importPreview} busy={busy} onCancel={() => setImportPreview(null)} onImport={(title) => {
-          setBusy(true);
-          void run(() => confirmImport(title)).finally(() => setBusy(false));
-        }} />}
-        {cslImportPreview && <CslImportPreview
-          result={cslImportPreview}
-          onCancel={() => setCslImportPreview(null)}
-          busy={busy}
-          onAdd={(selectedSources, updates) => {
-            setBusy(true);
-            void run(() => confirmSourceImport(selectedSources, updates)).finally(() => setBusy(false));
-          }}
-        />}
+        <ImportDialogs importBusy={importBusy} cancelImport={cancelImport} importPreview={importPreview} busy={busy} setImportPreview={setImportPreview} setBusy={setBusy} run={run} confirmImport={confirmImport} cslImportPreview={cslImportPreview} setCslImportPreview={setCslImportPreview} confirmSourceImport={confirmSourceImport} />
       </div>
     </div>
     </AppContextProvider>

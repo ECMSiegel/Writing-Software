@@ -1,0 +1,7396 @@
+{
+  "projects-850x600-light": {
+    "scene": "projects",
+    "size": "850x600",
+    "scheme": "light",
+    "file": "projects-850x600-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"projects\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 850,
+        "height": 600
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.tabs-library",
+      "bounds": {},
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": null,
+      "dividerShares": [],
+      "scrollers": []
+    }
+  },
+  "editor-sidebar-850x600-light": {
+    "scene": "editor-sidebar",
+    "size": "850x600",
+    "scheme": "light",
+    "file": "editor-sidebar-850x600-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"editor-sidebar\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 850,
+        "height": 600
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "div.tiptap.ProseMirror[Writing editor]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 580,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 568
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 496
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 128,
+            "width": 548,
+            "height": 709
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 496
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.671569",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.sidebar-groups",
+          "scrollTop": 0,
+          "scrollHeight": 362,
+          "clientHeight": 346
+        },
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 741,
+          "clientHeight": 456
+        }
+      ]
+    }
+  },
+  "read-manuscript-850x600-light": {
+    "scene": "read-manuscript",
+    "size": "850x600",
+    "scheme": "light",
+    "file": "read-manuscript-850x600-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"read-manuscript\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 850,
+        "height": 600
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.group-title.selected",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 580,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 568
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 302,
+            "y": 248,
+            "width": 516,
+            "height": 668
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.632353",
+      "dividerShares": [],
+      "scrollers": [
+        {
+          "el": "div.sidebar-groups",
+          "scrollTop": 0,
+          "scrollHeight": 362,
+          "clientHeight": 346
+        },
+        {
+          "el": "div.manuscript-read.is-page-view",
+          "scrollTop": 0,
+          "scrollHeight": 914,
+          "clientHeight": 496
+        }
+      ]
+    }
+  },
+  "split-view-850x600-light": {
+    "scene": "split-view",
+    "size": "850x600",
+    "scheme": "light",
+    "file": "split-view-850x600-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"split-view\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 850,
+        "height": 600
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": [
+          {
+            "kinds": [
+              "entry",
+              "entry"
+            ],
+            "focused": 1,
+            "ratios": [
+              0.5
+            ]
+          }
+        ]
+      }
+    },
+    "observations": {
+      "activeElement": "button.open-beside.slot[Open Chapter two beside]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 580,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 568
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 40
+          },
+          {
+            "x": 270,
+            "y": 144,
+            "width": 290,
+            "height": 424
+          },
+          {
+            "x": 560,
+            "y": 144,
+            "width": 290,
+            "height": 424
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 160,
+            "width": 258,
+            "height": 334
+          },
+          {
+            "x": 576,
+            "y": 160,
+            "width": 258,
+            "height": 334
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 290,
+            "height": 488
+          },
+          {
+            "x": 560,
+            "y": 112,
+            "width": 290,
+            "height": 488
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.316176",
+      "dividerShares": [
+        0.5,
+        0.5
+      ],
+      "scrollers": [
+        {
+          "el": "div.sidebar-groups",
+          "scrollTop": 0,
+          "scrollHeight": 362,
+          "clientHeight": 346
+        }
+      ]
+    }
+  },
+  "projects-900x700-light": {
+    "scene": "projects",
+    "size": "900x700",
+    "scheme": "light",
+    "file": "projects-900x700-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"projects\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 900,
+        "height": 700
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.tabs-library",
+      "bounds": {},
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": null,
+      "dividerShares": [],
+      "scrollers": []
+    }
+  },
+  "editor-sidebar-900x700-light": {
+    "scene": "editor-sidebar",
+    "size": "900x700",
+    "scheme": "light",
+    "file": "editor-sidebar-900x700-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"editor-sidebar\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 900,
+        "height": 700
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "div.tiptap.ProseMirror[Writing editor]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 630,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 668
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 630,
+            "height": 596
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 128,
+            "width": 598,
+            "height": 774
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 630,
+            "height": 596
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 630,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.732843",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 806,
+          "clientHeight": 556
+        }
+      ]
+    }
+  },
+  "read-manuscript-900x700-light": {
+    "scene": "read-manuscript",
+    "size": "900x700",
+    "scheme": "light",
+    "file": "read-manuscript-900x700-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"read-manuscript\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 900,
+        "height": 700
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.group-title.selected",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 630,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 668
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 302,
+            "y": 248,
+            "width": 566,
+            "height": 732
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.693627",
+      "dividerShares": [],
+      "scrollers": [
+        {
+          "el": "div.manuscript-read.is-page-view",
+          "scrollTop": 0,
+          "scrollHeight": 979,
+          "clientHeight": 596
+        }
+      ]
+    }
+  },
+  "split-view-900x700-light": {
+    "scene": "split-view",
+    "size": "900x700",
+    "scheme": "light",
+    "file": "split-view-900x700-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"split-view\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 900,
+        "height": 700
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": [
+          {
+            "kinds": [
+              "entry",
+              "entry"
+            ],
+            "focused": 1,
+            "ratios": [
+              0.5
+            ]
+          }
+        ]
+      }
+    },
+    "observations": {
+      "activeElement": "button.open-beside.slot[Open Chapter two beside]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 630,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 668
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 630,
+            "height": 40
+          },
+          {
+            "x": 270,
+            "y": 144,
+            "width": 315,
+            "height": 524
+          },
+          {
+            "x": 585,
+            "y": 144,
+            "width": 315,
+            "height": 524
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 160,
+            "width": 283,
+            "height": 366
+          },
+          {
+            "x": 601,
+            "y": 160,
+            "width": 283,
+            "height": 366
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 315,
+            "height": 588
+          },
+          {
+            "x": 585,
+            "y": 112,
+            "width": 315,
+            "height": 588
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 630,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.346814",
+      "dividerShares": [
+        0.5,
+        0.5
+      ],
+      "scrollers": []
+    }
+  },
+  "projects-1240x840-light": {
+    "scene": "projects",
+    "size": "1240x840",
+    "scheme": "light",
+    "file": "projects-1240x840-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"projects\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1240,
+        "height": 840
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.tabs-library",
+      "bounds": {},
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": null,
+      "dividerShares": [],
+      "scrollers": []
+    }
+  },
+  "editor-sidebar-1240x840-light": {
+    "scene": "editor-sidebar",
+    "size": "1240x840",
+    "scheme": "light",
+    "file": "editor-sidebar-1240x840-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"editor-sidebar\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1240,
+        "height": 840
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "div.tiptap.ProseMirror[Writing editor]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 970,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 808
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 736
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 347,
+            "y": 128,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 736
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 1088,
+          "clientHeight": 696
+        }
+      ]
+    }
+  },
+  "read-manuscript-1240x840-light": {
+    "scene": "read-manuscript",
+    "size": "1240x840",
+    "scheme": "light",
+    "file": "read-manuscript-1240x840-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"read-manuscript\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1240,
+        "height": 840
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.group-title.selected",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 970,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 808
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 347,
+            "y": 248,
+            "width": 816,
+            "height": 1056
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [],
+      "scrollers": [
+        {
+          "el": "div.manuscript-read.is-page-view",
+          "scrollTop": 0,
+          "scrollHeight": 1303,
+          "clientHeight": 736
+        }
+      ]
+    }
+  },
+  "split-view-1240x840-light": {
+    "scene": "split-view",
+    "size": "1240x840",
+    "scheme": "light",
+    "file": "split-view-1240x840-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"split-view\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1240,
+        "height": 840
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": [
+          {
+            "kinds": [
+              "entry",
+              "entry"
+            ],
+            "focused": 1,
+            "ratios": [
+              0.5
+            ]
+          }
+        ]
+      }
+    },
+    "observations": {
+      "activeElement": "button.open-beside.slot[Open Chapter two beside]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 970,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 808
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 40
+          },
+          {
+            "x": 270,
+            "y": 144,
+            "width": 485,
+            "height": 664
+          },
+          {
+            "x": 755,
+            "y": 144,
+            "width": 485,
+            "height": 664
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 160,
+            "width": 453,
+            "height": 586
+          },
+          {
+            "x": 771,
+            "y": 160,
+            "width": 453,
+            "height": 586
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 485,
+            "height": 728
+          },
+          {
+            "x": 755,
+            "y": 112,
+            "width": 485,
+            "height": 728
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.555147",
+      "dividerShares": [
+        0.5,
+        0.5
+      ],
+      "scrollers": []
+    }
+  },
+  "projects-1280x800-light": {
+    "scene": "projects",
+    "size": "1280x800",
+    "scheme": "light",
+    "file": "projects-1280x800-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"projects\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.tabs-library",
+      "bounds": {},
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": null,
+      "dividerShares": [],
+      "scrollers": []
+    }
+  },
+  "editor-sidebar-1280x800-light": {
+    "scene": "editor-sidebar",
+    "size": "1280x800",
+    "scheme": "light",
+    "file": "editor-sidebar-1280x800-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"editor-sidebar\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "div.tiptap.ProseMirror[Writing editor]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 1010,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 768
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1010,
+            "height": 696
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 367,
+            "y": 128,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1010,
+            "height": 696
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1010,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 1088,
+          "clientHeight": 656
+        }
+      ]
+    }
+  },
+  "read-manuscript-1280x800-light": {
+    "scene": "read-manuscript",
+    "size": "1280x800",
+    "scheme": "light",
+    "file": "read-manuscript-1280x800-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"read-manuscript\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.group-title.selected",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 1010,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 768
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 367,
+            "y": 248,
+            "width": 816,
+            "height": 1056
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [],
+      "scrollers": [
+        {
+          "el": "div.manuscript-read.is-page-view",
+          "scrollTop": 0,
+          "scrollHeight": 1303,
+          "clientHeight": 696
+        }
+      ]
+    }
+  },
+  "split-view-1280x800-light": {
+    "scene": "split-view",
+    "size": "1280x800",
+    "scheme": "light",
+    "file": "split-view-1280x800-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"split-view\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": [
+          {
+            "kinds": [
+              "entry",
+              "entry"
+            ],
+            "focused": 1,
+            "ratios": [
+              0.5
+            ]
+          }
+        ]
+      }
+    },
+    "observations": {
+      "activeElement": "button.open-beside.slot[Open Chapter two beside]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 1010,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 768
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1010,
+            "height": 40
+          },
+          {
+            "x": 270,
+            "y": 144,
+            "width": 505,
+            "height": 624
+          },
+          {
+            "x": 775,
+            "y": 144,
+            "width": 505,
+            "height": 624
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 160,
+            "width": 473,
+            "height": 612
+          },
+          {
+            "x": 791,
+            "y": 160,
+            "width": 473,
+            "height": 612
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 505,
+            "height": 688
+          },
+          {
+            "x": 775,
+            "y": 112,
+            "width": 505,
+            "height": 688
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1010,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.579657",
+      "dividerShares": [
+        0.5,
+        0.5
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 644,
+          "clientHeight": 624
+        },
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 644,
+          "clientHeight": 624
+        }
+      ]
+    }
+  },
+  "projects-1600x1000-light": {
+    "scene": "projects",
+    "size": "1600x1000",
+    "scheme": "light",
+    "file": "projects-1600x1000-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"projects\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1600,
+        "height": 1000
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.tabs-library",
+      "bounds": {},
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": null,
+      "dividerShares": [],
+      "scrollers": []
+    }
+  },
+  "editor-sidebar-1600x1000-light": {
+    "scene": "editor-sidebar",
+    "size": "1600x1000",
+    "scheme": "light",
+    "file": "editor-sidebar-1600x1000-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"editor-sidebar\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1600,
+        "height": 1000
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "div.tiptap.ProseMirror[Writing editor]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 1330,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 968
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1330,
+            "height": 896
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 527,
+            "y": 128,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1330,
+            "height": 896
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1330,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 1088,
+          "clientHeight": 856
+        }
+      ]
+    }
+  },
+  "read-manuscript-1600x1000-light": {
+    "scene": "read-manuscript",
+    "size": "1600x1000",
+    "scheme": "light",
+    "file": "read-manuscript-1600x1000-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"read-manuscript\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1600,
+        "height": 1000
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.group-title.selected",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 1330,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 968
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 527,
+            "y": 248,
+            "width": 816,
+            "height": 1056
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [],
+      "scrollers": [
+        {
+          "el": "div.manuscript-read.is-page-view",
+          "scrollTop": 0,
+          "scrollHeight": 1303,
+          "clientHeight": 896
+        }
+      ]
+    }
+  },
+  "split-view-1600x1000-light": {
+    "scene": "split-view",
+    "size": "1600x1000",
+    "scheme": "light",
+    "file": "split-view-1600x1000-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"split-view\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1600,
+        "height": 1000
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": [
+          {
+            "kinds": [
+              "entry",
+              "entry"
+            ],
+            "focused": 1,
+            "ratios": [
+              0.5
+            ]
+          }
+        ]
+      }
+    },
+    "observations": {
+      "activeElement": "button.open-beside.slot[Open Chapter two beside]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 1330,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 968
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1330,
+            "height": 40
+          },
+          {
+            "x": 270,
+            "y": 144,
+            "width": 665,
+            "height": 824
+          },
+          {
+            "x": 935,
+            "y": 144,
+            "width": 665,
+            "height": 824
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 160,
+            "width": 633,
+            "height": 819
+          },
+          {
+            "x": 951,
+            "y": 160,
+            "width": 633,
+            "height": 819
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 665,
+            "height": 888
+          },
+          {
+            "x": 935,
+            "y": 112,
+            "width": 665,
+            "height": 888
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1330,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.775735",
+      "dividerShares": [
+        0.5,
+        0.5
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 851,
+          "clientHeight": 824
+        },
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 851,
+          "clientHeight": 824
+        }
+      ]
+    }
+  },
+  "projects-2560x1415-light": {
+    "scene": "projects",
+    "size": "2560x1415",
+    "scheme": "light",
+    "file": "projects-2560x1415-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"projects\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 2560,
+        "height": 1415
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.tabs-library",
+      "bounds": {},
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": null,
+      "dividerShares": [],
+      "scrollers": []
+    }
+  },
+  "editor-sidebar-2560x1415-light": {
+    "scene": "editor-sidebar",
+    "size": "2560x1415",
+    "scheme": "light",
+    "file": "editor-sidebar-2560x1415-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"editor-sidebar\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 2560,
+        "height": 1415
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "div.tiptap.ProseMirror[Writing editor]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 2290,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 1383
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 1311
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 1007,
+            "y": 128,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 1311
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": []
+    }
+  },
+  "read-manuscript-2560x1415-light": {
+    "scene": "read-manuscript",
+    "size": "2560x1415",
+    "scheme": "light",
+    "file": "read-manuscript-2560x1415-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"read-manuscript\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 2560,
+        "height": 1415
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.group-title.selected",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 2290,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 1383
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 1007,
+            "y": 248,
+            "width": 816,
+            "height": 1056
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [],
+      "scrollers": []
+    }
+  },
+  "split-view-2560x1415-light": {
+    "scene": "split-view",
+    "size": "2560x1415",
+    "scheme": "light",
+    "file": "split-view-2560x1415-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"split-view\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 2560,
+        "height": 1415
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": [
+          {
+            "kinds": [
+              "entry",
+              "entry"
+            ],
+            "focused": 1,
+            "ratios": [
+              0.5
+            ]
+          }
+        ]
+      }
+    },
+    "observations": {
+      "activeElement": "button.open-beside.slot[Open Chapter two beside]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 2290,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 1383
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 40
+          },
+          {
+            "x": 270,
+            "y": 144,
+            "width": 1145,
+            "height": 1239
+          },
+          {
+            "x": 1415,
+            "y": 144,
+            "width": 1145,
+            "height": 1239
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 435,
+            "y": 160,
+            "width": 816,
+            "height": 1056
+          },
+          {
+            "x": 1580,
+            "y": 160,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 1145,
+            "height": 1303
+          },
+          {
+            "x": 1415,
+            "y": 112,
+            "width": 1145,
+            "height": 1303
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        0.5,
+        0.5
+      ],
+      "scrollers": []
+    }
+  },
+  "research-source-850x600-light": {
+    "scene": "research-source",
+    "size": "850x600",
+    "scheme": "light",
+    "file": "research-source-850x600-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"research-source\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 850,
+        "height": 600
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      },
+      "sources": 7,
+      "openSource": "Interior Chinatown",
+      "requestedOffset": "foot of the panel",
+      "focusAction": "typed the Year field",
+      "scrollersMoved": 1
+    },
+    "observations": {
+      "activeElement": "input{label: Year}",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 187,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 568
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 187,
+            "height": 489
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 128,
+            "width": 204,
+            "height": 264
+          }
+        ],
+        ".research-aside": [
+          {
+            "x": 460,
+            "y": 32,
+            "width": 390,
+            "height": 568
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 187,
+            "height": 489
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 187,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.25",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.sidebar-groups",
+          "scrollTop": 0,
+          "scrollHeight": 479,
+          "clientHeight": 346
+        },
+        {
+          "el": "aside.research-aside",
+          "scrollTop": 1251,
+          "scrollHeight": 1819,
+          "clientHeight": 568
+        }
+      ]
+    }
+  },
+  "pdf-beside-850x600-light": {
+    "scene": "pdf-beside",
+    "size": "850x600",
+    "scheme": "light",
+    "file": "pdf-beside-850x600-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"pdf-beside\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 850,
+        "height": 600
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": [
+          {
+            "kinds": [
+              "entry",
+              "pdf"
+            ],
+            "focused": 0,
+            "ratios": [
+              0.5
+            ]
+          }
+        ]
+      },
+      "pdf": "find.pdf, 12 pages",
+      "phrase": "the red lantern",
+      "requestedOffset": "first hit (page 2)",
+      "focusAction": "Enter in the PDF find box"
+    },
+    "observations": {
+      "activeElement": "input.pdf-find-input[Find in this PDF]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 580,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 568
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 40
+          },
+          {
+            "x": 270,
+            "y": 144,
+            "width": 290,
+            "height": 424
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 160,
+            "width": 258,
+            "height": 334
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 290,
+            "height": 488
+          },
+          {
+            "x": 560,
+            "y": 112,
+            "width": 290,
+            "height": 488
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 40
+          }
+        ],
+        ".pdf-pages": [
+          {
+            "x": 560,
+            "y": -210,
+            "width": 432,
+            "height": 6536
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".pdf-pages"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.316176",
+      "dividerShares": [
+        0.5,
+        0.5
+      ],
+      "scrollers": [
+        {
+          "el": "div.pdf-scroll[PDF: find.pdf]",
+          "scrollTop": 507,
+          "scrollHeight": 6536,
+          "clientHeight": 303
+        }
+      ]
+    }
+  },
+  "settings-writing-850x600-light": {
+    "scene": "settings-writing",
+    "size": "850x600",
+    "scheme": "light",
+    "file": "settings-writing-850x600-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"settings-writing\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 850,
+        "height": 600
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      },
+      "settingsTab": "Writing",
+      "requestedOffset": "Focus mode group at the top of the panel",
+      "focusAction": "clicked the Writing tab"
+    },
+    "observations": {
+      "activeElement": "button.row.gap-0{id: _r_7_-tab-writing}",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 580,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 568
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 496
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 128,
+            "width": 548,
+            "height": 709
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 496
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 40
+          }
+        ],
+        ".project-settings": [
+          {
+            "x": 73,
+            "y": 170,
+            "width": 704,
+            "height": 357
+          },
+          {
+            "x": 69,
+            "y": 170,
+            "width": 712,
+            "height": 357
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.671569",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 741,
+          "clientHeight": 456
+        },
+        {
+          "el": "div.tabs-panel.row",
+          "scrollTop": 364,
+          "scrollHeight": 2892,
+          "clientHeight": 253
+        }
+      ]
+    }
+  },
+  "find-replace-850x600-light": {
+    "scene": "find-replace",
+    "size": "850x600",
+    "scheme": "light",
+    "file": "find-replace-850x600-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"find-replace\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 850,
+        "height": 600
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      },
+      "query": "cat",
+      "replacement": "dog",
+      "findStatus": "1 of 4",
+      "requestedOffset": "none",
+      "focusAction": "typed the Replace with field"
+    },
+    "observations": {
+      "activeElement": "input.toolbar-input.find-input[Replace with]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 580,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 568
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 496
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 193,
+            "width": 548,
+            "height": 709
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 496
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 40
+          }
+        ],
+        ".find-bar": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 580,
+            "height": 65
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.671569",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 741,
+          "clientHeight": 391
+        }
+      ]
+    }
+  },
+  "research-source-1240x840-light": {
+    "scene": "research-source",
+    "size": "1240x840",
+    "scheme": "light",
+    "file": "research-source-1240x840-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"research-source\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1240,
+        "height": 840
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      },
+      "sources": 7,
+      "openSource": "Interior Chinatown",
+      "requestedOffset": "foot of the panel",
+      "focusAction": "typed the Year field",
+      "scrollersMoved": 1
+    },
+    "observations": {
+      "activeElement": "input{label: Year}",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 577,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 808
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 577,
+            "height": 736
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 128,
+            "width": 545,
+            "height": 705
+          }
+        ],
+        ".research-aside": [
+          {
+            "x": 850,
+            "y": 32,
+            "width": 390,
+            "height": 808
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 577,
+            "height": 736
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 577,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.667892",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 737,
+          "clientHeight": 696
+        },
+        {
+          "el": "aside.research-aside",
+          "scrollTop": 1011,
+          "scrollHeight": 1819,
+          "clientHeight": 808
+        }
+      ]
+    }
+  },
+  "pdf-beside-1240x840-light": {
+    "scene": "pdf-beside",
+    "size": "1240x840",
+    "scheme": "light",
+    "file": "pdf-beside-1240x840-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"pdf-beside\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1240,
+        "height": 840
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": [
+          {
+            "kinds": [
+              "entry",
+              "pdf"
+            ],
+            "focused": 0,
+            "ratios": [
+              0.5
+            ]
+          }
+        ]
+      },
+      "pdf": "find.pdf, 12 pages",
+      "phrase": "the red lantern",
+      "requestedOffset": "first hit (page 2)",
+      "focusAction": "Enter in the PDF find box"
+    },
+    "observations": {
+      "activeElement": "input.pdf-find-input[Find in this PDF]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 970,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 808
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 40
+          },
+          {
+            "x": 270,
+            "y": 144,
+            "width": 485,
+            "height": 664
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 160,
+            "width": 453,
+            "height": 586
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 485,
+            "height": 728
+          },
+          {
+            "x": 755,
+            "y": 112,
+            "width": 485,
+            "height": 728
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 40
+          }
+        ],
+        ".pdf-pages": [
+          {
+            "x": 755,
+            "y": -217,
+            "width": 485,
+            "height": 7292
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".pdf-pages"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.555147",
+      "dividerShares": [
+        0.5,
+        0.5
+      ],
+      "scrollers": [
+        {
+          "el": "div.pdf-scroll[PDF: find.pdf]",
+          "scrollTop": 488,
+          "scrollHeight": 7292,
+          "clientHeight": 569
+        }
+      ]
+    }
+  },
+  "settings-writing-1240x840-light": {
+    "scene": "settings-writing",
+    "size": "1240x840",
+    "scheme": "light",
+    "file": "settings-writing-1240x840-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"settings-writing\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1240,
+        "height": 840
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      },
+      "settingsTab": "Writing",
+      "requestedOffset": "Focus mode group at the top of the panel",
+      "focusAction": "clicked the Writing tab"
+    },
+    "observations": {
+      "activeElement": "button.row.gap-0{id: _r_7_-tab-writing}",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 970,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 808
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 736
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 347,
+            "y": 128,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 736
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 40
+          }
+        ],
+        ".project-settings": [
+          {
+            "x": 193,
+            "y": 190,
+            "width": 854,
+            "height": 557
+          },
+          {
+            "x": 189,
+            "y": 190,
+            "width": 862,
+            "height": 557
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 1088,
+          "clientHeight": 696
+        },
+        {
+          "el": "div.tabs-panel.row",
+          "scrollTop": 364,
+          "scrollHeight": 2838,
+          "clientHeight": 453
+        }
+      ]
+    }
+  },
+  "find-replace-1240x840-light": {
+    "scene": "find-replace",
+    "size": "1240x840",
+    "scheme": "light",
+    "file": "find-replace-1240x840-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"find-replace\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1240,
+        "height": 840
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      },
+      "query": "cat",
+      "replacement": "dog",
+      "findStatus": "1 of 4",
+      "requestedOffset": "none",
+      "focusAction": "typed the Replace with field"
+    },
+    "observations": {
+      "activeElement": "input.toolbar-input.find-input[Replace with]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 970,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 808
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 736
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 347,
+            "y": 193,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 736
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 40
+          }
+        ],
+        ".find-bar": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 970,
+            "height": 65
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 1088,
+          "clientHeight": 631
+        }
+      ]
+    }
+  },
+  "research-source-2560x1415-light": {
+    "scene": "research-source",
+    "size": "2560x1415",
+    "scheme": "light",
+    "file": "research-source-2560x1415-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"research-source\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 2560,
+        "height": 1415
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      },
+      "sources": 7,
+      "openSource": "Interior Chinatown",
+      "requestedOffset": "foot of the panel",
+      "focusAction": "typed the Year field",
+      "scrollersMoved": 1
+    },
+    "observations": {
+      "activeElement": "input{label: Year}",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 1897,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 1383
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1897,
+            "height": 1311
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 811,
+            "y": 128,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".research-aside": [
+          {
+            "x": 2170,
+            "y": 32,
+            "width": 390,
+            "height": 1383
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1897,
+            "height": 1311
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1897,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "aside.research-aside",
+          "scrollTop": 436,
+          "scrollHeight": 1819,
+          "clientHeight": 1383
+        }
+      ]
+    }
+  },
+  "pdf-beside-2560x1415-light": {
+    "scene": "pdf-beside",
+    "size": "2560x1415",
+    "scheme": "light",
+    "file": "pdf-beside-2560x1415-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"pdf-beside\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 2560,
+        "height": 1415
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": [
+          {
+            "kinds": [
+              "entry",
+              "pdf"
+            ],
+            "focused": 0,
+            "ratios": [
+              0.5
+            ]
+          }
+        ]
+      },
+      "pdf": "find.pdf, 12 pages",
+      "phrase": "the red lantern",
+      "requestedOffset": "first hit (page 2)",
+      "focusAction": "Enter in the PDF find box"
+    },
+    "observations": {
+      "activeElement": "input.pdf-find-input[Find in this PDF]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 2290,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 1383
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 40
+          },
+          {
+            "x": 270,
+            "y": 144,
+            "width": 1145,
+            "height": 1239
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 435,
+            "y": 160,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 1145,
+            "height": 1303
+          },
+          {
+            "x": 1415,
+            "y": 112,
+            "width": 1145,
+            "height": 1303
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 40
+          }
+        ],
+        ".pdf-pages": [
+          {
+            "x": 1415,
+            "y": -1011,
+            "width": 1145,
+            "height": 17564
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".pdf-pages"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        0.5,
+        0.5
+      ],
+      "scrollers": [
+        {
+          "el": "div.pdf-scroll[PDF: find.pdf]",
+          "scrollTop": 1214,
+          "scrollHeight": 17564,
+          "clientHeight": 1212
+        }
+      ]
+    }
+  },
+  "settings-writing-2560x1415-light": {
+    "scene": "settings-writing",
+    "size": "2560x1415",
+    "scheme": "light",
+    "file": "settings-writing-2560x1415-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"settings-writing\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 2560,
+        "height": 1415
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      },
+      "settingsTab": "Writing",
+      "requestedOffset": "Focus mode group at the top of the panel",
+      "focusAction": "clicked the Writing tab"
+    },
+    "observations": {
+      "activeElement": "button.row.gap-0{id: _r_7_-tab-writing}",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 2290,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 1383
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 1311
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 1007,
+            "y": 128,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 1311
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 40
+          }
+        ],
+        ".project-settings": [
+          {
+            "x": 853,
+            "y": 478,
+            "width": 854,
+            "height": 557
+          },
+          {
+            "x": 849,
+            "y": 478,
+            "width": 862,
+            "height": 557
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.tabs-panel.row",
+          "scrollTop": 364,
+          "scrollHeight": 2838,
+          "clientHeight": 453
+        }
+      ]
+    }
+  },
+  "find-replace-2560x1415-light": {
+    "scene": "find-replace",
+    "size": "2560x1415",
+    "scheme": "light",
+    "file": "find-replace-2560x1415-light.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"find-replace\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 2560,
+        "height": 1415
+      },
+      "scheme": "light",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "light"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      },
+      "query": "cat",
+      "replacement": "dog",
+      "findStatus": "1 of 4",
+      "requestedOffset": "none",
+      "focusAction": "typed the Replace with field"
+    },
+    "observations": {
+      "activeElement": "input.toolbar-input.find-input[Replace with]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 2290,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 1383
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 1311
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 1007,
+            "y": 193,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 1311
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 40
+          }
+        ],
+        ".find-bar": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 2290,
+            "height": 65
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": []
+    }
+  },
+  "projects-850x600-dark": {
+    "scene": "projects",
+    "size": "850x600",
+    "scheme": "dark",
+    "file": "projects-850x600-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"projects\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 850,
+        "height": 600
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.tabs-library",
+      "bounds": {},
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": null,
+      "dividerShares": [],
+      "scrollers": []
+    }
+  },
+  "editor-sidebar-850x600-dark": {
+    "scene": "editor-sidebar",
+    "size": "850x600",
+    "scheme": "dark",
+    "file": "editor-sidebar-850x600-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"editor-sidebar\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 850,
+        "height": 600
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "div.tiptap.ProseMirror[Writing editor]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 580,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 568
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 496
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 128,
+            "width": 548,
+            "height": 709
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 496
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.671569",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.sidebar-groups",
+          "scrollTop": 0,
+          "scrollHeight": 362,
+          "clientHeight": 346
+        },
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 741,
+          "clientHeight": 456
+        }
+      ]
+    }
+  },
+  "read-manuscript-850x600-dark": {
+    "scene": "read-manuscript",
+    "size": "850x600",
+    "scheme": "dark",
+    "file": "read-manuscript-850x600-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"read-manuscript\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 850,
+        "height": 600
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.group-title.selected",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 580,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 568
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 302,
+            "y": 248,
+            "width": 516,
+            "height": 668
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.632353",
+      "dividerShares": [],
+      "scrollers": [
+        {
+          "el": "div.sidebar-groups",
+          "scrollTop": 0,
+          "scrollHeight": 362,
+          "clientHeight": 346
+        },
+        {
+          "el": "div.manuscript-read.is-page-view",
+          "scrollTop": 0,
+          "scrollHeight": 914,
+          "clientHeight": 496
+        }
+      ]
+    }
+  },
+  "split-view-850x600-dark": {
+    "scene": "split-view",
+    "size": "850x600",
+    "scheme": "dark",
+    "file": "split-view-850x600-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"split-view\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 850,
+        "height": 600
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": [
+          {
+            "kinds": [
+              "entry",
+              "entry"
+            ],
+            "focused": 1,
+            "ratios": [
+              0.5
+            ]
+          }
+        ]
+      }
+    },
+    "observations": {
+      "activeElement": "button.open-beside.slot[Open Chapter two beside]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 580,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 568
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 40
+          },
+          {
+            "x": 270,
+            "y": 144,
+            "width": 290,
+            "height": 424
+          },
+          {
+            "x": 560,
+            "y": 144,
+            "width": 290,
+            "height": 424
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 160,
+            "width": 258,
+            "height": 334
+          },
+          {
+            "x": 576,
+            "y": 160,
+            "width": 258,
+            "height": 334
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 290,
+            "height": 488
+          },
+          {
+            "x": 560,
+            "y": 112,
+            "width": 290,
+            "height": 488
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.316176",
+      "dividerShares": [
+        0.5,
+        0.5
+      ],
+      "scrollers": [
+        {
+          "el": "div.sidebar-groups",
+          "scrollTop": 0,
+          "scrollHeight": 362,
+          "clientHeight": 346
+        }
+      ]
+    }
+  },
+  "projects-900x700-dark": {
+    "scene": "projects",
+    "size": "900x700",
+    "scheme": "dark",
+    "file": "projects-900x700-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"projects\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 900,
+        "height": 700
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.tabs-library",
+      "bounds": {},
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": null,
+      "dividerShares": [],
+      "scrollers": []
+    }
+  },
+  "editor-sidebar-900x700-dark": {
+    "scene": "editor-sidebar",
+    "size": "900x700",
+    "scheme": "dark",
+    "file": "editor-sidebar-900x700-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"editor-sidebar\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 900,
+        "height": 700
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "div.tiptap.ProseMirror[Writing editor]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 630,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 668
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 630,
+            "height": 596
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 128,
+            "width": 598,
+            "height": 774
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 630,
+            "height": 596
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 630,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.732843",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 806,
+          "clientHeight": 556
+        }
+      ]
+    }
+  },
+  "read-manuscript-900x700-dark": {
+    "scene": "read-manuscript",
+    "size": "900x700",
+    "scheme": "dark",
+    "file": "read-manuscript-900x700-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"read-manuscript\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 900,
+        "height": 700
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.group-title.selected",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 630,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 668
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 302,
+            "y": 248,
+            "width": 566,
+            "height": 732
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.693627",
+      "dividerShares": [],
+      "scrollers": [
+        {
+          "el": "div.manuscript-read.is-page-view",
+          "scrollTop": 0,
+          "scrollHeight": 979,
+          "clientHeight": 596
+        }
+      ]
+    }
+  },
+  "split-view-900x700-dark": {
+    "scene": "split-view",
+    "size": "900x700",
+    "scheme": "dark",
+    "file": "split-view-900x700-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"split-view\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 900,
+        "height": 700
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": [
+          {
+            "kinds": [
+              "entry",
+              "entry"
+            ],
+            "focused": 1,
+            "ratios": [
+              0.5
+            ]
+          }
+        ]
+      }
+    },
+    "observations": {
+      "activeElement": "button.open-beside.slot[Open Chapter two beside]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 630,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 668
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 630,
+            "height": 40
+          },
+          {
+            "x": 270,
+            "y": 144,
+            "width": 315,
+            "height": 524
+          },
+          {
+            "x": 585,
+            "y": 144,
+            "width": 315,
+            "height": 524
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 160,
+            "width": 283,
+            "height": 366
+          },
+          {
+            "x": 601,
+            "y": 160,
+            "width": 283,
+            "height": 366
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 315,
+            "height": 588
+          },
+          {
+            "x": 585,
+            "y": 112,
+            "width": 315,
+            "height": 588
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 630,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.346814",
+      "dividerShares": [
+        0.5,
+        0.5
+      ],
+      "scrollers": []
+    }
+  },
+  "projects-1240x840-dark": {
+    "scene": "projects",
+    "size": "1240x840",
+    "scheme": "dark",
+    "file": "projects-1240x840-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"projects\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1240,
+        "height": 840
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.tabs-library",
+      "bounds": {},
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": null,
+      "dividerShares": [],
+      "scrollers": []
+    }
+  },
+  "editor-sidebar-1240x840-dark": {
+    "scene": "editor-sidebar",
+    "size": "1240x840",
+    "scheme": "dark",
+    "file": "editor-sidebar-1240x840-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"editor-sidebar\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1240,
+        "height": 840
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "div.tiptap.ProseMirror[Writing editor]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 970,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 808
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 736
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 347,
+            "y": 128,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 736
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 1088,
+          "clientHeight": 696
+        }
+      ]
+    }
+  },
+  "read-manuscript-1240x840-dark": {
+    "scene": "read-manuscript",
+    "size": "1240x840",
+    "scheme": "dark",
+    "file": "read-manuscript-1240x840-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"read-manuscript\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1240,
+        "height": 840
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.group-title.selected",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 970,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 808
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 347,
+            "y": 248,
+            "width": 816,
+            "height": 1056
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [],
+      "scrollers": [
+        {
+          "el": "div.manuscript-read.is-page-view",
+          "scrollTop": 0,
+          "scrollHeight": 1303,
+          "clientHeight": 736
+        }
+      ]
+    }
+  },
+  "split-view-1240x840-dark": {
+    "scene": "split-view",
+    "size": "1240x840",
+    "scheme": "dark",
+    "file": "split-view-1240x840-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"split-view\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1240,
+        "height": 840
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": [
+          {
+            "kinds": [
+              "entry",
+              "entry"
+            ],
+            "focused": 1,
+            "ratios": [
+              0.5
+            ]
+          }
+        ]
+      }
+    },
+    "observations": {
+      "activeElement": "button.open-beside.slot[Open Chapter two beside]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 970,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 808
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 40
+          },
+          {
+            "x": 270,
+            "y": 144,
+            "width": 485,
+            "height": 664
+          },
+          {
+            "x": 755,
+            "y": 144,
+            "width": 485,
+            "height": 664
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 160,
+            "width": 453,
+            "height": 586
+          },
+          {
+            "x": 771,
+            "y": 160,
+            "width": 453,
+            "height": 586
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 485,
+            "height": 728
+          },
+          {
+            "x": 755,
+            "y": 112,
+            "width": 485,
+            "height": 728
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.555147",
+      "dividerShares": [
+        0.5,
+        0.5
+      ],
+      "scrollers": []
+    }
+  },
+  "projects-1280x800-dark": {
+    "scene": "projects",
+    "size": "1280x800",
+    "scheme": "dark",
+    "file": "projects-1280x800-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"projects\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.tabs-library",
+      "bounds": {},
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": null,
+      "dividerShares": [],
+      "scrollers": []
+    }
+  },
+  "editor-sidebar-1280x800-dark": {
+    "scene": "editor-sidebar",
+    "size": "1280x800",
+    "scheme": "dark",
+    "file": "editor-sidebar-1280x800-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"editor-sidebar\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "div.tiptap.ProseMirror[Writing editor]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 1010,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 768
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1010,
+            "height": 696
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 367,
+            "y": 128,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1010,
+            "height": 696
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1010,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 1088,
+          "clientHeight": 656
+        }
+      ]
+    }
+  },
+  "read-manuscript-1280x800-dark": {
+    "scene": "read-manuscript",
+    "size": "1280x800",
+    "scheme": "dark",
+    "file": "read-manuscript-1280x800-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"read-manuscript\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.group-title.selected",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 1010,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 768
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 367,
+            "y": 248,
+            "width": 816,
+            "height": 1056
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [],
+      "scrollers": [
+        {
+          "el": "div.manuscript-read.is-page-view",
+          "scrollTop": 0,
+          "scrollHeight": 1303,
+          "clientHeight": 696
+        }
+      ]
+    }
+  },
+  "split-view-1280x800-dark": {
+    "scene": "split-view",
+    "size": "1280x800",
+    "scheme": "dark",
+    "file": "split-view-1280x800-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"split-view\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": [
+          {
+            "kinds": [
+              "entry",
+              "entry"
+            ],
+            "focused": 1,
+            "ratios": [
+              0.5
+            ]
+          }
+        ]
+      }
+    },
+    "observations": {
+      "activeElement": "button.open-beside.slot[Open Chapter two beside]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 1010,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 768
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1010,
+            "height": 40
+          },
+          {
+            "x": 270,
+            "y": 144,
+            "width": 505,
+            "height": 624
+          },
+          {
+            "x": 775,
+            "y": 144,
+            "width": 505,
+            "height": 624
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 160,
+            "width": 473,
+            "height": 612
+          },
+          {
+            "x": 791,
+            "y": 160,
+            "width": 473,
+            "height": 612
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 505,
+            "height": 688
+          },
+          {
+            "x": 775,
+            "y": 112,
+            "width": 505,
+            "height": 688
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1010,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.579657",
+      "dividerShares": [
+        0.5,
+        0.5
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 644,
+          "clientHeight": 624
+        },
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 644,
+          "clientHeight": 624
+        }
+      ]
+    }
+  },
+  "projects-1600x1000-dark": {
+    "scene": "projects",
+    "size": "1600x1000",
+    "scheme": "dark",
+    "file": "projects-1600x1000-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"projects\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1600,
+        "height": 1000
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.tabs-library",
+      "bounds": {},
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": null,
+      "dividerShares": [],
+      "scrollers": []
+    }
+  },
+  "editor-sidebar-1600x1000-dark": {
+    "scene": "editor-sidebar",
+    "size": "1600x1000",
+    "scheme": "dark",
+    "file": "editor-sidebar-1600x1000-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"editor-sidebar\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1600,
+        "height": 1000
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "div.tiptap.ProseMirror[Writing editor]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 1330,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 968
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1330,
+            "height": 896
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 527,
+            "y": 128,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1330,
+            "height": 896
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1330,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 1088,
+          "clientHeight": 856
+        }
+      ]
+    }
+  },
+  "read-manuscript-1600x1000-dark": {
+    "scene": "read-manuscript",
+    "size": "1600x1000",
+    "scheme": "dark",
+    "file": "read-manuscript-1600x1000-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"read-manuscript\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1600,
+        "height": 1000
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.group-title.selected",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 1330,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 968
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 527,
+            "y": 248,
+            "width": 816,
+            "height": 1056
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [],
+      "scrollers": [
+        {
+          "el": "div.manuscript-read.is-page-view",
+          "scrollTop": 0,
+          "scrollHeight": 1303,
+          "clientHeight": 896
+        }
+      ]
+    }
+  },
+  "split-view-1600x1000-dark": {
+    "scene": "split-view",
+    "size": "1600x1000",
+    "scheme": "dark",
+    "file": "split-view-1600x1000-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"split-view\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1600,
+        "height": 1000
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": [
+          {
+            "kinds": [
+              "entry",
+              "entry"
+            ],
+            "focused": 1,
+            "ratios": [
+              0.5
+            ]
+          }
+        ]
+      }
+    },
+    "observations": {
+      "activeElement": "button.open-beside.slot[Open Chapter two beside]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 1330,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 968
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1330,
+            "height": 40
+          },
+          {
+            "x": 270,
+            "y": 144,
+            "width": 665,
+            "height": 824
+          },
+          {
+            "x": 935,
+            "y": 144,
+            "width": 665,
+            "height": 824
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 160,
+            "width": 633,
+            "height": 819
+          },
+          {
+            "x": 951,
+            "y": 160,
+            "width": 633,
+            "height": 819
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 665,
+            "height": 888
+          },
+          {
+            "x": 935,
+            "y": 112,
+            "width": 665,
+            "height": 888
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1330,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.775735",
+      "dividerShares": [
+        0.5,
+        0.5
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 851,
+          "clientHeight": 824
+        },
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 851,
+          "clientHeight": 824
+        }
+      ]
+    }
+  },
+  "projects-2560x1415-dark": {
+    "scene": "projects",
+    "size": "2560x1415",
+    "scheme": "dark",
+    "file": "projects-2560x1415-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"projects\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 2560,
+        "height": 1415
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.tabs-library",
+      "bounds": {},
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": null,
+      "dividerShares": [],
+      "scrollers": []
+    }
+  },
+  "editor-sidebar-2560x1415-dark": {
+    "scene": "editor-sidebar",
+    "size": "2560x1415",
+    "scheme": "dark",
+    "file": "editor-sidebar-2560x1415-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"editor-sidebar\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 2560,
+        "height": 1415
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "div.tiptap.ProseMirror[Writing editor]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 2290,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 1383
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 1311
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 1007,
+            "y": 128,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 1311
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": []
+    }
+  },
+  "read-manuscript-2560x1415-dark": {
+    "scene": "read-manuscript",
+    "size": "2560x1415",
+    "scheme": "dark",
+    "file": "read-manuscript-2560x1415-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"read-manuscript\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 2560,
+        "height": 1415
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      }
+    },
+    "observations": {
+      "activeElement": "button.group-title.selected",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 2290,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 1383
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 1007,
+            "y": 248,
+            "width": 816,
+            "height": 1056
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [],
+      "scrollers": []
+    }
+  },
+  "split-view-2560x1415-dark": {
+    "scene": "split-view",
+    "size": "2560x1415",
+    "scheme": "dark",
+    "file": "split-view-2560x1415-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/helpers/galleryStates.ts SURFACES \"split-view\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 2560,
+        "height": 1415
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": [
+          {
+            "kinds": [
+              "entry",
+              "entry"
+            ],
+            "focused": 1,
+            "ratios": [
+              0.5
+            ]
+          }
+        ]
+      }
+    },
+    "observations": {
+      "activeElement": "button.open-beside.slot[Open Chapter two beside]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 2290,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 1383
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 40
+          },
+          {
+            "x": 270,
+            "y": 144,
+            "width": 1145,
+            "height": 1239
+          },
+          {
+            "x": 1415,
+            "y": 144,
+            "width": 1145,
+            "height": 1239
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 435,
+            "y": 160,
+            "width": 816,
+            "height": 1056
+          },
+          {
+            "x": 1580,
+            "y": 160,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 1145,
+            "height": 1303
+          },
+          {
+            "x": 1415,
+            "y": 112,
+            "width": 1145,
+            "height": 1303
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        0.5,
+        0.5
+      ],
+      "scrollers": []
+    }
+  },
+  "research-source-850x600-dark": {
+    "scene": "research-source",
+    "size": "850x600",
+    "scheme": "dark",
+    "file": "research-source-850x600-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"research-source\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 850,
+        "height": 600
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      },
+      "sources": 7,
+      "openSource": "Interior Chinatown",
+      "requestedOffset": "foot of the panel",
+      "focusAction": "typed the Year field",
+      "scrollersMoved": 1
+    },
+    "observations": {
+      "activeElement": "input{label: Year}",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 187,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 568
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 187,
+            "height": 489
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 128,
+            "width": 204,
+            "height": 264
+          }
+        ],
+        ".research-aside": [
+          {
+            "x": 460,
+            "y": 32,
+            "width": 390,
+            "height": 568
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 187,
+            "height": 489
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 187,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.25",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.sidebar-groups",
+          "scrollTop": 0,
+          "scrollHeight": 479,
+          "clientHeight": 346
+        },
+        {
+          "el": "aside.research-aside",
+          "scrollTop": 1251,
+          "scrollHeight": 1819,
+          "clientHeight": 568
+        }
+      ]
+    }
+  },
+  "pdf-beside-850x600-dark": {
+    "scene": "pdf-beside",
+    "size": "850x600",
+    "scheme": "dark",
+    "file": "pdf-beside-850x600-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"pdf-beside\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 850,
+        "height": 600
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": [
+          {
+            "kinds": [
+              "entry",
+              "pdf"
+            ],
+            "focused": 0,
+            "ratios": [
+              0.5
+            ]
+          }
+        ]
+      },
+      "pdf": "find.pdf, 12 pages",
+      "phrase": "the red lantern",
+      "requestedOffset": "first hit (page 2)",
+      "focusAction": "Enter in the PDF find box"
+    },
+    "observations": {
+      "activeElement": "input.pdf-find-input[Find in this PDF]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 580,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 568
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 40
+          },
+          {
+            "x": 270,
+            "y": 144,
+            "width": 290,
+            "height": 424
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 160,
+            "width": 258,
+            "height": 334
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 290,
+            "height": 488
+          },
+          {
+            "x": 560,
+            "y": 112,
+            "width": 290,
+            "height": 488
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 40
+          }
+        ],
+        ".pdf-pages": [
+          {
+            "x": 560,
+            "y": -210,
+            "width": 432,
+            "height": 6536
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".pdf-pages"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.316176",
+      "dividerShares": [
+        0.5,
+        0.5
+      ],
+      "scrollers": [
+        {
+          "el": "div.pdf-scroll[PDF: find.pdf]",
+          "scrollTop": 507,
+          "scrollHeight": 6536,
+          "clientHeight": 303
+        }
+      ]
+    }
+  },
+  "settings-writing-850x600-dark": {
+    "scene": "settings-writing",
+    "size": "850x600",
+    "scheme": "dark",
+    "file": "settings-writing-850x600-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"settings-writing\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 850,
+        "height": 600
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      },
+      "settingsTab": "Writing",
+      "requestedOffset": "Focus mode group at the top of the panel",
+      "focusAction": "clicked the Writing tab"
+    },
+    "observations": {
+      "activeElement": "button.row.gap-0{id: _r_7_-tab-writing}",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 580,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 568
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 496
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 128,
+            "width": 548,
+            "height": 709
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 496
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 40
+          }
+        ],
+        ".project-settings": [
+          {
+            "x": 73,
+            "y": 170,
+            "width": 704,
+            "height": 357
+          },
+          {
+            "x": 69,
+            "y": 170,
+            "width": 712,
+            "height": 357
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.671569",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 741,
+          "clientHeight": 456
+        },
+        {
+          "el": "div.tabs-panel.row",
+          "scrollTop": 364,
+          "scrollHeight": 2892,
+          "clientHeight": 253
+        }
+      ]
+    }
+  },
+  "find-replace-850x600-dark": {
+    "scene": "find-replace",
+    "size": "850x600",
+    "scheme": "dark",
+    "file": "find-replace-850x600-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"find-replace\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 850,
+        "height": 600
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      },
+      "query": "cat",
+      "replacement": "dog",
+      "findStatus": "1 of 4",
+      "requestedOffset": "none",
+      "focusAction": "typed the Replace with field"
+    },
+    "observations": {
+      "activeElement": "input.toolbar-input.find-input[Replace with]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 580,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 568
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 496
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 193,
+            "width": 548,
+            "height": 709
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 496
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 580,
+            "height": 40
+          }
+        ],
+        ".find-bar": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 580,
+            "height": 65
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.671569",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 741,
+          "clientHeight": 391
+        }
+      ]
+    }
+  },
+  "research-source-1240x840-dark": {
+    "scene": "research-source",
+    "size": "1240x840",
+    "scheme": "dark",
+    "file": "research-source-1240x840-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"research-source\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1240,
+        "height": 840
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      },
+      "sources": 7,
+      "openSource": "Interior Chinatown",
+      "requestedOffset": "foot of the panel",
+      "focusAction": "typed the Year field",
+      "scrollersMoved": 1
+    },
+    "observations": {
+      "activeElement": "input{label: Year}",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 577,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 808
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 577,
+            "height": 736
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 128,
+            "width": 545,
+            "height": 705
+          }
+        ],
+        ".research-aside": [
+          {
+            "x": 850,
+            "y": 32,
+            "width": 390,
+            "height": 808
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 577,
+            "height": 736
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 577,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.667892",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 737,
+          "clientHeight": 696
+        },
+        {
+          "el": "aside.research-aside",
+          "scrollTop": 1011,
+          "scrollHeight": 1819,
+          "clientHeight": 808
+        }
+      ]
+    }
+  },
+  "pdf-beside-1240x840-dark": {
+    "scene": "pdf-beside",
+    "size": "1240x840",
+    "scheme": "dark",
+    "file": "pdf-beside-1240x840-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"pdf-beside\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1240,
+        "height": 840
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": [
+          {
+            "kinds": [
+              "entry",
+              "pdf"
+            ],
+            "focused": 0,
+            "ratios": [
+              0.5
+            ]
+          }
+        ]
+      },
+      "pdf": "find.pdf, 12 pages",
+      "phrase": "the red lantern",
+      "requestedOffset": "first hit (page 2)",
+      "focusAction": "Enter in the PDF find box"
+    },
+    "observations": {
+      "activeElement": "input.pdf-find-input[Find in this PDF]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 970,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 808
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 40
+          },
+          {
+            "x": 270,
+            "y": 144,
+            "width": 485,
+            "height": 664
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 286,
+            "y": 160,
+            "width": 453,
+            "height": 586
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 485,
+            "height": 728
+          },
+          {
+            "x": 755,
+            "y": 112,
+            "width": 485,
+            "height": 728
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 40
+          }
+        ],
+        ".pdf-pages": [
+          {
+            "x": 755,
+            "y": -217,
+            "width": 485,
+            "height": 7292
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".pdf-pages"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "0.555147",
+      "dividerShares": [
+        0.5,
+        0.5
+      ],
+      "scrollers": [
+        {
+          "el": "div.pdf-scroll[PDF: find.pdf]",
+          "scrollTop": 488,
+          "scrollHeight": 7292,
+          "clientHeight": 569
+        }
+      ]
+    }
+  },
+  "settings-writing-1240x840-dark": {
+    "scene": "settings-writing",
+    "size": "1240x840",
+    "scheme": "dark",
+    "file": "settings-writing-1240x840-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"settings-writing\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1240,
+        "height": 840
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      },
+      "settingsTab": "Writing",
+      "requestedOffset": "Focus mode group at the top of the panel",
+      "focusAction": "clicked the Writing tab"
+    },
+    "observations": {
+      "activeElement": "button.row.gap-0{id: _r_7_-tab-writing}",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 970,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 808
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 736
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 347,
+            "y": 128,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 736
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 40
+          }
+        ],
+        ".project-settings": [
+          {
+            "x": 193,
+            "y": 190,
+            "width": 854,
+            "height": 557
+          },
+          {
+            "x": 189,
+            "y": 190,
+            "width": 862,
+            "height": 557
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 1088,
+          "clientHeight": 696
+        },
+        {
+          "el": "div.tabs-panel.row",
+          "scrollTop": 364,
+          "scrollHeight": 2838,
+          "clientHeight": 453
+        }
+      ]
+    }
+  },
+  "find-replace-1240x840-dark": {
+    "scene": "find-replace",
+    "size": "1240x840",
+    "scheme": "dark",
+    "file": "find-replace-1240x840-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"find-replace\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 1240,
+        "height": 840
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      },
+      "query": "cat",
+      "replacement": "dog",
+      "findStatus": "1 of 4",
+      "requestedOffset": "none",
+      "focusAction": "typed the Replace with field"
+    },
+    "observations": {
+      "activeElement": "input.toolbar-input.find-input[Replace with]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 970,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 808
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 736
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 347,
+            "y": 193,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 736
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 970,
+            "height": 40
+          }
+        ],
+        ".find-bar": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 970,
+            "height": 65
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".editor-paper"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.writer-scroll",
+          "scrollTop": 0,
+          "scrollHeight": 1088,
+          "clientHeight": 631
+        }
+      ]
+    }
+  },
+  "research-source-2560x1415-dark": {
+    "scene": "research-source",
+    "size": "2560x1415",
+    "scheme": "dark",
+    "file": "research-source-2560x1415-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"research-source\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 2560,
+        "height": 1415
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      },
+      "sources": 7,
+      "openSource": "Interior Chinatown",
+      "requestedOffset": "foot of the panel",
+      "focusAction": "typed the Year field",
+      "scrollersMoved": 1
+    },
+    "observations": {
+      "activeElement": "input{label: Year}",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 1897,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 1383
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1897,
+            "height": 1311
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 811,
+            "y": 128,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".research-aside": [
+          {
+            "x": 2170,
+            "y": 32,
+            "width": 390,
+            "height": 1383
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1897,
+            "height": 1311
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 1897,
+            "height": 40
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "aside.research-aside",
+          "scrollTop": 436,
+          "scrollHeight": 1819,
+          "clientHeight": 1383
+        }
+      ]
+    }
+  },
+  "pdf-beside-2560x1415-dark": {
+    "scene": "pdf-beside",
+    "size": "2560x1415",
+    "scheme": "dark",
+    "file": "pdf-beside-2560x1415-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"pdf-beside\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 2560,
+        "height": 1415
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": [
+          {
+            "kinds": [
+              "entry",
+              "pdf"
+            ],
+            "focused": 0,
+            "ratios": [
+              0.5
+            ]
+          }
+        ]
+      },
+      "pdf": "find.pdf, 12 pages",
+      "phrase": "the red lantern",
+      "requestedOffset": "first hit (page 2)",
+      "focusAction": "Enter in the PDF find box"
+    },
+    "observations": {
+      "activeElement": "input.pdf-find-input[Find in this PDF]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 2290,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 1383
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 40
+          },
+          {
+            "x": 270,
+            "y": 144,
+            "width": 1145,
+            "height": 1239
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 435,
+            "y": 160,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 1145,
+            "height": 1303
+          },
+          {
+            "x": 1415,
+            "y": 112,
+            "width": 1145,
+            "height": 1303
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 40
+          }
+        ],
+        ".pdf-pages": [
+          {
+            "x": 1415,
+            "y": -1011,
+            "width": 1145,
+            "height": 17564
+          }
+        ]
+      },
+      "clippedOutsideWindow": [
+        ".pdf-pages"
+      ],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        0.5,
+        0.5
+      ],
+      "scrollers": [
+        {
+          "el": "div.pdf-scroll[PDF: find.pdf]",
+          "scrollTop": 1214,
+          "scrollHeight": 17564,
+          "clientHeight": 1212
+        }
+      ]
+    }
+  },
+  "settings-writing-2560x1415-dark": {
+    "scene": "settings-writing",
+    "size": "2560x1415",
+    "scheme": "dark",
+    "file": "settings-writing-2560x1415-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"settings-writing\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 2560,
+        "height": 1415
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      },
+      "settingsTab": "Writing",
+      "requestedOffset": "Focus mode group at the top of the panel",
+      "focusAction": "clicked the Writing tab"
+    },
+    "observations": {
+      "activeElement": "button.row.gap-0{id: _r_7_-tab-writing}",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 2290,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 1383
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 1311
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 1007,
+            "y": 128,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 1311
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 40
+          }
+        ],
+        ".project-settings": [
+          {
+            "x": 853,
+            "y": 478,
+            "width": 854,
+            "height": 557
+          },
+          {
+            "x": 849,
+            "y": 478,
+            "width": 862,
+            "height": 557
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": [
+        {
+          "el": "div.tabs-panel.row",
+          "scrollTop": 364,
+          "scrollHeight": 2838,
+          "clientHeight": 453
+        }
+      ]
+    }
+  },
+  "find-replace-2560x1415-dark": {
+    "scene": "find-replace",
+    "size": "2560x1415",
+    "scheme": "dark",
+    "file": "find-replace-2560x1415-dark.png",
+    "status": "taken",
+    "setup": {
+      "fixture": "tests/w07-baseline.spec.ts combined scene \"find-replace\" (project \"Gallery project\")",
+      "fixtureVersion": "0.7.0 baseline, commit a89e9f3",
+      "viewport": {
+        "width": 2560,
+        "height": 1415
+      },
+      "scheme": "dark",
+      "reducedMotion": "reduce",
+      "requestedZoom": null,
+      "appearance": {
+        "dataset": {},
+        "className": "",
+        "colorScheme": "dark"
+      },
+      "interfaceFont": "-apple-system, BlinkMacSystemFont, sans-serif",
+      "savedWidthsAndShares": {
+        "sidebar": {
+          "width": 270,
+          "pinned": true,
+          "floating": false
+        },
+        "researchPanelWidth": null,
+        "splits": []
+      },
+      "query": "cat",
+      "replacement": "dog",
+      "findStatus": "1 of 4",
+      "requestedOffset": "none",
+      "focusAction": "typed the Replace with field"
+    },
+    "observations": {
+      "activeElement": "input.toolbar-input.find-input[Replace with]",
+      "bounds": {
+        ".topbar": [
+          {
+            "x": 270,
+            "y": 32,
+            "width": 2290,
+            "height": 40
+          }
+        ],
+        ".sidebar-shell": [
+          {
+            "x": 0,
+            "y": 32,
+            "width": 270,
+            "height": 1383
+          }
+        ],
+        ".writer": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 1311
+          }
+        ],
+        ".editor-paper": [
+          {
+            "x": 1007,
+            "y": 193,
+            "width": 816,
+            "height": 1056
+          }
+        ],
+        ".split-pane": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 1311
+          }
+        ],
+        ".format-bar": [
+          {
+            "x": 270,
+            "y": 72,
+            "width": 2290,
+            "height": 40
+          }
+        ],
+        ".find-bar": [
+          {
+            "x": 270,
+            "y": 112,
+            "width": 2290,
+            "height": 65
+          }
+        ]
+      },
+      "clippedOutsideWindow": [],
+      "documentScrolls": {
+        "x": false,
+        "y": false
+      },
+      "paperZoom": "1",
+      "dividerShares": [
+        1
+      ],
+      "scrollers": []
+    }
+  }
+}
