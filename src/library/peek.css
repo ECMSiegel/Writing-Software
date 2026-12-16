@@ -11,11 +11,6 @@
   border-radius: 0;
 }
 
-.project-peek-popover:focus {
-  outline: 2px solid var(--accent);
-  border-radius: 0;
-}
-
 .project-peek {
   color: var(--text);
   font-family: var(--ui-font);

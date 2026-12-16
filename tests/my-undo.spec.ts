@@ -135,7 +135,7 @@ test("a header delete notice has no double full stop", async ({ page }) => {
   await page.getByRole("button", { name: "Save", exact: true }).click();
   const header = page.locator('.sidebar-groups [data-group-kind="manuscript"]:not([data-group="manuscript"])');
   await header.locator(".group-title").click({ button: "right" });
-  await page.getByRole("menu").getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await page.getByRole("menu").getByRole("menuitem", { name: "Delete header", exact: true }).click();
   await expect(page.locator(".notice")).toContainText("Undo is available");
   expect(await page.locator(".notice").innerText()).not.toContain("..");
 });

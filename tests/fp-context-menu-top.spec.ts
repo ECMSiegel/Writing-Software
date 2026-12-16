@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { showTuckedSidebar } from "./helpers/settings";
 
 // FP25c: a right-click menu pinned to the top of a short window is not covered by the tab strip.
 
@@ -17,6 +18,7 @@ for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 900, height: 600 });
     await createProject(page, "Top menu");
+    await showTuckedSidebar(page);
     const row = page.locator('[data-group="manuscript"] .entry-main').first();
     // Pointer at y=300: the menu fits neither below nor above it, so it is pinned to the top.
     await row.evaluate((el) =>

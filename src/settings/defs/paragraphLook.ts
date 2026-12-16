@@ -8,6 +8,7 @@ type LookChoice = ParagraphLook | "today";
 // Export and the editor: body paragraphs (not list items or table cells). Paragraphs keep their own spacing and indent when they have it.
 export const paragraphLook = defineSetting<LookChoice>({
   id: "page.paragraphLook",
+  help: "Sets body paragraphs apart by a half-inch first-line indent or by a gap after each, on screen and in exports. \"As today\" keeps the project's own indent setting.",
   reach: "project",
   default: "today",
   parse: (raw) => (raw === "indent" || raw === "space" || raw === "today" ? raw : undefined),
@@ -39,6 +40,7 @@ export const paragraphLook = defineSetting<LookChoice>({
 
 export const hyphenate = defineSetting<boolean>({
   id: "page.hyphenate",
+  help: "Lets long words break at line ends with a hyphen, on screen, in Word and in Typst PDFs. Classic PDFs are never hyphenated.",
   reach: "project",
   default: false,
   parse: (raw) => (typeof raw === "boolean" ? raw : undefined),

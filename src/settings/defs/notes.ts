@@ -6,6 +6,7 @@ type NoteNumbering = NonNullable<DocumentSettings["noteNumbering"]>;
 
 export const notePlacement = defineSetting<NotePlacement>({
   id: "page.notes",
+  help: "Footnotes sit at the foot of each page. Endnotes are gathered under a \"Notes\" heading after the text instead.",
   reach: "project",
   default: "foot",
   parse: (raw) => raw === "foot" || raw === "end" ? raw : undefined,
@@ -33,6 +34,7 @@ export const notePlacement = defineSetting<NotePlacement>({
 
 export const noteNumbering = defineSetting<NoteNumbering>({
   id: "page.noteNumbering",
+  help: "Whether note numbers run through the whole document or start again at 1 in each section. This project only.",
   reach: "project",
   default: "continuous",
   parse: (raw) => raw === "continuous" || raw === "per-section" ? raw : undefined,

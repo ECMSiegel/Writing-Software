@@ -94,7 +94,7 @@ for (const mode of ["local", "utc"] as const) {
     await expect(progress).toContainText("0 of 10 today");
     await settings(page);
     await expect(page.locator(".settings-help").filter({ hasText: "Current baseline:" }))
-      .toContainText("Current baseline: 2 words on 2026-10-23.");
+      .toContainText("Current baseline: 2 words on Oct 23, 2026.");
     await manuscript(page);
     await editor.fill("one two three");
     await expect(progress).toContainText("1 of 10 today");

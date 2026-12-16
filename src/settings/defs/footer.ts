@@ -24,12 +24,15 @@ const isItem = (v: unknown): v is FooterItem =>
 // Items show in the stored order: a newly turned-on item goes last, and Settings can reorder them by drag or Alt+Up/Down.
 export const footerItems = defineSetting<FooterItem[]>({
   id: "footer.items",
+  help: "Chooses what the strip under each writing pane shows, and in what order. Not the footer printed on each page.",
   reach: "app",
   default: DEFAULT_FOOTER_ITEMS,
   parse: (raw) => (Array.isArray(raw) && raw.every(isItem) ? (raw as FooterItem[]) : undefined),
   label: "Footer items",
   tab: "writing",
   group: "Footer",
+  // Right after Toolbar (its first row is order 10): the two strips around the page sit together.
+  order: 15,
   keywords: ["footer", "status", "words", "count", "reading time", "goal"],
   control: {
     kind: "custom",

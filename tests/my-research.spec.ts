@@ -152,6 +152,7 @@ test("PDF attachment fills only empty source details; Look up DOI fills the rest
 });
 
 test("export checks citations and always offers Export anyway", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 }); // WS-17: wide enough that the Research panel does not tuck the sidebar
   await openResearch(page, "Citation check");
   await page.getByRole("button", { name: "Enter manually" }).click();
   await page.locator(".group-title").filter({ hasText: /^Manuscript$/ }).click();
@@ -193,6 +194,7 @@ test("a website source opens its saved copy", async ({ page }) => {
   await expect(page.locator(".research-status")).toContainText("saved a copy");
   await expect(page.locator(".research-status")).not.toContainText("could not be kept");
   await expect(page.getByRole("button", { name: "Open saved copy", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Saved copy", exact: true })).toContainText(/Saved copy -- [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M/);
   await capture(page, "saved-copy-light.png");
   await page.emulateMedia({ colorScheme: "dark" });
   await capture(page, "saved-copy-dark.png");
@@ -200,6 +202,7 @@ test("a website source opens its saved copy", async ({ page }) => {
   await page.getByRole("button", { name: "Open saved copy", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Saved page copy", exact: true })).toBeVisible();
   await expect(page.getByText(/Readable article text\./)).toBeVisible();
+  await expect(page.getByText(/^Saved: /)).toHaveText(/^Saved: [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M$/);
   await capture(page, "saved-copy-open-light.png");
   await page.emulateMedia({ colorScheme: "dark" });
   await capture(page, "saved-copy-open-dark.png");
@@ -207,6 +210,7 @@ test("a website source opens its saved copy", async ({ page }) => {
 });
 
 test("Go to citation closes the citation check dialog", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 }); // WS-17: wide enough that the Research panel does not tuck the sidebar
   await openResearch(page, "Go to citation");
   await page.getByRole("button", { name: "Enter manually" }).click();
   await page.getByRole("button", { name: "Cite here" }).click();

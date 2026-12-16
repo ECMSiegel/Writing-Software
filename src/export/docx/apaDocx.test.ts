@@ -123,6 +123,13 @@ describe("APA Word file", () => {
     }
   });
 
+  it("centres the section title and makes it bold, and keeps it a Heading 2 (RD-2)", () => {
+    const section = find(apa.document, "Opening")!;
+    expect(section).toContain('<w:jc w:val="center"/>');
+    expect(bold(section)).toBe(true);
+    expect(section).toContain('<w:pStyle w:val="Heading2"/>');
+  });
+
   it("leaves the heading styles alone, so a Chicago project keeps its look", () => {
     expect(apa.styles).toContain('w:styleId="Heading1"');
   });
@@ -175,5 +182,6 @@ describe("a Chicago project", () => {
     const three = find(document, "Level three")!;
     expect(/<w:i[ />]/.test(three)).toBe(false);
     expect(find(document, "Level one")).toContain('<w:jc w:val="left"/>');
+    expect(find(document, "Opening")).toContain('<w:jc w:val="left"/>');
   });
 });

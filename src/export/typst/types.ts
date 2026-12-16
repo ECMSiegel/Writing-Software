@@ -47,7 +47,7 @@ export type TypstCell = { header: boolean; colspan: number; rowspan: number; blo
 export type TypstBlock =
   | TypstText
   | { kind: "pageBreak" }
-  | { kind: "image"; index: number; format: "png" | "jpeg"; width: number; height: number; keepNext: boolean }
+  | { kind: "image"; index: number; format: "png" | "jpg"; width: number; height: number; keepNext: boolean }
   | { kind: "table"; columns: number; colWidths?: number[]; headerRows: number; rows: TypstCell[][] }
   | { kind: "contents" }
   | { kind: "bodyStart" };

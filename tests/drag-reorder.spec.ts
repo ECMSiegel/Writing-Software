@@ -273,6 +273,8 @@ test("dragging a fragment reorders the fragments and persists", async ({ page })
 });
 
 test("dragging a source carries its PDF row, dragging a note reorders notes, and both persist", async ({ page }) => {
+  // WS-17: Research is open with one writing pane; at Playwright's default 1280 x 720 the fit tucks the sidebar (WS-1).
+  await page.setViewportSize({ width: 1440, height: 900 });
   await createProject(page, "Research drag");
   await seedResearch(page);
   const before = await rowTitles(page, "research");
@@ -313,6 +315,8 @@ test("dragging a source carries its PDF row, dragging a note reorders notes, and
 });
 
 test("Option+Down moves a fragment, a source, a note, a section and a group; focus stays and the move is announced", async ({ page }) => {
+  // WS-17: Research is open with one writing pane; at Playwright's default 1280 x 720 the fit tucks the sidebar (WS-1).
+  await page.setViewportSize({ width: 1440, height: 900 });
   await createProject(page, "Chord everywhere");
   await addSection(page, "Second section");
   await addFragment(page, "Frag one");

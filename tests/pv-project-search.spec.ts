@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
+import { showTuckedSidebar } from "./helpers/settings";
 
 // PV-13: "Search all PDFs" in the PDFs tab of the Research panel.
 // Test PDFs are made here with pdf-lib; no file in the repository and none of the owner's PDFs.
@@ -18,6 +19,7 @@ async function create(page: Page, title: string) {
 }
 
 async function addSource(page: Page, name: string, author: string, fileName: string, bytes: Uint8Array) {
+  await showTuckedSidebar(page);
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await expect(page.locator(".research-panel")).toBeVisible();
   await page.getByRole("button", { name: "Enter manually" }).click();

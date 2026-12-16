@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import JSZip from "jszip";
+import { showTuckedSidebar } from "./helpers/settings";
 
 // AP-23, rewritten for AP-24: switching a project to APA and back loses nothing. A Chicago project with two sources, four
 // source marks after full stops (two of them side by side, one of them a Chicago "short" note), one free note and one note
@@ -77,11 +78,13 @@ const side = (page: Page) => page.getByRole("complementary", { name: "Project si
 const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 
 async function openIntroduction(page: Page) {
+  await showTuckedSidebar(page);
   await side(page).getByRole("button", { name: "Introduction", exact: true }).first().click();
   await expect(editorOf(page)).toContainText("Tide pools matter");
 }
 
 async function chooseStyle(page: Page, style: "APA 7" | "Chicago") {
+  await showTuckedSidebar(page);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("tab", { name: "Writing", exact: true }).click();
   const row = page.locator('[data-setting="research.citationStyle"]');
@@ -288,6 +291,7 @@ for (const palette of ["Plain", "Color"] as const) {
     await openIntroduction(page);
     await chooseStyle(page, "APA 7");
     await expect(editorOf(page)).toContainText("(Okafor, 2019, p. 42)", { timeout: 10000 });
+    await showTuckedSidebar(page);
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("tab", { name: "Appearance", exact: true }).click();
     await page.getByRole("group", { name: "Palette" }).getByRole("button", { name: palette, exact: true }).click();
@@ -299,8 +303,12 @@ for (const palette of ["Plain", "Color"] as const) {
         await page.mouse.move(0, 0);
         await openIntroduction(page);
         await expect(editorOf(page)).not.toContainText("(…)");
+        // WS-17: at 900 the shown sidebar slides away (focus out, then the pointer leaves) before the picture.
+        await editorOf(page).focus();
+        await page.mouse.move(width - 20, 500);
         await page.waitForTimeout(200);
         await page.screenshot({ path: testInfo.outputPath(`apa-editor-${palette}-${scheme}-${width}.png`) });
+        await showTuckedSidebar(page);
         await side(page).getByRole("button", { name: "References", exact: true }).click();
         await expect(page.getByRole("heading", { name: "References", level: 1 })).toBeVisible();
         await expect(page.locator(".bibliography-entries p, .bibliography-page > p").first()).toContainText("Adler, A.", { timeout: 10000 });

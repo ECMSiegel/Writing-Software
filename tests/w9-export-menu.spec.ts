@@ -28,7 +28,7 @@ test("header has an Export menu next to Snapshot, in the planned order", async (
     /^Preview PDF$/,
     /^Complete project \(\.json\)$/,
   ]);
-  await expect(menu(page).locator("hr, [role=separator]")).toHaveCount(1);
+  await expect(menu(page).locator("hr, [role=separator]")).toHaveCount(3);
 });
 
 test("Plain text triggers one download named for the project", async ({ page }) => {

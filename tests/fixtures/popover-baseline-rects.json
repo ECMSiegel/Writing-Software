@@ -8,7 +8,7 @@
   "Paragraph style": {
     "x": 442,
     "y": 109.5,
-    "width": 158.03125,
+    "width": 154,
     "height": 106
   },
   "Font family": {
@@ -24,15 +24,15 @@
     "height": 183
   },
   "Prose check": {
-    "x": 979,
+    "x": 879,
     "y": 113.5,
-    "width": 286,
+    "width": 386,
     "height": 169
   },
   "Page setup": {
-    "x": 1031.40625,
+    "x": 1060.1875,
     "y": 113.5,
-    "width": 270.59375,
-    "height": 471
+    "width": 241.8125,
+    "height": 505
   }
 }

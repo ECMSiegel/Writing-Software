@@ -66,7 +66,7 @@ test("add, fill, rename, reload, read, export, move into, delete a top-level sec
 
   // Rename through the heading menu, then survive a reload.
   await custom(page).locator(".group-title").click({ button: "right" });
-  await item(page, "Rename").click();
+  await item(page, "Rename header").click();
   await nameIt(page, "Appendix");
   await expect(custom(page).locator(".group-title")).toHaveText("Appendix");
   await saved(page);
@@ -107,7 +107,7 @@ test("add, fill, rename, reload, read, export, move into, delete a top-level sec
 
   // Delete the section: keep a safety snapshot and move entries under Manuscript.
   await custom(page).locator(".group-title").click({ button: "right" });
-  await item(page, "Delete").click();
+  await item(page, "Delete header").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await expect(custom(page)).toHaveCount(0);
@@ -123,22 +123,22 @@ test("rename Manuscript and restore the default; empty sidebar space and palette
   const title = manuscript(page).locator(".group-title");
   await title.click({ button: "right" });
   expect(await menu(page).getByRole("menuitem").allTextContents()).toEqual([
-    "Collapse", "Move up", "Move down", "New section", "Add header", "Rename",
+    "Collapse", "Move up", "Move down", "New section", "Add header", "Rename header",
   ]);
-  await item(page, "Rename").click();
+  await item(page, "Rename header").click();
   await nameIt(page, "Chapters");
   await expect(title).toHaveText("Chapters");
   await title.click({ button: "right" });
-  await item(page, "Rename").click();
+  await item(page, "Rename header").click();
   await nameIt(page, "Manuscript");
   await expect(title).toHaveText("Manuscript");
   // A renamed built-in heading offers "Reset name" (the name dialog refuses an empty name).
   await title.click({ button: "right" });
-  await item(page, "Rename").click();
+  await item(page, "Rename header").click();
   await nameIt(page, "Chapters");
   await title.click({ button: "right" });
   expect(await menu(page).getByRole("menuitem").allTextContents()).toEqual([
-    "Collapse", "Move up", "Move down", "New section", "Add header", "Rename", "Reset name",
+    "Collapse", "Move up", "Move down", "New section", "Add header", "Rename header", "Reset name",
   ]);
   await item(page, "Reset name").click();
   await expect(title).toHaveText("Manuscript");
@@ -290,7 +290,7 @@ test("a custom header's colour is picked from its menu by mouse and keyboard and
   // Unset: it shows Manuscript's colour, and Manuscript's swatch is the marked one.
   await custom(page).locator(".group-title").click({ button: "right" });
   expect(await menu(page).getByRole("menuitem").allTextContents()).toEqual([
-    "Collapse", "Move up", "Move down", "New section", "Add header", "Rename", "Delete",
+    "Collapse", "Move up", "Move down", "New section", "Add header", "Rename header", "Delete header",
   ]);
   // Eight swatches plus the ninth "Custom colour" slot (MY17, ContextMenu onCustom; tests/my-appearance.spec.ts:70).
   await expect(swatchRow(page).getByRole("menuitemradio")).toHaveCount(9);

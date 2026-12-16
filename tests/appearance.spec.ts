@@ -265,6 +265,7 @@ test("the Palette row sits under Appearance with no caption and Plain selected",
 });
 
 test("Color palette tints the interface in light and keeps the document colours", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 }); // WS-17: wide enough that the Research panel does not tuck the sidebar
   await page.emulateMedia({ colorScheme: "light" });
   await openProject(page, "Color light");
   await choosePalette(page, "Color");
@@ -496,10 +497,15 @@ for (const scheme of ["light", "dark"] as const) {
     const danger = await tokenColor(page, "--danger");
     expect(new Set([text, muted, accent, danger]).size).toBe(4);
 
-    // Open-beside icon on a sidebar row: muted at rest, text on hover.
-    const row = page.locator(".sidebar .entry-row").first();
+    // Open-beside icon on a sidebar row: muted at rest, text on hover. Since KB-9 (0.7.0) it is dimmed on the only
+    // open section, so a second section is added and the row whose button is live is used.
+    await page.getByRole("button", { name: "New section", exact: true }).click();
+    await page.getByLabel("Title", { exact: true }).fill("Second");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.locator(".sidebar .entry-row")).toHaveCount(2);
+    const row = page.locator(".sidebar .entry-row").filter({ has: page.locator(".open-beside:not([disabled])") }).first();
     await row.hover();
-    const arrow = page.locator(".sidebar .open-beside").first();
+    const arrow = row.locator(".open-beside");
     await expect(arrow).toBeVisible();
     await arrow.hover();
     await expect.soft(arrow).toHaveCSS("color", text);

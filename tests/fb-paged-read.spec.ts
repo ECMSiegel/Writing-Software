@@ -115,8 +115,8 @@ test("Read shows real pages with labels; the Page view toggle returns the contin
   await seed(page);
   await openRead(page);
   const read = page.locator(".manuscript-read");
-  const toggle = read.getByRole("button", { name: "Page view", exact: true });
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  const toggle = read.getByRole("checkbox", { name: "Page view" });
+  await expect(toggle).toBeChecked();
   await expect(read.locator(".eyebrow")).toHaveText("MANUSCRIPT -- READ ONLY");
   await expect.poll(async () => read.locator(".page-sheet").count()).toBeGreaterThanOrEqual(3);
   // The toolbar stays outside the sheet; the section anchors survive on the title blocks.
@@ -144,8 +144,12 @@ test("Read shows real pages with labels; the Page view toggle returns the contin
   await expect.poll(async () => read.locator(".page-sheet").count()).toBeGreaterThan(sheets);
   expect((await linesCrossing(page, ".manuscript-read")).bad).toEqual([]);
 
-  // A narrow window scales the sheet down; lines still stay on their pages.
+  // A narrow window scales the sheet down; lines still stay on their pages. WS-17: at 900 px the workspace fit tucks
+  // the sidebar (WS-1) and the sheet fits at full size; "Toggle sidebar" brings it back docked for the session (W3).
   await page.setViewportSize({ width: 900, height: 900 });
+  await expect(page.locator(".sidebar-shell.is-overlay:not(.is-revealed)")).toHaveCount(1);
+  await page.getByRole("button", { name: "Toggle sidebar", exact: true }).click();
+  await expect(page.locator(".sidebar-shell.is-pinned")).toHaveCount(1);
   await expect
     .poll(async () => (await linesCrossing(page, ".manuscript-read")).scale)
     .toBeLessThan(0.99);
@@ -153,14 +157,14 @@ test("Read shows real pages with labels; the Page view toggle returns the contin
   await page.setViewportSize({ width: 1440, height: 900 });
 
   // Off: today's continuous markup, and the choice survives a reload.
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await toggle.uncheck();
+  await expect(toggle).not.toBeChecked();
   await expect(read.locator(".page-sheet")).toHaveCount(0);
   await expect(read.locator("section[id^='read-'] .read-prose")).toHaveCount(3);
   await expect(read.locator(".eyebrow")).toHaveText("CONTINUOUS MANUSCRIPT -- READ ONLY");
   await page.reload();
   await openRead(page);
-  await expect(page.locator(".manuscript-read").getByRole("button", { name: "Page view", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".manuscript-read").getByRole("checkbox", { name: "Page view" })).not.toBeChecked();
   await expect(page.locator(".manuscript-read .page-sheet")).toHaveCount(0);
 });
 
@@ -174,8 +178,8 @@ test("Bibliography shows real pages with no entry across a page end, and shares 
     .locator(".entry-main")
     .click();
   const bib = page.getByRole("region", { name: "Bibliography" });
-  const toggle = bib.getByRole("button", { name: "Page view", exact: true });
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  const toggle = bib.getByRole("checkbox", { name: "Page view" });
+  await expect(toggle).toBeChecked();
   await expect.poll(async () => bib.locator(".page-sheet").count()).toBeGreaterThanOrEqual(2);
   await expect(bib.locator(".editor-paper .bibliography-controls")).toHaveCount(0);
   const result = await linesCrossing(page, ".bibliography-page");
@@ -187,10 +191,10 @@ test("Bibliography shows real pages with no entry across a page end, and shares 
   await bib.screenshot({ path: `${SHOTS}/bibliography-dark.png` });
   await page.emulateMedia({ colorScheme: "light" });
 
-  await toggle.click();
+  await toggle.uncheck();
   await expect(bib.locator(".page-sheet")).toHaveCount(0);
   await expect(bib.locator(".bibliography-entries p")).toHaveCount(60);
   // One preference drives both screens.
   await openRead(page);
-  await expect(page.locator(".manuscript-read").getByRole("button", { name: "Page view", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".manuscript-read").getByRole("checkbox", { name: "Page view" })).not.toBeChecked();
 });

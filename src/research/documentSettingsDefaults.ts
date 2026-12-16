@@ -29,6 +29,10 @@ export const exportSettings = (stored?: StoredDocumentSettings): DocumentSetting
   ...stored,
 });
 
+/** Whether section titles are included in exports; absent means on. */
+export const sectionHeadingsOn = (settings?: Partial<DocumentSettings>): boolean =>
+  settings?.sectionHeadings !== false;
+
 /** Only the keys of `next` whose value differs from `before`. */
 export function changedSettings(
   before: DocumentSettings,

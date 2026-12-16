@@ -9,7 +9,7 @@ defineToolbarGroup({
   order: 80,
   overflowRank: 6,
   render: (t) => {
-    const { editor, ic, mp, lab, panel: panelButton, setPanel, tableActive, fileInputRef, imageButtonRef, altInputRef, pendingFile, altText, setAltText, isInsertingImage, handleFileChange, handleCancelImage, handleCommitImage } = t;
+    const { editor, ic, mp, lab, panel: panelButton, setPanel, tableActive, fileInputRef, imageButtonRef, altInputRef, pendingFile, editingAlt, altText, setAltText, isInsertingImage, handleFileChange, handleCancelImage, handleCommitImage } = t;
     return (
       <>
         <FilePicker
@@ -27,14 +27,14 @@ defineToolbarGroup({
             title="Insert image"
             aria-label="Insert image"
             aria-haspopup="dialog"
-            aria-expanded={pendingFile !== null}
+            aria-expanded={pendingFile !== null || editingAlt}
             onClick={() => fileInputRef.current?.click()}
           >
             <ImageIcon size={16} aria-hidden="true" />
             {lab("Insert image")}
           </button>
           <Popover
-            open={pendingFile !== null}
+            open={pendingFile !== null || editingAlt}
             anchor={imageButtonRef}
             role="dialog"
             label="Image alternative text"
@@ -49,9 +49,11 @@ defineToolbarGroup({
             }}
           >
             <div className="toolbar-popover-body panel">
-              <span className="toolbar-field-title">
-                {pendingFile?.name}
-              </span>
+              {!editingAlt && (
+                <span className="toolbar-field-title">
+                  {pendingFile?.name}
+                </span>
+              )}
               <div className="row">
                 <span>Alt text</span>
                 <input
@@ -59,7 +61,7 @@ defineToolbarGroup({
                   type="text"
                   className="toolbar-input"
                   aria-label="Image alternative text"
-                  placeholder="Description for screen readers"
+                  placeholder="Describe the picture"
                   value={altText}
                   onChange={(e) => setAltText(e.target.value)}
                   onKeyDown={(e) => {
@@ -85,7 +87,7 @@ defineToolbarGroup({
                   disabled={isInsertingImage}
                   onClick={handleCommitImage}
                 >
-                  {isInsertingImage ? "Inserting..." : "Insert"}
+                  {editingAlt ? "Save" : isInsertingImage ? "Inserting..." : "Insert"}
                 </button>
                 </span>
               </div>

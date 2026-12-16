@@ -35,7 +35,7 @@ test("research panel fades only at the edge that has more content", async ({ pag
   await create(page, "Fade panel");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await page.getByRole("button", { name: "Enter manually" }).click();
-  const sel = ".research-aside";
+  const sel = ".research-body";
   await expect(page.locator(sel)).toBeVisible();
   expect((await attrs(page, sel)).overflow).toBe(true);
 
@@ -75,8 +75,8 @@ test("short research panel has no fade", async ({ page }) => {
   await create(page, "Fade short");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await expect(page.locator(".research-aside")).toBeVisible();
-  expect((await attrs(page, ".research-aside")).overflow).toBe(false);
-  expect(await fades(page, ".research-aside")).toBe(false);
+  expect((await attrs(page, ".research-body")).overflow).toBe(false);
+  expect(await fades(page, ".research-body")).toBe(false);
 });
 
 test("citation card: Cite here is visible in preview at 900 px, only the fields scroll and fade", async ({ page }) => {

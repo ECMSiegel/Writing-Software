@@ -67,7 +67,8 @@
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-4);
 }
-.citation-card button:not(.icon-button) {
+/* RS-8: the Source type menu and the filled `primary` buttons (Look up, Cite here) keep their own looks. */
+.citation-card button:not(.icon-button):not(.dropdown-button):not(.primary) {
   font: inherit;
   font-size: var(--type-body);
   color: var(--accent);
@@ -78,11 +79,11 @@
   text-align: left;
   cursor: default;
 }
-.citation-card button:disabled {
+/* A disabled link button is muted. The selector matches the link rule above plus :disabled, so it outranks it; a
+   disabled `primary` keeps its fill and dims as every disabled button does (the shared opacity). */
+.citation-card button:not(.icon-button):not(.dropdown-button):not(.primary):disabled,
+.citation-card .dropdown-button:disabled {
   color: var(--muted);
-}
-.citation-card button.citation-card-primary {
-  font-weight: 600;
 }
 .citation-card button:focus-visible,
 .citation-card .dropdown-button:focus-visible {

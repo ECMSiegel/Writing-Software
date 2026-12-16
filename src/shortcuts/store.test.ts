@@ -37,6 +37,6 @@ describe("listedShortcutActions", () => {
       { "format.alignCenter": chord },
       vi.fn(),
     );
-    expect(result.refused).toEqual(["focusMode: That shortcut is taken by Align center."]);
+    expect(result.refused).toEqual(["focusMode: That shortcut is taken by Align centre."]);
   });
 });

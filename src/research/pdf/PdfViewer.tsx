@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ClipboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import type { PdfHighlight, ResearchData } from "../types";
 import type { DrawnHighlight } from "./HighlightLayer";
@@ -12,7 +12,7 @@ import { labelFor, usableLabels } from "./pageLabels";
 import type { DocumentText, PageText, Rect } from "./pageText";
 import { searchDocument } from "./search";
 import { chooseOccurrence, type Occurrence } from "./selectionAnchor";
-import { openPdfDocument, pdfWorkerMode } from "./pdfjs";
+import { openPdfDocument, pdfWorkerMode, PdfReaderUnavailableError } from "./pdfjs";
 import { fitPercent, livePages, nextZoom } from "./viewerMath";
 import "./pdf.css";
 
@@ -23,8 +23,8 @@ export type PdfViewerProps = {
   holderId: string;
   /** The PDF's bytes: the pane reads them. */
   bytes: Uint8Array;
-  /** Called when the PDF cannot be opened at all (no reader, or a file PDF.js cannot read). */
-  onUnavailable?: () => void;
+  /** Called when the PDF cannot be opened at all: "reader" when no reader could start, "file" when PDF.js cannot read this file. */
+  onUnavailable?: (reason: "reader" | "file") => void;
   /** This PDF's highlights (see `highlightsFor`). Keep the array the same one while nothing changed. */
   highlights: readonly PdfHighlight[];
   /** Asks the owner of the project's research data to change the highlight list (all the project's, not only this PDF's). */
@@ -79,6 +79,17 @@ function selectionRects(range: Range, box: DOMRect): Rect[] {
 }
 
 const sameSet = (a: ReadonlySet<number>, b: ReadonlySet<number>) => a.size === b.size && [...a].every((i) => b.has(i));
+
+/** Copying from a page's text puts the selected text on the clipboard as plain text only, so a paste takes the paragraph's own face and size (FX-p). */
+function copyPlainText(event: ClipboardEvent<HTMLElement>) {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed) return;
+  const node = selection.anchorNode;
+  const start = node instanceof Element ? node : node?.parentElement;
+  if (!start?.closest(".textLayer")) return;
+  event.clipboardData.setData("text/plain", selection.toString());
+  event.preventDefault();
+}
 
 /** The PDF pane's reader: one box per page, drawn only while it is near what is on screen. */
 export function PdfViewer(props: PdfViewerProps) {
@@ -177,8 +188,8 @@ export function PdfViewer(props: PdfViewerProps) {
         setBase({ width: unit.width, height: unit.height });
         setLabels(printed);
         setDoc(d);
-      } catch {
-        if (!disposed) onUnavailableRef.current?.();
+      } catch (error) {
+        if (!disposed) onUnavailableRef.current?.(error instanceof PdfReaderUnavailableError ? "reader" : "file");
       }
     })();
     return () => {
@@ -198,21 +209,25 @@ export function PdfViewer(props: PdfViewerProps) {
     setDrawn(next);
   }, [count]);
 
-  /** The first page whose bottom edge is below the top of the scroll area; remembers where in it the top sits. */
+  /** Tracks the first visible page for rendering/zoom anchoring, and the page under the top third for the page box. */
   const measure = useCallback(() => {
     const region = regionRef.current;
     if (!region || count === 0) return;
     const top = region.getBoundingClientRect().top;
-    let low = 0;
-    let high = count - 1;
-    while (low < high) {
-      const middle = (low + high) >> 1;
-      const bottom = boxes.current.get(middle)?.getBoundingClientRect().bottom ?? -Infinity;
-      if (bottom <= top + 1) low = middle + 1;
-      else high = middle;
-    }
+    const pageAt = (y: number) => {
+      let low = 0;
+      let high = count - 1;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        const bottom = boxes.current.get(middle)?.getBoundingClientRect().bottom ?? -Infinity;
+        if (bottom <= y + 1) low = middle + 1;
+        else high = middle;
+      }
+      return low;
+    };
+    const low = pageAt(top);
     nearest.current = low;
-    setNearestPage(low);
+    setNearestPage(pageAt(top + region.clientHeight / 3));
     const rect = boxes.current.get(low)?.getBoundingClientRect();
     if (rect && rect.height > 0) anchor.current = { index: low, fraction: Math.min(1, Math.max(0, (top - rect.top) / rect.height)) };
     sync();
@@ -520,7 +535,7 @@ export function PdfViewer(props: PdfViewerProps) {
           hasHits: (hits?.length ?? 0) > 0,
         }}
       />
-      <div className="pdf-scroll" ref={regionRef} role="region" tabIndex={0} aria-label={`PDF: ${name}`} onClick={pickHighlight}>
+      <div className="pdf-scroll" ref={regionRef} role="region" tabIndex={0} aria-label={`PDF: ${name}`} onClick={pickHighlight} onCopy={copyPlainText}>
         <div className="panel gap-4 pdf-pages" ref={listRef}>
           {Array.from({ length: count }, (_, index) => (
             <PdfPageView

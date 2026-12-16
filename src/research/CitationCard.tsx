@@ -25,7 +25,7 @@ type Stage = "new" | "preview" | "cited";
  * logic lives in citationActions / useLookup / SourceForm; this file only sequences it.
  */
 export function CitationCard({
-  data, onChange, onInsertFootnote, footnoteId, citationContext = {}, width, onOpenFullPanel, onClose, animateIn = false,
+  data, onChange, onInsertFootnote, footnoteId, citationContext = {}, width, onOpenFullPanel, onClose, animateIn = false, placeOf,
 }: {
   data: ResearchData;
   onChange: (data: ResearchData) => void;
@@ -37,6 +37,8 @@ export function CitationCard({
   onClose: () => void;
   /** Fade/slide in. Leave off when the card was opened from the keyboard (never animate a key action). */
   animateIn?: boolean;
+  /** RS-9: the title of the section that holds a footnote's marker, if any. */
+  placeOf?: (footnoteId: string) => string | undefined;
 }) {
   const latest = useRef(data);
   latest.current = data;
@@ -44,6 +46,8 @@ export function CitationCard({
   const [stage, setStage] = useState<Stage>(footnoteId ? "cited" : "new");
   const [sourceId, setSourceId] = useState<string | undefined>();
   const [citedId, setCitedId] = useState<string | undefined>(footnoteId);
+  // RS-9: the footnote this card itself just inserted by Cite here (an existing citation it opens on is not one).
+  const [insertedId, setInsertedId] = useState<string | undefined>();
   const [announce, setAnnounce] = useState("");
   // Under Reduce Motion the card must be opaque in its very first frame (it
   // "opens without a transition"), so do not wait the reveal rAF out there.
@@ -61,6 +65,7 @@ export function CitationCard({
   useEffect(() => {
     if (!footnoteId) return;
     setCitedId(footnoteId); setStage("cited"); setAnnounce("Editing citation"); focusAfter.current = "page";
+    setInsertedId((id) => (id === footnoteId ? id : undefined));
   }, [footnoteId]);
 
   useEffect(() => {
@@ -102,11 +107,11 @@ export function CitationCard({
     const result = addCitation(latest.current, source.id);
     onChange(result.data);
     onInsertFootnote(result.footnoteId);
-    setCitedId(result.footnoteId); setStage("cited"); focusAfter.current = "page";
+    setCitedId(result.footnoteId); setInsertedId(result.footnoteId); setStage("cited"); focusAfter.current = "page";
     say("Citation inserted. Add a page number if needed.");
   };
   const addAnother = () => {
-    setStage("new"); setSourceId(undefined); setCitedId(undefined);
+    setStage("new"); setSourceId(undefined); setCitedId(undefined); setInsertedId(undefined);
     lookup.setInput(""); notify(""); say("Ready for another citation"); focusAfter.current = "lookup";
   };
 
@@ -137,10 +142,14 @@ export function CitationCard({
   const pending: CitationPart[] = [{ text: "(…)" }];
   const apaReference = source ? apa?.references.find((entry) => entry.id === source.id)?.parts ?? pending : pending;
   const citedParts = footnote ? (isApa ? noteParts(footnote, data, undefined, undefined, apa) : footnoteParts(footnote, data, context?.form, context?.locator)) : [];
-  const status = announce || lookup.status.text;
+  // RS-D16: the visible status keeps to lookup progress and errors, and right after this card's own Cite here says where
+  // the citation went (RS-9); the step-by-step texts are announced only.
+  const place = stage === "cited" && citedId && citedId === insertedId ? placeOf?.(citedId) : undefined;
+  const status = lookup.status.text || (place ? `Inserted in ${place}.` : "");
   const cardStyle = { width } as CSSProperties;
-  // The dialog's name follows its heading; after Add another an edit card is an add card again.
-  const heading = footnoteId && citedId === footnoteId ? "Edit citation" : "Add a citation";
+  // The dialog's name follows its heading (RS-D15): "Edit citation" once there is a citation to edit; after Add another
+  // the card is an add card again.
+  const heading = stage === "cited" ? "Edit citation" : "Add a citation";
 
   return (
     <div
@@ -228,15 +237,17 @@ export function CitationCard({
         )}
       </div>
       <footer className="citation-card-foot stack gap-1">
+        <p role="status" className={"citation-card-status" + (lookup.status.error ? " is-error" : "")}>{status}</p>
+        <p className="visually-hidden" aria-live="polite">{announce}</p>
         {stage === "new" && (
           <div className="citation-card-actions">
-            <button type="button" disabled={lookup.busy || !lookup.input.trim()} onClick={() => void runLookup()}>Look up</button>
+            <button type="button" className="primary" disabled={lookup.busy || !lookup.input.trim()} onClick={() => void runLookup()}>Look up</button>
             <button type="button" disabled={lookup.busy} onClick={enterManually}>Enter manually</button>
           </div>
         )}
         {stage === "preview" && source && (
           <div className="citation-card-actions">
-            <button type="button" className="citation-card-primary" disabled={!onInsertFootnote} title={onInsertFootnote ? undefined : "Open a section to cite"} onClick={citeHere}>Cite here</button>
+            <button type="button" className="primary" disabled={!onInsertFootnote} title={onInsertFootnote ? undefined : "Open a section to cite"} onClick={citeHere}>Cite here</button>
             <button type="button" onClick={addAnother}>Start over</button>
           </div>
         )}
@@ -246,7 +257,6 @@ export function CitationCard({
             <button type="button" onClick={onClose}>Done</button>
           </div>
         )}
-        <p role="status" className={"citation-card-status" + (lookup.status.error && !announce ? " is-error" : "")}>{status}</p>
         <button type="button" className="citation-card-link" onClick={() => onOpenFullPanel({ sourceId: source?.id, footnoteId: stage === "cited" ? citedId : undefined })}>Open full research panel</button>
       </footer>
     </div>

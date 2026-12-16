@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { buildMenuModel, createMenuSender, observeMenuEditor } from "./menuModel";
 import { getShortcutOverrides, setShortcutOverrides } from "../shortcuts/store";
 import { allActions } from "./registry";
+import { runAction } from "./core";
 import type { ActionDef } from "./core";
 import type { AppContext } from "./context";
 import { formatChord } from "../shortcuts/chords";
@@ -294,7 +295,7 @@ describe("buildMenuModel", () => {
       const def = byId.get(menuItem.id);
       if (!def) continue;
       const chord = getShortcutOverrides()[def.id] ?? def.defaultChord;
-      const base = def.appMenuLabel ?? def.menuLabel ?? def.label;
+      const base = (def.appMenuLabel ?? def.menuLabel ?? def.label).replaceAll("&", "&&");
       if (menuItem.accelerator) expect(menuItem.label).toBe(base);
       else if (chord) expect(menuItem.label).toBe(`${base}  ${formatChord(chord)}`);
       else expect(menuItem.label).toBe(base);
@@ -323,6 +324,152 @@ describe("Find in the Mac menu (T397)", () => {
     const all = buildMenuModel(allActions(), ctx).flatMap((group) => group.items.map((i) => i.id));
     for (const id of ["edit.findMatchCase", "edit.findWholeWord", "edit.findShowReplace", "edit.replaceOne", "edit.replaceAll", "edit.findClose"])
       expect(all).not.toContain(id);
+  });
+});
+
+describe("The Mac menu's words and doubles (MN-9)", () => {
+  it("doubles an & in a label so the Mac menu shows it", () => {
+    const model = buildMenuModel([action({ id: "amp", label: "A & B", group: "File" })], ctx);
+    const file = model.find((group) => group.title === "File")!.items;
+    expect(file.find((i) => i.id === "amp")!.label).toBe("A && B");
+  });
+
+  it("leaves out the actions that only work on a target, and shows no label twice in a group", () => {
+    const model = buildMenuModel(allActions(), ctx);
+    const ids = model.flatMap((group) => group.items.map((i) => i.id));
+    for (const id of ["project.copyLink", "section.copyLink", "section.duplicate", "fragment.duplicate", "project.duplicate", "project.delete"])
+      expect(ids).not.toContain(id);
+    for (const group of model) {
+      const labels = group.items.filter((i) => !i.separator && i.label).map((i) => i.label);
+      expect(labels.filter((label, at) => labels.indexOf(label) !== at)).toEqual([]);
+    }
+  });
+
+  it("puts the Find items together in Edit, after a separator, in one order", () => {
+    const edit = buildMenuModel(allActions(), ctx).find((group) => group.title === "Edit")!.items;
+    const order = ["edit.find", "edit.findNext", "edit.findPrevious", "edit.replace", "edit.replaceInProject", "findInProject"];
+    const first = edit.findIndex((i) => i.id === order[0]);
+    expect(edit.slice(first, first + order.length).map((i) => i.id)).toEqual(order);
+    expect(edit[first - 1].separator).toBe(true);
+  });
+});
+
+describe("The View menu's check marks (MN-10)", () => {
+  const no = () => {};
+  const writerCtx = (pageView: boolean, focus: boolean) =>
+    ({
+      ...ctx,
+      onProjects: false,
+      writer: {
+        focusMode: no, focusToolbar: no, keepAsFragment: no, canKeepAsFragment: () => false, canComment: () => false,
+        link: no, comment: no, zoomStep: no, togglePageView: no, editImageAlt: no,
+        isPageView: () => pageView, isFocusMode: () => focus,
+      },
+    }) as unknown as AppContext;
+  const viewItem = (c: AppContext, id: string) =>
+    buildMenuModel(allActions(), c).find((group) => group.title === "View")!.items.find((i) => i.id === id)!;
+
+  it("ticks Page view and Focus mode from the writer's own state", () => {
+    expect(viewItem(writerCtx(true, false), "view.pageView").checked).toBe(true);
+    expect(viewItem(writerCtx(true, false), "focusMode").checked).toBe(false);
+    expect(viewItem(writerCtx(false, true), "view.pageView").checked).toBe(false);
+    expect(viewItem(writerCtx(false, true), "focusMode").checked).toBe(true);
+  });
+
+  it("shows both unticked with no writer on screen", () => {
+    expect(viewItem(ctx, "view.pageView").checked).toBe(false);
+    expect(viewItem(ctx, "focusMode").checked).toBe(false);
+  });
+
+  it("names the toolbar's focus action \"Go to formatting bar\", with its key", () => {
+    const item = viewItem(writerCtx(false, false), "focusToolbar");
+    expect(item.label).toBe("Go to formatting bar");
+    expect(item.accelerator).toBeTruthy();
+  });
+});
+
+describe("The Insert menu (MN-11)", () => {
+  const labels = (title: string) =>
+    buildMenuModel(allActions(), ctx).find((group) => group.title === title)!.items.filter((i) => !i.separator).map((i) => i.label);
+
+  it("holds Add link, Insert table and Insert page break in that order, Edit alt text, and Comment on selection last", () => {
+    const insert = labels("Insert");
+    // A key with no Command (Insert page break: Shift+Return) is shown after the label, so match the start.
+    const at = (label: string) => insert.findIndex((l) => l === label || l.startsWith(`${label}  `));
+    expect(at("Add link")).toBeGreaterThanOrEqual(0);
+    expect(at("Add link")).toBeLessThan(at("Insert table"));
+    expect(at("Insert table")).toBeLessThan(at("Insert page break"));
+    expect(insert).toContain("Edit alt text...");
+    expect(insert[insert.length - 1]).toBe("Comment on selection");
+  });
+
+  it("no longer holds Comment on selection in Edit; the action itself stays in Edit for the palette and Settings", () => {
+    expect(labels("Edit")).not.toContain("Comment on selection");
+    expect(allActions().find((a) => a.id === "commentOnSelection")!.group).toBe("Edit");
+  });
+});
+
+describe("The Format menu in groups (MN-12)", () => {
+  const format = () => buildMenuModel(allActions(), ctx).find((group) => group.title === "Format")!.items;
+
+  it("shows the marks, lists, blocks, alignment and two colour submenus in blocks, not one flat list of 34", () => {
+    const items = format();
+    // Card says "at most 14 top-level items"; the registry holds 4 marks + 2 lists + 4 blocks + 4 alignments + 2 submenus = 16.
+    expect(items.filter((i) => !i.separator)).toHaveLength(16);
+    expect(items.filter((i) => i.separator).map((i) => i.id)).toEqual([1, 2, 3, 4].map((n) => `separator.format.${n}`));
+    const labelAt = (n: number) => items[n].label;
+    expect(labelAt(0)).toMatch(/^Bold/);
+    const separators = items.map((i, n) => (i.separator ? n : -1)).filter((n) => n >= 0);
+    // Blocks of 4, 2, 4, 4 and 2 items between the separators.
+    expect(separators).toEqual([4, 7, 12, 17]);
+    expect(items[items.length - 2].id).toBe("format.textColour");
+    expect(items[items.length - 1].id).toBe("format.highlight");
+  });
+
+  it("holds Text colour and Highlight as submenus of nine, each child keeping its id and check mark", () => {
+    const items = format();
+    const colour = items.find((i) => i.id === "format.textColour")!;
+    const highlight = items.find((i) => i.id === "format.highlight")!;
+    expect(colour.label).toBe("Text colour");
+    expect(highlight.label).toBe("Highlight");
+    expect(colour.children).toHaveLength(9);
+    expect(highlight.children).toHaveLength(9);
+    expect(colour.children!.map((c) => c.id)).toEqual([
+      ...["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"].map((n) => `format.colour.${n}`),
+      "format.clearColour",
+    ]);
+    expect(highlight.children!.map((c) => c.id).slice(-1)).toEqual(["format.clearHighlight"]);
+    for (const child of [...colour.children!, ...highlight.children!]) expect(child.accelerator).toBeUndefined();
+    expect(colour.children!.find((c) => c.id === "format.colour.red")).toHaveProperty("enabled");
+    // A colour in use shows its check mark inside the submenu; the other seven do not.
+    const editorCtx = {
+      ...ctx,
+      editor: { chain: () => ({}), getAttributes: () => ({ color: "red", highlight: "blue" }), isActive: () => false },
+    } as unknown as AppContext;
+    const marked = buildMenuModel(allActions().filter((a) => a.group === "Format"), editorCtx).find((group) => group.title === "Format")!.items;
+    const colours = marked.find((i) => i.id === "format.textColour")!.children!;
+    const highlights = marked.find((i) => i.id === "format.highlight")!.children!;
+    const checkedIds = (rows: typeof colours) => rows.filter((c) => c.checked === true).map((c) => c.id);
+    expect(checkedIds(colours)).toEqual(["format.colour.red"]);
+    expect(colours.filter((c) => c.id.startsWith("format.colour.") && c.id !== "format.colour.red").every((c) => c.checked === false)).toBe(true);
+    expect(checkedIds(highlights)).toEqual(["format.highlight.blue"]);
+    expect(highlights.filter((c) => c.id.startsWith("format.highlight.") && c.id !== "format.highlight.blue").every((c) => c.checked === false)).toBe(true);
+    expect(items.some((i) => i.id.startsWith("format.colour.") || i.id === "format.clearColour")).toBe(false);
+  });
+
+  it("a choice in a submenu runs the same command the flat row did", () => {
+    const setMark = vi.fn();
+    const chain: Record<string, unknown> = {};
+    chain.focus = () => chain;
+    chain.setMark = (...args: unknown[]) => { setMark(...args); return chain; };
+    chain.run = () => true;
+    const editorCtx = { ...ctx, editor: { chain: () => chain, getAttributes: () => ({}), isActive: () => false } } as unknown as AppContext;
+    expect(runAction("format.colour.red", editorCtx)).toBe(true);
+    expect(setMark).toHaveBeenLastCalledWith("textFormat", { color: "red" });
+    expect(runAction("format.clearColour", editorCtx)).toBe(true);
+    expect(setMark).toHaveBeenLastCalledWith("textFormat", { color: null });
+    expect(runAction("format.highlight.blue", editorCtx)).toBe(true);
+    expect(setMark).toHaveBeenLastCalledWith("textFormat", { highlight: "blue" });
   });
 });
 

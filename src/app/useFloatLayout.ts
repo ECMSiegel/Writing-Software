@@ -4,7 +4,7 @@ import type { Split } from "../split";
 import { FLOAT_GAP, useMarginFit } from "../components/floating";
 
 export function useFloatLayout({
-  workspaceRef, mode, writing, versions, project, destination, active, focusMode, split, floating, asideWidth, fullResearch, sidebarMax,
+  workspaceRef, mode, writing, versions, project, destination, active, focusMode, split, floating, asideWidth, fullResearch, sidebarMax, sidebarPinned,
 }: {
   workspaceRef: RefObject<HTMLElement | null>;
   mode: "write" | "read";
@@ -19,6 +19,8 @@ export function useFloatLayout({
   asideWidth: number;
   fullResearch: boolean;
   sidebarMax: number;
+  /** WS-1: the stored pin, not the drawn class (a tucked sidebar is drawn unpinned). */
+  sidebarPinned: boolean;
 }) {
   // Floating sidebar (wave 5 C2, consumed by C3): measure the room beside the
   // document column with C1's useMarginFit, and pass the left fit + vertical
@@ -26,7 +28,8 @@ export function useFloatLayout({
   // destination page or Versions hides the document (no fit), and the key
   // re-measures on changes that resize nothing the hook observes (C3).
   const documentOnScreen = (mode === "read" || writing) && !versions;
-  const floatKey = [project?.id, destination, active, project?.pageLayout?.zoom, focusMode].join("|");
+  // The stored pin is in the key (WS-1): dockedRoom reads it, and a pin change may resize nothing observed.
+  const floatKey = [project?.id, destination, active, project?.pageLayout?.zoom, focusMode, sidebarPinned].join("|");
   const floatCtx = useMemo(
     () => ({
       mode,
@@ -44,7 +47,7 @@ export function useFloatLayout({
   // on which one is on screen now. Only the research panel gives way to the card.
   const dockedRoom = () => {
     const shell = document.querySelector<HTMLElement>(".sidebar-shell");
-    const pinned = !!shell && shell.classList.contains("is-pinned");
+    const pinned = !!shell && sidebarPinned;
     const asideOpen = destination === "fragments" || destination === "research";
     return {
       sidebar: pinned && shell ? parseFloat(shell.style.getPropertyValue("--sidebar-width")) || 0 : 0,
@@ -68,6 +71,8 @@ export function useFloatLayout({
   // the toast's corner; otherwise it stays in the corner, clear of the card and the sheet.
   const asideOnScreen = destination === "fragments" || (destination === "research" && !showCard);
   const [cardLow, setCardLow] = useState(false);
-  const noticeClear = showCard ? (cardLow ? floatFitRaw.right.width + FLOAT_GAP : 0) : asideOnScreen ? asideWidth : 0;
+  // WS-1: the room an aside takes is the width it is drawn at (the fit may narrow it), so App passes it in.
+  const noticeClear = (panelWidth: number) =>
+    showCard ? (cardLow ? floatFitRaw.right.width + FLOAT_GAP : 0) : asideOnScreen ? panelWidth : 0;
   return { floatFitRaw, floatFit, cardFits, showCard, asideOnScreen, cardLow, setCardLow, noticeClear };
 }

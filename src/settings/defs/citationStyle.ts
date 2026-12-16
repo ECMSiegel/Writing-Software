@@ -10,6 +10,7 @@ import { defineSetting, takeOverProjectWrite, type OpenProject } from "../store"
 // back the same project except the revisions. The template and page settings are never touched.
 export const citationStyleSetting = defineSetting<CitationStyleId>({
   id: "research.citationStyle",
+  help: "Chicago notes and bibliography, or APA 7 author-date with References. Switching moves each in-text citation across the punctuation after it, taking a snapshot first.",
   reach: "project",
   default: "chicago",
   parse: (raw) => (raw === "chicago" || raw === "apa" ? raw : undefined),

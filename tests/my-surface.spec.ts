@@ -16,8 +16,9 @@ async function start(page: Page, title: string) {
   return editor;
 }
 
+// HS-10: the page variables are set inline on the scroll area (the viewport's parent) since 0.7.0.
 const viewportStyle = (page: Page, name: string) =>
-  page.locator(".editor-viewport").evaluate((el, n) => (el as HTMLElement).style.getPropertyValue(n), name);
+  page.locator(".writer-scroll").first().evaluate((el, n) => (el as HTMLElement).style.getPropertyValue(n), name);
 
 test("defaults add no caret or selection colour and no tint", async ({ page }) => {
   const editor = await start(page, "Surface defaults");

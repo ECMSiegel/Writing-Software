@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { emptyPagesPdf, textPdf } from "../src/research/pdf/testPdfs";
+import { showTuckedSidebar } from "./helpers/settings";
 
 // PV-12: the "PDFs" tab of the Research panel and its "Check quotations" button.
 // Test PDFs are made here with pdf-lib; no file in the repository and none of the owner's PDFs.
@@ -17,6 +18,7 @@ async function create(page: Page, title: string) {
 
 /** Opens the Research panel and adds one source with a PDF attached. */
 async function addSource(page: Page, name: string, author: string, fileName: string, bytes: Uint8Array) {
+  await showTuckedSidebar(page);
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await expect(page.locator(".research-panel")).toBeVisible();
   await page.getByRole("button", { name: "Enter manually" }).click();

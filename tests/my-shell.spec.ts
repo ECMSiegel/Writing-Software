@@ -1,29 +1,25 @@
-import { mkdir } from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { closeSettings, openSettings } from "./helpers/settings";
 
 // MY55: the footer shows the items chosen in Settings, in the order they were turned on; the launch
 // setting (Projects or tabs); and the Saved mark opens the health popover below it.
 
-const SHOTS = process.env.MY_SHOTS;
 const SCHEME = process.env.MY_SCHEME === "dark" ? "dark" : "light";
 
 const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(" ");
 const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 
 
-async function shot(page: Page, name: string) {
-  if (!SHOTS) return;
-  await mkdir(SHOTS, { recursive: true });
-  await page.screenshot({ path: `${SHOTS}/${name}-${SCHEME}.png` });
+async function shot(page: Page, name: string, testInfo: TestInfo) {
+  await page.screenshot({ path: testInfo.outputPath(`${name}-${SCHEME}.png`) });
 }
 
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ colorScheme: SCHEME });
 });
 
-test("footer items chosen in Settings show in the order they were turned on", async ({ page }) => {
+test("footer items chosen in Settings show in the order they were turned on", async ({ page }, testInfo) => {
   await create(page, "Footer order");
   await editor(page).click();
   await page.keyboard.insertText(words(251));
@@ -43,7 +39,7 @@ test("footer items chosen in Settings show in the order they were turned on", as
   await editor(page).click();
   await page.keyboard.press("ControlOrMeta+a");
   await expect(footer).toHaveText(/251 words\s*2 min read\s*251 selected/);
-  await shot(page, "footer");
+  await shot(page, "footer", testInfo);
 });
 
 test("launch: the Projects page is the default", async ({ page }) => {
@@ -64,7 +60,7 @@ test("launch: tabs reopen the last project; the Launch row offers two choices", 
   await expect(editor(page)).toBeVisible();
 });
 
-test("the Saved mark opens the storage health popover just below it, inside the window", async ({ page }) => {
+test("the Saved mark opens the storage health popover just below it, inside the window", async ({ page }, testInfo) => {
   await create(page, "Health popover");
   const mark = page.locator(".save-status");
   await expect(mark).toHaveText("Saved");
@@ -79,9 +75,139 @@ test("the Saved mark opens the storage health popover just below it, inside the 
   expect(box).not.toBeNull();
   expect(box!.y).toBeCloseTo(anchor!.y + anchor!.height + 4, 0);
   expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
-  await shot(page, "health-popover");
+  const valueRights = await popover.locator(".row-value").evaluateAll((values) => values.map((value) => value.getBoundingClientRect().right));
+  expect(Math.max(...valueRights) - Math.min(...valueRights)).toBeLessThanOrEqual(1);
+  await shot(page, "health-popover", testInfo);
   await page.keyboard.press("Escape");
   await expect(popover).toHaveCount(0);
+  await expect(mark).toBeFocused();
+});
+
+test("the Saved popover stays under its mark and wraps a long value at narrow window sizes", async ({ page }, testInfo) => {
+  await create(page, "Health popover layout");
+  const mark = page.locator(".save-status");
+  await expect(mark).toHaveText("Saved");
+  const sizes = [
+    { width: 2560, height: 1415 },
+    { width: 1240, height: 840 },
+    { width: 862, height: 682 },
+    { width: 850, height: 600 },
+  ];
+
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    for (const size of sizes) {
+      await page.setViewportSize(size);
+      await mark.click();
+      const popover = page.getByRole("dialog", { name: "Storage health" });
+      await expect(popover).toBeVisible();
+      await expect(popover.locator(".row-value").first()).not.toHaveText("Checking");
+      const anchor = await mark.boundingBox();
+      expect(anchor).not.toBeNull();
+
+      const measure = async () => popover.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        const trigger = document.querySelector(".save-status")?.getBoundingClientRect();
+        const values = Array.from(element.querySelectorAll<HTMLElement>(".row-value"));
+        const savedRow = values[0]?.closest(".row");
+        const label = savedRow?.querySelector<HTMLElement>(".row-label");
+        const nextRow = values[1]?.closest(".row");
+        const longValue = values[0];
+        if (!trigger || !label || !savedRow || !nextRow || !longValue) throw new Error("missing Saved popover row or trigger");
+        return {
+          left: bounds.left,
+          right: bounds.right,
+          top: bounds.top,
+          triggerBottom: trigger.bottom,
+          windowWidth: window.innerWidth,
+          // Every value, "Last saved" included (card step 1: it ends within 1 px of the others' right edge).
+          valueRights: values.map((value) => value.getBoundingClientRect().right),
+          // Lines each value and label is drawn on (one line box each = not squeezed).
+          lines: Array.from(element.querySelectorAll<HTMLElement>(".row-value, .row-label")).map((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top))).size;
+          }),
+          rows: values.map((value) => {
+            const row = value.closest(".row")!.getBoundingClientRect();
+            const box = value.getBoundingClientRect();
+            return { text: value.textContent, row: [Math.round(row.left), Math.round(row.right)], value: [Math.round(box.left), Math.round(box.right)] };
+          }),
+          labelText: label.textContent,
+          labelScrollWidth: label.scrollWidth,
+          labelClientWidth: label.clientWidth,
+          savedRowBottom: savedRow.getBoundingClientRect().bottom,
+          nextRowTop: nextRow.getBoundingClientRect().top,
+          longScrollWidth: longValue.scrollWidth,
+          longClientWidth: longValue.clientWidth,
+        };
+      });
+
+      const initial = await measure();
+      console.log(`MN-3 ${scheme} ${size.width}x${size.height}: ${JSON.stringify(initial)}`);
+      expect.soft(initial.left).toBeGreaterThanOrEqual(8);
+      expect.soft(initial.right).toBeLessThanOrEqual(initial.windowWidth - 8);
+      expect.soft(initial.top).toBeGreaterThanOrEqual(initial.triggerBottom);
+      expect.soft(Math.max(...initial.valueRights) - Math.min(...initial.valueRights)).toBeLessThanOrEqual(1);
+      expect.soft(Math.max(...initial.lines), "every label and value on one line").toBe(1);
+      await page.screenshot({ path: testInfo.outputPath(`health-${size.width}x${size.height}-${scheme}-normal.png`) });
+      await page.keyboard.press("Escape");
+      await expect(popover).toHaveCount(0);
+      await expect(mark).toBeFocused();
+    }
+
+    for (const size of [sizes[1], sizes[3]]) {
+      await page.setViewportSize(size);
+      await mark.click();
+      const popover = page.getByRole("dialog", { name: "Storage health" });
+      await expect(popover).toBeVisible();
+      await popover.evaluate((element) => {
+        const value = element.querySelector<HTMLElement>(".row-value");
+        if (!value) throw new Error("missing Last saved value");
+        value.textContent = "W".repeat(240);
+      });
+      // The popover re-places itself when its size changes (a ResizeObserver, the next frame): wait for it.
+      await expect
+        .poll(() => popover.evaluate((element) => element.getBoundingClientRect().right))
+        .toBeLessThanOrEqual(size.width - 8);
+      const long = await popover.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        const trigger = document.querySelector(".save-status")?.getBoundingClientRect();
+        const values = Array.from(element.querySelectorAll<HTMLElement>(".row-value"));
+        const savedRow = values[0]?.closest(".row");
+        const label = savedRow?.querySelector<HTMLElement>(".row-label");
+        const nextRow = values[1]?.closest(".row");
+        const longValue = values[0];
+        if (!trigger || !label || !savedRow || !nextRow || !longValue) throw new Error("missing Saved popover row or trigger");
+        return {
+          savedRowBottom: savedRow.getBoundingClientRect().bottom,
+          nextRowTop: nextRow.getBoundingClientRect().top,
+          left: bounds.left,
+          right: bounds.right,
+          top: bounds.top,
+          triggerBottom: trigger.bottom,
+          windowWidth: window.innerWidth,
+          labelText: label.textContent,
+          labelScrollWidth: label.scrollWidth,
+          labelClientWidth: label.clientWidth,
+          longScrollWidth: longValue.scrollWidth,
+          longClientWidth: longValue.clientWidth,
+        };
+      });
+      console.log(`MN-3 long ${scheme} ${size.width}x${size.height}: ${JSON.stringify(long)}`);
+      expect.soft(long.left).toBeGreaterThanOrEqual(8);
+      expect.soft(long.right).toBeLessThanOrEqual(long.windowWidth - 8);
+      expect.soft(long.top).toBeGreaterThanOrEqual(long.triggerBottom);
+      expect.soft(long.labelText).toBe("Last saved");
+      expect.soft(long.labelScrollWidth).toBeLessThanOrEqual(long.labelClientWidth);
+      expect.soft(long.savedRowBottom).toBeLessThanOrEqual(long.nextRowTop);
+      expect.soft(long.longScrollWidth).toBeLessThanOrEqual(long.longClientWidth);
+      await page.screenshot({ path: testInfo.outputPath(`health-${size.width}x${size.height}-${scheme}-long.png`) });
+      await page.keyboard.press("Escape");
+      await expect(popover).toHaveCount(0);
+      await expect(mark).toBeFocused();
+    }
+  }
 });
 
 test("Words this session counts a project created in this run from its first word", async ({ page }) => {
@@ -101,7 +227,7 @@ test("Words this session counts a project created in this run from its first wor
   await expect(footer).toContainText("15 this session");
 });
 
-test("the health popover stays below the Saved mark in a 900 by 600 window", async ({ page }) => {
+test("the health popover stays below the Saved mark in a 900 by 600 window", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 900, height: 600 });
   await create(page, "Health small");
   const mark = page.locator(".save-status");
@@ -115,7 +241,7 @@ test("the health popover stays below the Saved mark in a 900 by 600 window", asy
   expect(box).not.toBeNull();
   expect(box!.y).toBeCloseTo(anchor!.y + anchor!.height + 4, 0);
   expect(box!.y + box!.height).toBeLessThanOrEqual(600);
-  await shot(page, "health-popover-900x600");
+  await shot(page, "health-popover-900x600", testInfo);
   await page.keyboard.press("Escape");
   await expect(popover).toHaveCount(0);
 });

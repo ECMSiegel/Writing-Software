@@ -10,6 +10,14 @@ async function create(page: any, title: string, template = "Blank") {
   await setPageView(page, false);
 }
 
+// WS-17: below about 996 px the workspace fit tucks the sidebar (WS-1), which gives the bar the whole window.
+// "Toggle sidebar" brings it back docked for the session (W3), so the bar is as narrow as these tests need.
+async function dockTuckedSidebar(page: any) {
+  await expect(page.locator(".sidebar-shell.is-overlay:not(.is-revealed)")).toHaveCount(1);
+  await page.getByRole("button", { name: "Toggle sidebar", exact: true }).click();
+  await expect(page.locator(".sidebar-shell.is-pinned")).toHaveCount(1);
+}
+
 test.use({ viewport: { width: 1280, height: 800 } });
 
 test("formatting toolbar stays on one row", async ({ page }) => {
@@ -204,9 +212,11 @@ test("the default window keeps Insert on the bar", async ({ page }) => {
 test("More lists labelled rows with shortcut hints and emphasizes the hovered row", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 850, height: 600 });
+  await page.setViewportSize({ width: 520, height: 600 });
   await page.goto("/");
   await create(page, "More rows");
+  await dockTuckedSidebar(page);
+  await expect(bar(page).getByRole("button", { name: /^Bold/ })).toHaveCount(0);
   await bar(page)
     .getByRole("button", { name: "More formatting", exact: true })
     .click();
@@ -231,10 +241,14 @@ test("More lists labelled rows with shortcut hints and emphasizes the hovered ro
   ).toBeVisible();
 });
 
+// TB-4: Bold, Italic, Underline and Strikethrough fold last, so Bold is in More only on a bar this narrow (it folds
+// below about 560 px of window; the bar is 250 px wide at 520).
 test("a Bold row in More toggles bold", async ({ page }) => {
-  await page.setViewportSize({ width: 850, height: 600 });
+  await page.setViewportSize({ width: 520, height: 600 });
   await page.goto("/");
   await create(page, "More bold");
+  await dockTuckedSidebar(page);
+  await expect(bar(page).getByRole("button", { name: /^Bold/ })).toHaveCount(0);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Bold me");
   await editor.press("ControlOrMeta+a");
@@ -428,6 +442,8 @@ test("format bar dropdowns held in More draw no border at a narrow width", async
   await page.setViewportSize({ width: 460, height: 800 });
   await page.goto("/");
   await create(page, "Narrow More boxes");
+  await dockTuckedSidebar(page);
+  await expect(bar(page).getByRole("button", { name: "Editor zoom", exact: true })).toHaveCount(0);
   await bar(page).getByRole("button", { name: "More formatting", exact: true }).click();
   const menu = moreRows(page);
   for (const name of ["Editor zoom", "Paragraph style", "Font family"]) {

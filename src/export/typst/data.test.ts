@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { JSONContent } from "@tiptap/react";
-import { newProject } from "../../model";
+import { entry, newProject } from "../../model";
 import { layoutTraits } from "../../layoutTraits";
 import * as documentModule from "../document";
 import type { ExportProject } from "../document";
@@ -317,7 +317,7 @@ describe("typstData", () => {
     expect(first).toEqual({ kind: "image", index: 0, format: "png", width: 75, height: 37.5, keepNext: true });
     expect((caption as TypstText).runs).toEqual([{ text: "A caption", size: 11 }]);
     expect((caption as TypstText).align).toBe("center");
-    expect(second).toMatchObject({ kind: "image", index: 1, format: "jpeg", keepNext: false });
+    expect(second).toMatchObject({ kind: "image", index: 1, format: "jpg", keepNext: false });
     expect(third).toMatchObject({ index: 2, format: "png" });
     expect(images.map((b) => Array.from(b))).toEqual([[1, 2, 3], [9, 8], [1, 2, 3]]);
   });
@@ -458,6 +458,25 @@ describe("typstData under APA (AP-21)", () => {
     expect(body).toBe("Nurseries are safe, she said (Okafor, 2019, p. 42).");
     expect((data.blocks[0] as TypstText).runs.some((r) => "note" in r)).toBe(false);
   }, 120_000);
+
+  it("an APA section title carries align center and stays an outlined level 2 heading (RD-2)", async () => {
+    // The APA template's first section is its title page (no heading), so the title is the second section's.
+    const pr = apaProject();
+    const method = entry("section", "Method");
+    pr.entries.push(method);
+    pr.order = [...pr.order, method.id];
+    const { data } = typstData(await withApaFormatting(pr), new Map(), plan);
+    const title = bodyOf(data.blocks).find((b) => b.kind === "heading" && b.runs[0]?.text === "Method")!;
+    expect(title).toMatchObject({ kind: "heading", level: 2, outlined: true, align: "center" });
+  }, 120_000);
+
+  it("a Chicago project's section title has no align (RD-2)", () => {
+    const chicago = project(doc(p(t("x"))));
+    chicago.entries[0].title = "Introduction";
+    const title = bodyOf(typstData(chicago, new Map(), plan).data.blocks).find((b) => b.kind === "heading")!;
+    expect(title.runs[0]?.text).toBe("Introduction");
+    expect(title.align).toBeUndefined();
+  });
 
   it("a Chicago project's layout and list title are what they were", () => {
     const chicago = project(doc(p(t("x"))), { templateId: "chicago" } as Partial<ExportProject>);

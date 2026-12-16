@@ -3,7 +3,12 @@ import { AppearanceSettings } from "./AppearanceSettings";
 import { type Appearance, type Palette, type Theme } from "../appearance";
 import { lookSetsTheme, resolveLook } from "../looks/looks";
 import { lookId } from "./defs/look";
+import { tipped } from "./SettingRow";
 import { useSetting } from "./store";
+
+/** The Palette row's explanation (SETTING-TIPS.md, word for word). */
+export const PALETTE_HELP =
+  "Color gives each sidebar header its own icon colour and colours a few status marks and buttons. Plain keeps one accent colour throughout.";
 
 // The blocks of Settings that are not plain registered settings: Theme and Palette (stored
 // together as one setting), and the storage location. Persistence stays with the caller.
@@ -39,7 +44,7 @@ export function ThemeSettings({
         </p>
       )}
       <div className="settings-field row gap-3">
-        <span className="settings-label">Palette</span>
+        {tipped(PALETTE_HELP, true, <span className="settings-label">Palette</span>)}
         <Segmented<Palette>
           label="Palette"
           value={appearance.palette}

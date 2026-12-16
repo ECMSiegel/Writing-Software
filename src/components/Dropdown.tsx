@@ -43,6 +43,7 @@ export function Dropdown<T extends string>({
   title,
   cover,
   plain,
+  triggerText,
 }: {
   value: T;
   options: DropdownOption<T>[];
@@ -59,6 +60,9 @@ export function Dropdown<T extends string>({
   cover?: boolean;
   /** No tick column: the current row is shown by weight alone. */
   plain?: boolean;
+  /** Shown on the closed trigger instead of the current option's label; the menu, the value and the accessible
+   * name are unchanged (the zoom's "Fit n%", WS-3). */
+  triggerText?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
@@ -81,9 +85,23 @@ export function Dropdown<T extends string>({
   }, [open]);
   useEffect(() => {
     if (!open) return;
-    menu.current
-      ?.querySelector<HTMLElement>(`[data-index="${highlight}"]`)
-      ?.scrollIntoView({ block: "nearest" });
+    const reveal = () => {
+      const box = menu.current;
+      const row = box?.querySelector<HTMLElement>(`[data-index="${highlight}"]`);
+      if (!box || !row) return;
+      // Use layout offsets (offsetTop/offsetHeight) instead of scrollIntoView/getBoundingClientRect so
+      // Popover's staggerIn transform (translateY) cannot leave the row clipped by 4 px once it settles.
+      const rowTop = row.offsetTop;
+      const rowBottom = rowTop + row.offsetHeight;
+      if (rowBottom > box.scrollTop + box.clientHeight) {
+        box.scrollTop = rowBottom - box.clientHeight;
+      } else if (rowTop < box.scrollTop) {
+        box.scrollTop = rowTop;
+      }
+    };
+    reveal();
+    const raf = requestAnimationFrame(reveal);
+    return () => cancelAnimationFrame(raf);
   }, [open, highlight]);
 
   // Cover: place the menu like a macOS pop-up button, so the current row's text sits on the
@@ -162,6 +180,8 @@ export function Dropdown<T extends string>({
       setOpen(false);
       return false;
     } else if (event.key.length === 1) {
+      // A letter with Cmd, Ctrl or Alt is a shortcut, not type-ahead: let it go on.
+      if (event.metaKey || event.ctrlKey || event.altKey) return false;
       const now = Date.now();
       typed.current = {
         text:
@@ -202,7 +222,7 @@ export function Dropdown<T extends string>({
         onKeyDown={onButtonKeyDown}
       >
         <span className="dropdown-value" style={current?.style}>
-          {current?.label ?? placeholder ?? ""}
+          {triggerText ?? current?.label ?? placeholder ?? ""}
         </span>
         <ChevronDown size={14} aria-hidden="true" />
       </button>

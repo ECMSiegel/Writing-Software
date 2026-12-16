@@ -84,5 +84,6 @@ test("a screenplay keeps its Tab and styles dropdown when only the export typefa
   const paragraph = editor.locator("p").first();
   await editor.press("End");
   await editor.press("Tab");
-  await expect(paragraph).toHaveAttribute("data-paragraph-style", "scene");
+  // FX-19: the starter line is already a Scene, so Tab takes it to the next style, Action.
+  await expect(paragraph).toHaveAttribute("data-paragraph-style", "action");
 });

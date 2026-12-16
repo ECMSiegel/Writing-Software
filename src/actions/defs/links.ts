@@ -16,7 +16,7 @@ async function copy(ctx: AppContext, url: string, what: string) {
 defineAction({
   id: "project.copyLink",
   label: "Copy project link",
-  menuLabel: "Copy Link",
+  menuLabel: "Copy link",
   group: "File",
   where: "projects",
   target: "project",
@@ -29,7 +29,7 @@ defineAction({
 defineAction({
   id: "section.copyLink",
   label: "Copy section link",
-  menuLabel: "Copy Link",
+  menuLabel: "Copy link",
   group: "File",
   where: "editor",
   target: "section",

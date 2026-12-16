@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { MoveHorizontal, ZoomIn, ZoomOut } from "lucide-react";
+import { OverflowTip } from "../../components/OverflowTip";
 import { PdfFindBar, type PdfFindBarProps } from "./PdfFindBar";
 import { indexForLabel, pageCaption } from "./pageLabels";
 import type { Variant } from "./pageText";
@@ -43,8 +45,8 @@ export function PdfToolbar({ pageCount, labels, nearest, percent, onGoToPage, on
     if (index !== null && index >= 0 && index < pageCount) onGoToPage(index);
   };
   return (
-    <nav className="panel pdf-toolbar" aria-label="PDF controls">
-      <div className="row gap-2 pdf-toolbar-row">
+    <nav className="stack pdf-toolbar" aria-label="PDF controls">
+      <div className="row gap-2 bar-main pdf-toolbar-row">
         <div className="cluster gap-2">
           <input
             className="pdf-page-input"
@@ -67,9 +69,15 @@ export function PdfToolbar({ pageCount, labels, nearest, percent, onGoToPage, on
           <span className="pdf-page-count">of {pageCount}</span>
         </div>
         <div className="cluster gap-2">
-          <button type="button" onClick={() => onZoomBy(-1)}>Zoom out</button>
-          <button type="button" onClick={() => onZoomBy(1)}>Zoom in</button>
-          <button type="button" onClick={onFitWidth}>Fit width</button>
+          <OverflowTip label="Zoom out" always>
+            <button type="button" className="icon-button icon-grow slot" aria-label="Zoom out" onClick={() => onZoomBy(-1)}><ZoomOut size={16} aria-hidden="true" /></button>
+          </OverflowTip>
+          <OverflowTip label="Zoom in" always>
+            <button type="button" className="icon-button icon-grow slot" aria-label="Zoom in" onClick={() => onZoomBy(1)}><ZoomIn size={16} aria-hidden="true" /></button>
+          </OverflowTip>
+          <OverflowTip label="Fit width" always>
+            <button type="button" className="icon-button icon-grow slot" aria-label="Fit width" onClick={onFitWidth}><MoveHorizontal size={16} aria-hidden="true" /></button>
+          </OverflowTip>
           <span className="pdf-zoom-percent">{percent}%</span>
         </div>
         <PdfFindBar {...find} />

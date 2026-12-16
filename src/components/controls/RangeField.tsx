@@ -13,7 +13,8 @@ export function RangeField({ label, value, min, max, step, set }: { label: strin
         value={current}
         onChange={(e) => set(Number(Number(e.target.value).toFixed(places)))}
       />
-      <span className="settings-value">{current.toFixed(places)}</span>
+      {/* A fraction (an opacity) reads as a percent; the stored number stays as it is. */}
+      <span className="settings-value">{max <= 1 ? `${Math.round(current * 100)}%` : current.toFixed(places)}</span>
     </>
   );
 }

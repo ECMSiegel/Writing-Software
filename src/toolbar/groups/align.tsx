@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { AlignCenter, AlignJustify, AlignLeft, AlignRight } from "lucide-react";
+import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Check } from "lucide-react";
 import { Popover } from "../../components/Popover";
 import { getAction, runAction, visibleLabel } from "../../actions/registry";
 import { defineToolbarGroup, type ToolbarContext } from "../core";
@@ -83,7 +83,7 @@ function AlignMenu({ t }: { t: ToolbarContext }) {
         role="menu"
         label="Align"
         tabIndex={-1}
-        className="dropdown-menu menu"
+        className={"dropdown-menu menu" + (inMore ? " toolbar-popover" : "")}
         onKeyDown={onKeyDown}
         ref={menu}
       >
@@ -105,6 +105,9 @@ function AlignMenu({ t }: { t: ToolbarContext }) {
                 else editor.view.focus();
               }}
             >
+              <span className="dropdown-check" aria-hidden="true">
+                {checked && <Check size={16} />}
+              </span>
               <r.icon size={16} aria-hidden="true" />
               <span className="row-label">{visibleLabel(label)}</span>
             </button>

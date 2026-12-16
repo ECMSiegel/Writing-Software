@@ -43,13 +43,14 @@ const EXPECTED_FRESH: string[] = [
   "Find and replace...⌥⌘F",
   "Replace in project...",
   "Focus mode⇧⌘F",
-  "Show formatting bar⌥⌘T",
+  "Go to formatting bar⌥⌘T",
   "Page view",
   "Toggle sidebar⌘\\",
   "Switch light or dark⇧⌘L",
   "Zoom in⌘=",
   "Zoom out⌘-",
   "Add link",
+  "Insert table", // MN-11
   "Insert page break⇧↩",
   "Bold⌘B",
   "Italic⌘I",
@@ -62,7 +63,7 @@ const EXPECTED_FRESH: string[] = [
   "Heading 1⌥⌘1",
   "Heading 2⌥⌘2",
   "Align left",
-  "Align center",
+  "Align centre",
   "Align right",
   "Justify",
   "Text colour red",
@@ -114,13 +115,14 @@ const EXPECTED_AFTER_RUN: string[] = [
   "Find and replace...⌥⌘F",
   "Replace in project...",
   "Focus mode⇧⌘F",
-  "Show formatting bar⌥⌘T",
+  "Go to formatting bar⌥⌘T",
   "Page view",
   "Toggle sidebar⌘\\",
   "Switch light or dark⇧⌘L",
   "Zoom in⌘=",
   "Zoom out⌘-",
   "Add link",
+  "Insert table", // MN-11
   "Insert page break⇧↩",
   "Bold⌘B",
   "Italic⌘I",
@@ -133,7 +135,7 @@ const EXPECTED_AFTER_RUN: string[] = [
   "Heading 1⌥⌘1",
   "Heading 2⌥⌘2",
   "Align left",
-  "Align center",
+  "Align centre",
   "Align right",
   "Justify",
   "Text colour red",
@@ -185,4 +187,22 @@ test("an action run from the palette moves to the top next time", async ({ page 
   await page.getByRole("button", { name: "Manuscript", exact: true }).first().click();
   await openPalette(page);
   expect(norm(await options(page).allTextContents())).toEqual(EXPECTED_AFTER_RUN);
+});
+
+test("MN-11 reach: the palette row \"Insert table\" puts a 3 by 3 table at the caret", async ({ page }) => {
+  await createProject(page, "Palette table");
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await openPalette(page);
+  await page.keyboard.type("Insert table");
+  await expect(options(page).first()).toHaveText(/^\s*Insert table\s*$/);
+  await page.keyboard.press("Enter");
+  await expect(palette(page)).toHaveCount(0);
+  const table = editor.locator("table");
+  await expect(table).toHaveCount(1);
+  await expect(table.locator("tr")).toHaveCount(3);
+  await expect(table.locator("tr").first().locator("th")).toHaveCount(3);
+  await expect(table.locator("td")).toHaveCount(6);
+  // The caret is in the first cell: what is typed next lands there.
+  await page.keyboard.type("Cell");
+  await expect(table.locator("th").first()).toHaveText("Cell");
 });

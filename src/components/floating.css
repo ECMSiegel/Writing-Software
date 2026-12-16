@@ -49,10 +49,13 @@
 }
 /* The bottom rows (Read, Comments, History, Settings) stay pinned to the bottom of the sidebar box,
    at the same y as in the docked sidebar (FP38); the list scrolls between the title and them. */
-/* So the footer under the left (or only) pane starts its text clear of those rows, at the
-   floating sidebar's right edge plus the footer's own --edge, as it does beside the docked one. */
+/* So the footer under the left (or only) pane starts its text at the working column or clear
+   of the floating sidebar plus the footer's own --edge, whichever is further right (WS-10, W16). */
 .app:has(.sidebar-shell.is-floating) .pane-footer:is([data-side="single"], [data-side="left"]) {
-  padding-inline-start: calc(var(--float-width) + var(--edge));
+  padding-inline-start: max(
+    calc(var(--float-width) + var(--edge)),
+    calc((100% - var(--work-column-width, 100%)) / 2)
+  );
 }
 /* Unpinned: hidden until revealed (edge strip, Show sidebar, shortcut or
    hover), by opacity and a short slide only; the global Reduce Motion block
@@ -89,7 +92,8 @@
 /* Purely text (wave 5, E4 extra scope, owner decision): no 1 px --line rules
    between the bottom rows (Read, Comments, History, Settings). The normal
    panel keeps them (styles.css). */
-.sidebar-shell.is-floating .sidebar-bottom-groups .sidebar-group + .sidebar-group {
+.sidebar-shell.is-floating .sidebar-bottom-groups .sidebar-group + .sidebar-group,
+.sidebar-shell.is-floating .sidebar-bottom-groups .sidebar-group:first-child:not(:last-child) {
   border-top-color: transparent; /* keeps the docked rows' height, so each row sits at the docked y */
 }
 /* Page view: a header strip above the sheet (a fragment's "Kept from" line) sits on the

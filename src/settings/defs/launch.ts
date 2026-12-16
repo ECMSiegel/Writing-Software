@@ -7,6 +7,7 @@ export type LaunchChoice = "projects" | "tabs";
 // as it is until the person picks a choice.
 export const launch = defineSetting<LaunchChoice>({
   id: "general.launch",
+  help: "Choose between starting on the Projects page or going straight back to the project and tabs you had open.",
   reach: "app",
   default: "projects",
   parse: (raw) => (raw === "projects" || raw === "tabs" ? raw : raw === "resume" ? "projects" : undefined),

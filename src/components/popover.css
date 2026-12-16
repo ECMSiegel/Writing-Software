@@ -53,9 +53,11 @@
   white-space: nowrap;
   text-align: left;
 }
-/* Rows sit flush with the menu edge, so the focus ring is drawn inside them. */
-.menu [data-popover-item]:focus-visible {
-  outline-offset: -2px;
+.popover [data-popover-item]:focus-visible {
+  outline: none;
+}
+.popover:focus-visible {
+  outline: none;
 }
 .popover-shortcut {
   color: var(--muted);

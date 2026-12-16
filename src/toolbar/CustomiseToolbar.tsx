@@ -1,4 +1,5 @@
 import { CheckboxListRow } from "../components/CheckboxListRow";
+import { focusByKey } from "../components/focusByKey";
 import { useDragReorder } from "../components/useDragReorder";
 import { mergedGroupIds } from "./registry";
 import { toolbarHidden, toolbarOrder } from "../settings/defs/toolbar";
@@ -76,7 +77,7 @@ export function CustomiseToolbar() {
                   const [moved] = next.splice(index, 1);
                   if (moved) next.splice(to, 0, moved);
                   setOrder(next);
-                  requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-toolbar-setting-group="${CSS.escape(id)}"]`)?.focus());
+                  requestAnimationFrame(() => focusByKey(document.querySelector<HTMLElement>(`[data-toolbar-setting-group="${CSS.escape(id)}"]`)));
                 },
               }}
             />

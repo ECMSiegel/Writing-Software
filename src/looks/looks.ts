@@ -180,6 +180,9 @@ function followMac() {
 export function applyLook(root: LookRoot, look: Look, theme: Theme = "system"): void {
   lastPaint = { root, look, theme };
   const tokens = tokensFor(look, theme);
+  root.dataset.look = look.id;
+  if (look.darkTokens && tokens === look.darkTokens) root.dataset.lookNight = "";
+  else delete root.dataset.lookNight;
   for (const token of LOOK_TOKENS) root.style?.removeProperty(token);
   for (const token of LOOK_TOKENS) {
     const value = tokens[token];

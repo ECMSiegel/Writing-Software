@@ -6,7 +6,7 @@ import type { HistoryAside } from "../history/HistoryPanel";
 export type HistoryPropsInput = {
   versions: Version[] | null;
   history: boolean;
-  showVersions: (automatic?: boolean) => void;
+  showVersions: (automatic?: boolean, keepPreview?: boolean) => void;
   setVersions: Dispatch<SetStateAction<Version[] | null>>;
   snapshot: () => void;
   run: (action: () => Promise<void>) => Promise<void>;

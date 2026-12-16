@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { focusByKey } from "../components/focusByKey";
 import type { ToolbarPanel } from "../toolbar/registry";
 
 export function useFocusBarReveal({
   focusMode,
   focusHidesToolbar,
   showToolbar,
-  toolbarTarget,
   panel,
   barRef,
 }: {
   focusMode: boolean;
   focusHidesToolbar: boolean;
   showToolbar: boolean;
-  toolbarTarget: HTMLElement | null | undefined;
   panel: ToolbarPanel | null;
   barRef: RefObject<HTMLDivElement | null>;
 }) {
@@ -25,9 +24,9 @@ export function useFocusBarReveal({
   const hideTimer = useRef<number | undefined>(undefined);
   const panelOpenRef = useRef(false);
   panelOpenRef.current = panel !== null;
-  // Only the single-pane bar hides in focus mode: split view's shared bar (toolbarTarget set) stays
-  // visible, so neither pane jumps and the bar never covers the pane headers.
-  const hidesBar = focusMode && focusHidesToolbar && showToolbar && toolbarTarget === undefined;
+  // Focus mode hides the bar, split view's shared bar too (owner decision 14, WS-11): only the writer whose
+  // showToolbar is true has a bar. In split view it is drawn over the top of the panes when revealed.
+  const hidesBar = focusMode && focusHidesToolbar && showToolbar;
   const reveal = useCallback((byKey: boolean) => {
     window.clearTimeout(hideTimer.current);
     hideTimer.current = undefined;
@@ -90,9 +89,7 @@ export function useFocusBarReveal({
   }, [hidesBar, reveal, scheduleHide, hideNow]);
   const focusToolbarNow = () => {
     reveal(true);
-    barRef.current
-      ?.querySelector<HTMLElement>("button:not(:disabled)")
-      ?.focus();
+    focusByKey(barRef.current?.querySelector<HTMLElement>("button:not(:disabled)"));
   };
   const focusToolbarRef = useRef(focusToolbarNow);
   focusToolbarRef.current = focusToolbarNow;

@@ -160,10 +160,13 @@ test("Screenplay Tab keeps cycling paragraph styles", async ({ page }) => {
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   const paragraph = editor.locator("p").first();
   await editor.press("End");
+  // FX-19: the starter line is already a Scene, so Tab takes it on to Action and Shift+Tab back to Scene.
   await editor.press("Tab");
-  await expect(paragraph).toHaveAttribute("data-paragraph-style", "scene");
+  await expect(paragraph).toHaveAttribute("data-paragraph-style", "action");
   await expect(paragraph).not.toHaveAttribute("style", /text-indent: 0\.5in/);
 
+  await editor.press("Shift+Tab");
+  await expect(paragraph).toHaveAttribute("data-paragraph-style", "scene");
   await editor.press("Shift+Tab");
   await expect(paragraph).toHaveAttribute(
     "data-paragraph-style",

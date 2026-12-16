@@ -37,6 +37,7 @@
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 32px;
+  --tip-width: 320px;
   --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
   --duration-morph: 220ms;
   --duration-press: 80ms;
@@ -51,7 +52,7 @@
   --focus-ring: 2px solid var(--accent);
   --focus-offset: 1px;
   --pressed: var(--line);
-  --disabled-opacity: 0.35;
+  --disabled-opacity: 0.65;
   /* Elevation, control and icon aliases: they follow the mode through the
      colour tokens above, so no dark redefinition. */
   --elevation-page: var(--paper);
@@ -555,6 +556,14 @@ input {
   padding: var(--space-2);
   color: inherit;
 }
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+input[type="date"][data-empty],
+input[type="date"][data-empty]::-webkit-datetime-edit {
+  color: var(--muted);
+}
 svg {
   flex-shrink: 0;
 }
@@ -754,6 +763,8 @@ p {
   flex-direction: column;
   background: var(--paper);
   overflow: clip;
+  /* Read's controls row measures the pane with 100cqi (organization.css, RD-5). */
+  container-type: inline-size;
 }
 .topbar {
   flex-shrink: 0;
@@ -840,6 +851,8 @@ p {
 .editor-area .split-toolbar {
   flex: 0 0 auto;
   min-height: 0;
+  /* Focus mode: the hidden shared bar's top: 0 is the top of the panes (WS-11). */
+  position: relative;
 }
 .split-panes {
   flex: 1;
@@ -868,9 +881,30 @@ p {
 .split-pane[data-focused] .split-pane-header {
   color: var(--text);
 }
+.split-pane[data-focused] .split-pane-title {
+  font-weight: 700;
+}
 .split-pane-title {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* WS-20: titles that start the same keep their differing word whole; only the shared start is cut. */
+.split-pane-title:has(.split-pane-title-tail) {
+  display: flex;
+}
+.split-pane-title-head {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+.split-pane-title-tail {
+  flex: none;
+  max-width: 50%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -909,12 +943,15 @@ p {
 }
 .eyebrow {
   font-size: var(--type-small);
-  letter-spacing: 1.9px;
+  letter-spacing: 0.04em;
   color: var(--muted);
-  font-weight: 500;
+  font-weight: 400;
+  text-transform: uppercase;
   margin-bottom: var(--space-4);
 }
 .origin {
+  /* HS-10: interface text, though its slot takes the document font in continuous view (editor.css). */
+  font-family: var(--ui-font);
   font-size: var(--type-small);
   color: var(--muted);
   margin-top: var(--space-4);
@@ -1020,7 +1057,8 @@ p {
   display: none;
 }
 .library {
-  padding: 44px max(40px, calc((100vw - 800px) / 2)) 60px;
+  --library-column: clamp(800px, calc(100vw - 440px), 1100px);
+  padding: 44px max(40px, calc((100vw - var(--library-column)) / 2)) 60px;
   width: 100%;
   overflow: auto;
   background: var(--paper);
@@ -1220,6 +1258,12 @@ p {
   background: var(--surface);
   overflow: auto;
 }
+.versions-top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+}
 .panel-heading {
   display: flex;
   align-items: center;
@@ -1296,10 +1340,6 @@ p {
   padding: 0;
   margin-bottom: 22px;
   text-align: left;
-}
-.read-title span {
-  font: 15px sans-serif;
-  color: var(--muted);
 }
 .text-button {
   font-size: var(--type-small);
@@ -1424,6 +1464,10 @@ button[aria-pressed="true"],
 .project-tab > button:last-child {
   padding-inline: var(--space-2);
 }
+.project-tab > button:focus-visible,
+.project-tabs > button:focus-visible {
+  outline-offset: calc(var(--focus-offset) * -2);
+}
 .project-tab.active {
   color: var(--accent);
   background: var(--paper);
@@ -1464,9 +1508,13 @@ button[aria-pressed="true"],
     transform var(--duration-base) var(--ease-out),
     visibility var(--duration-base);
 }
+/* WS-27: revealing leaves visibility out of the transition, so the sidebar is focusable at once (Show sidebar
+   by keyboard focuses the pin; a visibility transition still at its start reads hidden and focus() did nothing);
+   hiding keeps it visible until the slide ends. As the floating overlay does (floating.css). */
 .sidebar-shell.is-overlay.is-revealed .sidebar {
   transform: translateX(0);
   visibility: visible;
+  transition: transform var(--duration-base) var(--ease-out);
 }
 .sidebar-edge {
   position: absolute;
@@ -1658,6 +1706,9 @@ button[aria-pressed="true"],
   font-size: var(--type-small);
   font-weight: 500;
 }
+:root:not([data-palette="color"]):is([data-look="night"], [data-look="high-contrast"])[data-look-night] .primary {
+  color: var(--paper);
+}
 .primary:hover:not(:disabled) {
   background: var(--accent);
   filter: brightness(0.95);
@@ -1716,6 +1767,9 @@ button[aria-pressed="true"],
 .proximity-nav:hover span,
 .proximity-nav:focus-within span {
   opacity: 1;
+}
+.proximity-nav button[aria-current="location"] i {
+  background: var(--accent);
 }
 .proximity-nav button:hover i,
 .proximity-nav button:focus-visible i {
@@ -1845,6 +1899,7 @@ button[aria-pressed="true"],
   background: transparent;
 }
 .aside-resizer:focus-visible {
+  z-index: var(--layer-bar);
   background: transparent;
   outline: var(--focus-ring);
   outline-offset: calc(var(--focus-offset) * -1);
@@ -1879,7 +1934,8 @@ button[aria-pressed="true"],
 .sidebar-bottom-groups {
   margin-top: auto;
 }
-.sidebar-bottom-groups .sidebar-group + .sidebar-group {
+.sidebar-bottom-groups .sidebar-group + .sidebar-group,
+.sidebar-bottom-groups .sidebar-group:first-child:not(:last-child) {
   border-top: 1px solid var(--line);
 }
 /* Bottom rows: every heading is one control tall with its label centred, the same as the

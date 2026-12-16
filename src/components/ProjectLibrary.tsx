@@ -10,6 +10,7 @@ import { Popover, PopoverItem } from "./Popover";
 import { play } from "../motion";
 import { getAction, runAction } from "../actions/registry";
 import Notice from "./Notice";
+import { OverflowTip } from "./OverflowTip";
 import { useOptionalAppContext } from "../actions/context";
 import {
   LIBRARY_SORTS,
@@ -22,6 +23,7 @@ import {
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { prune as pruneSelection, range as selectionRange, toggle as toggleSelection } from "../organization/selection";
 import { projectSelectionLabels } from "../actions/defs/projectSelection";
+import { focusByKey } from "./focusByKey";
 import {
   ROOT,
   addFolder,
@@ -52,7 +54,7 @@ import { columnMenuItems, toggleColumn } from "../library/columnMenu";
 import { moveColumn } from "../library/columnOrder";
 import { addProperty, removeProperty, setValue, type PropertyDef } from "../library/properties";
 import { PropertyEditor } from "../library/PropertyEditor";
-import { SearchResults } from "../library/SearchResults";
+import { SearchResults, useTextSearch } from "../library/SearchResults";
 import { Peek } from "../library/Peek";
 import { listTrash } from "../native/trash";
 import { requestFind } from "../editor/find";
@@ -148,6 +150,7 @@ export function ProjectLibrary({
     ["screenplay", "Screenplay"],
   ];
   const needle = query.trim().toLocaleLowerCase();
+  const textSearch = useTextSearch(query);
 
   useEffect(() => {
     let current = true;
@@ -228,7 +231,7 @@ export function ProjectLibrary({
   const closeMenu = useCallback((restore: boolean) => {
     const selector = menuFocus.current;
     setMenu(null);
-    if (restore && selector) tree.current?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+    if (restore && selector) focusByKey(tree.current?.querySelector<HTMLElement>(selector), { preventScroll: true });
   }, []);
   const openMenu = (at: Point, label: string, focus: string, items: ContextMenuItem[], target?: { kind: "project"; id: string }) =>
     setMenu({ ...at, key: ++menuSeq.current, label, focus, items, target });
@@ -571,6 +574,11 @@ export function ProjectLibrary({
       setPicked((now) => selectionRange(now, shownKeys, from, key));
       return true;
     }
+    // Shift-click with no anchor yet (a fresh page) picks the row and starts the range.
+    if (e.shiftKey) {
+      selectItem(key);
+      return true;
+    }
     pickAnchor.current = key;
     setPicked((now) => (now.length ? [] : now));
     return false;
@@ -610,7 +618,7 @@ export function ProjectLibrary({
     const home = homes.size === 1 ? ([...homes][0] === ROOT ? null : [...homes][0]) : undefined;
     return [
       {
-        label: projectSelectionLabels.moveToFolder,
+        label: projectSelectionLabels.moveToFolder(keys.length),
         disabled: !ready,
         run: () =>
           // A destination is disabled only when every selected row already sits in it.
@@ -1005,24 +1013,29 @@ export function ProjectLibrary({
         >
           Import writing
         </button>
+        {picked.length > 1 && (
+          <span className="library-selected" role="status">{projectSelectionLabels.selected(picked.length)}</span>
+        )}
         <div className="library-display cluster gap-2 flush-end">
           <div className="library-search" data-open={searching || undefined}>
             <div className="library-search-field">
-              <button
-                ref={searchButton}
-                type="button"
-                className="icon-grow"
-                aria-label="Search projects"
-                aria-expanded={searching}
-                aria-controls="library-search-input"
-                onClick={() => {
-                  if (searching && !query) return closeSearch(false);
-                  setSearching(true);
-                  requestAnimationFrame(() => searchInput.current?.focus());
-                }}
-              >
-                <Search size={16} />
-              </button>
+              <OverflowTip label="Search projects" always={!searching}>
+                <button
+                  ref={searchButton}
+                  type="button"
+                  className="icon-grow"
+                  aria-label="Search projects"
+                  aria-expanded={searching}
+                  aria-controls="library-search-input"
+                  onClick={() => {
+                    if (searching && !query) return closeSearch(false);
+                    setSearching(true);
+                    requestAnimationFrame(() => searchInput.current?.focus());
+                  }}
+                >
+                  <Search size={16} />
+                </button>
+              </OverflowTip>
               <input
                 ref={searchInput}
                 id="library-search-input"
@@ -1055,36 +1068,41 @@ export function ProjectLibrary({
             dateStyle={prefs.dateStyle}
             onChange={changePrefs}
           />
-          <button
-            ref={newFolderButton}
-            type="button"
-            className="icon-button icon-grow slot"
-            aria-label="New folder"
-            title="New folder"
-            disabled={!ready}
-            onClick={() => startFolder(null)}
-          >
-            <FolderPlus size={16} />
-          </button>
-          {onOpenSettings && (
+          <OverflowTip label="New folder" always>
             <button
+              ref={newFolderButton}
               type="button"
-              className="library-settings icon-grow slot"
-              aria-label="Settings"
-              title="Settings"
-              onClick={onOpenSettings}
+              className="icon-button icon-grow slot"
+              aria-label="New folder"
+              disabled={!ready}
+              onClick={() => startFolder(null)}
             >
-              <Settings size={16} aria-hidden="true" />
+              <FolderPlus size={16} />
             </button>
+          </OverflowTip>
+          {onOpenSettings && (
+            <OverflowTip label="Settings" always>
+              <button
+                type="button"
+                className="library-settings icon-grow slot"
+                aria-label="Settings"
+                onClick={onOpenSettings}
+              >
+                <Settings size={16} aria-hidden="true" />
+              </button>
+            </OverflowTip>
           )}
         </div>
       </div>
+      {needle && matches.length > 0 && textSearch.hits.length > 0 && <h2 className="eyebrow">Project names</h2>}
+      <div hidden={Boolean(needle) && !matches.length}>
       <DropTarget
         accept={acceptWriting}
         onFiles={importDropped}
         onReject={(reason) => dropEnabled && onDropError(reason)}
         label="Drop to import"
         openPicker={openDropPicker}
+        searching={Boolean(needle)}
       >
       <Outline
         pinned={needle ? [] : outline.pinned}
@@ -1114,12 +1132,7 @@ export function ProjectLibrary({
         }}
       >
         {needle
-          ? projects.length > 0 && !matches.length && (
-            <p className="library-empty">
-              No matching projects.
-              {hasColumnFilter && <> <button type="button" className="text-action" onClick={clearFilters}>{clearFiltersLabel}</button></>}
-            </p>
-          )
+          ? null
           : hasColumnFilter && projects.length > 0
             ? !outline.pinned.length && !outline.rows.length && (
               <p className="library-empty">
@@ -1169,11 +1182,13 @@ export function ProjectLibrary({
         )}
       </Outline>
       </DropTarget>
-      {needle && (
+      </div>
+      <div className="stack gap-5">
+      {needle && (textSearch.hits.length > 0 || textSearch.error || textSearch.truncated) && (
         <section className="library-text-search stack gap-3" aria-label="In the text">
           <h2 className="eyebrow">In the text</h2>
           <SearchResults
-            query={query}
+            {...textSearch}
             onOpen={(resultProjectId, entryId) => {
               const open = appContext?.app.openProjectLink;
               if (open) {
@@ -1185,6 +1200,9 @@ export function ProjectLibrary({
           />
         </section>
       )}
+      {needle && !textSearch.pending && !textSearch.error && !matches.length && !textSearch.hits.length && (
+        <p className="library-empty">No matches in project names or text.</p>
+      )}
       {trashCount !== null && trashCount > 0 && (
         <div className="library-trash-row row">
           <button type="button" className="text-action" onClick={() => { if (appContext) runAction("projects.showTrash", appContext); }}>
@@ -1192,13 +1210,14 @@ export function ProjectLibrary({
           </button>
         </div>
       )}
+      </div>
       {peek && <Peek
         projectId={peek.projectId}
         anchor={peek.anchor}
         onClose={() => {
           const id = peek.projectId;
           setPeek(null);
-          requestAnimationFrame(() => tree.current?.querySelector<HTMLElement>(projectFocus(id))?.focus({ preventScroll: true }));
+          requestAnimationFrame(() => focusByKey(tree.current?.querySelector<HTMLElement>(projectFocus(id)), { preventScroll: true }));
         }}
       />}
       <div className="visually-hidden" role="status" aria-live="polite">

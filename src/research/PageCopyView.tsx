@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Source } from "./types";
 import { readablePage } from "./pageCopy";
 import { storage } from "../storage";
+import { formatDate } from "../dates";
 
 export function PageCopyView({ projectId, source }: { projectId: string; source: Source }) {
   const [text, setText] = useState<string | null>(null);
@@ -30,7 +31,7 @@ export function PageCopyView({ projectId, source }: { projectId: string; source:
     <section className="stack panel" aria-labelledby="saved-page-copy-title">
       <h2 id="saved-page-copy-title">Saved page copy</h2>
       {source.url && <p>Address: {source.url}</p>}
-      {snapshot && <p>Saved: {new Date(snapshot.fetchedAt).toLocaleString()}</p>}
+      {snapshot && <p>Saved: {formatDate(new Date(snapshot.fetchedAt), true)}</p>}
       {error ? <p role="alert">{error}</p> : text === null ? <p role="status">Loading saved page…</p> : <pre>{text}</pre>}
     </section>
   );

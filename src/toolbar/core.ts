@@ -40,6 +40,9 @@ export type ToolbarContext = {
   setPanel: Dispatch<SetStateAction<ToolbarPanel | null>>;
   item: Entry;
   layout: PageLayout;
+  /** The scale the page is drawn at against the zoom (WS-3): 1 outside Page view and when the page is drawn at the
+   * size the zoom says; in split view the focused writing pane's own scale. */
+  fitScale: number;
   setLayout: (patch: Partial<PageLayout>) => void;
   documentSettings: Partial<DocumentSettings> | undefined;
   onDocumentSettingsChange?: (patch: Partial<DocumentSettings>) => void;
@@ -57,6 +60,8 @@ export type ToolbarContext = {
   imageButtonRef: RefObject<HTMLButtonElement | null>;
   altInputRef: RefObject<HTMLInputElement | null>;
   pendingFile: File | null;
+  /** The popover is open to edit the alt text of the picture already selected in the text. */
+  editingAlt: boolean;
   altText: string;
   setAltText: (text: string) => void;
   isInsertingImage: boolean;

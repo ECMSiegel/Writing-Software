@@ -17,11 +17,14 @@ export type PdfFindBarProps = {
 /** The find box with Previous and Next, and the count as text. The box is described by the count, so a screen reader hears it. */
 export function PdfFindBar({ query, onQueryChange, onSubmit, onPrevious, onNext, onEscape, status, hasHits }: PdfFindBarProps) {
   const statusId = useId();
+  // A count ("1 of 12", "500 of 500+") keeps its fixed box; any other line (reading, No matches) takes a line of its own.
+  const isCount = status === "" || /^\d+ of \d+\+?$/.test(status);
   return (
-    <div className="cluster gap-2" role="search">
+    <div className="cluster gap-2 pdf-find" role="search">
       <input
         className="pdf-find-input"
         aria-label="Find in this PDF"
+        placeholder="Find in this PDF"
         aria-describedby={statusId}
         autoComplete="off"
         spellCheck={false}
@@ -39,7 +42,7 @@ export function PdfFindBar({ query, onQueryChange, onSubmit, onPrevious, onNext,
       />
       <button type="button" disabled={!hasHits} onClick={onPrevious}>Previous</button>
       <button type="button" disabled={!hasHits} onClick={onNext}>Next</button>
-      <span id={statusId} className="pdf-find-status" role="status">{status}</span>
+      <span id={statusId} className={"pdf-find-status" + (isCount ? "" : " is-line")} role="status">{status}</span>
     </div>
   );
 }

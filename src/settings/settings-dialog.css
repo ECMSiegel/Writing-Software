@@ -25,3 +25,7 @@
   margin-inline: calc(-1 * var(--space-1));
   padding-inline: var(--space-1);
 }
+/* The frame is only a focus target for the keyboard; the controls inside carry the ring. */
+.modal-backdrop .dialog:has(.settings-dialog-body):focus-visible {
+  outline: none;
+}

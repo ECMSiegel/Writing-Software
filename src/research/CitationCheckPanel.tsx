@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { CitationCheckIssue } from "./citationCheck";
 import { ModalFrame } from "../app/ProjectDialogs";
 
@@ -17,15 +18,15 @@ export function CitationCheckPanel({
       <p className="dialog-body">
         Review these citation issues before you export.
       </p>
-      <ul className="stack gap-2">
+      <ul className="stack gap-2" style={{ "--edge": "0px" } as CSSProperties}>
         {issues.map((issue, index) => (
           <li
-            className="cluster gap-3"
+            className="row gap-3"
             key={`${issue.kind}-${issue.entryId ?? ""}-${issue.footnoteId ?? issue.sourceId ?? index}`}
           >
-            <span>{issue.text}</span>
+            <span className="row-label">{issue.text}</span>
             {onGo && issue.entryId && issue.footnoteId && (
-              <button type="button" onClick={() => onGo(issue)}>
+              <button type="button" className="row-trail" onClick={() => onGo(issue)}>
                 Go to citation
               </button>
             )}

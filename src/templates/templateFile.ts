@@ -53,7 +53,7 @@ const DOC_KEYS: Record<keyof DocumentSettings, (v: unknown) => boolean> = {
   bibliographyOrder: oneOf("author", "cited", "type"), bibliographyScope: oneOf("cited", "all"),
   margins, pageFooterText: str, pageNumberStyle: oneOf("n", "n-of-total"), frontMatterEnd: str,
   notes: oneOf("foot", "end"), noteNumbering: oneOf("continuous", "per-section"),
-  toc: bool, hyphenate: bool, paragraphLook: oneOf("indent", "space"),
+  toc: bool, sectionHeadings: bool, hyphenate: bool, paragraphLook: oneOf("indent", "space"),
 };
 
 /** Export settings from untrusted data (some of them, or all): null when a key is unknown or a value is wrong. */

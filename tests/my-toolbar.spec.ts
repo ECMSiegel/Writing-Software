@@ -51,9 +51,16 @@ test("toolbar settings reorder and hide groups, and a hidden group stays in the 
   await expect(editor.locator("strong")).toContainText("opening paragraph");
 });
 
+// TB-4: Bold folds into More last, so this row is there only at a narrow window (520 px).
+// WS-17: at 520 px the workspace fit tucks the sidebar (WS-1) and the bar gets the whole window; "Toggle sidebar"
+// brings it back docked for the session (W3), so the bar is narrow enough for Bold to fold.
 test("the More menu closes after a row action", async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 800 });
+  await page.setViewportSize({ width: 520, height: 800 });
   await openProjectWithEntry(page, "More menu close");
+  await expect(page.locator(".sidebar-shell.is-overlay:not(.is-revealed)")).toHaveCount(1);
+  await page.getByRole("button", { name: "Toggle sidebar", exact: true }).click();
+  await expect(page.locator(".sidebar-shell.is-pinned")).toHaveCount(1);
+  await expect(page.locator(".format-bar").getByRole("button", { name: /^Bold/ })).toHaveCount(0);
   const more = page.getByRole("button", { name: "More formatting", exact: true });
   await more.click();
   const menu = page.getByRole("dialog", { name: "More formatting" });

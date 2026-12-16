@@ -85,8 +85,7 @@
 .textLayer br::selection {
   background: transparent;
 }
-/* Toolbar: a .panel holding one .row of two clusters (spacing from the primitives). The row wraps, so in a narrow pane
-   the zoom buttons drop under the page box instead of running out of the window. */
+/* Toolbar: one wrapping row of complete control groups, inset to the pane title's edge. */
 .pdf-toolbar {
   flex: none;
   border-bottom: 1px solid var(--line);
@@ -94,7 +93,6 @@
 }
 .pdf-toolbar-row {
   flex-wrap: wrap;
-  justify-content: space-between;
 }
 .pdf-page-input,
 .pdf-find-input {
@@ -104,12 +102,55 @@
   background: var(--paper);
   color: inherit;
 }
+.pdf-page-input {
+  width: 7ch;
+}
+/* PD-3: a group wraps whole first; only a group wider than the pane shrinks and wraps inside itself
+   (a .cluster is flex: none in layout.css, so flex-wrap alone never would). */
+.pdf-toolbar .cluster {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.pdf-toolbar .pdf-find {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.pdf-toolbar .pdf-find-input {
+  flex: 1 1 12ch;
+  /* WS-18: 12ch, not auto: a field's own width is its default size (about 20 characters), and the find group
+     counted that when deciding whether it fits beside the page box and zoom (three rows at a 584 px pane once
+     PD-2 gave the count its 9ch box). The field still grows into the room its row has. */
+  width: 12ch;
+  min-width: 12ch;
+}
 .pdf-page-count,
 .pdf-zoom-percent,
 .pdf-find-status {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.pdf-find-status {
+  width: 9ch;
+  text-align: start;
+}
+/* A status that is not a count wraps the group: it takes a whole line of its own under the find box and adds
+   nothing to the group's own width (width 0, stretched by min-width once the group is laid out); an empty 9ch
+   slot stands where a count would, so Previous and Next stay where they are. */
+.pdf-find-status.is-line {
+  order: 1;
+  flex: none;
+  width: 0;
+  min-width: 100%;
+  white-space: normal;
+}
+.pdf-toolbar .pdf-find:has(> .pdf-find-status.is-line)::after {
+  content: "";
+  flex: none;
+  width: 9ch;
 }
 .pdf-scroll:focus-visible {
   outline: var(--focus-ring);

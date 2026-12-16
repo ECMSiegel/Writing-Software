@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type CSSProperties } from "react";
 
 /** A draggable line between two split panes; `position` is where it sits, as a share of the full width. */
 export function SplitDivider({
@@ -7,6 +7,7 @@ export function SplitDivider({
   label = "Resize split view",
   min = 25,
   max = 75,
+  style,
 }: {
   position: number;
   onPosition: (position: number) => void;
@@ -14,11 +15,13 @@ export function SplitDivider({
   /** Range in percent, for assistive tech. */
   min?: number;
   max?: number;
+  style?: CSSProperties;
 }) {
   const dragging = useRef(false);
   return (
     <div
       className="split-divider"
+      style={style}
       role="separator"
       aria-label={label}
       aria-orientation="vertical"

@@ -53,7 +53,7 @@ function cells(
       const id = column.slice(5);
       const property = properties.find((p) => p.id === id);
       if (!property || row.kind === "folder")
-        return <span key={column} className="outline-cell col-prop" data-prop={id} style={{ gridColumn: `prop-${index}` }} />;
+        return <span key={column} className="outline-cell col-prop cell-inset" data-prop={id} style={{ gridColumn: `prop-${index}` }} />;
       return <PropertyCell key={column} property={property} value={row.values?.[id]} projectTitle={row.project!.title}
         style={{ gridColumn: `prop-${index}` }} onChange={(value) => onPropertyChange?.(row.project!.id, id, value)} />;
     }
@@ -213,7 +213,7 @@ export function Outline({
       <div
         key={column}
         role="columnheader"
-        className={`outline-heading ${column.startsWith("prop:") ? "col-prop" : `col-${column}`}`}
+        className={`outline-heading ${column.startsWith("prop:") ? "col-prop cell-inset" : `col-${column}`}`}
         data-prop={property?.id}
         data-col={column}
         data-filtered={filters[column]?.trim() ? "" : undefined}

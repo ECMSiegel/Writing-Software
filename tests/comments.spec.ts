@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
+import { showTuckedSidebar as showTuckedSidebarHere } from "./helpers/settings";
 
 async function create(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
@@ -151,4 +152,118 @@ test("multi-paragraph captured quote keeps the citation in its last paragraph ac
   await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+z" : "Control+Shift+z");
   await expect(editor.locator("blockquote p")).toHaveCount(2);
   await expect(editor.locator("blockquote p").last().locator("[data-footnote-id]")).toHaveCount(1);
+});
+
+// HS-9: the comment dialog shows the chosen words (curly quotes, cut at 160 characters with a real ellipsis) above the Note field.
+async function selectAllText(page: Page, text: string) {
+  const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
+  await editor.fill(text);
+  await editor.focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect.poll(() => editor.evaluate(() => (window.getSelection()?.toString() ?? "").length)).toBeGreaterThan(0);
+}
+
+const LONG = Array.from({ length: 60 }, (_, i) => `word${i % 10}`).join(" ").slice(0, 300);
+
+test("HS-9: the comment dialog shows the selected words above the Note field; Escape saves nothing", async ({ page }) => {
+  await page.goto("/");
+  await create(page, "Comment quote short");
+  const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
+  await editor.fill("New Echo gap Echo");
+  await editor.focus();
+  await editor.press("End");
+  for (let index = 0; index < 4; index += 1) await page.keyboard.press("Shift+ArrowLeft");
+  await expect.poll(() => editor.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("Echo");
+  await page.getByRole("button", { name: "Comment on selection" }).click();
+  const dialog = page.getByRole("dialog");
+  const quote = dialog.locator(".panel-help");
+  await expect(quote).toHaveText("“Echo”");
+  const above = await quote.evaluate((el) => {
+    const field = el.closest("form")!.querySelector("input")!;
+    return el.getBoundingClientRect().bottom <= field.getBoundingClientRect().top;
+  });
+  expect(above, "the quote lies above the Note field").toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.locator(".group-title").filter({ hasText: /^Comments$/ }).click();
+  await expect(page.locator("article.feature-item")).toHaveCount(0);
+});
+
+test("HS-9: a 300-character selection is shown cut at 160 characters with a real ellipsis", async ({ page }) => {
+  await page.goto("/");
+  await create(page, "Comment quote long");
+  await selectAllText(page, LONG);
+  await page.getByRole("button", { name: "Comment on selection" }).click();
+  const shown = (await page.getByRole("dialog").locator(".panel-help").textContent()) ?? "";
+  expect(shown.startsWith("“") && shown.endsWith("…”")).toBe(true);
+  expect(shown.length - 3, "at most 160 characters before the ellipsis").toBeLessThanOrEqual(160);
+  expect(shown.slice(1, -2)).toBe(LONG.slice(0, 160));
+});
+
+test("HS-9: at 850 x 600 with a 300-character selection the quote, the Note field and Save are in the window and Save keeps the comment", async ({ page }) => {
+  await page.setViewportSize({ width: 850, height: 600 });
+  await page.goto("/");
+  await create(page, "Comment quote small");
+  await selectAllText(page, LONG);
+  const open = async () => {
+    await selectAllText(page, LONG);
+    await page.getByRole("button", { name: "Comment on selection" }).click();
+  };
+  await page.getByRole("button", { name: "Comment on selection" }).click();
+  const dialog = page.getByRole("dialog");
+  const inWindow = async (locator: Locator, what: string) => {
+    const box = (await locator.boundingBox())!;
+    expect(box, `${what} is drawn`).not.toBeNull();
+    expect(box.x, `${what} left`).toBeGreaterThanOrEqual(0);
+    expect(box.y, `${what} top`).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, `${what} right`).toBeLessThanOrEqual(850);
+    expect(box.y + box.height, `${what} bottom`).toBeLessThanOrEqual(600);
+  };
+  await inWindow(dialog.locator(".panel-help"), "the quote line");
+  const field = dialog.getByLabel("Note", { exact: true });
+  await inWindow(field, "the Note field");
+  const save = dialog.getByRole("button", { name: "Save", exact: true });
+  await inWindow(save, "Save");
+  await field.fill("Small window comment");
+  await field.focus();
+  let reached = false;
+  for (let i = 0; i < 4 && !reached; i++) {
+    await page.keyboard.press("Tab");
+    reached = await save.evaluate((el) => el === document.activeElement);
+  }
+  expect(reached, "Tab from the field reaches Save").toBe(true);
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  await showTuckedSidebarHere(page);
+  await page.locator(".group-title").filter({ hasText: /^Comments$/ }).click();
+  await expect(page.locator("article.feature-item")).toHaveCount(1);
+  // Reopened on a selection, Escape closes it and nothing more is saved.
+  await page.locator(".group-title").filter({ hasText: /^Manuscript$/ }).click();
+  await open();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await showTuckedSidebarHere(page);
+  await page.locator(".group-title").filter({ hasText: /^Comments$/ }).click();
+  await expect(page.locator("article.feature-item")).toHaveCount(1);
+});
+
+test("HS-9 pictures: the comment dialog with a short and a long selection, light and dark, at 2560 x 1415 and 850 x 600", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 2560, height: 1415 });
+  await page.goto("/");
+  await create(page, "Comment quote shots");
+  for (const size of [{ width: 2560, height: 1415 }, { width: 850, height: 600 }]) {
+    await page.setViewportSize(size);
+    for (const [name, text] of [["echo", "Echo"], ["long", LONG]] as const) {
+      await selectAllText(page, text);
+      await page.getByRole("button", { name: "Comment on selection" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      for (const scheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        await page.screenshot({ path: testInfo.outputPath(`hs9-${name}-${size.width}x${size.height}-${scheme}.png`) });
+      }
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    }
+  }
 });

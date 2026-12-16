@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
 // MY58 (docs/agent-work/2026-12-01-make-it-yours/PLAN.md): several rows on the Projects page.
 // Cmd-click toggles a row, Shift-click selects a range from the last Cmd-click, Escape clears,
@@ -97,7 +97,7 @@ test("the row menu on a selection moves every selected project to a folder in on
   await row(page, "Alpha").locator(".outline-open").click({ modifiers: ["Meta"] });
   await row(page, "Bravo").locator(".outline-open").click({ modifiers: ["Meta"] });
   await row(page, "Alpha").click({ button: "right" });
-  await menuItem(page, "Move to folder…").click();
+  await menuItem(page, "Move 2 items to folder…").click();
   await menuItem(page, "Essays").click();
   await expect.poll(async () => (await stored(page))?.placement).toEqual({ [A]: "f-essays", [B]: "f-essays" });
   expect(await names(page)).toEqual(["Essays", "Charlie", "Delta"]);
@@ -122,7 +122,7 @@ test("the row menu on a selection moves it to Top level, and Undo puts it back",
   await row(page, "Charlie").locator(".outline-open").click({ modifiers: ["Meta"] });
   await row(page, "Delta").locator(".outline-open").click({ modifiers: ["Meta"] });
   await row(page, "Charlie").click({ button: "right" });
-  await menuItem(page, "Move to folder…").click();
+  await menuItem(page, "Move 2 items to folder…").click();
   await expect(menuItem(page, "Top level")).toHaveAttribute("aria-disabled", "true");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
@@ -132,7 +132,7 @@ test("the row menu on a selection moves it to Top level, and Undo puts it back",
   await row(page, "Bravo").locator(".outline-open").click({ modifiers: ["Meta"] });
   expect(await selected(page)).toEqual(["Alpha", "Bravo"]);
   await row(page, "Alpha").click({ button: "right" });
-  await menuItem(page, "Move to folder…").click();
+  await menuItem(page, "Move 2 items to folder…").click();
   await menuItem(page, "Top level").click();
   await expect(page.getByText("Moved 2 items to Top level", { exact: true })).toBeVisible();
   await expect.poll(async () => (await stored(page))?.placement).toEqual({});
@@ -163,7 +163,7 @@ for (const change of ["deleted", "moved into it"] as const) {
     await row(page, "Bravo").locator(".outline-open").click({ modifiers: ["Meta"] });
     expect(await selected(page)).toEqual(["Drafts", "Alpha", "Bravo"]);
     await row(page, "Alpha").click({ button: "right" });
-    await menuItem(page, "Move to folder…").click();
+    await menuItem(page, "Move 3 items to folder…").click();
     await menuItem(page, "Notes").click();
     await expect(page.getByText("Moved 3 items to Notes", { exact: true })).toBeVisible();
     await folderRow("Essays").click({ button: "right" });
@@ -194,16 +194,84 @@ for (const change of ["deleted", "moved into it"] as const) {
 }
 
 // The row menu on a selection of several holds only the selection's items: the single-row
-// Duplicate, Copy Link and Move to Recently deleted would act on the clicked row alone.
+// Duplicate, Copy link and Move to Recently deleted would act on the clicked row alone.
 test("the row menu on a selection has no single-row items", async ({ page }) => {
   await seed(page);
   await row(page, "Alpha").locator(".outline-open").click({ modifiers: ["Meta"] });
   await row(page, "Bravo").locator(".outline-open").click({ modifiers: ["Meta"] });
   await row(page, "Alpha").click({ button: "right" });
-  await expect(menuItem(page, "Move to folder…")).toBeVisible();
+  await expect(menuItem(page, "Move 2 items to folder…")).toBeVisible();
   const items = await page.getByRole("menu").getByRole("menuitem").allTextContents();
-  expect(items.map((t) => t.trim())).toEqual(["Move to folder…", "Move 2 to Recently deleted", "Deselect"]);
+  expect(items.map((t) => t.trim())).toEqual(["Move 2 items to folder…", "Move 2 to Recently deleted", "Deselect"]);
 });
+
+// MN-23: "Move" names how many it moves. On a picked row the first row says the count before the menu goes any
+// further; the destination menu, the move and the notice agree, and Undo puts both back (there and back). On a row
+// that is not picked, the row's own "Move to folder…" moves that row only (a command names what it acts on).
+test("MN-23: on a picked row the first row reads \"Move 2 items to folder…\" and moves both; Undo puts both back", async ({ page }) => {
+  await seed(page);
+  await row(page, "Alpha").locator(".outline-open").click({ modifiers: ["Meta"] });
+  await row(page, "Bravo").locator(".outline-open").click({ modifiers: ["Meta"] });
+  await row(page, "Bravo").click({ button: "right" });
+  await expect(page.getByRole("menu").getByRole("menuitem").first()).toHaveText("Move 2 items to folder…");
+  await menuItem(page, "Move 2 items to folder…").click();
+  await expect(page.getByRole("menu", { name: "Move 2 items to" })).toBeVisible();
+  await menuItem(page, "Essays").click();
+  await expect.poll(async () => (await stored(page))?.placement).toEqual({ [A]: "f-essays", [B]: "f-essays" });
+  expect(await names(page, "f-essays")).toEqual(["Alpha", "Bravo"]);
+  await expect(page.getByText("Moved 2 items to Essays", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(async () => (await stored(page))?.placement).toEqual({});
+  expect(await names(page)).toEqual(["Essays", "Alpha", "Bravo", "Charlie", "Delta"]);
+  expect(await names(page, "f-essays")).toEqual([]);
+});
+
+test("MN-23: with two picked, a right-click on a third, unpicked row reads \"Move to folder…\" and moves that row only", async ({ page }) => {
+  await seed(page);
+  await row(page, "Alpha").locator(".outline-open").click({ modifiers: ["Meta"] });
+  await row(page, "Bravo").locator(".outline-open").click({ modifiers: ["Meta"] });
+  await row(page, "Charlie").click({ button: "right" });
+  const items = (await page.getByRole("menu").getByRole("menuitem").allTextContents()).map((t) => t.trim());
+  expect(items).toContain("Move to folder…");
+  expect(items.filter((t) => /^Move \d+ items to folder…$/.test(t))).toEqual([]);
+  await menuItem(page, "Move to folder…").click();
+  await expect(page.getByRole("menu", { name: "Move Charlie to" })).toBeVisible();
+  await menuItem(page, "Essays").click();
+  await expect.poll(async () => (await stored(page))?.placement).toEqual({ [C]: "f-essays" });
+  expect(await names(page, "f-essays")).toEqual(["Charlie"]);
+  expect(await names(page)).toEqual(["Essays", "Alpha", "Bravo", "Delta"]);
+  expect(await selected(page)).toEqual(["Alpha", "Bravo"]);
+});
+
+// MN-23 SHOTS (Decision 8): the Projects page with Alpha and Bravo picked, Charlie and Delta not; a right-click on
+// Bravo, then Move. Questions: before choosing, can you tell how many projects will move, and which
+// rows are picked?
+for (const size of [
+  { width: 2560, height: 1415 },
+  { width: 1240, height: 840 },
+  { width: 862, height: 682 },
+  { width: 850, height: 600 },
+] as const) {
+  test(`MN-23 screenshots: a picked row's menu and its Move menu, ${size.width}x${size.height} light and dark`, async ({ page }, testInfo) => {
+    await seed(page);
+    await page.setViewportSize(size);
+    await row(page, "Alpha").locator(".outline-open").click({ modifiers: ["Meta"] });
+    await row(page, "Bravo").locator(".outline-open").click({ modifiers: ["Meta"] });
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await row(page, "Bravo").click({ button: "right" });
+      await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
+      await expect(page.getByRole("menu").getByRole("menuitem").first()).toHaveText("Move 2 items to folder…");
+      await page.screenshot({ path: testInfo.outputPath(`mn23-menu-${size.width}x${size.height}-${scheme}.png`) });
+      await menuItem(page, "Move 2 items to folder…").click();
+      await expect(page.getByRole("menu", { name: "Move 2 items to" })).toHaveCSS("opacity", "1");
+      await page.screenshot({ path: testInfo.outputPath(`mn23-move-${size.width}x${size.height}-${scheme}.png`) });
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      expect(await selected(page)).toEqual(["Alpha", "Bravo"]);
+    }
+  });
+}
 
 // MY58b: the selection's Trash row sets every selected project aside, with one notice and one Undo.
 // Both projects sit in a folder, in a hand-made order that differs from name order, so the check
@@ -317,7 +385,7 @@ test("screenshots of a selection at two widths (MY_SHOTS)", async ({ page }) => 
       await page.emulateMedia({ colorScheme: scheme });
       await page.screenshot({ path: `${SHOTS}/w${width}-${scheme}.png`, fullPage: true });
       await row(page, "Alpha").click({ button: "right" });
-      await expect(menuItem(page, "Move to folder…")).toBeVisible();
+      await expect(menuItem(page, "Move 3 items to folder…")).toBeVisible();
       // Wait out the menu's fade-in so the shot shows it as the user sees it.
       await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
       await page.screenshot({ path: `${SHOTS}/w${width}-${scheme}-menu.png`, fullPage: true });
@@ -338,4 +406,73 @@ test("Escape clears the picks when focus is on the page body", async ({ page }) 
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
   await page.keyboard.press("Escape");
   expect(await selected(page)).toEqual([]);
+});
+
+// KB-8: the written rules (user guide "Several rows at once"): Cmd-click adds a row, Shift-click
+// selects a range. On a fresh page there is no anchor yet: Shift-click must pick the row, not open it.
+test("Shift-click on a fresh page picks the row and does not open it; Cmd-click then adds another", async ({ page }) => {
+  await seed(page);
+  await row(page, "Alpha").locator(".outline-open").click({ modifiers: ["Shift"] });
+  expect(await selected(page)).toEqual(["Alpha"]);
+  await row(page, "Charlie").locator(".outline-open").click({ modifiers: ["Meta"] });
+  expect(await selected(page)).toEqual(["Alpha", "Charlie"]);
+  // Nothing opened: still on the Projects page, with no project tab.
+  await expect(page.locator(".library")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Alpha" })).toHaveCount(0);
+});
+
+/** The number the bulk menu names ("Move N to Recently deleted"), read from a picked row's menu. */
+async function bulkCount(page: Page): Promise<number> {
+  if ((await selected(page)).length === 0) return 0;
+  await page.locator(".outline-row[data-selected]").first().click({ button: "right" });
+  await expect(page.getByRole("menu")).toBeVisible();
+  const items = (await page.getByRole("menu").getByRole("menuitem").allTextContents()).map((t) => t.trim());
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  const named = items.map((t) => /^Move (\d+) to Recently deleted$/.exec(t)).find(Boolean);
+  return named ? Number(named[1]) : 1;
+}
+
+test("two picked projects stay picked when focus moves to a third, and the bulk menu still names two", async ({ page }) => {
+  await seed(page, false);
+  await row(page, "Alpha").locator(".outline-open").click({ modifiers: ["Meta"] });
+  await row(page, "Bravo").locator(".outline-open").click({ modifiers: ["Meta"] });
+  await row(page, "Charlie").locator(".outline-open").focus();
+  await page.keyboard.press("ArrowDown");
+  expect(await selected(page)).toEqual(["Alpha", "Bravo"]);
+  expect(await bulkCount(page)).toBe(2);
+});
+
+test("the bulk menu's count equals the picked rows after a folder collapses and after a search is cleared", async ({ page }, testInfo) => {
+  await seed(page, {
+    version: 1,
+    folders: [{ id: "f-essays", name: "Essays", parent: null }],
+    placement: { [A]: "f-essays" },
+    order: {},
+  });
+  await row(page, "Alpha").locator(".outline-open").click({ modifiers: ["Meta"] });
+  await row(page, "Bravo").locator(".outline-open").click({ modifiers: ["Meta"] });
+  expect(await selected(page)).toEqual(["Alpha", "Bravo"]);
+  expect(await bulkCount(page)).toBe(2);
+
+  // Collapse the folder that holds Alpha, by keyboard (a plain click on the chevron clears the picks).
+  await page.locator(".outline-row", { has: page.locator(".folder-name", { hasText: "Essays" }) }).locator(".folder-chevron").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(row(page, "Alpha")).toHaveCount(0);
+  const afterCollapse = { marked: (await selected(page)).length, menu: await bulkCount(page) };
+  expect(afterCollapse.menu).toBe(afterCollapse.marked);
+
+  // Open the folder again, pick two, then search (which hides rows) and clear it.
+  await page.locator(".outline-row", { has: page.locator(".folder-name", { hasText: "Essays" }) }).locator(".folder-chevron").focus();
+  await page.keyboard.press("ArrowRight");
+  await row(page, "Alpha").locator(".outline-open").click({ modifiers: ["Meta"] });
+  await page.getByRole("button", { name: "Search projects", exact: true }).click();
+  const box = page.getByRole("searchbox", { name: "Filter projects by title" });
+  await box.fill("Alpha");
+  await box.fill("");
+  await expect(row(page, "Bravo")).toBeVisible();
+  const afterSearch = { marked: (await selected(page)).length, menu: await bulkCount(page) };
+  expect(afterSearch.menu).toBe(afterSearch.marked);
+  testInfo.annotations.push({ type: "counts", description: JSON.stringify({ afterCollapse, afterSearch }) });
+  console.log("KB-8 counts", JSON.stringify({ afterCollapse, afterSearch }));
 });

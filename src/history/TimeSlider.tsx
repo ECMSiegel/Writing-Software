@@ -2,6 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import type { Project, Version } from "../model";
 import { ReadDocument } from "../components/ReadDocument";
+import { formatDate } from "../dates";
+import { citationStyleOf } from "../research/citationStyle";
+import { apaInput } from "../research/apa/input";
+import { useApaFormatted } from "../research/apa/useApaFormatted";
+import { apaInputKey } from "../research/apa/types";
+import { inlineFor, numberNotes } from "./VersionPages";
 
 /** The saved state closest in time to `at` (a time or a date). Needs at least one version. */
 export function nearestVersion(versions: Version[], at: number | string | Date): Version {
@@ -35,6 +41,27 @@ export function stepIndex(index: number, key: string, count: number): number | n
     case "End": return last;
     default: return null;
   }
+}
+
+/** The sections of one saved state, read-only, with its footnote numbers and (under APA) its in-text citations. */
+function SavedStatePreview({ version }: { version: Project }) {
+  const input = useMemo(() => (citationStyleOf(version.research) === "apa" ? apaInput(version) : undefined), [version]);
+  const apa = useApaFormatted(input);
+  const numbers = numberNotes(version);
+  const inline = inlineFor(version, input && apa?.key === apaInputKey(input) ? apa : undefined);
+  return (
+    <>
+      {version.order.map((id) => {
+        const e = version.entries.find((x) => x.id === id);
+        return e ? (
+          <section key={e.id}>
+            <h3>{e.title}</h3>
+            <ReadDocument content={e.content} numbers={numbers} inline={inline} />
+          </section>
+        ) : null;
+      })}
+    </>
+  );
 }
 
 /** A slider over the automatic saves, oldest to newest. Moving it shows that state read-only; nothing is opened or changed. */
@@ -117,7 +144,7 @@ export function TimeSlider({ versions, load, onRestore, onCompare }: {
           aria-valuemin={0}
           aria-valuemax={count - 1}
           aria-valuenow={index}
-          aria-valuetext={new Date(at.createdAt).toLocaleString()}
+          aria-valuetext={formatDate(new Date(at.createdAt), true)}
           aria-disabled={!enabled || undefined}
           tabIndex={enabled ? 0 : undefined}
           onPointerDown={onPointerDown}
@@ -135,18 +162,10 @@ export function TimeSlider({ versions, load, onRestore, onCompare }: {
           </div>
         </div>
       </div>
-      <small className="time-slider-when">{new Date(at.createdAt).toLocaleString()}</small>
+      <small className="time-slider-when">{formatDate(new Date(at.createdAt), true)}</small>
       <div className="time-slider-preview" aria-label="Read-only saved state" aria-live="polite">
         {state ? (
-          state.state.order.map((id) => {
-            const e = state.state.entries.find((x) => x.id === id);
-            return e ? (
-              <section key={e.id}>
-                <h3>{e.title}</h3>
-                <ReadDocument content={e.content} numbers={{}} />
-              </section>
-            ) : null;
-          })
+          <SavedStatePreview version={state.state} />
         ) : failedId === at.id ? (
           <p className="panel-help">Could not load this state</p>
         ) : (

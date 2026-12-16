@@ -71,12 +71,11 @@ describe("exportTypstPdf", () => {
     return { error, logged };
   };
 
-  it("b: a compile failure is one fixed sentence; the detail is the cause and is logged", async () => {
+  // Ledger FX-b (0.7.0) supersedes the old "one fixed sentence" cases: the engine's reason now reaches the writer.
+  it("b: a compile failure starts with the fixed sentence; the detail is in brackets, the cause and the log", async () => {
     const { error, logged } = await failure("compile|boom at template line 4");
     expect(error).toBeInstanceOf(Error);
-    expect(error!.message).toBe(
-      "The new PDF engine could not make this PDF. Choose Classic under PDF engine in the Export menu and export again.",
-    );
+    expect(error!.message).toBe(`${TYPST_FAILED} (compile: boom at template line 4)`);
     expect(error!.cause).toBe("compile|boom at template line 4");
     expect(logged).toHaveBeenCalled();
     expect(logged.mock.calls.flat().join(" ")).toContain("boom at template line 4");
@@ -84,25 +83,28 @@ describe("exportTypstPdf", () => {
 
   it("c: a fonts failure has its own sentence", async () => {
     const { error } = await failure("fonts|no serif face");
-    expect(error!.message).toBe(
-      "The new PDF engine could not find the fonts it needs on this Mac. Choose Classic under PDF engine in the Export menu and export again.",
-    );
+    expect(error!.message).toBe(`${TYPST_NO_FONTS} (fonts: no serif face)`);
     expect(error!.cause).toBe("fonts|no serif face");
   });
 
-  it("d: a rejection that is not a string, or has an unknown code, gives the first sentence", async () => {
+  it("d: a rejection that is not a string, or has an unknown code, starts with the first sentence", async () => {
     for (const reason of [new Error("x"), 42, null, undefined, { code: "fonts" }, "mystery|detail", "no separator at all", ""]) {
       const { error } = await failure(reason);
-      expect(error!.message).toBe(TYPST_FAILED);
+      expect(error!.message.startsWith(TYPST_FAILED)).toBe(true);
     }
+    expect((await failure("no separator at all")).error!.message).toBe(TYPST_FAILED);
+    expect((await failure("mystery|detail")).error!.message).toBe(`${TYPST_FAILED} (mystery: detail)`);
   });
 
-  it("e: in every failure case the message is exactly one of the two constants", async () => {
+  it("e: every failure message starts with one of the two constants; the bracket is the only addition", async () => {
     const codes = ["compile|a template line 9: unknown variable", "fonts|x", "data|bad json at line 3", "internal|panic", "fonts", "compile", "|", "|fonts"];
     for (const reason of codes) {
       const { error } = await failure(reason);
-      expect([TYPST_FAILED, TYPST_NO_FONTS]).toContain(error!.message);
-      expect(error!.message).not.toMatch(/template line|panic|json|unknown variable|\|/);
+      const m = error!.message;
+      const base = m.startsWith(TYPST_NO_FONTS) ? TYPST_NO_FONTS : TYPST_FAILED;
+      expect(m.startsWith(base)).toBe(true);
+      const rest = m.slice(base.length);
+      expect(rest === "" || /^ \(\w+: .+\)$/.test(rest)).toBe(true);
     }
     expect(TYPST_NO_FONTS).toBe(
       "The new PDF engine could not find the fonts it needs on this Mac. Choose Classic under PDF engine in the Export menu and export again.",
@@ -110,6 +112,16 @@ describe("exportTypstPdf", () => {
     expect(TYPST_FAILED).toBe(
       "The new PDF engine could not make this PDF. Choose Classic under PDF engine in the Export menu and export again.",
     );
+  });
+
+  it("h: the engine's reason is in the message", async () => {
+    const { error } = await failure("compile|boom at template line 4");
+    expect(error!.message.startsWith(TYPST_FAILED)).toBe(true);
+    expect(error!.message).toContain("(compile: boom at template line 4)");
+    const thrown = await failure(new Error("bad run"));
+    expect(thrown.error!.message).toBe(`${TYPST_FAILED} (error: bad run)`);
+    const long = await failure(`compile|${"x".repeat(300)}`);
+    expect(long.error!.message).toBe(`${TYPST_FAILED} (compile: ${"x".repeat(160)}…)`);
   });
 
   it("f: the font source is passed on to planFonts", async () => {

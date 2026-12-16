@@ -1,9 +1,9 @@
 import { useRef } from "react";
 
-const asideMin = 260;
+export const ASIDE_MIN = 260;
 const asideMax = 720;
 export function clampAside(width: number) {
-  return Math.max(asideMin, Math.min(asideMax, Math.round(width)));
+  return Math.max(ASIDE_MIN, Math.min(asideMax, Math.round(width)));
 }
 export function AsideResizer({
   width,
@@ -19,7 +19,7 @@ export function AsideResizer({
       role="separator"
       aria-label="Resize side panel"
       aria-orientation="vertical"
-      aria-valuemin={asideMin}
+      aria-valuemin={ASIDE_MIN}
       aria-valuemax={asideMax}
       aria-valuenow={width}
       tabIndex={0}

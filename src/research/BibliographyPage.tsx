@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { Dropdown } from "../components/Dropdown";
 import { PagedSheet } from "../components/PagedSheet";
 import type { PageLayout } from "../editor/formatting";
@@ -8,6 +9,9 @@ import type {
   BibliographyScope,
 } from "./bibliography";
 import type { DocumentSettings } from "./types";
+import { documentFontStack } from "../editor/documentFont";
+import { useInterfaceFont } from "../fonts/registry";
+import { editorSettings, type StoredDocumentSettings } from "./documentSettingsDefaults";
 
 const ORDERS: { value: BibliographyOrder; label: string }[] = [
   { value: "author", label: "Alphabetical by author" },
@@ -30,7 +34,7 @@ export function BibliographyPage({
   title = "Bibliography",
 }: {
   items: BibliographyItem[];
-  settings?: Pick<DocumentSettings, "bibliographyOrder" | "bibliographyScope">;
+  settings?: StoredDocumentSettings;
   onChange: (patch: {
     bibliographyOrder?: BibliographyOrder;
     bibliographyScope?: BibliographyScope;
@@ -49,6 +53,8 @@ export function BibliographyPage({
   /** The heading of the list: "Bibliography", or "References" under APA. */
   title?: string;
 }) {
+  const interfaceFont = useInterfaceFont();
+  const documentFont = documentFontStack(editorSettings(settings).font, interfaceFont, settings?.screenFont);
   const order = settings?.bibliographyOrder ?? "author";
   const scope = settings?.bibliographyScope ?? "cited";
   const entries = items.map((item) =>
@@ -68,7 +74,7 @@ export function BibliographyPage({
   );
   const hint = <p className="research-hint">Sources cited in footnotes appear here.</p>;
   const controls = (
-    <div className={"bibliography-controls cluster gap-4" + (paged ? " bar bar-main" : "")}>
+    <div className={"bibliography-controls cluster gap-4" + (paged ? " row" : "")}>
       <Dropdown
         label={`${title} order`}
         value={order}
@@ -87,14 +93,19 @@ export function BibliographyPage({
         />
         Include uncited sources
       </label>
-      <button type="button" aria-pressed={paged} onClick={() => onPagedChange(!paged)}>
+      <label className="cluster gap-2">
+        <input type="checkbox" checked={paged} onChange={() => onPagedChange(!paged)} />
         Page view
-      </button>
+      </label>
     </div>
   );
   if (paged)
     return (
-      <section className="bibliography-page is-page-view" aria-label={title}>
+      <section
+        className="bibliography-page is-page-view"
+        aria-label={title}
+        style={traits?.headingLook === "apa" ? ({ "--document-font": documentFont } as CSSProperties) : undefined}
+      >
         {controls}
         <PagedSheet
           layout={layout}
@@ -104,7 +115,7 @@ export function BibliographyPage({
           contentKey={`${revision}|${order}|${scope}`}
           className="bibliography-entries"
         >
-          <h1>{title}</h1>
+          <h1 className={traits?.headingLook === "apa" ? "is-apa" : undefined}>{title}</h1>
           {items.length ? entries : hint}
         </PagedSheet>
       </section>

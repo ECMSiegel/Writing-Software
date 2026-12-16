@@ -40,7 +40,31 @@
   color: var(--muted);
 }
 .time-slider-preview {
+  max-block-size: 24vh;
   overflow: auto;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
+}
+/* A version page's bar: its name, date, Back and Restore stay at the top of the scrolling page. */
+/* The read pane's top padding would leave a gap above the stuck bar, so a version page has none. */
+.version-pages.manuscript-read {
+  padding-top: 0;
+}
+.version-pages-bar {
+  --edge: 0px;
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: inherit;
+}
+/* HS-6: the stuck heading, tabs and help (.versions-top, sticky in styles.css) carry their surface down over the
+   panel's stack gap (.versions is gap-4) so a scrolled row never shows between the help and the list. Out of flow:
+   nothing moves at rest, and it is a cover, not spacing. It stops short of the gap's end by the focus ring's reach
+   (--focus-offset plus the ring's 2 px), so the keyboard ring of Take snapshot, just under the gap, stays whole. */
+.versions-top::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 calc(var(--focus-offset) + 2px - var(--space-4));
+  background: var(--surface);
 }

@@ -1,6 +1,6 @@
 //! Font tests (card TY-4). The Mac's own font files are read; nothing is bundled.
 use super::fonts::{assemble, base, count_accepted, embeddable, fs_type};
-use super::tests_support::document;
+use super::tests_support::{document, pdf_fonts, text_paragraph};
 use super::{compile_pdf, TEMPLATE};
 
 const SUPPLEMENTAL: &str = "/System/Library/Fonts/Supplemental";
@@ -171,4 +171,29 @@ fn a_restricted_extra_face_is_dropped() {
     let pdf = compile_pdf(TEMPLATE, &document(vec![]).to_string(), vec![], vec![restricted])
         .expect("the compile still succeeds");
     assert!(pdf.starts_with(b"%PDF-"));
+}
+
+/// FX-18 control: a document whose body family is Georgia, given Georgia's own file, gives a PDF
+/// whose fonts list Georgia (the engine takes a chosen embeddable face).
+#[test]
+fn fx18_a_chosen_embeddable_body_font_reaches_the_pdf() {
+    let georgia = std::fs::read(format!("{SUPPLEMENTAL}/Georgia.ttf")).expect("Georgia.ttf");
+    let mut doc = document(vec![text_paragraph("The body of this page is set in Georgia.")]);
+    doc["settings"]["font"]["body"] = serde_json::json!("Georgia");
+    let pdf = compile_pdf(TEMPLATE, &doc.to_string(), vec![], vec![georgia]).expect("compiles with Georgia");
+    let listing = pdf_fonts(&pdf);
+    println!("{listing}");
+    assert!(listing.contains("Georgia"), "no Georgia in the PDF; pdffonts said:\n{listing}");
+}
+
+/// FX-18: Ayuthaya's licence flag as the engine reads it. It forbids embedding, so the engine
+/// never uses it, and the export sets the body in Times New Roman (and now says so).
+#[test]
+fn fx18_ayuthaya_forbids_embedding() {
+    let ayuthaya = std::fs::read(format!("{SUPPLEMENTAL}/Ayuthaya.ttf")).expect("Ayuthaya.ttf");
+    let flag = fs_type(&ayuthaya, 0);
+    println!("Ayuthaya.ttf OS/2.fsType = {flag:?}; embeddable: {}", embeddable(&ayuthaya, 0));
+    assert_eq!(flag.map(|t| t & 0x0002), Some(0x0002), "Ayuthaya's fsType was {flag:?}");
+    assert!(!embeddable(&ayuthaya, 0));
+    assert_eq!(count_accepted(&[ayuthaya]), 0, "the engine would drop it");
 }

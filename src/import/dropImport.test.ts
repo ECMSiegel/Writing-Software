@@ -21,6 +21,9 @@ describe("dropped file check", () => {
   it("refuses a file type the importer cannot read", () => {
     expect(dropProblem(["Paper.pdf"])).toBe(WRONG_TYPE);
   });
+  it("points a project JSON file to Recover", () => {
+    expect(dropProblem(["HT Chicago.json"])).toContain("Recover from a project.json file");
+  });
   it("refuses two files", () => {
     expect(dropProblem(["a.md", "b.md"])).toBe(ONE_AT_A_TIME);
   });

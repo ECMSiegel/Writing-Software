@@ -5,6 +5,7 @@ type TrashDays = (typeof days)[number];
 
 export const trashDays = defineSetting<TrashDays>({
   id: "trash.days",
+  help: "How long a deleted project waits in Recently deleted before it goes to the Mac's Trash. \"Never\" keeps it there until you remove it.",
   reach: "app",
   default: 30,
   parse: (raw) => {

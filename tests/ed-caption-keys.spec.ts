@@ -100,3 +100,45 @@ test("Enter on a selected picture focuses its caption; Escape returns with the p
   await page.keyboard.press("Enter");
   expect(await paragraphs()).toBe(textParagraphs + 1);
 });
+
+test("Escape on a selected picture puts the caret right after it; Return still opens its caption", async ({ page }) => {
+  await page.goto("/");
+  await create(page, "Picture escape");
+  const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
+  await editor.click();
+  await page.keyboard.type("Before the picture.");
+  const button = page.getByRole("button", { name: "Insert image", exact: true });
+  if (!(await button.count())) await page.getByRole("button", { name: "More formatting" }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await button.click();
+  await (await chooser).setFiles({ name: "figure.png", mimeType: "image/png", buffer: png() });
+  const alt = page.locator('input[aria-label="Image alternative text"]');
+  await expect(alt).toBeVisible();
+  await alt.fill("A dot");
+  await alt.press("Enter");
+  const figure = editor.locator("figure.doc-image");
+  await expect(figure.locator("img")).toBeVisible();
+  await editorCaughtUp(editor);
+
+  await figure.locator("img").click();
+  await expect(figure).toHaveClass(/ProseMirror-selectednode/);
+  const imageEnd = await editor.evaluate((el: any) => el.editor.state.selection.to);
+
+  await page.keyboard.press("Escape");
+  await expect(editor).toBeFocused();
+  await expect(figure).not.toHaveClass(/ProseMirror-selectednode/);
+  const sel = await editor.evaluate((el: any) => {
+    const s = el.editor.state.selection as { empty: boolean; from: number; to: number; node?: unknown; $from: { parent: { isTextblock: boolean } } };
+    return { empty: s.empty, from: s.from, to: s.to, isTextblock: s.$from.parent.isTextblock, isNode: Boolean(s.node) };
+  });
+  expect(sel.isNode).toBe(false);
+  expect(sel.isTextblock).toBe(true);
+  expect(sel.empty).toBe(true);
+  expect(sel.from).toBeGreaterThanOrEqual(imageEnd);
+
+  // Return on a selected picture still focuses its caption box.
+  await figure.locator("img").click({ position: { x: 20, y: 20 } });
+  await expect(figure).toHaveClass(/ProseMirror-selectednode/);
+  await page.keyboard.press("Enter");
+  await expect(figure.locator("input.doc-image-caption")).toBeFocused();
+});

@@ -5,7 +5,7 @@ import { COLOUR_NAMES, COLOURS } from "../../editor/colours";
 // Alignment, text colour and highlight: the same commands the toolbar buttons run.
 const ALIGNS = [
   { id: "alignLeft", label: "Align left", value: null, shown: "left" },
-  { id: "alignCenter", label: "Align center", value: "center", shown: "center" },
+  { id: "alignCenter", label: "Align centre", value: "center", shown: "center" },
   { id: "alignRight", label: "Align right", value: "right", shown: "right" },
   { id: "alignJustify", label: "Justify", value: "justify", shown: "justify" },
 ] as const;

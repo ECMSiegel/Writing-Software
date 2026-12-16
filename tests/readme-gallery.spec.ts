@@ -674,7 +674,7 @@ test.describe("README gallery", () => {
     });
     await attempt("current line, caret, selection", async () => {
       await openSettings(page, "Appearance");
-      const box = page.getByLabel("Tint the current line");
+      const box = page.getByLabel("Tint the current paragraph");
       await box.scrollIntoViewIfNeeded();
       await box.check();
       const blink = page.getByLabel("Blinking caret");
@@ -694,7 +694,7 @@ test.describe("README gallery", () => {
     await attempt("paragraph look", async () => {
       // The current-line tint belongs to the caret picture only.
       await openSettings(page, "Appearance");
-      const tint = page.getByLabel("Tint the current line");
+      const tint = page.getByLabel("Tint the current paragraph");
       await tint.scrollIntoViewIfNeeded();
       await tint.uncheck();
       await page.getByRole("tab", { name: "Writing", exact: true }).click();
@@ -964,14 +964,12 @@ test.describe("README gallery", () => {
       await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
       const read = page.locator(".manuscript-read");
       await expect(read).toBeVisible();
-      const toggle = read.getByRole("button", { name: "Page view", exact: true });
-      if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
+      await read.getByRole("checkbox", { name: "Page view" }).check();
       await snapClean(page, "17-read-page-view");
     });
     await attempt("read continuous", async () => {
       const read = page.locator(".manuscript-read");
-      const toggle = read.getByRole("button", { name: "Page view", exact: true });
-      if ((await toggle.getAttribute("aria-pressed")) !== "false") await toggle.click();
+      await read.getByRole("checkbox", { name: "Page view" }).uncheck();
       await snapClean(page, "17-read-continuous");
     });
     await attempt("read display settings", async () => {

@@ -93,7 +93,7 @@ export async function loadFonts(
   }
   const shapeError = () =>
     new Error(
-      "PDF export currently supports Latin, Greek, and Cyrillic text. This text needs script shaping or a font glyph the bundled fonts do not provide; export it as DOCX instead.",
+      "PDF export currently supports Latin, Greek, and Cyrillic text. This text needs script shaping or a font glyph the bundled fonts do not provide; export it as DOCX, or choose Typst under PDF engine in the Export menu.",
     );
   const selectShard = (cluster: string): PdfFontShard => {
     if (

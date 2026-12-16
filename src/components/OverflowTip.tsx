@@ -1,0 +1,232 @@
+import { cloneElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import type { FocusEvent as ReactFocusEvent, PointerEvent as ReactPointerEvent, ReactElement, Ref } from "react";
+import { createPortal } from "react-dom";
+import { addDescribedBy, placeTip, removeDescribedBy, tipAnchor, tipHost, tipOwner, tipWanted } from "./tipPlacement";
+import "./overflow-tip.css";
+
+// WS-4: the one shared tip. It shows `label` at once on keyboard focus and after 500 ms of pointer rest, when the
+// child's own text is cut (measured at the moment it would show) or always when `always` is set. With `rowFocus`, key
+// focus on any control in the child's parent element shows it too, and the tip is placed below that whole row, never
+// on the control (ST-2 repair, by the coordinator's ruling). `aria-describedby` goes on the control that has
+// keyboard focus, beside the ids it already has, and comes off again when the tip hides. The tip is drawn inside the
+// nearest open dialog that holds the child, else in the body. Escape while it shows hides only the tip.
+
+const REST_MS = 500;
+
+type ChildProps = {
+  ref?: Ref<HTMLElement>;
+  onPointerEnter?: (event: ReactPointerEvent<HTMLElement>) => void;
+  onPointerMove?: (event: ReactPointerEvent<HTMLElement>) => void;
+  onPointerLeave?: (event: ReactPointerEvent<HTMLElement>) => void;
+  onFocus?: (event: ReactFocusEvent<HTMLElement>) => void;
+  onBlur?: (event: ReactFocusEvent<HTMLElement>) => void;
+};
+type Shown = { source: "pointer" | "focus"; host: Element };
+
+/** The nearest ancestor that scrolls, or null for the window. */
+function scroller(el: Element): Element | null {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const s = getComputedStyle(p);
+    if (/(auto|scroll)/.test(s.overflowX + s.overflowY)) return p;
+  }
+  return null;
+}
+
+export function OverflowTip({
+  label,
+  always = false,
+  rowFocus = false,
+  children,
+}: {
+  label: string;
+  always?: boolean;
+  rowFocus?: boolean;
+  children: ReactElement<ChildProps>;
+}) {
+  const id = useId();
+  const childRef = useRef<HTMLElement | null>(null);
+  const tipRef = useRef<HTMLDivElement | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const owner = useRef<Element | null>(null);
+  const [shown, setShown] = useState<Shown | null>(null);
+  const shownRef = useRef<Shown | null>(null);
+  shownRef.current = shown;
+  const alwaysRef = useRef(always);
+  alwaysRef.current = always;
+
+  const release = useCallback(() => {
+    const el = owner.current;
+    owner.current = null;
+    if (!el) return;
+    const next = removeDescribedBy(el.getAttribute("aria-describedby"), id);
+    if (next === null) el.removeAttribute("aria-describedby");
+    else el.setAttribute("aria-describedby", next);
+  }, [id]);
+  const hide = useCallback(() => {
+    window.clearTimeout(timer.current);
+    release();
+    setShown(null);
+  }, [release]);
+  const wanted = () => {
+    const child = childRef.current;
+    return !!child && tipWanted(alwaysRef.current, child.scrollWidth, child.clientWidth);
+  };
+  // Focus that arrived by key on the child, or (rowFocus) on a control in its row.
+  const keyFocus = useCallback((target: Element, row: boolean) => {
+    const child = childRef.current;
+    if (!child || !target.matches(":focus-visible")) return;
+    const el = tipOwner(target, child, row);
+    if (!el || !wanted()) return;
+    if (owner.current !== el) {
+      release();
+      el.setAttribute("aria-describedby", addDescribedBy(el.getAttribute("aria-describedby"), id));
+      owner.current = el;
+    }
+    window.clearTimeout(timer.current);
+    setShown({ source: "focus", host: tipHost(child) });
+  }, [id, release]);
+
+  const props = children.props;
+  const childPropRef = props.ref;
+  const setRef = useCallback((node: HTMLElement | null) => {
+    childRef.current = node;
+    if (typeof childPropRef === "function") childPropRef(node);
+    else if (childPropRef) (childPropRef as { current: HTMLElement | null }).current = node;
+  }, [childPropRef]);
+
+  // Row focus: listen on the child's parent element.
+  useEffect(() => {
+    const parent = rowFocus ? childRef.current?.parentElement : null;
+    if (!parent) return;
+    const onIn = (event: FocusEvent) => keyFocus(event.target as Element, true);
+    const onOut = (event: FocusEvent) => {
+      const next = event.relatedTarget as Node | null;
+      if (next && parent.contains(next)) return;
+      if (shownRef.current?.source === "focus") hide();
+    };
+    parent.addEventListener("focusin", onIn);
+    parent.addEventListener("focusout", onOut);
+    return () => {
+      parent.removeEventListener("focusin", onIn);
+      parent.removeEventListener("focusout", onOut);
+    };
+  }, [rowFocus, keyFocus, hide]);
+
+  useEffect(() => () => {
+    window.clearTimeout(timer.current);
+    release();
+  }, [release]);
+
+  // Placed against the child in window coordinates; reading the tip at 0,0 first finds where its containing block
+  // starts, so a transformed or filtered ancestor does not displace it.
+  const place = useCallback(() => {
+    const tip = tipRef.current;
+    const child = childRef.current;
+    if (!tip || !child) return;
+    tip.style.left = "0px";
+    tip.style.top = "0px";
+    const origin = tip.getBoundingClientRect();
+    const a = child.getBoundingClientRect();
+    const row = rowFocus ? child.parentElement?.getBoundingClientRect() ?? null : null;
+    const gap = parseFloat(getComputedStyle(child).getPropertyValue("--space-1")) || 4;
+    const root = child.ownerDocument.documentElement;
+    const host = shown?.host ?? tipHost(child);
+    const bounds = host === child.ownerDocument.body
+      ? { left: 0, top: 0, width: root.clientWidth, height: root.clientHeight }
+      : host.getBoundingClientRect();
+    const anchor = tipAnchor({ left: a.left, top: a.top, bottom: a.bottom, width: a.width }, row);
+    const at = placeTip(
+      {
+        left: anchor.left - bounds.left,
+        top: anchor.top - bounds.top,
+        bottom: anchor.bottom - bounds.top,
+        width: anchor.width,
+      },
+      { width: origin.width, height: origin.height },
+      { width: bounds.width, height: bounds.height },
+      gap,
+    );
+    tip.style.left = `${bounds.left + at.left - origin.left}px`;
+    tip.style.top = `${bounds.top + at.top - origin.top}px`;
+  }, [rowFocus, shown?.host]);
+  useLayoutEffect(() => {
+    if (shown) place();
+  }, [shown, label, place]);
+
+  useEffect(() => {
+    if (!shown) return;
+    const onScroll = () => {
+      const child = childRef.current;
+      if (shown.source === "pointer" || !child) return hide();
+      // A tip shown by focus follows its child; it hides only once the child has left its scroller's visible box.
+      const box = scroller(child)?.getBoundingClientRect() ?? { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+      const r = child.getBoundingClientRect();
+      if (r.right <= box.left || r.left >= box.right || r.bottom <= box.top || r.top >= box.bottom) hide();
+      else place();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      hide();
+    };
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", hide);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", hide);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [shown, hide, place]);
+
+  // Pointer rest: the timer starts again while the pointer moves; it shows the tip once the pointer has rested.
+  const rest = () => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      const el = childRef.current;
+      if (!shownRef.current && el && wanted()) setShown({ source: "pointer", host: tipHost(el) });
+    }, REST_MS);
+  };
+
+  const child = cloneElement(children, {
+    ref: setRef,
+    onPointerEnter: (event: ReactPointerEvent<HTMLElement>) => {
+      props.onPointerEnter?.(event);
+      rest();
+    },
+    onPointerMove: (event: ReactPointerEvent<HTMLElement>) => {
+      props.onPointerMove?.(event);
+      if (!shownRef.current) rest();
+    },
+    onPointerLeave: (event: ReactPointerEvent<HTMLElement>) => {
+      props.onPointerLeave?.(event);
+      window.clearTimeout(timer.current);
+      if (shownRef.current?.source === "pointer") hide();
+    },
+    onFocus: (event: ReactFocusEvent<HTMLElement>) => {
+      props.onFocus?.(event);
+      if (!rowFocus) keyFocus(event.target, false);
+    },
+    onBlur: (event: ReactFocusEvent<HTMLElement>) => {
+      props.onBlur?.(event);
+      if (rowFocus) return;
+      const next = event.relatedTarget as Node | null;
+      if (next && childRef.current?.contains(next)) return;
+      if (shownRef.current?.source === "focus") hide();
+    },
+  });
+
+  return (
+    <>
+      {child}
+      {shown &&
+        createPortal(
+          <div ref={tipRef} role="tooltip" id={id} className="overflow-tip tip">
+            {label}
+          </div>,
+          shown.host,
+        )}
+    </>
+  );
+}

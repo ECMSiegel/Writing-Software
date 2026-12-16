@@ -31,3 +31,7 @@
   top: var(--space-3);
   right: var(--space-3);
 }
+/* An import record: its checkbox in a column of its own, the text lines under the title. */
+.row.import-record {
+  align-items: start;
+}

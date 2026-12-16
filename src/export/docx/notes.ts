@@ -1,5 +1,4 @@
 import {
-  Bookmark,
   EndnotePosition,
   FootnotePosition,
   NoteNumberRestart,
@@ -62,12 +61,10 @@ export const endnotesFor = (
   notes: { referenceId?: number; number: number; parts: Inline[]; sectionId?: string }[],
   sectionTitles: Record<string, string> = {},
   numbering: "continuous" | "per-section" = "continuous",
-  // WD-10: a bookmark name to put at the end of the last paragraph of the last endnote (the last page of the document).
-  lastPageBookmark?: string,
 ) => {
   const firstBySection = new Set<string>();
   return Object.fromEntries(
-    notes.map((note, noteIndex) => {
+    notes.map((note) => {
       const children: Paragraph[] = [];
       if (numbering === "per-section" && note.sectionId && !firstBySection.has(note.sectionId)) {
         firstBySection.add(note.sectionId);
@@ -87,12 +84,7 @@ export const endnotesFor = (
             new Paragraph({
               spacing: { line: 240 },
               ...(i > 0 ? { indent: { firstLine: LATER_PARAGRAPH_INDENT } } : {}),
-              children: [
-                ...para.map((part) => new TextRun({ text: part.text, italics: part.italic, size: 20 })),
-                ...(lastPageBookmark && noteIndex === notes.length - 1 && i === paragraphs.length - 1
-                  ? [new Bookmark({ id: lastPageBookmark, children: [new TextRun({ text: "", size: 2 })] })]
-                  : []),
-              ],
+              children: para.map((part) => new TextRun({ text: part.text, italics: part.italic, size: 20 })),
             }),
         ),
       );

@@ -31,6 +31,7 @@ import { SectionBody } from "./SectionBody";
 import type { ProseIssue } from "./proseCheck";
 import type { ToolbarPanel } from "../toolbar/registry";
 import { useAppContext, type AppContext, type WriterCommands } from "../actions/context";
+import { MENU_REFRESH } from "../actions/menuModel";
 import { type ShortcutOverrides } from "../shortcuts/store";
 import { type FootnoteNote } from "./FootnoteArea";
 import type { LayoutTraits } from "../layoutTraits";
@@ -216,7 +217,6 @@ export function WriterShell({
     focusMode,
     focusHidesToolbar,
     showToolbar,
-    toolbarTarget,
     panel,
     barRef,
   });
@@ -239,6 +239,8 @@ export function WriterShell({
   const paperRef = useRef<HTMLDivElement>(null);
   const writerRootRef = useRef<HTMLDivElement>(null);
   // Stable hand-up object: each call reads the latest commands through actionCtxRef.
+  // FormatBar fills this in with the function that opens its alt-text popover for the selected picture.
+  const editImageAltRef = useRef<(() => void) | null>(null);
   const handUp = useRef<WriterCommands>({
     focusMode: () => actionCtxRef.current.writer?.focusMode(),
     focusToolbar: () => actionCtxRef.current.writer?.focusToolbar(),
@@ -249,12 +251,19 @@ export function WriterShell({
     comment: () => actionCtxRef.current.writer?.comment(),
     zoomStep: (d) => actionCtxRef.current.writer?.zoomStep(d),
     togglePageView: () => actionCtxRef.current.writer?.togglePageView(),
+    editImageAlt: () => actionCtxRef.current.writer?.editImageAlt(),
+    isPageView: () => actionCtxRef.current.writer?.isPageView() ?? false,
+    isFocusMode: () => actionCtxRef.current.writer?.isFocusMode() ?? false,
   });
   useEffect(() => {
     if (!editor) return;
     onWriterCommands?.(handUp.current);
     return () => onWriterCommands?.(null);
   }, [editor, onWriterCommands]);
+  // MN-10: the Mac menu's check marks follow Page view and Focus mode, however they were changed.
+  useEffect(() => {
+    document.dispatchEvent(new Event(MENU_REFRESH));
+  }, [layout.mode, focusMode]);
   usePaneScale({
     editor, viewport, rulerRef, layout, geometry, fitScale, setFitScale, setCurrentPage, rulerShown, focusMode, currentPage, sheets,
     pageStatusRef, hasPageStatus: Boolean(onPageStatus),
@@ -302,11 +311,15 @@ export function WriterShell({
         if (next) setLayout({ zoom: next });
       },
       togglePageView: () => setLayout({ mode: layout.mode === "pages" ? "continuous" : "pages" }),
+      editImageAlt: () => editImageAltRef.current?.(),
+      isPageView: () => layout.mode === "pages",
+      isFocusMode: () => focusMode,
     },
   } : null;
   if (actionCtx) actionCtxRef.current = actionCtx;
-  // Page variables are set on the viewport as well as the paper, so the ruler
-  // (a sibling of the paper) resolves --page-width to the same box.
+  // Page variables are set on the scroll area as well as the paper, so the ruler
+  // (a sibling of the paper) and a header strip above the viewport (HS-10) resolve
+  // --page-width, the margins and the zoom to the same box.
   const pageVars = {
     "--paper-zoom": layout.zoom / 100,
     "--document-font": defaultFont,
@@ -357,7 +370,7 @@ export function WriterShell({
     <div
       className="writer"
       ref={writerRootRef}
-      data-focus-toolbar={hidesBar ? "" : undefined}
+      data-focus-toolbar={hidesBar && toolbarTarget === undefined ? "" : undefined}
     >
       {editor && actionCtx && (
         <FormatBar
@@ -366,10 +379,12 @@ export function WriterShell({
           actionCtx={actionCtx}
           item={item}
           layout={layout}
+          fitScale={layout.mode === "pages" ? fitScale : 1}
           setLayout={setLayout}
           documentSettings={documentSettings}
           onDocumentSettingsChange={onDocumentSettingsChange}
           onInsertImage={onInsertImage}
+          editImageAltRef={editImageAltRef}
           documentFontOptions={documentFontOptions}
           defaultFont={defaultFont}
           defaultSize={defaultSize}
@@ -406,7 +421,7 @@ export function WriterShell({
         />
       )}
       {editor && <FindBar editor={editor} />}
-      <div className="writer-scroll">
+      <div className="writer-scroll" style={pageVars}>
         {header && <div className="writer-slot">{header}</div>}
         {layout.mode === "pages" && overlong && (
           <div className="footnote-overflow" role="status">
@@ -438,7 +453,6 @@ export function WriterShell({
           }}
           ref={viewport}
           className={`editor-viewport ${layout.mode === "pages" ? "is-paged" : "is-continuous"}${currentLineOn ? " show-current-line" : ""}${caretBlinks ? "" : " caret-steady"}${selectionColourValue ? " has-selection-colour" : ""}${documentSettings?.hyphenate ? " hyphenate-on" : ""}`}
-          style={pageVars}
         >
           {peekNote && editor && (
             <NotePeekHost

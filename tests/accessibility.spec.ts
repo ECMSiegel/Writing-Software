@@ -118,6 +118,7 @@ test("page layout measurement preserves the editor element and undo history", as
 test("an overlong page footnote offers a keyboard-operated continuous view", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1440, height: 900 }); // WS-17: wide enough that the Research panel does not tuck the sidebar
   await page.goto("/");
   await create(page, "Long footnote fallback");
   const editor = page.getByRole("textbox", { name: "Writing editor" });

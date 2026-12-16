@@ -137,7 +137,7 @@ defineToolbarGroup({
               </span>
             </>
           )}
-          <div className="toolbar-button-row cluster">
+          <div className="stack">
             <button
               type="button"
               className="toolbar-text-button"
@@ -150,22 +150,24 @@ defineToolbarGroup({
             >
               Insert page break
             </button>
-            <button
-              type="button"
-              className="toolbar-text-button"
-              aria-pressed={rulerShown}
-              onClick={() => toggleRuler("top")}
-            >
-              Ruler
-            </button>
-            <button
-              type="button"
-              className="toolbar-text-button"
-              aria-pressed={sideRulerShown}
-              onClick={() => toggleRuler("side")}
-            >
-              Side ruler
-            </button>
+            <div className="toolbar-button-row cluster gap-2">
+              <button
+                type="button"
+                className="toolbar-text-button"
+                aria-pressed={rulerShown}
+                onClick={() => toggleRuler("top")}
+              >
+                Ruler
+              </button>
+              <button
+                type="button"
+                className="toolbar-text-button"
+                aria-pressed={sideRulerShown}
+                onClick={() => toggleRuler("side")}
+              >
+                Side ruler
+              </button>
+            </div>
           </div>
         </div>, "end")
     );

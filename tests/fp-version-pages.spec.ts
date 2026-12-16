@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { showTuckedSidebar } from "./helpers/settings";
 
 async function createProject(page: Page, title: string) {
   await page.goto("/");
@@ -71,6 +72,7 @@ test("a version with a footnote shows its number and note", async ({ page }) => 
   await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
   await saved(page);
   await makeSnapshot(page, "With note");
+  await showTuckedSidebar(page);
   await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
   await page.locator(".versions").getByRole("button", { name: /With note/ }).click();
   const pages = page.locator(".version-pages");
@@ -87,6 +89,7 @@ async function versionOpen(page: Page, title: string) {
   await makeSnapshot(page, "Keep first");
   await editor.fill("Third wording");
   await saved(page);
+  await showTuckedSidebar(page);
   await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
   await page.locator(".versions").getByRole("button", { name: /Keep first/ }).click();
   await expect(page.locator(".version-pages")).toBeVisible();
@@ -108,7 +111,7 @@ for (const width of [900, 1280, 1600]) {
     const pages = page.locator(".version-pages");
     // Where the History panel lies over the main area, closing it keeps the version on screen.
     if (!(await onTop(page, "Restore this version"))) {
-      await page.getByRole("button", { name: "Close versions" }).click();
+      await page.getByRole("button", { name: "Close snapshots & history" }).click();
       await expect(page.locator(".versions")).toHaveCount(0);
       await expect(pages).toBeVisible();
     }
@@ -128,7 +131,7 @@ test("two versions with the same name each show their own date", async ({ page }
   await editor.fill("Older wording");
   await saved(page);
   await makeSnapshot(page, "Same name");
-  await page.waitForTimeout(1_100); // dates show seconds: keep the two apart
+  await page.clock.setFixedTime(new Date(Date.now() + 2 * 60 * 60 * 1000)); // dates show minutes: keep the two apart
   await editor.fill("Newer wording");
   await saved(page);
   await makeSnapshot(page, "Same name");
@@ -173,9 +176,120 @@ for (const scheme of ["light", "dark"] as const) {
     for (const width of [900, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await versionOpen(page, `Shot ${width} ${scheme}`);
-      if (width === 900) await page.getByRole("button", { name: "Close versions" }).click();
+      if (width === 900) await page.getByRole("button", { name: "Close snapshots & history" }).click();
       await expect(page.locator(".version-pages").getByRole("button", { name: "Restore this version" })).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath(`version-${width}-${scheme}.png`) });
+    }
+  });
+}
+
+// HS-4: the bar (name and date at the start, Back and Restore at the end) stays at the top of the scrolling page; one help line.
+const SIXTY = Array.from({ length: 60 }, (_, i) => `Paragraph ${i + 1} of the saved wording, long enough to fill a line or two on the page.`).join("\n");
+
+/** A version of 60 paragraphs open from a list of `extra + 1` snapshots, History closed so nothing lies over the bar. */
+async function longVersionOpen(page: Page, title: string, extra = 0) {
+  // The sidebar tucks away at narrow sizes (WS-1) and the History button lives in it: open at 1440 x 900, resize afterwards.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await createProject(page, title);
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  for (let i = 0; i < extra; i++) {
+    await editor.fill(`Earlier wording ${i + 1}`);
+    await saved(page);
+    await makeSnapshot(page, `Earlier ${String(i + 1).padStart(2, "0")}`);
+  }
+  await editor.fill(SIXTY);
+  await saved(page);
+  await makeSnapshot(page, "Sixty paragraphs");
+  await editor.fill("Third wording");
+  await saved(page);
+  await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
+  const row = page.locator(".versions .version-item").filter({ hasText: "Sixty paragraphs" });
+  const date = (await row.locator("small").first().textContent())!.trim();
+  await row.click();
+  await expect(page.locator(".version-pages")).toBeVisible();
+  const close = page.getByRole("button", { name: "Close snapshots & history" });
+  if (await close.count()) await close.click();
+  await expect(page.locator(".version-pages")).toBeVisible();
+  return date;
+}
+
+test("the bar groups name with date and Back with Restore, with one border and one help line", async ({ page }) => {
+  await longVersionOpen(page, "Bar blocks");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const pages = page.locator(".version-pages");
+  const bar = pages.locator(".version-pages-bar");
+  const box = async (loc: ReturnType<Page["locator"]>) => (await loc.boundingBox())!;
+  // Name and date share one block at the bar's start.
+  const label = bar.locator(".row-label");
+  await expect(label.locator("h2")).toHaveText("Sixty paragraphs");
+  await expect(label.locator("small")).toHaveCount(1);
+  const barBox = await box(bar);
+  expect(Math.abs((await box(label)).x - barBox.x), "name block starts at the bar's start").toBeLessThanOrEqual(1);
+  // Back and Restore share one block at the bar's end; its right edge is the page text's right edge.
+  const trail = bar.locator(".row-trail");
+  await expect(trail.getByRole("button", { name: "Back to the manuscript" })).toBeVisible();
+  await expect(trail.getByRole("button", { name: "Restore this version" })).toBeVisible();
+  const help = await box(pages.locator(".panel-help").first());
+  const restore = await box(trail.getByRole("button", { name: "Restore this version" }));
+  expect(Math.abs(restore.x + restore.width - (help.x + help.width)), "Restore's right edge against the text's right edge").toBeLessThanOrEqual(1);
+  expect(await bar.evaluate((el) => getComputedStyle(el).borderBottomWidth)).toBe("1px");
+  // One quiet line of help.
+  await expect(pages.locator(".panel-help")).toHaveCount(1);
+});
+
+for (const size of [{ width: 1440, height: 900 }, { width: 850, height: 600 }]) {
+  test(`at ${size.width} x ${size.height} the bar stays at the top of the page scrolled to its end`, async ({ page }) => {
+    const date = await longVersionOpen(page, `Sticky ${size.width}`);
+    await page.setViewportSize(size);
+    const pages = page.locator(".version-pages");
+    const bar = pages.locator(".version-pages-bar");
+    const barTop = async () => (await bar.boundingBox())!.y - (await pages.boundingBox())!.y;
+    const startTop = await barTop();
+    const text = await pages.locator(".read-prose").innerText();
+    await pages.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await expect.poll(() => pages.evaluate((el) => el.scrollTop)).toBeGreaterThan(300);
+    expect(await barTop(), "bar's top against the scroller's top").toBeLessThanOrEqual(1);
+    await expect(bar.locator("h2")).toHaveText("Sixty paragraphs");
+    await expect(bar.locator("small")).toHaveText(date);
+    expect(await onTop(page, "Restore this version"), "Restore can be clicked, not covered by a page").toBe(true);
+    await pages.evaluate((el) => { el.scrollTop = 0; });
+    await expect.poll(barTop).toBeCloseTo(startTop, 0);
+    expect(await pages.locator(".read-prose").innerText()).toBe(text);
+  });
+}
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`shots: a long version scrolled to its end keeps its bar (${scheme})`, async ({ page }, testInfo) => {
+    test.setTimeout(300_000);
+    await page.emulateMedia({ colorScheme: scheme });
+    await longVersionOpen(page, `Long ${scheme}`, 19);
+    const pages = page.locator(".version-pages");
+    for (const [width, height] of [[2560, 1415], [900, 700], [850, 600]]) {
+      await page.setViewportSize({ width, height });
+      if (width !== 900) {
+        // The page as it opens, before any scroll: where the bar, the help line and the first page sit.
+        await pages.evaluate((el) => { el.scrollTop = 0; });
+        await page.waitForTimeout(250);
+        await page.screenshot({ path: testInfo.outputPath(`version-open-${scheme}-${width}x${height}.png`) });
+        const gaps = await pages.evaluate((el) => {
+          const top = (sel: string) => el.querySelector(sel)!.getBoundingClientRect();
+          const bar = top(".version-pages-bar");
+          return {
+            scrollerToBar: bar.top - el.getBoundingClientRect().top,
+            barToHelp: top(":scope > .panel-help").top - bar.bottom,
+            barToFirstPage: top(".page-sheet").top - bar.bottom,
+          };
+        });
+        testInfo.annotations.push({ type: `at rest ${width}x${height}`, description: JSON.stringify(gaps) });
+        console.log(`HS-4 at rest ${scheme} ${width}x${height}: ${JSON.stringify(gaps)}`);
+        // As it opens the bar is the first thing in the page (no air above it), with the help line and the first page below it.
+        expect(Math.abs(gaps.scrollerToBar), "scroller's top to the bar's top at rest").toBeLessThanOrEqual(1);
+        expect(gaps.barToHelp, "the help line starts below the bar").toBeGreaterThanOrEqual(0);
+        expect(gaps.barToFirstPage, "the first page starts below the bar").toBeGreaterThan(gaps.barToHelp);
+      }
+      await pages.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: testInfo.outputPath(`version-scrolled-${scheme}-${width}x${height}.png`) });
     }
   });
 }

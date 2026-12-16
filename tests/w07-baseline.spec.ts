@@ -2,7 +2,7 @@ import { test, expect, type Page, type TestInfo } from "@playwright/test";
 import { openProjectWithEntry } from "./layout-helpers";
 import { SURFACES, settle } from "./helpers/galleryStates";
 import { setPageView } from "./pages-helpers";
-import { openSettings } from "./helpers/settings";
+import { openSettings, showTuckedSidebar } from "./helpers/settings";
 import { countTabStops, formatBarContentWidth } from "./helpers/baselineMeasures";
 import { textPdf } from "../src/research/pdf/testPdfs";
 
@@ -69,9 +69,11 @@ const COMBINED: Record<string, (page: Page) => Promise<Extra>> = {
   // Set-up from tests/fp-research-rail.spec.ts (importSources), the "research-source" surface of galleryStates.ts (manual form).
   "research-source": async (page) => {
     await openProjectWithEntry(page, "Gallery project");
+    await showTuckedSidebar(page);
     const pin = page.getByRole("button", { name: "Pin sidebar", exact: true });
     if (await pin.count()) await pin.click();
     await expect(page.getByRole("button", { name: "Unpin sidebar", exact: true })).toBeVisible();
+    await showTuckedSidebar(page);
     await groupTitle(page, "Research").click();
     await expect(page.locator(".research-panel")).toBeVisible();
     await importSources(page, 6);
@@ -109,6 +111,7 @@ const COMBINED: Record<string, (page: Page) => Promise<Extra>> = {
     await page.getByRole("button", { name: "Blank", exact: true }).click();
     await page.getByLabel("Project title").fill("Gallery project");
     await page.getByRole("button", { name: "Save", exact: true }).click();
+    await showTuckedSidebar(page);
     await groupTitle(page, "Research").click();
     await expect(page.locator(".research-panel")).toBeVisible();
     await page.getByRole("button", { name: "Enter manually" }).click();
@@ -340,6 +343,8 @@ test.describe("W0-B baseline", () => {
       const file = `${key}.png`;
       const context = await browser.newContext({ baseURL, viewport: { width: w, height: h }, colorScheme: scheme, reducedMotion: "reduce" });
       const page = await context.newPage();
+      // Every wait is bounded, so a stuck scene fails by name instead of holding the run (as tests/w07-scenes.spec.ts).
+      page.setDefaultTimeout(20_000);
       try {
         let extra: Extra = {};
         if (COMBINED[scene]) extra = await COMBINED[scene](page);

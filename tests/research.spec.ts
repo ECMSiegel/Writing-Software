@@ -590,9 +590,11 @@ test("research hints span the whole field row and the repeat-rule fields are spa
     .locator(".research-hint")
     .filter({ hasText: "Review required details:" });
   await expect(hint).toBeVisible();
-  const panelWidth = await page
-    .locator(".research-panel")
-    .evaluate((el) => el.getBoundingClientRect().width);
+  // RS-1: the body always keeps the rail's gutter, so compare with its content width (less its padding).
+  const panelWidth = await page.locator(".research-body").evaluate((el) => {
+    const style = getComputedStyle(el);
+    return el.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  });
   const hintWidth = await hint.evaluate((el) => el.getBoundingClientRect().width);
   expect(Math.abs(hintWidth - panelWidth)).toBeLessThanOrEqual(2);
 
@@ -799,6 +801,7 @@ test("Notes tab: exactly one rendered line between two notes, no two lines withi
 
 test("Upload PDF stores a standalone PDF with no source, opens beside, survives reload, and removes", async ({ page }) => {
   const pdfBytes = Buffer.from(await textPdf([["Loose paper page one"]]));
+  await page.setViewportSize({ width: 2560, height: 1415 }); // WS-17: a PDF beside one writer does not tuck the sidebar
   await page.goto("/");
   await create(page, "Loose PDF");
   await openResearch(page);

@@ -31,7 +31,7 @@ export function PropertyEditor({
   const [filter, setFilter] = useState(initialFilter);
   const title =
     mode === "filter"
-      ? `Filter ${columnName ?? "column"}`
+      ? `Filter by ${columnName ?? "column"}`
       : mode === "add"
         ? "Add column"
         : mode === "choices"
@@ -68,7 +68,7 @@ export function PropertyEditor({
             Contains
             <input
               autoFocus
-              aria-label={`Filter ${columnName ?? "column"}`}
+              aria-label={`Filter by ${columnName ?? "column"}`}
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
             />

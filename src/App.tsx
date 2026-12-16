@@ -98,7 +98,7 @@ import { mergeSourceFields, validateSourceMergeUpdates } from "./research/source
 import { applyZoteroOutcome } from "./research/zoteroApply";
 import type { ZoteroImportResult } from "./research/zotero";
 import { ProjectTabs } from "./components/ProjectTabs";
-import { ResearchAside } from "./app/ResearchAside";
+import { ResearchAside, type ResearchMemory } from "./app/ResearchAside";
 import { exportSettings } from "./research/documentSettingsDefaults";
 import { writingTemplates, type WritingTemplate } from "./templates";
 import { FragmentAside } from "./app/FragmentAside";
@@ -134,6 +134,9 @@ import {
   readTemplates, recoveryEntries, rememberLastProject, saveSplit, writeTabs, writeTemplates,
 } from "./app/sessionState";
 import { AsideResizer, clampAside } from "./app/asideResizer";
+import { panesOf, pdfBesideChoice, useWorkspaceFit } from "./app/useWorkspaceFit";
+import { readSidebarPreferences } from "./sidebarPreferences";
+import { defaultPageLayout, paperGeometry } from "./editor/formatting";
 import { buildPaletteCommands } from "./app/paletteCommands";
 import type { PaneName } from "./app/panes";
 import { useCitations } from "./app/useCitations";
@@ -164,6 +167,7 @@ export default function App() {
   >("sources");
   const [focusFootnote, setFocusFootnote] = useState<string>();
   const [focusSource, setFocusSource] = useState<string>();
+  const researchMemory = useRef<ResearchMemory | null>(null); // WS-18: the panel's place, this session only, never saved
   // Citation card (wave 5 C5): fullResearch forces the panel even when the card
   // fits; cardFootnote opens the card on that footnote; cardEpoch remounts it on
   // every open (its stage is internal); cardReturn is the element focused when it
@@ -285,6 +289,8 @@ export default function App() {
   // Measured from .workspace, not .app: a pinned panel would otherwise inflate the
   // margin. See decision "Floating fit: measure from .workspace, pass sidebar max".
   const workspaceRef = useRef<HTMLElement | null>(null);
+  const appRef = useRef<HTMLDivElement | null>(null); // the row the workspace fit measures (WS-1)
+  const [dock, setDock] = useState(() => ({ pinned: readSidebarPreferences(localStorage).pinned, width: readSidebarPreferences(localStorage).width }));
   const [customTemplates, setCustomTemplates] = useState<WritingTemplate[]>(
     () => readTemplates<WritingTemplate>(),
   );
@@ -394,7 +400,7 @@ export default function App() {
     (
       change: (p: Project) => Project,
       edit?: { entryId: string; transaction: Transaction },
-      undo?: { label?: string; undo?: boolean; restore?: boolean },
+      undo?: { label?: string; undo?: boolean; restore?: boolean; discrete?: boolean; group?: string },
     ) => {
       const p = current.current;
       if (p) {
@@ -414,6 +420,8 @@ export default function App() {
             // example deleting an empty footnote marker and its record), that
             // single user action belongs to the project undo entry.
             at: Math.max(Date.now(), (edit?.transaction.time ?? 0) + 1),
+            discrete: undo.discrete,
+            group: undo.group,
           });
         apply(next);
         // A change that does not come from an editor but alters (or removes) a section an editor is
@@ -500,11 +508,18 @@ export default function App() {
     setNotice(`A third pane needs at least ${MIN_PANE_WIDTH} px for each pane.`);
     return true;
   };
+  // WS-1 step 6 (W17): decide on the split Open beside will open; Research stays only where it fits.
   const openPdfBeside = (sourceId: string) => {
-    if (refuseThirdPane({ kind: "pdf", sourceId })) return;
-    const opened = openBeside(splitRef.current, active, { kind: "pdf", sourceId }, splitRatio);
-    if (opened) changeSplit(opened);
-    setDestination("manuscript");
+    const target: PaneContent = { kind: "pdf", sourceId };
+    const opened = openBeside(splitRef.current, active, target, splitRatio);
+    if (!opened) return;
+    const research = destination === "research";
+    const row = appRef.current?.getBoundingClientRect().width ?? window.innerWidth;
+    const room = row - (dock.pinned && !(floating && floatFit.fits) ? dock.width : 0);
+    const choice = pdfBesideChoice({ open: splitRef.current, proposed: opened, target, panelWidth: research ? asideWidth : null, room, predict: workspace.predict });
+    if (choice === "refuse") return setNotice(`A third pane needs at least ${MIN_PANE_WIDTH} px for each pane.`);
+    changeSplit(opened);
+    if (!(research && choice === "keep")) setDestination("manuscript");
     setMode("write");
   };
   // Commits pending edits, then writes project.json and the text copies immediately.
@@ -795,7 +810,7 @@ export default function App() {
     });
   const snapshot = () =>
     setNameDialog({
-      title: "Keep a named snapshot",
+      title: "Take snapshot",
       label: "Snapshot name",
       value: "",
       action: (name) => snapshotNow(name),
@@ -951,12 +966,6 @@ export default function App() {
     mode !== "read" &&
     destination !== "comments" &&
     destination !== "bibliography";
-  const asideResizer = (
-    <AsideResizer
-      width={asideWidth}
-      onWidth={(width) => setAsideWidth(clampAside(width))}
-    />
-  );
   const rename = (e: Entry) =>
     setNameDialog({
       title: "Rename " + e.kind,
@@ -1238,7 +1247,7 @@ export default function App() {
         ),
         fragment,
       ],
-    }), { entryId: source.id, transaction: extractionTransaction });
+    }), { entryId: source.id, transaction: extractionTransaction }, { label: "Keep as fragment", undo: true, discrete: true });
     setNotice(
       "Selection kept in Fragments. Its original section and position are remembered.",
     );
@@ -1329,11 +1338,11 @@ export default function App() {
     }));
     setNotice("Fragment inserted. The original remains in Fragments.");
   };
-  const showVersions = (automatic = false) =>
+  const showVersions = (automatic = false, keepPreview = false) =>
     void run(async () => {
       await queue.flush();
       setHistory(automatic);
-      setPreview(null);
+      if (!keepPreview) setPreview(null);
       setVersions(await storage.versions(current.current!.id, automatic));
     });
   const restoreVersion = (target: Project | null = preview, targetName = previewName) =>
@@ -1557,6 +1566,7 @@ export default function App() {
       title: kind === "comment" ? "Comment on selection" : "Add revision task",
       label: "Note",
       value: "",
+      quote,
       action: (text) =>
         mutate((p) => {
           const live = p.entries.find((e) => e.id === entryId);
@@ -1824,14 +1834,21 @@ export default function App() {
   }, [focusedEntryId, editorReady]);
   const { floatFitRaw, floatFit, cardFits, showCard, setCardLow, noticeClear } = useFloatLayout({
     workspaceRef, mode, writing, versions, project, destination, active, focusMode, split, floating, asideWidth, fullResearch,
-    sidebarMax: SIDEBAR_MAX,
+    sidebarMax: SIDEBAR_MAX, sidebarPinned: dock.pinned,
   });
+  const pageLayout = project?.pageLayout ?? defaultPageLayout;
+  const workspace = useWorkspaceFit({
+    rowRef: appRef, dock, floatFits: floating && floatFit.fits, panes: panesOf(split),
+    pageWidth: paperGeometry(pageLayout).width, zoom: pageLayout.zoom, panelWidth: destination === "fragments" || (destination === "research" && !showCard) ? asideWidth : null,
+  });
+  const panelWidth = workspace.panelWidth ?? asideWidth;
   const pointerInput = usePointerInput();
   const researchAside = useRef<HTMLElement>(null);
   useResearchAsideEntrance(researchAside, destination === "research" && !showCard, () => pointerInput.current);
   useProjectSwapMotion(!!project, () => pointerInput.current);
-  const openCard = (footnoteId?: string) => {
-    cardReturn.current = document.activeElement;
+  // RS-10: `from` is the control that opened the card; a click in WebKit does not focus it, so activeElement is not enough.
+  const openCard = (footnoteId?: string, from?: Element) => {
+    cardReturn.current = from ?? document.activeElement;
     setCardAnimate(pointerInput.current);
     setCardFootnote(footnoteId);
     setFullResearch(false);
@@ -2009,7 +2026,7 @@ export default function App() {
           })
         }
       />
-      <div className="app">
+      <div className="app" ref={appRef}>
         {!project ? (
           <LibraryHome
             library={library}
@@ -2057,10 +2074,10 @@ export default function App() {
               onGoToFootnote={goToFootnote}
               newFragmentId={newFragmentId}
               project={project}
-              activeDestination={destination}
+              activeDestination={destination} cardOpen={showCard}
               openIds={openIds}
               readActiveId={readActiveId}
-              {...makeSidebarHandlers({ project, preview, setPreview, scrollToSection, setSettingsOpen, openCard, setDestination, setFocusSource, setMode, setFullResearch, setResearchTab, setFocusFootnote, setResearchEpoch, addAnnotation, snapshot, mutate })}
+              {...makeSidebarHandlers({ project, preview, setPreview, scrollToSection, setSettingsOpen, openCard: () => openCard(undefined, document.querySelector('.group-title[data-row-id="research"]') ?? undefined), setDestination, setFocusSource, setMode, setFullResearch, setResearchTab, setFocusFootnote, setResearchEpoch, addAnnotation, snapshot, mutate })}
               spyProgress={spyProgress}
               activeResearchId={destination === "research" ? focusSource : undefined}
               groupOrder={project.sidebarOrder}
@@ -2083,6 +2100,9 @@ export default function App() {
               hoverReveal={hoverReveal}
               floating={floating}
               floatFit={floatFit}
+              tucked={workspace.tucked}
+              onBringBack={workspace.bringBack}
+              onDock={setDock}
               onAdd={add}
               onSelect={selectEntry}
               onOpenBeside={(target) => {
@@ -2131,7 +2151,7 @@ export default function App() {
                 goToFootnote={goToFootnote}
                 snapshot={snapshot}
               />
-              <ReadSectionNav mode={mode} sections={sections} />
+              <ReadSectionNav mode={mode} sections={sections} activeId={readActiveId} />
               <MainPane
                 preview={preview}
                 previewName={previewName}
@@ -2187,8 +2207,10 @@ export default function App() {
                 <PaneFooter
                   side="single"
                   status={writing && project.pageLayout?.mode === "pages" ? (item && pageStatus[item.id]) || ONE_PAGE : undefined}
-                  words={mode === "read" ? sections.reduce((n, e) => n + words(e.text), 0) : words(item?.text ?? "")}
-                  characters={item?.text.length ?? 0}
+                  words={(writing && !preview) || mode === "read"
+                    ? mode === "read" ? sections.reduce((n, e) => n + words(e.text), 0) : words(item?.text ?? "")
+                    : undefined}
+                  characters={(writing && !preview) || mode === "read" ? item?.text.length ?? 0 : undefined}
                   goals={hasGoals ? goalsNode : undefined}
                   items={footerChoice}
                   sessionWords={sessionWordsOf(project)}
@@ -2215,12 +2237,19 @@ export default function App() {
                 />
               )}
             </main>
-            {(destination === "fragments" || (destination === "research" && !showCard)) &&
-              asideResizer}
+            {(destination === "fragments" || (destination === "research" && !showCard)) && (
+              <AsideResizer
+                width={panelWidth}
+                onWidth={(width) => {
+                  workspace.choosePanel(); // a deliberate width holds until the next window resize (W22)
+                  setAsideWidth(clampAside(width));
+                }}
+              />
+            )}
             {destination === "fragments" && (
               <FragmentAside
                 appendFragment={appendFragment}
-                asideWidth={asideWidth}
+                asideWidth={panelWidth}
                 currentRef={current}
                 insertFragment={insertFragment}
                 item={item}
@@ -2240,7 +2269,7 @@ export default function App() {
             {destination === "research" && !showCard && (
               <ResearchAside
                 asideRef={researchAside}
-                asideWidth={asideWidth}
+                asideWidth={panelWidth}
                 attachPdf={attachPdf}
                 bibliography={bibliography}
                 citationContext={citationContext}
@@ -2250,6 +2279,7 @@ export default function App() {
                 focusSource={focusSource}
                 goToFootnote={goToFootnote}
                 insertResearchNote={insertResearchNote}
+                memory={researchMemory}
                 mutate={mutate}
                 onFlush={() => queue.flush()}
                 onInsertFootnote={editorRef.current ? insertFootnote : undefined}
@@ -2274,7 +2304,7 @@ export default function App() {
           <Notice
             text={notice.text}
             action={notice.action}
-            style={noticeClear ? { right: `calc(${noticeClear}px + var(--space-4))` } : undefined}
+            style={noticeClear(panelWidth) ? { right: `calc(${noticeClear(panelWidth)}px + var(--space-4))` } : undefined}
             onDismiss={() => setNotice("")}
           />
         )}

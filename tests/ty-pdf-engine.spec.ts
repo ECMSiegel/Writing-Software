@@ -48,13 +48,13 @@ test("the Export popover has a PDF engine row, the same setting as Settings", as
   }
   await page.emulateMedia({ colorScheme: "light" });
 
-  // Keyboard: Tab from Include bibliography reaches the engine dropdown, and Shift+Tab goes back.
-  const bibliography = menu.getByLabel("Include bibliography");
-  await bibliography.focus();
+  // Keyboard: Tab from the row above (Section headings since RD-1, 0.7.0) reaches the engine dropdown, and Shift+Tab goes back.
+  const above = menu.getByLabel("Section headings", { exact: true });
+  await above.focus();
   await page.keyboard.press("Tab");
-  await expect(choose, "Tab from Include bibliography lands on PDF engine").toBeFocused();
+  await expect(choose, "Tab from Section headings lands on PDF engine").toBeFocused();
   await page.keyboard.press("Shift+Tab");
-  await expect(bibliography, "Shift+Tab goes back to Include bibliography").toBeFocused();
+  await expect(above, "Shift+Tab goes back to Section headings").toBeFocused();
   await page.keyboard.press("Tab");
   await expect(choose).toBeFocused();
   // Arrow Down opens the list; arrow keys skip the greyed-out Typst, so Arrow Down then Enter keeps Classic.

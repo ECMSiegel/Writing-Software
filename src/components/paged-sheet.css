@@ -6,14 +6,18 @@
 /* The pane is the grey desk the sheets sit on. */
 .manuscript-read.is-page-view,
 .bibliography-page.is-page-view {
-  background: var(--surface, var(--line));
+  background: var(--desk, var(--line));
 }
-/* The 710 px reading column widens to the sheet plus the desk's 16 px sides. */
-.manuscript-read.is-page-view {
-  padding-inline: max(var(--space-4), calc((100% - var(--page-width, 816px) - 32px) / 2));
-}
+/* The 710 px reading column widens to the sheet plus the desk's 16 px sides. The end side also keeps --rail-room free:
+   Read's own rail sits at the right edge (8 px in, a 28 px hovered line, 4 px button padding); Bibliography has none. */
+.manuscript-read.is-page-view,
 .bibliography-page.is-page-view {
-  padding-inline: 0;
+  padding-inline:
+    max(var(--space-4), calc((100% - var(--page-width, 816px) - 32px) / 2))
+    max(calc(var(--rail-room, 0px) + var(--space-4)), calc((100% - var(--page-width, 816px) - 32px) / 2));
+}
+.manuscript-read.is-page-view {
+  --rail-room: 40px;
 }
 
 /* Read: paragraphs keep their gaps; section titles are blocks with the space
@@ -35,4 +39,8 @@
 }
 .editor-paper .writing-surface.bibliography-entries p {
   margin: 0 0 var(--space-3);
+}
+.editor-paper .writing-surface.bibliography-entries h1.is-apa {
+  text-align: center;
+  font-weight: 700;
 }

@@ -23,6 +23,10 @@
   text-align: end;
   font-variant-numeric: tabular-nums;
 }
+.trash-question {
+  flex: none;
+  white-space: nowrap;
+}
 .trash-act {
   flex: none;
   inline-size: 10ch;

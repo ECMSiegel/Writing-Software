@@ -20,6 +20,8 @@ export function PageLabels({ pages, geometry, settings, templateId, layout }: Pr
   const { footerText, style } = pageNumberingOf({ documentSettings: settings });
   const atTop = position.startsWith("top");
   const centred = position.endsWith("center");
+  // An APA paper sets its page number (and any header text beside it) like its text (editor.css, `.page-label[data-look="apa"]`).
+  const look = layout?.headingLook === "apa" ? "apa" : undefined;
   return (
     <>
       {Array.from({ length: pages }, (_, page) => {
@@ -68,6 +70,7 @@ export function PageLabels({ pages, geometry, settings, templateId, layout }: Pr
                 className="page-label"
                 data-page={page}
                 data-position={position}
+                data-look={look}
                 aria-hidden="true"
                 style={{
                   top: atTop

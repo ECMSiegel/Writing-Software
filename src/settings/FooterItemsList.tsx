@@ -1,5 +1,6 @@
 import { CheckboxListRow } from "../components/CheckboxListRow";
 import { useDragReorder } from "../components/useDragReorder";
+import { focusByKey } from "../components/focusByKey";
 
 /**
  * Settings > Writing > Footer. The chosen items come first, in the order they show in the footer, and can be
@@ -36,9 +37,7 @@ export function FooterItemsList<T extends string>({
     if (moved !== undefined) next.splice(to, 0, moved);
     set(next);
     const id = next[to];
-    requestAnimationFrame(() =>
-      document.querySelector<HTMLInputElement>(`[data-footer-item="${id}"] input`)?.focus(),
-    );
+    requestAnimationFrame(() => focusByKey(document.querySelector<HTMLInputElement>(`[data-footer-item="${id}"] input`)));
   };
 
   // A toggled row moves between the chosen and off blocks and is rebuilt: put focus back on its checkbox.

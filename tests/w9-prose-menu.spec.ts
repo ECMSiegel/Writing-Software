@@ -115,7 +115,15 @@ test("FP3A: five issues are flat rows, no card borders, short, still select the 
       const s = getComputedStyle(r);
       return { l: px(s.borderLeftWidth), r: px(s.borderRightWidth), t: px(s.borderTopWidth), b: px(s.borderBottomWidth) };
     });
-    return { sel, rs, height: list.getBoundingClientRect().height, maxHeight: getComputedStyle(list).maxHeight, scrolls: list.scrollHeight > list.clientHeight };
+    // TB-7 puts each reason on its own line under its excerpt: count each part's drawn lines and take one line's height.
+    const lines = (span: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(span);
+      return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+    };
+    const parts = [...list.querySelectorAll<HTMLElement>(".prose-issue-select")].map((b) => [...b.children].map(lines));
+    const messageLine = list.querySelector<HTMLElement>(".prose-issue-select span:last-child")!.getBoundingClientRect().height;
+    return { sel, rs, parts, messageLine, height: list.getBoundingClientRect().height, maxHeight: getComputedStyle(list).maxHeight, scrolls: list.scrollHeight > list.clientHeight };
   });
   for (const b of info.sel) expect(b).toEqual({ l: 0, r: 0, t: 0 });
   for (const [i, b] of info.rs.entries()) {
@@ -125,8 +133,12 @@ test("FP3A: five issues are flat rows, no card borders, short, still select the 
   // The old 260 px cap is gone; the list is bounded by the window instead, and five rows do not scroll.
   expect(info.maxHeight).not.toBe("260px");
   expect(info.scrolls).toBe(false);
-  // Sidebar-row pitch: the compact row height (28 px) plus the 1 px line under every row but the last.
-  expect(info.height).toBeLessThanOrEqual(5 * 28 + 4 + 1);
+  // Short rows: one line of excerpt and one line of reason under it (TB-7 stacks the reason there so every reason
+  // starts at the same x). Pitch: the compact row height (28 px) plus that one reason line, and the 1 px line under
+  // every row but the last. (Before TB-7 the reason sat beside the excerpt and the pitch was 28 px.)
+  expect(info.parts, "each excerpt and each reason is one line").toEqual(Array(5).fill([1, 1]));
+  expect(info.messageLine).toBeGreaterThan(0);
+  expect(info.height).toBeLessThanOrEqual(5 * (28 + info.messageLine) + 4 + 1);
   await page.screenshot({ path: testInfo.outputPath("flat-rows.png") });
   await rows.nth(1).locator(".prose-issue-select").click();
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("a");

@@ -132,13 +132,13 @@ for (const scheme of ["light", "dark"] as const) {
 
 test("Align left clears a justified paragraph; the Align menu shows the current alignment", async ({ page }) => {
   const editor = await start(page, "light");
-  await pickAlign(page, "Align center");
+  await pickAlign(page, "Align centre");
   await expect(editor.locator("p").first()).toHaveCSS("text-align", "center");
-  await expectAlign(page, "Align center");
+  await expectAlign(page, "Align centre");
   await pickAlign(page, "Align left");
   await expectAlign(page, "Align left");
   const menu = await openAlign(page);
-  await expect(menu.getByRole("menuitemradio", { name: "Align center", exact: true })).toHaveAttribute("aria-checked", "false");
+  await expect(menu.getByRole("menuitemradio", { name: "Align centre", exact: true })).toHaveAttribute("aria-checked", "false");
   await page.keyboard.press("Escape");
 });
 
@@ -146,7 +146,7 @@ test("the Align trigger's icon follows the caret from a centred paragraph to a l
   const editor = await start(page, "light");
   await editor.press("Enter");
   await editor.pressSequentially("second");
-  await pickAlign(page, "Align center");
+  await pickAlign(page, "Align centre");
   // CI-3s6: the Align row's action also focuses the editor on the next frame (Tiptap's focus()), which writes the
   // editor's caret back on the page; a click before that frame lost its caret for good. A frame requested now runs after it.
   await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
@@ -173,10 +173,10 @@ test("in the Align menu Home and End go to the first and last rows, and Tab clos
 // On the bar, ArrowDown or ArrowUp on the closed trigger opens the menu on the current row, as Dropdown does.
 test("ArrowDown and ArrowUp on the closed Align trigger open the menu on the current row", async ({ page }) => {
   await start(page, "light");
-  await pickAlign(page, "Align center");
+  await pickAlign(page, "Align centre");
   const trigger = page.locator(".format-bar").getByRole("button", { name: "Align", exact: true });
   const menu = page.getByRole("menu", { name: "Align" });
-  const current = menu.getByRole("menuitemradio", { name: "Align center", exact: true });
+  const current = menu.getByRole("menuitemradio", { name: "Align centre", exact: true });
   for (const key of ["ArrowDown", "ArrowUp"]) {
     await trigger.focus();
     await expect(menu).toBeHidden();
@@ -187,17 +187,19 @@ test("ArrowDown and ArrowUp on the closed Align trigger open the menu on the cur
   }
 });
 
-// Inside More formatting the Align menu's row names start where the More rows' names do (within 1 px).
+// Inside More formatting the Align menu's first column starts where the More rows' icons do (within 1 px).
+// MN-1 (0.7.0, master default D7): the Align rows gained a tick column before their icon, so that column,
+// not the row name, now lines up with the More rows' icons (the names used to line up before the tick).
 for (const width of [900, 1280]) {
-  test(`inside More at ${width} px the Align menu's names line up with the More rows' names`, async ({ page }) => {
+  test(`inside More at ${width} px the Align menu's tick column lines up with the More rows' icons`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await start(page, "light");
     const align = await openAlign(page);
     await expect(align).toBeVisible();
     const more = page.getByRole("dialog", { name: "More formatting" });
-    const moreName = await more.getByRole("button", { name: "Align", exact: true }).locator(".toolbar-label").boundingBox();
-    const rowName = await align.getByRole("menuitemradio", { name: "Align left", exact: true }).locator(".row-label").boundingBox();
-    expect(Math.abs(rowName!.x - moreName!.x)).toBeLessThanOrEqual(1);
+    const moreIcon = await more.getByRole("button", { name: "Align", exact: true }).locator("svg").first().boundingBox();
+    const rowTick = await align.getByRole("menuitemradio", { name: "Align left", exact: true }).locator(".dropdown-check").boundingBox();
+    expect(Math.abs(rowTick!.x - moreIcon!.x), `tick ${rowTick!.x}, More icon ${moreIcon!.x}`).toBeLessThanOrEqual(1);
   });
 }
 
@@ -206,7 +208,7 @@ for (const width of [900, 1280]) {
 test("each align action still runs from the palette", async ({ page }) => {
   const editor = await start(page, "light");
   const rows: [string, string][] = [
-    ["Align center", "center"],
+    ["Align centre", "center"],
     ["Align right", "right"],
     ["Justify", "justify"],
     ["Align left", "start"],

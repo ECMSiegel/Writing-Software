@@ -134,7 +134,11 @@ test("snapshot page: the restore-section button, its help text and the compare c
     range.selectNodeContents(el);
     return range.getBoundingClientRect().left;
   });
-  const help = await textLeft(".revision-comparison > .panel-help");
+  const help = await page.locator(".version-pages > .panel-help").evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getBoundingClientRect().left;
+  });
   const edges = {
     "compare label": await textLeft(".revision-comparison > label"),
     "change control button": await textLeft(".revision-change-controls > button"),
@@ -145,5 +149,60 @@ test("snapshot page: the restore-section button, its help text and the compare c
   };
   for (const [name, left] of Object.entries(edges)) {
     expect(Math.abs(left - help), `${name} text vs help text`).toBeLessThan(0.5);
+  }
+});
+
+// HS-3: "No changes" shows once; a removed section reads "was removed" once and its old text is shown.
+test("two identical states show 'No changes' exactly once", async ({ page }) => {
+  await createProject(page, "No changes once");
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await editor.fill("Same words");
+  await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
+  await makeSnapshot(page, "Same state");
+  await previewSnapshot(page, "Same state");
+  const dialog = page.locator(".version-pages");
+  await expect(dialog.getByText(/^No changes\.?$/)).toHaveCount(1);
+});
+
+test("a section deleted after the snapshot shows its old text and one 'was removed' wording", async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1415 });
+  await createProject(page, "Removed section comparison");
+  await page.getByRole("button", { name: "New section", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Scratch");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const row = page.locator('[data-group="manuscript"] .entry-main').filter({ hasText: "Scratch" }).first();
+  await expect(row).toBeVisible();
+  await row.click();
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await editor.fill("Scratch words that were deleted");
+  await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
+  await makeSnapshot(page, "With scratch");
+  const box = (await row.boundingBox())!;
+  await page.mouse.click(box.x + 20, box.y + box.height / 2, { button: "right" });
+  await page.getByRole("menu").getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+  await previewSnapshot(page, "With scratch");
+  const dialog = page.locator(".version-pages");
+  await dialog.getByRole("button", { name: /Compare section/ }).click();
+  await page.getByRole("option", { name: /^Scratch -- removed$/ }).click();
+  await expect(dialog.getByRole("region", { name: "Snapshot version" })).toContainText("Scratch words that were deleted");
+  await expect(dialog.getByText(/was removed/)).toHaveCount(1);
+  await expect(dialog.getByText(/has been removed/)).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("hs3-removed-light.png") });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.screenshot({ path: test.info().outputPath("hs3-removed-dark.png") });
+});
+
+test("pictures: comparison of an unchanged section, 2560 x 1415, light and dark", async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1415 });
+  await createProject(page, "Unchanged comparison picture");
+  await page.getByRole("textbox", { name: "Writing editor" }).fill("Same words");
+  await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
+  await makeSnapshot(page, "Same state");
+  await previewSnapshot(page, "Same state");
+  await expect(page.locator(".version-pages").getByText(/^No changes\.?$/)).toHaveCount(1);
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.screenshot({ path: test.info().outputPath(`hs3-unchanged-${scheme}.png`) });
   }
 });

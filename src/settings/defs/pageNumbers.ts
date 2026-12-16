@@ -22,6 +22,7 @@ const withKey = (
 // Export and page view: text in the page footer, beside the page number.
 export const pageFooterText = defineSetting<string>({
   id: "page.footerText",
+  help: "Up to 60 characters printed at the foot of every page, in Page view and in exports. A first page that shows no number shows no footer text either.",
   reach: "project",
   default: "",
   parse: (raw) => (typeof raw === "string" ? raw.slice(0, FOOTER_TEXT_MAX) : undefined),
@@ -45,6 +46,7 @@ export const pageFooterText = defineSetting<string>({
 
 export const pageNumberStyle = defineSetting<PageNumberStyle>({
   id: "page.numberStyle",
+  help: "Whether pages read \"3\" or \"page 3 of 12\". Page view and exports follow it. This project only.",
   reach: "project",
   default: "n",
   parse: (raw) => (raw === "n" || raw === "n-of-total" ? raw : undefined),
@@ -89,6 +91,7 @@ function BodyStartsAt({ value, set }: { value: string; set: (v: string) => void 
 // Pages before this section are numbered i, ii, iii; the body restarts at 1.
 export const frontMatterEnd = defineSetting<string>({
   id: "page.frontMatterEnd",
+  help: "Pages before the section you pick are numbered i, ii, iii and the body restarts at 1. The roman numerals appear in PDF and Word.",
   reach: "project",
   default: "",
   parse: (raw) => (typeof raw === "string" ? raw : undefined),

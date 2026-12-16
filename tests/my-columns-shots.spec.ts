@@ -56,8 +56,8 @@ for (const scheme of ["light", "dark"] as const) {
     await page.waitForTimeout(800);
     await page.screenshot({ path: `${OUT}/column-menu-${scheme}.png` });
     await pick(page, "Filter…");
-    const filter = page.getByRole("dialog", { name: "Filter Status" });
-    await filter.getByRole("textbox", { name: "Filter Status" }).fill("done");
+    const filter = page.getByRole("dialog", { name: "Filter by Status" });
+    await filter.getByRole("textbox", { name: "Filter by Status" }).fill("done");
     await filter.getByRole("button", { name: "Apply", exact: true }).click();
     await expect(page.locator(".project-row")).toHaveCount(1);
     await page.screenshot({ path: `${OUT}/filter-active-${scheme}.png` });

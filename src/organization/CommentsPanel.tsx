@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { getSchema } from "@tiptap/core";
+import { Plus } from "lucide-react";
+import { getAction } from "../actions/core";
 import { scrollFadeRef } from "../components/scrollFade";
 import type { Annotation, Entry, Project } from "../model";
 import { documentExtensions } from "../editor/extensions";
@@ -9,6 +11,7 @@ import {
 } from "../editor/commentAnchors";
 
 const documentSchema = getSchema(documentExtensions());
+const KIND_NAME: Record<Annotation["kind"], string> = { comment: "Comment", task: "Task" };
 
 function getEntryDocument(entry: Entry) {
   try {
@@ -34,19 +37,24 @@ export function CommentsPanel({
   const [all, setAll] = useState(false);
   const items = project.annotations ?? [];
   const visible = items.filter((annotation) => all || !annotation.resolved);
+  const commentLabel = getAction("commentOnSelection")?.label;
 
   return (
     <section className="stack gap-5 feature-panel" ref={scrollFadeRef}>
-      <header className="cluster gap-4">
-        <h1>Comments & tasks</h1>
-        <button onClick={onAdd}>Add task</button>
+      <header className="row">
+        <h1 className="row-label">Comments</h1>
+        <span className="row-trail">
+          <button onClick={onAdd}>
+            <Plus size={16} /> Add task
+          </button>
+        </span>
       </header>
-      <label>
+      <label className="cluster gap-2">
         <input
           type="checkbox"
           checked={all}
           onChange={(event) => setAll(event.target.checked)}
-        />{" "}
+        />
         Show resolved
       </label>
       {visible.map((annotation) => {
@@ -98,11 +106,11 @@ export function CommentsPanel({
               {annotation.text}
             </label>
             <small>
-              {annotation.kind} -- {entry?.title ?? "Removed section"}
+              {KIND_NAME[annotation.kind]} -- {entry?.title ?? "Removed section"}
               {anchorStatus === "detached" ? " -- Detached from text" : ""}
               {anchorStatus === "ambiguous" ? " -- Ambiguous passage" : ""}
             </small>
-            {annotation.quote && <blockquote>{annotation.quote}</blockquote>}
+            {annotation.quote && <blockquote>{`“${annotation.quote}”`}</blockquote>}
             <div className="cluster gap-3">
               <button disabled={!canJump} onClick={() => onJump(current)}>
                 Go to passage
@@ -123,7 +131,14 @@ export function CommentsPanel({
           </article>
         );
       })}
-      {!visible.length && <p>No unresolved comments or tasks.</p>}
+      {!visible.length && (
+        <p>
+          No unresolved comments or tasks.{" "}
+          {commentLabel
+            ? `Select words in a section and choose ${commentLabel}, or choose Add task.`
+            : "Select words in a section and use the comment button."}
+        </p>
+      )}
     </section>
   );
 }

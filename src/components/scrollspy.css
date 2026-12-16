@@ -19,7 +19,7 @@
    The Research panel (FP3B) takes the same gutter while it has a rail (its --edge is 0). */
 .sidebar-group:is([data-group="manuscript"], [data-group-kind="manuscript"], [data-group="fragments"], [data-group="research"]).list-view
   .entry-list,
-.research-panel.has-rail {
+.research-body.has-rail {
   --rail-line: 16px;
   position: relative;
   padding-right: calc(var(--edge) + var(--rail-line) + var(--space-2));
@@ -125,9 +125,9 @@
   }
 }
 
-/* The Research panel's rail (FP3B): a zero-height sticky anchor in the scrolling `.research-aside`, so the
-   rail stays at the aside's right edge while the rows scroll; the panel keeps clear of it. A headed group's
-   mark (id "group:...") is wider. */
+/* The Research panel's rail (FP3B, RS-1): a zero-height anchor at the top of `.research-stage`, beside the
+   scrolling `.research-body`, so the rail box overlays the body's right gutter for the body's height and does
+   not move while the rows scroll; the body keeps clear of it. A headed group's mark (id "group:...") is wider. */
 .research-rail {
   position: sticky;
   top: 0;

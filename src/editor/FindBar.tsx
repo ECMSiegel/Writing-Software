@@ -80,7 +80,7 @@ export function FindBar({ editor }: { editor: Editor }) {
   };
   return (
     <div className="find-bar stack gap-0" role="search" aria-label="Find in this section" onKeyDown={keys}>
-      <div className="bar bar-compact bar-main">
+      <div className="bar bar-compact bar-main work-column">
         <input
           ref={queryRef}
           type="text"
@@ -102,7 +102,7 @@ export function FindBar({ editor }: { editor: Editor }) {
         {icon("edit.findClose", X)}
       </div>
       {find.replace && (
-        <div className="bar bar-compact bar-main">
+        <div className="bar bar-compact bar-main work-column">
           <input
             ref={replaceRef}
             type="text"

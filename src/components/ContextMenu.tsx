@@ -2,6 +2,8 @@ import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type Key
 import { Check } from "lucide-react";
 import { actionsFor, runAction, type ActionTarget } from "../actions/registry";
 import { useOptionalAppContext } from "../actions/context";
+import { focusByKey } from "./focusByKey";
+import { OverflowTip } from "./OverflowTip";
 import "./popover.css";
 import "./dropdown.css";
 import "./context-menu.css";
@@ -73,9 +75,8 @@ export function ContextMenu({
 }) {
   const id = useId();
   const appContext = useOptionalAppContext();
-  const items: ContextMenuItem[] = [
-    ...given,
-    ...(target && appContext
+  const fromActions: ContextMenuItem[] =
+    target && appContext
       ? actionsFor(target.kind)
           .filter((a) => !a.enabled || a.enabled(appContext, { id: target.id }))
           .map((a, i): ContextMenuItem => ({
@@ -84,8 +85,12 @@ export function ContextMenu({
             checked: a.checked ? a.checked(appContext) : undefined,
             run: () => { runAction(a.id, appContext, { id: target.id }); },
           }))
-      : []),
-  ];
+      : [];
+  // MN-14: in a row's menu (one with a target and action rows) Delete is last, after those action rows.
+  const isDanger = (it: ContextMenuItem) => it.kind === undefined && !!it.danger;
+  const items: ContextMenuItem[] = fromActions.length
+    ? [...given.filter((it) => !isDanger(it)), ...fromActions, ...given.filter(isDanger)]
+    : given;
   const menu = useRef<HTMLDivElement>(null);
   const checkColumn = items.some((it) => it.kind === undefined && it.checked !== undefined);
   const enabled = items.map((it, i) => (it.disabled ? -1 : i)).filter((i) => i >= 0);
@@ -104,8 +109,8 @@ export function ContextMenu({
   /** Moves the highlight; DOM focus follows into a swatch row and back to the menu. */
   const highlightAt = (index: number, swatch = swatchAt[index]) => {
     setHighlight(index);
-    if (items[index]?.kind === "swatches" && swatch === items[index].options.length) customColourButtons.current[index]?.focus({ preventScroll: true });
-    else if (items[index]?.kind === "swatches") swatchButtons.current[`${index}:${swatch}`]?.focus({ preventScroll: true });
+    if (items[index]?.kind === "swatches" && swatch === items[index].options.length) focusByKey(customColourButtons.current[index], { preventScroll: true });
+    else if (items[index]?.kind === "swatches") focusByKey(swatchButtons.current[`${index}:${swatch}`], { preventScroll: true });
     else if (menu.current && menu.current !== document.activeElement) menu.current.focus({ preventScroll: true });
     reveal(index);
   };
@@ -125,8 +130,8 @@ export function ContextMenu({
   };
   const moveSwatch = (index: number, to: number) => {
     setSwatchAt((s) => ({ ...s, [index]: to }));
-    if (items[index]?.kind === "swatches" && to === items[index].options.length) customColourButtons.current[index]?.focus();
-    else swatchButtons.current[`${index}:${to}`]?.focus();
+    if (items[index]?.kind === "swatches" && to === items[index].options.length) focusByKey(customColourButtons.current[index]);
+    else focusByKey(swatchButtons.current[`${index}:${to}`]);
   };
 
   // Place at (x, y), flipped up/left and clamped inside the window, then
@@ -289,23 +294,26 @@ export function ContextMenu({
                   </button>
                 ))}
                 {it.onCustom && (
-                  <button
-                    ref={(el) => { customColourButtons.current[index] = el; }}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={it.value.startsWith("#")}
-                    aria-label="Custom colour"
-                    tabIndex={(swatchAt[index] ?? 0) === it.options.length ? 0 : -1}
-                    className="context-menu-swatch slot icon-grow"
-                    onFocus={() => setHighlight(index)}
-                    onClick={() => choose(index, it.options.length)}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="swatch-chip"
-                      style={it.value.startsWith("#") ? { background: it.value } : { outline: "1px solid var(--muted)", outlineOffset: "-1px" }}
-                    />
-                  </button>
+                  // MN-22: the empty ninth slot says what it is, on pointer rest and on keyboard focus.
+                  <OverflowTip label="Custom colour" always>
+                    <button
+                      ref={(el) => { customColourButtons.current[index] = el; }}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={it.value.startsWith("#")}
+                      aria-label="Custom colour"
+                      tabIndex={(swatchAt[index] ?? 0) === it.options.length ? 0 : -1}
+                      className="context-menu-swatch slot icon-grow"
+                      onFocus={() => setHighlight(index)}
+                      onClick={() => choose(index, it.options.length)}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="swatch-chip"
+                        style={it.value.startsWith("#") ? { background: it.value } : { outline: "1px solid var(--muted)", outlineOffset: "-1px" }}
+                      />
+                    </button>
+                  </OverflowTip>
                 )}
               </div>
             </div>

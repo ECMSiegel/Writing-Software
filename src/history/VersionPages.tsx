@@ -15,9 +15,10 @@ import { Cite } from "../research/Cite";
 import { exportSettings } from "../research/documentSettingsDefaults";
 import { useSetting } from "../settings/store";
 import { reader as readerSetting } from "../settings/defs/reader";
+import { formatDate } from "../dates";
 
 /** Footnote numbers in order of appearance, as the Read view counts them. Under APA only the free notes are numbered. */
-function numberNotes(version: Project): Record<string, number> {
+export function numberNotes(version: Project): Record<string, number> {
   const ids: string[] = [];
   const research = version.research;
   const walk = (node: any) => {
@@ -36,6 +37,18 @@ function numberNotes(version: Project): Record<string, number> {
   return Object.fromEntries(ids.map((id, index) => [id, index + 1]));
 }
 
+/** The in-text citation parts of each inline mark under APA; undefined for any other style. `apa` is that version's own APA result. */
+export function inlineFor(version: Project, apa?: ApaFormatted): Record<string, CitationPart[]> | undefined {
+  const research = version.research;
+  return citationStyleOf(research) === "apa"
+    ? Object.fromEntries(
+        (research?.footnotes ?? [])
+          .filter((n) => markKind(n, research) === "inline")
+          .map((n) => [n.id, inlineParts(n.id, apa) ?? []]),
+      )
+    : undefined;
+}
+
 /** The text of a saved version as the page draws it: sections, notes and fragments. `apa` is that version's own APA result. */
 export function VersionContent({ version, apa }: { version: Project; apa?: ApaFormatted }) {
   const numbers = numberNotes(version);
@@ -44,15 +57,7 @@ export function VersionContent({ version, apa }: { version: Project; apa?: ApaFo
     .filter((e): e is Entry => !!e && e.kind === "section");
   const fragments = version.entries.filter((e) => e.kind === "fragment");
   const noteIds = Object.keys(numbers);
-  const research = version.research;
-  const inline: Record<string, CitationPart[]> | undefined =
-    citationStyleOf(research) === "apa"
-      ? Object.fromEntries(
-          (research?.footnotes ?? [])
-            .filter((n) => markKind(n, research) === "inline")
-            .map((n) => [n.id, inlineParts(n.id, apa) ?? []]),
-        )
-      : undefined;
+  const inline = inlineFor(version, apa);
   return (
     <>
       <h1>{version.title}</h1>
@@ -120,15 +125,19 @@ export function VersionPages({
         "--document-line": reader.spacing,
       } as CSSProperties}
     >
-      <div className="cluster gap-3 version-pages-bar">
-        <h2>{name}</h2>
-        {createdAt && <small>{new Date(createdAt).toLocaleString()}</small>}
-        <button type="button" onClick={onClose}>
-          <ArrowLeft size={16} /> Back to the manuscript
-        </button>
-        <button type="button" className="primary" onClick={onRestore}>
-          Restore this version
-        </button>
+      <div className="row version-pages-bar">
+        <div className="row-label stack gap-1">
+          <h2>{name}</h2>
+          {createdAt && <small>{formatDate(new Date(createdAt), true)}</small>}
+        </div>
+        <div className="row-trail gap-4">
+          <button type="button" onClick={onClose}>
+            <ArrowLeft size={16} /> Back to the manuscript
+          </button>
+          <button type="button" className="primary" onClick={onRestore}>
+            Restore this version
+          </button>
+        </div>
       </div>
       <p className="panel-help">Read-only. Restoring keeps a safety snapshot of your current writing.</p>
       {current && <RevisionComparison before={version} current={current} onRestore={onRestoreEntry} />}

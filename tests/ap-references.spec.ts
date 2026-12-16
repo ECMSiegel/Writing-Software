@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { showTuckedSidebar } from "./helpers/settings";
 
 // AP-12: a project made from "APA 7 student paper" is an APA project; the sidebar row, the list page and the Read view
 // say "References" and show APA citations in the text, numbering only free notes; switching to Chicago gives every
@@ -133,6 +134,7 @@ test("APA template: References everywhere, APA Read view, Chicago gives Bibliogr
 });
 
 test("a Chicago project still says Bibliography", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 }); // WS-17: wide enough that the Research panel does not tuck the sidebar
   await create(page, "Chicago stays", "Chicago");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.click();
@@ -144,12 +146,69 @@ test("a Chicago project still says Bibliography", async ({ page }) => {
   await expect(side(page).getByRole("button", { name: "References", exact: true })).toHaveCount(0);
 });
 
+// RD-8 (ledger RD-h): in Page view an APA project's References page reads as the paper's: a centred bold heading and the
+// entries in the editor's typeface. A Chicago project's Bibliography page is unchanged.
+test("RD-8: the APA References page has a centred bold heading and the paper's typeface; Chicago is unchanged", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const editor = await apaPaper(page, "APA paper face");
+  const editorFont = await editor.locator("p").first().evaluate((el) => getComputedStyle(el).fontFamily);
+  await side(page).getByRole("button", { name: "References", exact: true }).click();
+  const sheet = page.locator(".bibliography-page.is-page-view");
+  await expect(sheet.getByRole("heading", { name: "References", level: 1 })).toBeVisible();
+  const h1 = sheet.locator("h1");
+  expect(await h1.evaluate((el) => getComputedStyle(el).textAlign)).toBe("center");
+  expect(Number(await h1.evaluate((el) => getComputedStyle(el).fontWeight))).toBeGreaterThanOrEqual(700);
+  const entry = sheet.locator(".bibliography-entries p").first();
+  await expect(entry).toContainText("Adler, A.");
+  expect(await entry.evaluate((el) => getComputedStyle(el).fontFamily)).toBe(editorFont);
+  await chooseStyle(page, "Chicago");
+  await side(page).getByRole("button", { name: "Bibliography", exact: true }).click();
+  const chicagoH1 = page.locator(".bibliography-page.is-page-view h1");
+  await expect(chicagoH1).toHaveText("Bibliography");
+  expect(await chicagoH1.evaluate((el) => getComputedStyle(el).textAlign)).not.toBe("center");
+});
+
+// RD-8 SHOTS. Question: "Does the APA References page read as the paper's References, centred heading and paper
+// typeface, while Chicago's is unchanged?" Start: a project with two cited books, the list page in Page view; window
+// 2560 x 1415 then 1240 x 840; light and dark; Plain and Color.
+for (const style of ["APA", "Chicago"] as const) {
+  for (const palette of ["plain", "color"] as const) {
+    test(`RD-8 shots: ${style} list page in Page view, ${palette}`, async ({ page }, testInfo) => {
+      test.setTimeout(120_000);
+      await page.addInitScript((p) => localStorage.setItem("folio.workspace.appearance", JSON.stringify({ palette: p })), palette);
+      await page.setViewportSize({ width: 2560, height: 1415 });
+      if (style === "APA") await apaPaper(page, "RD8 shots");
+      else {
+        await create(page, "RD8 shots", "Chicago");
+        const editor = page.getByRole("textbox", { name: "Writing editor" });
+        await editor.click();
+        await editor.pressSequentially("Tide pools matter.");
+        await citeBook(page, "Tunde Okafor", "Coastal Methods", "2019");
+        await expect(editor).toContainText("Tide pools matter.");
+        await page.getByRole("button", { name: "Close research" }).click();
+      }
+      await side(page).getByRole("button", { name: style === "APA" ? "References" : "Bibliography", exact: true }).click();
+      await expect(page.locator(".bibliography-page.is-page-view .page-sheet").first()).toBeVisible();
+      for (const [width, height] of [[2560, 1415], [1240, 840]] as const) {
+        await page.setViewportSize({ width, height });
+        for (const scheme of ["light", "dark"] as const) {
+          await page.emulateMedia({ colorScheme: scheme });
+          await page.mouse.move(width - 5, height - 5);
+          await page.waitForTimeout(300);
+          await page.screenshot({ path: testInfo.outputPath(`rd8-${style}-${palette}-${width}x${height}-${scheme}.png`) });
+        }
+      }
+    });
+  }
+}
+
 // SHOTS: the References page and the Read view of an APA paper, at rest, with the pointer over the sidebar row and with
 // keyboard focus on it, light and dark, at three window widths, in both palettes, and with Reduce Motion.
 for (const palette of ["Plain", "Color"] as const) {
   test(`SHOTS: References page and Read view, ${palette} palette`, async ({ page }, testInfo) => {
     test.setTimeout(300_000);
     await apaPaper(page, `APA ref shots ${palette}`);
+    await showTuckedSidebar(page);
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("tab", { name: "Appearance", exact: true }).click();
     await page.getByRole("group", { name: "Palette" }).getByRole("button", { name: palette, exact: true }).click();
@@ -164,6 +223,7 @@ for (const palette of ["Plain", "Color"] as const) {
         for (const reduced of width === 1280 ? [false, true] : [false]) {
           await page.emulateMedia({ colorScheme: scheme, reducedMotion: reduced ? "reduce" : "no-preference" });
           await page.setViewportSize({ width, height: 1000 });
+          await showTuckedSidebar(page);
           await sidebarRow.click();
           await page.mouse.move(600, 600);
           await shoot("references", "rest", width, scheme, reduced);
@@ -176,9 +236,9 @@ for (const palette of ["Plain", "Color"] as const) {
           await read(page).click();
           await page.mouse.move(5, 5);
           await shoot("read", "rest", width, scheme, reduced);
-          await page.getByRole("button", { name: "Page view", exact: true }).click();
+          await page.getByRole("checkbox", { name: "Page view" }).uncheck();
           await shoot("read-continuous", "rest", width, scheme, reduced);
-          await page.getByRole("button", { name: "Page view", exact: true }).click();
+          await page.getByRole("checkbox", { name: "Page view" }).check();
           await page.getByRole("button", { name: "Introduction", exact: true }).first().click();
         }
       }

@@ -13,13 +13,14 @@
 .fragment-library input[type="text"],
 .fragment-library input:not([type]),
 .fragment-tags input {
-  border: 1px solid var(--line);
+  border: 0;
+  border-bottom: 1px solid var(--line);
   border-radius: 0;
-  background: var(--paper);
+  background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 13px;
-  padding: var(--space-2);
+  padding: var(--space-1) 0;
   min-width: 0;
 }
 .fragment-search {

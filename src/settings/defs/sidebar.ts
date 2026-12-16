@@ -20,6 +20,7 @@ const legacy = (field: "hover" | "floating"): NonNullable<SettingDef<boolean>["l
 
 export const sidebarHover = defineSetting<boolean>({
   id: "sidebar.hover",
+  help: "When the sidebar is not pinned, moving the pointer onto the window's left edge opens it. Off, it opens only from that edge strip or the sidebar button.",
   reach: "app",
   default: true,
   parse: parseBool,
@@ -33,6 +34,7 @@ export const sidebarHover = defineSetting<boolean>({
 
 export const sidebarFloating = defineSetting<boolean>({
   id: "sidebar.floating",
+  help: "Puts the sidebar in the left margin with no panel behind it, and shows the citation card in place of the research panel, when the margins are wide enough.",
   reach: "app",
   default: false,
   parse: parseBool,

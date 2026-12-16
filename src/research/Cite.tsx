@@ -30,14 +30,16 @@ export function Preview({ label, parts, collapsed = false, onToggle }: {
   </div>;
 }
 
-export function Field({ id, label, value, onChange, help, wide, multiline, placeholder }: {
+export function Field({ id, label, value, onChange, help, wide, multiline, placeholder, rows }: {
   id: string; label: string; value: string; onChange: (value: string) => void;
   help?: string; wide?: boolean; multiline?: boolean; placeholder?: string;
+  /** RS-5: a text area exactly this many lines high, with no resize grip (the Authors box: one line per name). */
+  rows?: number;
 }): ReactNode {
   const describedBy = help ? `${id}-help` : undefined;
   return <div className={"field" + (wide ? " is-wide" : "")}>
     <label htmlFor={id}>{label}</label>
-    {multiline ? <textarea id={id} rows={3} value={value} placeholder={placeholder} aria-describedby={describedBy} onChange={(e) => onChange(e.target.value)} /> :
+    {multiline ? <textarea id={id} rows={rows ?? 3} className={rows ? "is-fit" : undefined} value={value} placeholder={placeholder} aria-describedby={describedBy} onChange={(e) => onChange(e.target.value)} /> :
       <input id={id} type="text" value={value} placeholder={placeholder} aria-describedby={describedBy} onChange={(e) => onChange(e.target.value)} />}
     {help && <p id={describedBy} className="field-help">{help}</p>}
   </div>;

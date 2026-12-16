@@ -2,12 +2,13 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { requestApa } from "./runner";
 import { apaInputKey, type ApaFormatted, type ApaInput } from "./types";
 
-/** How long the input must stay unchanged before the engine is asked. */
+/** How long an edit must stay unchanged before the engine is asked again. */
 export const APA_QUIET_MS = 300;
 
-/** Holds the last finished result and asks the engine only after the input's key has been quiet for `quietMs`. */
+/** Ask immediately on first use, then keep the last result visible while edits settle. */
 export function createApaFormatter(request: (input: ApaInput) => Promise<ApaFormatted> = requestApa, quietMs = APA_QUIET_MS) {
   let result: ApaFormatted | undefined;
+  let requested = false;
   let seenKey: string | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
@@ -37,14 +38,17 @@ export function createApaFormatter(request: (input: ApaInput) => Promise<ApaForm
       if (key === seenKey) return;
       stop();
       seenKey = key;
-      timer = setTimeout(() => {
+      const ask = () => {
         timer = undefined;
+        requested = true;
         void request(input).then((next) => {
           if (key !== seenKey) return;
           result = next;
           publish();
         });
-      }, quietMs);
+      };
+      if (requested) timer = setTimeout(ask, quietMs);
+      else ask();
     },
     /** The component went away: nothing more is published. */
     dispose: stop,

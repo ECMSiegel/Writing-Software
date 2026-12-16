@@ -3,7 +3,10 @@ import type { AppContext } from "../actions/context";
 
 // `after` is the project revision right after the change: Undo is only offered while the project
 // is still at that revision, so it can never roll back writing done since.
-export type UndoEntry = { label: string; before: Project; after: number; at: number };
+// A `discrete` entry (each Keep as fragment) is a step of its own: it never folds into the entry
+// before it, and no later entry folds into it. Entries fold only when their `group` values are equal
+// (both absent counts as equal): a note's typing is grouped by note and by editing session.
+export type UndoEntry = { label: string; before: Project; after: number; at: number; discrete?: boolean; group?: string };
 
 // Passed to mutate for an undo restore: the change is taken as it is (no comment remapping).
 // A change that was undone and can come back. `project` is the project as it stood just before the
@@ -11,7 +14,7 @@ export type UndoEntry = { label: string; before: Project; after: number; at: num
 // put an old project back over writing done since.
 export type RedoEntry = { label: string; project: Project; expect: number; at: number };
 
-export type RestoreOptions = { label?: string; undo?: boolean; restore?: boolean };
+export type RestoreOptions = { label?: string; undo?: boolean; restore?: boolean; discrete?: boolean; group?: string };
 
 const LIMIT = 20;
 const FOLD_MS = 1000;
@@ -52,8 +55,11 @@ export function pushUndo(entry: UndoEntry): void {
   const previous = entries.at(-1);
   if (
     previous &&
+    !previous.discrete &&
+    !entry.discrete &&
     previous.before.id === entry.before.id &&
     previous.label === entry.label &&
+    previous.group === entry.group &&
     // Only a direct continuation folds: anything in between (typing, another change) must stay.
     previous.after === entry.before.revision &&
     entry.at >= previous.at &&

@@ -74,7 +74,7 @@ test("Enter on Take snapshot opens the snapshot prompt", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(palette(page)).toHaveCount(0);
   await expect(
-    page.getByRole("dialog", { name: "Keep a named snapshot" }),
+    page.getByRole("dialog", { name: "Take snapshot" }),
   ).toBeVisible();
   await expect(page.getByLabel("Snapshot name")).toBeFocused();
 });
@@ -162,7 +162,7 @@ test("a modal closes the palette, and the palette will not open over a modal", a
   await openPalette(page);
   // Take snapshot is Option+Command+S; Strikethrough keeps Shift+Command+S.
   await page.keyboard.press("Alt+Meta+s");
-  const dialog = page.getByRole("dialog", { name: "Keep a named snapshot" });
+  const dialog = page.getByRole("dialog", { name: "Take snapshot" });
   await expect(dialog).toBeVisible();
   await expect(palette(page)).toHaveCount(0);
   await expect(page.getByLabel("Snapshot name")).toBeFocused();
@@ -282,3 +282,137 @@ test("closing the palette gives focus back to the editor without scrolling", asy
   expect(calls.length).toBeGreaterThan(0);
   expect(calls.every((c) => (c as FocusOptions | null)?.preventScroll === true)).toBe(true);
 });
+
+// MN-20: where the palette sits and what moves inside it, at 1440 x 900 and 1240 x 840.
+type Box = { top: number; bottom: number; height: number };
+const boxOf = (page: Page, selector: string) =>
+  page.locator(selector).first().evaluate((el): Box => {
+    const r = el.getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom, height: r.height };
+  });
+const highlighted = (page: Page) => options(page).and(page.locator('[aria-selected="true"]'));
+
+/** The highlighted option's whole box, and its shortcut if it has one, inside the list's visible box. */
+async function expectWholeInList(page: Page, where: string) {
+  const list = await boxOf(page, ".command-palette-list");
+  const option = highlighted(page);
+  await expect(option).toHaveCount(1);
+  const row = await option.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const hint = el.querySelector(".command-palette-hint")?.getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom, hintTop: hint?.top ?? null, hintBottom: hint?.bottom ?? null, text: el.textContent };
+  });
+  expect.soft(row.top, `${where}: "${row.text}" top against the list's top ${list.top}`).toBeGreaterThanOrEqual(list.top - 0.5);
+  expect.soft(row.bottom, `${where}: "${row.text}" bottom against the list's bottom ${list.bottom}`).toBeLessThanOrEqual(list.bottom + 0.5);
+  if (row.hintTop !== null && row.hintBottom !== null) {
+    expect.soft(row.hintTop, `${where}: shortcut top`).toBeGreaterThanOrEqual(list.top - 0.5);
+    expect.soft(row.hintBottom, `${where}: shortcut bottom`).toBeLessThanOrEqual(list.bottom + 0.5);
+  }
+  return row;
+}
+
+for (const size of [
+  { width: 1440, height: 900 },
+  { width: 1240, height: 840 },
+]) {
+  const at = `${size.width} x ${size.height}`;
+
+  test(`MN-20 at ${at}: the palette opens below the formatting bar, and its field stays still when nothing matches`, async ({ page }, testInfo) => {
+    await page.setViewportSize(size);
+    await createProject(page, "Palette place");
+    await openPalette(page);
+    const measure = async () => ({
+      dialog: await boxOf(page, ".command-palette"),
+      input: await boxOf(page, ".command-palette-input"),
+      list: await boxOf(page, ".command-palette-list"),
+      bar: await boxOf(page, ".format-bar"),
+    });
+    const empty = await measure();
+    await page.keyboard.type("zzzz");
+    await expect(palette(page).getByText("No matching commands")).toBeVisible();
+    const none = await measure();
+    testInfo.annotations.push({ type: `boxes at ${at}, empty query`, description: JSON.stringify(empty) });
+    testInfo.annotations.push({ type: `boxes at ${at}, "zzzz"`, description: JSON.stringify(none) });
+    // (a) the palette's top edge is at least the formatting bar's bottom.
+    expect.soft(empty.dialog.top, `(a) palette top against the formatting bar's bottom ${empty.bar.bottom}`).toBeGreaterThanOrEqual(empty.bar.bottom);
+    // (b) the field is the same height, in the same place, with an empty query and with one that matches nothing.
+    expect.soft(none.input.height, `(b) field height, "zzzz" against empty`).toBe(empty.input.height);
+    expect.soft(none.input.top, `(b) field top, "zzzz" against empty`).toBe(empty.input.top);
+  });
+
+  test(`MN-20 at ${at}: at both ends of the list the highlighted command and its shortcut are whole, and wrapping back leaves the scroll where it began`, async ({ page }, testInfo) => {
+    await page.setViewportSize(size);
+    await createProject(page, "Palette ends");
+    await openPalette(page);
+    const list = page.locator(".command-palette-list");
+    const scrollTop = () => list.evaluate((el) => el.scrollTop);
+    const began = await scrollTop();
+    await expect(highlighted(page)).toHaveText(await options(page).first().textContent() ?? "");
+    // (c) Up from the first row wraps to the last.
+    await page.keyboard.press("ArrowUp");
+    await expect(highlighted(page)).toHaveText(await options(page).last().textContent() ?? "");
+    const last = await expectWholeInList(page, "(c) last row");
+    const atEnd = await scrollTop();
+    // Down from the last row wraps back to the first.
+    await page.keyboard.press("ArrowDown");
+    await expect(highlighted(page)).toHaveText(await options(page).first().textContent() ?? "");
+    const first = await expectWholeInList(page, "(c) first row");
+    const after = await scrollTop();
+    testInfo.annotations.push({ type: `ends at ${at}`, description: JSON.stringify({ began, atEnd, after, last: last.text, first: first.text }) });
+    expect.soft(after, "(c) scrollTop after wrapping to the end and back").toBe(began);
+  });
+
+  test(`MN-20 at ${at}: Return on the last row runs its command`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await createProject(page, "Palette last row");
+    const zoom = page.getByRole("button", { name: "Editor zoom", exact: true });
+    await expect(zoom).toHaveText(/100\s*%/);
+    await openPalette(page);
+    await page.keyboard.type("zoom");
+    await expect(options(page).last()).toContainText("Zoom out");
+    // (d) Up wraps to the last row, Zoom out; Return runs it.
+    await page.keyboard.press("ArrowUp");
+    await expect(highlighted(page)).toContainText("Zoom out");
+    await page.keyboard.press("Enter");
+    await expect(palette(page)).toHaveCount(0);
+    await expect(zoom).not.toHaveText(/100\s*%/);
+    expect(Number.parseInt((await zoom.textContent()) ?? "", 10)).toBeLessThan(100);
+  });
+}
+
+// MN-20 SHOTS: 2560 x 1415, then 1440 x 900 and 1240 x 840, light and dark. Start: the palette empty, then filtered to
+// "zoom" (a shortcut row last), then "zzzz". Action: open with the palette's chord (Shift+Cmd+P), press Up once so the
+// last row is highlighted. Questions: is the highlighted command and its shortcut whole at both ends, and does the field
+// stay still when nothing matches?
+for (const size of [
+  { width: 2560, height: 1415 },
+  { width: 1440, height: 900 },
+  { width: 1240, height: 840 },
+]) {
+  test(`MN-20 pictures at ${size.width} x ${size.height}, light and dark`, async ({ page }, testInfo) => {
+    await page.setViewportSize(size);
+    await createProject(page, "Palette pictures");
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      const shot = (state: string) =>
+        page.screenshot({ path: testInfo.outputPath(`mn20-${state}-${scheme}-${size.width}x${size.height}.png`) });
+      await openPalette(page);
+      await page.keyboard.press("ArrowUp");
+      await expectWholeInList(page, `${scheme} empty, last row`);
+      await shot("empty-last-row");
+      await page.keyboard.press("ArrowDown");
+      await expectWholeInList(page, `${scheme} empty, first row again`);
+      await shot("empty-first-row-again");
+      await page.keyboard.type("zoom");
+      await page.keyboard.press("ArrowUp");
+      await expect(highlighted(page)).toContainText("Zoom out");
+      await shot("zoom-last-row");
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.type("zzzz");
+      await expect(palette(page).getByText("No matching commands")).toBeVisible();
+      await shot("zzzz");
+      await page.keyboard.press("Escape");
+      await expect(palette(page)).toHaveCount(0);
+    }
+  });
+}

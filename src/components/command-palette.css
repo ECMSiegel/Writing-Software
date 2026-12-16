@@ -3,7 +3,8 @@
    with no fill; the active row is colour + the shared emphasis (.is-highlighted in styles.css). */
 .command-palette {
   position: fixed;
-  top: 12vh;
+  /* Never over the formatting bar: the tab strip, the top bar and the formatting bar stack above the page. */
+  top: max(12vh, calc(var(--control-height) + 2 * var(--bar-height)));
   left: 50%;
   z-index: var(--layer-overlay);
   --edge: var(--space-3);
@@ -40,6 +41,8 @@
   }
 }
 .command-palette-input {
+  /* A flex item of the palette's column: without this it gives up height when a long list fills the palette. */
+  flex: none;
   width: 100%;
   border: 0;
   border-bottom: 1px solid var(--line);

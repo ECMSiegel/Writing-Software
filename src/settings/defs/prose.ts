@@ -142,6 +142,7 @@ export const proseLongSentence = defineSetting<number>({
 
 export const proseIgnore = defineSetting<string[]>({
   id: "prose.ignore",
+  help: "Words and phrases Prose check never marks, in every project. Separate them with commas.",
   reach: "app",
   default: [],
   parse: parseWords,
@@ -162,6 +163,7 @@ export const proseIgnore = defineSetting<string[]>({
 
 export const proseProjectIgnore = defineSetting<string[]>({
   id: "prose.projectIgnore",
+  help: "Words and phrases Prose check skips in this project only, such as names and terms of art. Separate them with commas.",
   reach: "project",
   default: [],
   parse: parseWords,

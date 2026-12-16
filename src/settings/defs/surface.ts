@@ -52,10 +52,11 @@ export const selectionColour = defineSetting<string>({
 
 export const currentLineSetting = defineSetting<boolean>({
   id: "currentLine",
+  help: "Shades the whole paragraph or heading the cursor is in.",
   reach: "app",
   default: false,
   parse: parseBool,
-  label: "Tint the current line",
+  label: "Tint the current paragraph",
   tab: "appearance",
   group: "Caret and selection",
   order: 40,
@@ -70,6 +71,7 @@ type LineChoice = "today" | (typeof LINE_CHOICES)[number];
 
 export const lineLength = defineSetting<LineChoice>({
   id: "pageLayout.lineLength",
+  help: "How many characters wide the text column is in continuous view. It has no effect in Page view. \"As today\" fills the page width.",
   reach: "project",
   default: "today",
   parse: (raw) => (raw === "today" || (typeof raw === "string" && (LINE_CHOICES as readonly string[]).includes(raw)) ? (raw as LineChoice) : undefined),

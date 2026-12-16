@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Project } from "../../model";
+import { sourceSummary } from "../citationActions";
 import { loadDocumentText } from "./documentText";
 import type { PdfJump } from "./jump";
 import { findQuotations } from "./quoteFind";
@@ -7,7 +8,7 @@ import { runQuoteCheck, type QuoteCheckReport, type QuoteRow } from "./quoteChec
 import "./pdf.css";
 
 const STATUS: Record<string, string> = {
-  exact: "Exact",
+  exact: "Exact -- the words match",
   marked: "Matches, with your omissions or brackets",
   close: "Close, but different",
   "not-found": "Not found in this PDF. The PDF's text may be out of order, for example on two-column pages, so check the page yourself.",
@@ -94,17 +95,31 @@ export function QuoteCheckPanel({ project, onGoToFootnote, onShowInPdf }: {
         <>
           {report.rows.length === 0 ? <p className="research-hint">No quotations that cite a source with a PDF were found.</p> : null}
           {skipped > 0 ? <p className="research-hint">{skipped === 1 ? "1 citation was not a quotation and was skipped" : `${skipped} citations were not quotations and were skipped`}</p> : null}
-          <ul className="stack gap-2">
+          <ul className="pdf-list stack gap-2">
             {report.rows.map(({ quotation, result }) => {
               const found = result.kind === "unreadable" ? undefined : result.found;
+              const source = (project.research?.sources ?? []).find((s) => s.id === quotation.sourceId);
+              const heading = source ? `${quotation.entryTitle} -- ${sourceSummary(source)}` : quotation.entryTitle;
+              const note = pageNote(result);
+              const wrongPage =
+                result.kind !== "unreadable" &&
+                Boolean(note) &&
+                result.pageNote !== "same" &&
+                result.pageNote !== "not-cited";
               return (
                 <li key={`${quotation.footnoteId}-${quotation.text}`} className="stack gap-2" data-quote-row={quotation.footnoteId}>
-                  <strong>{quotation.entryTitle}</strong>
+                  <strong>{heading}</strong>
                   <span className="quote-check-quote">{shorten(quotation.text)}</span>
+                  {wrongPage ? (
+                    <>
+                      <strong>{note}</strong>
+                      <span>Change the Page in the citation.</span>
+                    </>
+                  ) : null}
                   <span>{result.kind === "unreadable" ? UNREADABLE[result.reason] : STATUS[result.kind]}</span>
                   {result.kind === "close" && result.diff ? <Diff diff={result.diff} /> : null}
                   {(result.kind === "marked" || result.kind === "close") && result.notes.length > 0 ? <span className="research-hint">{result.notes.join(" ")}</span> : null}
-                  {pageNote(result) ? <span className="research-hint">{pageNote(result)}</span> : null}
+                  {!wrongPage && note ? <span className="research-hint">{note}</span> : null}
                   <div className="cluster gap-2">
                     {onGoToFootnote ? <button type="button" onClick={() => onGoToFootnote(quotation.footnoteId)}>Go to citation</button> : null}
                     {found && onShowInPdf ? (

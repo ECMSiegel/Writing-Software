@@ -97,7 +97,7 @@ export function PropertyCell({
 
   return (
     <span
-      className="outline-cell col-prop"
+      className="outline-cell col-prop cell-inset"
       data-prop={property.id}
       title={shown || undefined}
       style={style}

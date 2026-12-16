@@ -16,6 +16,16 @@
   -webkit-mask-image: linear-gradient(to bottom, transparent, var(--text) var(--space-4), var(--text) calc(100% - var(--space-4)), transparent);
   mask-image: linear-gradient(to bottom, transparent, var(--text) var(--space-4), var(--text) calc(100% - var(--space-4)), transparent);
 }
+/* ST-14: the Settings panel's group name sticks at its top while the panel is scrolled, so the top edge does not
+   fade there (it would fade the name); the bottom fade stays. A panel with no group name (Shortcuts) keeps both. */
+.settings-page .tabs-set > .tabs-panel[data-scroll-top]:not([data-scroll-bottom]):has(.settings-section > h2) {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.settings-page .tabs-set > .tabs-panel[data-scroll-top][data-scroll-bottom]:has(.settings-section > h2):not(:has(.popover, .modal-backdrop)) {
+  -webkit-mask-image: linear-gradient(to bottom, var(--text) calc(100% - var(--space-4)), transparent);
+  mask-image: linear-gradient(to bottom, var(--text) calc(100% - var(--space-4)), transparent);
+}
 
 /* Horizontal (MY09b): a sideways strip (the Settings tab row below about 900 px) fades the side
    that is cut. useScrollFade(ref, "x") sets data-scroll-left / data-scroll-right. */
@@ -51,6 +61,7 @@
   .feature-panel,
   .versions,
   .research-aside,
+  .research-body,
   .prose-issues,
   .prose-check-panel .language-views,
   .entry-list,
@@ -74,6 +85,7 @@
   .feature-panel,
   .versions,
   .research-aside,
+  .research-body,
   .prose-issues,
   .prose-check-panel .language-views,
   .entry-list,

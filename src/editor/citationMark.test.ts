@@ -111,4 +111,30 @@ describe("drawCitationMark", () => {
     drawCitationMark(numbered, undefined, 4);
     expect(numbered.writes).toBe(numberWrites);
   });
+  it("draws one space before the parts when asked, and the aria-label stays without it", () => {
+    const el = mark();
+    drawCitationMark(el, [{ text: "(Okafor, 2019)" }], undefined, true);
+    expect(el.textContent).toBe(" (Okafor, 2019)");
+    expect(el.getAttribute("aria-label")).toBe("Edit citation: (Okafor, 2019)");
+  });
+
+  it("draws no space when not asked", () => {
+    const el = mark();
+    drawCitationMark(el, [{ text: "(Okafor, 2019)" }], undefined, false);
+    expect(el.textContent).toBe("(Okafor, 2019)");
+    drawCitationMark(el, [{ text: "(Okafor, 2019)" }], undefined);
+    expect(el.textContent).toBe("(Okafor, 2019)");
+  });
+
+  it("rewrites only when the space is added or taken away, not when it is unchanged", () => {
+    const el = mark();
+    const parts = [{ text: "(Okafor, 2019)" }];
+    drawCitationMark(el, parts, undefined, true);
+    const writes = el.writes;
+    drawCitationMark(el, [{ text: "(Okafor, 2019)" }], undefined, true);
+    expect(el.writes).toBe(writes);
+    drawCitationMark(el, parts, undefined, false);
+    expect(el.writes).toBe(writes + 1);
+    expect(el.textContent).toBe("(Okafor, 2019)");
+  });
 });

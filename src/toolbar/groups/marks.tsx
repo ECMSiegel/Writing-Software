@@ -5,7 +5,7 @@ import { defineToolbarGroup } from "../core";
 defineToolbarGroup({
   id: "marks",
   order: 60,
-  overflowRank: 9,
+  overflowRank: 14,
   render: (t) => {
     const { editor, ctx: actionCtx, icon } = t;
     const marks = [

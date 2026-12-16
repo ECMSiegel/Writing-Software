@@ -149,16 +149,16 @@ test("with no projects the list area offers one sentence and text controls, no i
   const chooser = page.waitForEvent("filechooser");
   await area.locator(".library-empty-actions button", { hasText: "Import writing" }).click();
   const picker = await chooser;
-  expect(await picker.element().evaluate((el) => el.id)).toBe("import-writing-text");
+  expect(await picker.element().evaluate((el) => (el as Element).id)).toBe("import-writing-text");
   await picker.setFiles({ name: "Empty.md", mimeType: "text/markdown", buffer: Buffer.from("# Hello\n\nBody.") });
   await expect(page.getByRole("dialog", { name: "Import writing" })).toBeVisible();
 });
 
-test("an empty search keeps 'No matching projects.' and not the empty-state block", async ({ page }) => {
+test("an empty search shows one message and not the empty-state block", async ({ page }) => {
   await seed(page);
   await page.getByRole("button", { name: "Search projects", exact: true }).click();
   await page.getByRole("searchbox", { name: "Filter projects by title" }).fill("zzz");
-  await expect(page.getByText("No matching projects.")).toBeVisible();
+  await expect(page.getByText("No matches in project names or text.")).toBeVisible();
   await expect(page.locator(".library-empty-actions")).toHaveCount(0);
 });
 

@@ -1,5 +1,5 @@
 import { Node, mergeAttributes } from "@tiptap/core";
-import { NodeSelection } from "@tiptap/pm/state";
+import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { reportsUnzoomedRects, totalZoom } from "../components/floating";
 import "./image-handles.css";
 
@@ -158,7 +158,16 @@ export const Image = Node.create({
       box.focus();
       return true;
     };
-    return { "Shift-ArrowLeft": step(-1), "Shift-ArrowRight": step(1), Enter: openCaption };
+    // Escape on a selected picture puts the caret right after it. Not a picture: left to the editor/Find bar.
+    const exitPicture = () => {
+      const { selection, doc } = this.editor.state;
+      if (!(selection instanceof NodeSelection) || selection.node.type.name !== this.name) return false;
+      return this.editor.commands.command(({ tr }) => {
+        tr.setSelection(TextSelection.near(doc.resolve(selection.to)));
+        return true;
+      });
+    };
+    return { "Shift-ArrowLeft": step(-1), "Shift-ArrowRight": step(1), Enter: openCaption, Escape: exitPicture };
   },
   addCommands() {
     return {

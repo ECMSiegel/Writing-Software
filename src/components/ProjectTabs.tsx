@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { X } from "lucide-react";
 import { keyboardMove } from "./dragReorder";
+import { OverflowTip } from "./OverflowTip";
 import { useDragReorder } from "./useDragReorder";
 import "./drag-reorder.css";
 export type ProjectTab = { id: string; title: string };
@@ -50,21 +51,23 @@ export function ProjectTabs({
               row.onPointerDown(e);
             }}
           >
-            <button
-              aria-current={tab.id === activeId ? "page" : undefined}
-              onClick={() => onSelect(tab.id)}
-              onKeyDown={(e) => {
-                const dir = keyboardMove(e, "x");
-                const to = i + dir;
-                if (!dir || to < 0 || to >= tabs.length) return;
-                e.preventDefault();
-                refocus.current = tab.id;
-                onReorder(i, to);
-                setAnnouncement(`${tab.title} moved to position ${to + 1} of ${tabs.length}`);
-              }}
-            >
-              {tab.title}
-            </button>
+            <OverflowTip label={tab.title}>
+              <button
+                aria-current={tab.id === activeId ? "page" : undefined}
+                onClick={() => onSelect(tab.id)}
+                onKeyDown={(e) => {
+                  const dir = keyboardMove(e, "x");
+                  const to = i + dir;
+                  if (!dir || to < 0 || to >= tabs.length) return;
+                  e.preventDefault();
+                  refocus.current = tab.id;
+                  onReorder(i, to);
+                  setAnnouncement(`${tab.title} moved to position ${to + 1} of ${tabs.length}`);
+                }}
+              >
+                {tab.title}
+              </button>
+            </OverflowTip>
             <button
               aria-label={"Close " + tab.title}
               onClick={() => onClose(tab.id)}

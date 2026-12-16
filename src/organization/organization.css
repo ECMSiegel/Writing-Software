@@ -1,11 +1,15 @@
+/* The Comments page is one column as wide as Read's text column (710 px), centred (HS-7). */
 .feature-panel {
-  padding: var(--space-6) var(--space-5);
+  padding: var(--space-6) max(var(--space-5), calc((100% - 710px) / 2));
   overflow: auto;
   flex: 1;
 }
-/* The panel is a .stack.gap-5, its header a .cluster.gap-4, each item a .stack.gap-2 with its
-   buttons in a .cluster.gap-3 (CommentsPanel.tsx). Items pad only below their divider: the
-   panel's gap is the space above the next one, so the divider sits centred. */
+/* The panel is a .stack.gap-5, its header a .row (title, then Add task in .row-trail), each item a
+   .stack.gap-2 with its buttons in a .cluster.gap-3 (CommentsPanel.tsx). Items pad only below their
+   divider: the panel's gap is the space above the next one, so the divider sits centred. */
+.feature-panel header {
+  --edge: 0px;
+}
 .feature-panel header,
 .feature-controls {
   flex-wrap: wrap;
@@ -24,6 +28,10 @@
 }
 .feature-item small {
   display: block;
+  color: var(--muted);
+}
+.feature-item blockquote {
+  margin: 0;
   color: var(--muted);
 }
 .feature-item button {
@@ -147,6 +155,21 @@
   flex-wrap: wrap;
   margin-bottom: var(--space-5);
 }
+.reader-options .eyebrow {
+  margin-bottom: 0;
+}
+/* Page view: the row starts at the sheet's left edge and may run past the page column, up to the desk's 16 px
+   right side, so it is one line where the window has room and wraps where it has not (RD-5). The pane is the
+   workspace's width (100cqi); the reading column (100%) sits in its middle. */
+.manuscript-read.is-page-view .reader-options {
+  width: max-content;
+  max-width: calc((100cqi + 100%) / 2 - var(--space-4));
+}
+/* A row past the column would add the pane's right padding to its scroll width; the sheets always fit the pane
+   (PagedSheet scales them down), so Page view never scrolls sideways. */
+.manuscript-read.is-page-view {
+  overflow-x: hidden;
+}
 .reader-options label {
   font-size: 12px;
   color: var(--muted);
@@ -192,4 +215,17 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+/* SB-2: a match or footnote result's name is in the text colour, one line with its own end cut; its snippet stays
+   muted, with the typed words semibold in the text colour and no fill. The "Replace in project" row has no
+   aria-label and stays muted. */
+.find-hit[aria-label] .row-label:not(.find-hit-snippet) {
+  color: var(--text);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.find-hit-snippet .search-hit {
+  font-weight: 600;
+  color: var(--text);
 }

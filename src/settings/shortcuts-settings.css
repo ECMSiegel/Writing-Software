@@ -3,12 +3,16 @@
   list-style: none;
   margin: 0;
   padding: 0;
-}
-.shortcuts-settings li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto auto;
+  column-gap: var(--space-3);
+}
+/* Every row shares the list's four tracks, so the key column ends at one x. */
+.shortcuts-settings li {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
   align-items: center;
-  gap: var(--space-3);
   min-height: var(--control-height);
 }
 .shortcut-chord {
@@ -21,6 +25,7 @@
   min-width: 72px;
 }
 .shortcut-fixed {
+  grid-column: 3 / -1;
   font-size: var(--type-small);
   color: var(--muted);
   white-space: nowrap;
@@ -30,10 +35,6 @@
   font-size: var(--type-small);
   color: var(--muted);
 }
-.shortcut-filter input {
-  display: block;
-  width: 100%;
-}
 .shortcut-file {
   display: none;
 }
@@ -42,7 +43,7 @@
   color: var(--danger);
   font-size: var(--type-small);
 }
-.shortcuts-settings [role="status"] {
+.shortcuts-settings [role="status"]:not(.visually-hidden) {
   min-height: 1.4em;
   margin: var(--space-2) 0;
   color: var(--muted);
@@ -50,4 +51,9 @@
 }
 .shortcuts-settings .shortcut-error {
   color: var(--danger);
+}
+/* The row that is listening reads in the selected cue: weight and colour, never a fill. */
+.shortcuts-settings li[data-recording] .shortcut-chord {
+  font-weight: 600;
+  color: var(--accent);
 }

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { showTuckedSidebar } from "./helpers/settings";
 
 const shotsOn = !!process.env.MY_SHOTS;
 const shots = "node_modules/.cache/personal-word-beta/t471-shots";
@@ -103,4 +104,30 @@ test("slide back through automatic saves, see the earlier text, restore it with 
   await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
   await page.locator(".versions").getByRole("button", { name: "Snapshots", exact: true }).click();
   await expect(page.locator(".versions").getByText(/Before restoring/)).toBeVisible();
+});
+
+test("a footnote mark in the recovery preview shows its number, not a question mark", async ({ page }) => {
+  await createProject(page, "Preview footnote");
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await editor.fill("Evidence here.");
+  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
+  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await page.getByLabel("Footnote text", { exact: true }).fill("A text-only note");
+  await expect(editor.locator("[data-footnote-id]")).toHaveCount(1);
+  // Two more automatic saves after the note, so the preview holds a state with the footnote either way.
+  for (const more of [" One more.", " And another."]) {
+    await editor.click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(more);
+    await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
+  }
+  await showTuckedSidebar(page);
+  await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
+  await page.locator(".versions").getByRole("button", { name: "Recovery history" }).click();
+  const preview = page.getByLabel("Read-only saved state");
+  await expect(preview).toContainText("Evidence here.");
+  const mark = preview.locator("sup[data-footnote-id]");
+  await expect(mark).toHaveCount(1);
+  await expect(mark).toHaveText("1");
 });

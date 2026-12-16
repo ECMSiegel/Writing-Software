@@ -131,6 +131,7 @@ test("the Projects import control is reachable by keyboard", async ({ page }) =>
 });
 
 test("a source's PDF slot outlines for a PDF, rejects a .txt, and a drop attaches the PDF", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 }); // WS-17: wide enough that the Research panel does not tuck the sidebar
   await page.goto("/");
   await create(page, "Drop PDF fixture");
   const source = await sourceCard(page, "Slot source");

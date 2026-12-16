@@ -1,7 +1,22 @@
 import { expect, type Page } from "@playwright/test";
 
+/**
+ * WS-17: when the workspace fit has tucked the sidebar (WS-1), shows it as an overlay so a control inside it
+ * can be clicked. "Tucked" is read from the class, not from visibility: an overlay sliding out still reads as
+ * visible. Does nothing where there is no sidebar (the Projects page) or where it is docked or already shown.
+ * The overlay hides again when the mouse leaves it with focus outside it: call this before each sidebar step.
+ */
+export async function showTuckedSidebar(page: Page) {
+  // Let a resize or a just-opened project reach the fit (ResizeObserver, then React) before the check.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  if ((await page.locator(".sidebar-shell.is-overlay:not(.is-revealed)").count()) === 0) return;
+  await page.getByRole("button", { name: "Show sidebar" }).click();
+  await expect(page.locator(".sidebar-shell.is-revealed .sidebar")).toBeVisible();
+}
+
 /** Settings is one dialog, over the Projects page and over a project. Opens it from the visible Settings button. */
 export async function openSettings(page: Page, tab?: string) {
+  await showTuckedSidebar(page);
   await page.getByRole("button", { name: "Settings", exact: true }).first().click();
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await expect(dialog).toBeVisible();

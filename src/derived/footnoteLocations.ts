@@ -1,7 +1,8 @@
 import type { JSONContent } from "@tiptap/react";
 import type { Project } from "../model";
 
-export type FootnoteLocation = { entryId: string; title: string };
+/** `nth` is the marker's 1-based place among its entry's distinct marker ids (document order); `count` is how many there are. */
+export type FootnoteLocation = { entryId: string; title: string; nth: number; count: number };
 
 const cache = new WeakMap<Project, ReadonlyMap<string, FootnoteLocation>>();
 
@@ -12,14 +13,16 @@ function collect(node: JSONContent, found: string[]) {
   return found;
 }
 
-/** Where each footnote's marker sits: the first entry (in project order) that holds it. */
+/** Where each footnote's marker sits: the first entry (in project order) that holds it, and its place there. */
 export function footnoteLocations(project: Project): ReadonlyMap<string, FootnoteLocation> {
   const known = cache.get(project);
   if (known) return known;
   const map = new Map<string, FootnoteLocation>();
   for (const entry of project.entries) {
-    for (const id of collect(entry.content, []))
-      if (!map.has(id)) map.set(id, { entryId: entry.id, title: entry.title });
+    const ids = [...new Set(collect(entry.content, []))];
+    ids.forEach((id, index) => {
+      if (!map.has(id)) map.set(id, { entryId: entry.id, title: entry.title, nth: index + 1, count: ids.length });
+    });
   }
   cache.set(project, map);
   return map;

@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { showTuckedSidebar } from "./helpers/settings";
 
 // AP-15: in an APA project the Research panel speaks APA (In-text / Narrative / Reference previews, "References",
 // no Citation rules box, an APA help line, no Note form); in a Chicago project everything is as before.
 
 async function useApa(page: Page) {
+  await showTuckedSidebar(page);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("tab", { name: "Writing", exact: true }).click();
   const row = page.locator('[data-setting="research.citationStyle"]');
@@ -45,7 +47,7 @@ test("APA: the previews, the list name, the rules box and the help line", async 
 
   // a cited source: no Note form, a Narrative box that writes the record
   await panel.getByRole("button", { name: "Cite here" }).click();
-  const used = panel.getByLabel("Footnotes from this source");
+  const used = panel.getByLabel("Citations of this source");
   await expect(used.getByLabel("Page", { exact: true })).toBeVisible();
   await expect(used.getByText("Note form")).toHaveCount(0);
   const narrative = used.getByRole("checkbox", { name: "Narrative (Author (year))" });
@@ -91,6 +93,7 @@ test("Chicago: the panel is as before", async ({ page }) => {
 for (const palette of ["Plain", "Color"] as const) {
   test(`SHOTS: the APA panel, ${palette} palette`, async ({ page }, testInfo) => {
     const panel = await openPanel(page, `APA panel shots ${palette}`, true);
+    await showTuckedSidebar(page);
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("tab", { name: "Appearance", exact: true }).click();
     await page.getByRole("group", { name: "Palette" }).getByRole("button", { name: palette, exact: true }).click();

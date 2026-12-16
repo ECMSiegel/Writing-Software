@@ -6,7 +6,7 @@ import { highlightsFor } from "./pdf/highlights";
 import type { ResearchData, ResearchNote, Source } from "./types";
 
 /** The last fallback: the browser's own PDF frame, used when the PDF reader cannot start or cannot open the file. */
-function PdfFrame({ bytes, name }: { bytes: Uint8Array; name: string }) {
+function PdfFrame({ bytes, name, reason }: { bytes: Uint8Array; name: string; reason: "reader" | "file" }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     const copy = new ArrayBuffer(bytes.byteLength);
@@ -17,7 +17,11 @@ function PdfFrame({ bytes, name }: { bytes: Uint8Array; name: string }) {
   }, [bytes]);
   return (
     <div className="pdf-viewer" data-pdf-worker-mode="none">
-      <p className="pdf-pane-loading">Text tools need the PDF reader, which did not start here.</p>
+      <p className="pdf-pane-loading">
+        {reason === "reader"
+          ? "Text tools need the PDF reader, which did not start here."
+          : "This PDF could not be read, so its text tools are off. The file may be damaged."}
+      </p>
       {url ? <iframe className="pdf-pane-frame" title={`PDF: ${name}`} src={url} /> : null}
     </div>
   );
@@ -38,7 +42,7 @@ export function PdfPane({
 }) {
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
   const [missing, setMissing] = useState(false);
-  const [unavailable, setUnavailable] = useState(false);
+  const [unavailable, setUnavailable] = useState<"reader" | "file" | null>(null);
   const [capture, setCapture] = useState<{ text: string; locator: string } | null>(null);
   // The same array while the stored highlights are the same ones, so the viewer's page boxes are not redrawn for nothing.
   const highlights = useMemo(() => highlightsFor(research, source.pdf?.assetId ?? ""), [research?.highlights, source.pdf?.assetId]);
@@ -47,7 +51,7 @@ export function PdfPane({
     let disposed = false;
     setBytes(null);
     setMissing(false);
-    setUnavailable(false);
+    setUnavailable(null);
     if (!source.pdf) {
       setMissing(true);
       return;
@@ -64,7 +68,7 @@ export function PdfPane({
 
   if (missing || !source.pdf) return <p role="alert">This PDF is not stored in this project.</p>;
   if (!bytes) return <p className="pdf-pane-loading">Loading PDF…</p>;
-  if (unavailable) return <PdfFrame bytes={bytes} name={source.pdf.name} />;
+  if (unavailable) return <PdfFrame bytes={bytes} name={source.pdf.name} reason={unavailable} />;
   return (
     <>
     <PdfViewer
@@ -75,7 +79,7 @@ export function PdfPane({
       bytes={bytes}
       highlights={highlights}
       onHighlightsChange={(next) => onResearchChange?.((r) => ({ ...r, highlights: next(r.highlights ?? []) }))}
-      onUnavailable={() => setUnavailable(true)}
+      onUnavailable={setUnavailable}
       onCapture={setCapture}
     />
     {capture ? (

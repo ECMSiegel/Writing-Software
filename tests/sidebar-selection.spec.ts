@@ -573,6 +573,7 @@ test("W7 Plain: a clicked Bibliography row goes dim once the pointer leaves, and
 });
 
 test("W7 resize handles stay unpainted on hover and retain keyboard focus cues", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 }); // WS-17: wide enough that the Research panel does not tuck the sidebar
   await createProject(page, "Resize edge appearance");
   const sidebarHandle = page.locator(".sidebar-resize");
   await expect(sidebarHandle).toHaveCount(1);

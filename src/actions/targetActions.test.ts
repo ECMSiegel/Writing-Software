@@ -48,3 +48,10 @@ describe("duplicate actions", () => {
     expect(current.entries).toHaveLength(2);
   });
 });
+
+describe("copy link labels", () => {
+  it("both link actions read Copy link in menus", () => {
+    expect(getAction("project.copyLink")?.menuLabel).toBe("Copy link");
+    expect(getAction("section.copyLink")?.menuLabel).toBe("Copy link");
+  });
+});

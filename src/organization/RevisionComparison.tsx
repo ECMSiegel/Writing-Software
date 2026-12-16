@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { JSONContent } from "@tiptap/react";
 import type { Entry, Project } from "../model";
 import { Dropdown } from "../components/Dropdown";
+import { fragmentLabel } from "./fragmentLabel";
 import { boundedGraphemeExcerpt, compareEntries, createRestorePatch, type AlignedBlock, type DiffSpan, type RestorePatch } from "./revisionDiff";
 
 const MAX_SELECTED_PASSAGE = 4000;
@@ -58,7 +59,7 @@ export function RevisionComparison({
           label="Compare section"
           value={selected}
           onChange={(id) => { setSelected(id); setChangeCursor(0); setPassageLocation({ snapshotBlock: 0, currentBlock: 0, snapshotOffset: 0, currentOffset: 0 }); setPassageTexts({ snapshot: "", current: "" }); setPassageDiff(null); setSelectingPassage(false); }}
-          options={before.entries.map((e) => ({ value: e.id, label: e.title }))}
+          options={before.entries.map((e) => ({ value: e.id, label: current.entries.some((c) => c.id === e.id) ? fragmentLabel(e) : `${fragmentLabel(e)} -- removed` }))}
         />
       </label>
       {old && (
@@ -104,10 +105,10 @@ export function RevisionComparison({
             <>
               <div className="cluster gap-3 revision-change-controls" aria-label="Comparison navigation">
                 <button type="button" onClick={() => moveChange(-1)} disabled={!changes.length}>Previous change</button>
-                <span aria-live="polite">{changes.length ? `Change ${Math.min(changeCursor + 1, changes.length)} of ${changes.length}` : "No changes"}</span>
+                {changes.length > 0 && <span aria-live="polite">{`Change ${Math.min(changeCursor + 1, changes.length)} of ${changes.length}`}</span>}
                 <button type="button" onClick={() => moveChange(1)} disabled={!changes.length}>Next change</button>
               </div>
-              <p className="revision-summary" role="status">{diff?.summary ?? "This section was removed."}</p>
+              {diff && <p className="revision-summary" role="status">{diff.summary}</p>}
               <div className="revision-columns">
                 <section aria-label="Snapshot version">
                   <h3>Snapshot</h3>
@@ -120,6 +121,9 @@ export function RevisionComparison({
                       )}
                     </div>
                   ))}
+                  {!live && old.content.content?.map((block, index) => (
+                    <div className="revision-block" key={index}><p>{plainText(block)}</p></div>
+                  ))}
                   {old.content.content?.length === 0 && <p>This snapshot section is empty.</p>}
                 </section>
                 <section aria-label="Current version">
@@ -130,13 +134,12 @@ export function RevisionComparison({
                       {block.structuralChanges.map((change) => <p className="revision-structure" key={change}>{change}</p>)}
                     </div>
                   ))}
-                  {!live && <p>This section has been removed.</p>}
+                  {!live && <p>This section was removed.</p>}
                 </section>
               </div>
             </>
           )}
           <button type="button" onClick={() => onRestore(old)}>Restore this section</button>
-          <p className="panel-help">Added text is underlined and labeled; deleted text is struck through and labeled. Restoring a paragraph restores the complete rich-text paragraph. A safety snapshot is kept first.</p>
         </>
       )}
     </div>

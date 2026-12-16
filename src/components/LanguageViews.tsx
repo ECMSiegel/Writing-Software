@@ -108,16 +108,6 @@ export function LanguageViews({ editor }: { editor: Editor }) {
   if (!result) return <section className="language-views stack" aria-label="Language views" ref={scrollFadeRef}><span className="toolbar-field-title">Counting…</span></section>;
   return <section className="language-views stack gap-3" role="region" aria-label="Language views" ref={scrollFadeRef}>
     <div className="stack gap-1">
-      <div className="toolbar-field-title">Common words</div>
-      {result.words.length === 0 && <span className="toolbar-field-title">No words yet.</span>}
-      {result.words.map((entry) => <div className="row language-views-row" key={entry.word}><span>{entry.word}</span><span className="language-views-count">{entry.count}</span></div>)}
-    </div>
-    <div className="stack gap-1">
-      <div className="toolbar-field-title">Repeated phrases</div>
-      {result.phrases.length === 0 && <span className="toolbar-field-title">No phrase is used three times.</span>}
-      {result.phrases.map((entry) => <div className="row language-views-row" key={entry.phrase}><span>{entry.phrase}</span><span className="language-views-count">{entry.count}</span></div>)}
-    </div>
-    <div className="stack gap-1">
       <div className="toolbar-field-title">Sentence lengths</div>
       {result.sentences.length === 0 && <span className="toolbar-field-title">No sentences yet.</span>}
       <div className="sentence-strip cluster gap-1" role="group" aria-label="Sentence lengths in words" onKeyDown={moveBar}>
@@ -134,6 +124,16 @@ export function LanguageViews({ editor }: { editor: Editor }) {
           onClick={() => select(sentence.from, sentence.to)}
         ><span className="sentence-fill" style={{ height: `${Math.max(8, Math.round((sentence.words / longest) * STRIP_HEIGHT))}px` }} /></button>)}
       </div>
+    </div>
+    <div className="stack gap-1">
+      <div className="toolbar-field-title">Repeated phrases</div>
+      {result.phrases.length === 0 && <span className="toolbar-field-title">No phrase is used three times.</span>}
+      {result.phrases.map((entry) => <div className="row language-views-row" key={entry.phrase}><span>{entry.phrase}</span><span className="language-views-count">{entry.count}</span></div>)}
+    </div>
+    <div className="stack gap-1">
+      <div className="toolbar-field-title">Common words</div>
+      {result.words.length === 0 && <span className="toolbar-field-title">No words yet.</span>}
+      {result.words.map((entry) => <div className="row language-views-row" key={entry.word}><span>{entry.word}</span><span className="language-views-count">{entry.count}</span></div>)}
     </div>
   </section>;
 }

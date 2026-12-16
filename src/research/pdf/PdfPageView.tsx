@@ -13,11 +13,12 @@ export type DrawnMark = { key: string; rects: Rect[] };
 /**
  * The current hit's fill, drawn at full strength (the layer multiplies onto the page, so the words under it stay
  * black): the orange swatch in light; in dark its darker swatch mixed 45% into the white page, so the words keep at
- * least the contrast they have under a yellow highlight.
+ * least the contrast they have under a yellow highlight. Non-current hits use the blue highlight swatch so saved
+ * yellow highlights and search hits are distinct at a glance.
  */
 const CURRENT_HIT = { backgroundColor: `light-dark(${COLOURS.orange.highlight.light}, color-mix(in srgb, ${COLOURS.orange.highlight.dark} 45%, white))` };
 
-/** The marks of a search: every hit lightly, the current one strongly (`data-hit-current`). */
+/** The marks of a search: non-current hits lightly in blue, the current one strongly in orange (`data-hit-current`). */
 function HitLayer({ marks, currentKey }: { marks: readonly DrawnMark[]; currentKey: string | null }) {
   const pct = (fraction: number) => `${fraction * 100}%`;
   return (
@@ -26,7 +27,7 @@ function HitLayer({ marks, currentKey }: { marks: readonly DrawnMark[]; currentK
         <span key={m.key} className="pdf-hit" data-hit="true" data-hit-current={m.key === currentKey ? "true" : undefined}>
           {m.rects.map((r, i) => (
             <span key={i} className="pdf-hit-rect" style={{ left: pct(r[0]), top: pct(r[1]), width: pct(r[2]), height: pct(r[3]) }}>
-              <span className="pdf-hit-fill" style={m.key === currentKey ? CURRENT_HIT : highlightBackground("orange")} />
+              <span className="pdf-hit-fill" style={m.key === currentKey ? CURRENT_HIT : highlightBackground("blue")} />
             </span>
           ))}
         </span>

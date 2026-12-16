@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { showTuckedSidebar } from "./helpers/settings";
 
 // FP21: footer items, toolbar groups and Prose check rules share one checkbox row (CheckboxListRow).
 
@@ -7,6 +8,7 @@ test.use({ viewport: { width: 1280, height: 900 } });
 
 async function openWriting(page: Page) {
   await create(page, "Checkbox rows");
+  await showTuckedSidebar(page);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("tab", { name: "Writing", exact: true }).click();
 }

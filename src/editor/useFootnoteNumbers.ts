@@ -13,6 +13,14 @@ export function useFootnoteNumbers(
 ): void {
   useEffect(() => {
     if (!editor) return;
+    // One space is drawn before an in-text citation unless the text before it already ends in a space or "(". The
+    // empty parts of a joined cluster draw nothing, so they get none.
+    const spaceBefore = (el: HTMLElement, parts: CitationPart[]) => {
+      if (!parts.length) return false;
+      const pos = editor.view.posAtDOM(el, 0);
+      const before = pos > 0 ? editor.state.doc.textBetween(pos - 1, pos) : "";
+      return before !== "" && !/\s|\(/.test(before);
+    };
     const numberReferences = () => {
       const seen = new Map<string, number>();
       editor.view.dom
@@ -21,7 +29,7 @@ export function useFootnoteNumbers(
           const id = el.dataset.footnoteId ?? "";
           // APA in-text citations are drawn as the citation and take no number.
           const parts = inlineCitations?.[id];
-          if (parts) return drawCitationMark(el, parts, undefined);
+          if (parts) return drawCitationMark(el, parts, undefined, spaceBefore(el, parts));
           if (!seen.has(id)) seen.set(id, seen.size + 1);
           // Per-section numbering: this editor holds one section, so its own order restarts at 1.
           const number =

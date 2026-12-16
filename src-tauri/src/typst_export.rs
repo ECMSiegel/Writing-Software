@@ -28,6 +28,8 @@ mod tests_support;
 #[cfg(test)]
 mod tests_tables;
 #[cfg(test)]
+mod tests_jpeg;
+#[cfg(test)]
 mod tests_notes;
 #[cfg(test)]
 mod tests_pages;

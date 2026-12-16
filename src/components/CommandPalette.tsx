@@ -91,6 +91,8 @@ export function CommandPalette({ open, commands, onClose, animateIn = false }: C
 
   useEffect(() => {
     if (activeIndex < 0) return;
+    // The first row goes back to the very top, its group heading included ("nearest" would stop at the row itself).
+    if (activeIndex === 0 && list.current) { list.current.scrollTop = 0; return; }
     document.getElementById(optionId(activeIndex))?.scrollIntoView?.({ block: "nearest" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeIndex, uid]);

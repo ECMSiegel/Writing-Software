@@ -5,14 +5,16 @@ import { watchScrollFade } from "../components/scrollFade";
 import { Tabs } from "../components/Tabs";
 import { ModalFrame } from "../app/ProjectDialogs";
 import { DEFAULT_FONT, setInterfaceFont } from "../fonts/registry";
+import { formatDate } from "../dates";
 import type { Project } from "../model";
 import type { WritingTemplate } from "../templates";
 import { TemplatePicker } from "../research/TemplatePicker";
 import type { ShortcutOverrides } from "../shortcuts/store";
 import { defaultSidebarPreferences, readSidebarPreferences, writeSidebarPreferences } from "../sidebarPreferences";
 import { UpdateBlock } from "../updates/UpdateBlock";
-import { StorageSettings, ThemeSettings } from "./GeneralSettings";
+import { PALETTE_HELP, StorageSettings, ThemeSettings } from "./GeneralSettings";
 import { SettingRow, drawsRow } from "./SettingRow";
+import { focusByKey } from "../components/focusByKey";
 import { ShortcutsSettings } from "./ShortcutsSettings";
 import { appearance as appearanceSetting } from "./defs/appearance";
 import { DateField } from "../components/controls/DateField";
@@ -55,14 +57,14 @@ const SIDEBAR_PREFS_EVENT = "personal-word:sidebar-prefs-changed";
 const THIS_DOCUMENT = "This document";
 const DOCUMENT_PARTS = ["Type", "Page numbers and notes", "Contents"];
 /** Blocks that are not plain rows, so a search can still send a person to them. */
-const BLOCKS: { label: string; tab: TabId; keywords: string[]; needsProject?: true }[] = [
-  { label: "Theme", tab: "appearance", keywords: ["appearance", "light", "dark", "system", "palette", "color", "colour"] },
-  { label: "Interface font", tab: "appearance", keywords: ["font", "typeface", "add font"] },
-  { label: "Templates", tab: "writing", keywords: ["template", "new project"], needsProject: true },
-  { label: "Bottom rows", tab: "appearance", keywords: ["read", "comments", "history", "hide"], needsProject: true },
-  { label: "Keyboard shortcuts", tab: "shortcuts", keywords: ["keys", "chord", "keyboard"] },
-  { label: "Goals", tab: "goals", keywords: ["word goal", "daily", "deadline"] },
-  { label: "Storage location", tab: "storage", keywords: ["folder", "path", "where"] },
+const BLOCKS: { label: string; tab: TabId; reach: "app" | "project"; keywords: string[]; help?: string[]; needsProject?: true }[] = [
+  { label: "Theme", reach: "app", tab: "appearance", keywords: ["appearance", "light", "dark", "system", "palette", "color", "colour"], help: [PALETTE_HELP] },
+  { label: "Interface font", reach: "app", tab: "appearance", keywords: ["font", "typeface", "add font"] },
+  { label: "Templates", reach: "app", tab: "writing", keywords: ["template", "new project"], needsProject: true },
+  { label: "Bottom rows", reach: "project", tab: "appearance", keywords: ["read", "comments", "history", "hide"], needsProject: true },
+  { label: "Keyboard shortcuts", reach: "app", tab: "shortcuts", keywords: ["keys", "chord", "keyboard"] },
+  { label: "Goals", reach: "project", tab: "goals", keywords: ["word goal", "daily", "deadline"] },
+  { label: "Storage location", reach: "app", tab: "storage", keywords: ["folder", "path", "where"] },
 ];
 
 // The tab last opened lasts for the window session; openSettingsTab also moves an open page.
@@ -232,6 +234,7 @@ export default function SettingsPage({
           };
           return (
             <div className="settings-row row gap-3" key={id}>
+              <span className="settings-label" aria-hidden="true" />
               <label className="settings-check cluster gap-2">
                 <input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} />
                 {label}
@@ -250,6 +253,10 @@ export default function SettingsPage({
   ) : null;
 
   // Every goal is this project's own: the same mark and Reset as the other rows.
+  const formatLocalDay = (iso: string) => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+    return match ? formatDate(new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))) : iso;
+  };
   const goalTrail = (atDefault: boolean, reset: () => void) => (
     <span className="row-trail cluster gap-3">
       <span className="settings-reach">This project</span>
@@ -261,13 +268,15 @@ export default function SettingsPage({
       <h2>Goals</h2>
       <div className="settings-form stack gap-3">
         <div className="settings-field row gap-3"><span className="settings-label">Total word goal</span>
-          <input type="number" min="1" step="1" aria-label="Total word goal" value={project.goals?.totalWords ?? ""}
+          <input type="number" min="1" step="1" aria-label="Total word goal" placeholder="Not set" value={project.goals?.totalWords ?? ""}
             onChange={(event) => onPatchGoal("totalWords", event.target.value)} />
+          <span className="settings-unit row">words</span>
           {goalTrail(project.goals?.totalWords === undefined, () => onPatchGoal("totalWords", ""))}
         </div>
         <div className="settings-field row gap-3"><span className="settings-label">Daily word goal</span>
-          <input type="number" min="1" step="1" aria-label="Daily word goal" value={project.goals?.dailyWords ?? ""}
+          <input type="number" min="1" step="1" aria-label="Daily word goal" placeholder="Not set" value={project.goals?.dailyWords ?? ""}
             onChange={(event) => onPatchGoal("dailyWords", event.target.value)} />
+          <span className="settings-unit row">words</span>
           {goalTrail(project.goals?.dailyWords === undefined, () => onPatchGoal("dailyWords", ""))}
         </div>
         <div className="settings-field row gap-3">
@@ -302,7 +311,7 @@ export default function SettingsPage({
           {goalTrail(!project.goals?.deadline, () => onPatchGoal("deadline", ""))}
         </div>
       </div>
-      <p className="settings-help">Current baseline: {baselineWords.toLocaleString()} words on {goalDay}.</p>
+      <p className="settings-help">Current baseline: {baselineWords.toLocaleString()} words on {formatLocalDay(goalDay)}.</p>
     </section>
   ) : null;
 
@@ -315,9 +324,12 @@ export default function SettingsPage({
             <UpdateBlock />
             <section className="settings-section stack gap-4">
               <h2>Reset</h2>
-              <div className="settings-actions cluster gap-2">
-                <button type="button" className="settings-button" onClick={resetAll}>{RESET_LABELS.all}</button>
-                <button type="button" className="settings-button" onClick={() => setAskReset(true)}>{RESET_LABELS.everything}</button>
+              <div className="settings-field row gap-3">
+                <span className="settings-label" aria-hidden="true" />
+                <div className="settings-actions cluster gap-2">
+                  <button type="button" className="settings-button" onClick={resetAll}>{RESET_LABELS.all}</button>
+                  <button type="button" className="settings-button" onClick={() => setAskReset(true)}>{RESET_LABELS.everything}</button>
+                </div>
               </div>
               {resetNote && (
                 <p className="settings-status cluster gap-2" role="status">
@@ -380,15 +392,35 @@ export default function SettingsPage({
     const visible = (id: TabId) => tabs.some((t) => t.id === id);
     const label = (id: TabId) => TABS.find((t) => t.id === id)!.label;
     const settings = allSettings().filter(
-      (def) => visible(def.tab) && (def.reach === "app" || !!project) && !NOT_ROWS.has(def.id) && drawsRow(def) && has([def.label, def.group, ...(def.keywords ?? [])]),
+      (def) => visible(def.tab) && (def.reach === "app" || !!project) && !NOT_ROWS.has(def.id) && drawsRow(def) && has([def.label, def.group, ...(def.keywords ?? []), ...(def.help ? [def.help] : [])]),
     );
-    const blocks = BLOCKS.filter((b) => visible(b.tab) && (!b.needsProject || !!project) && has([b.label, ...b.keywords]));
+    const blocks = BLOCKS.filter((b) => visible(b.tab) && (!b.needsProject || !!project) && has([b.label, ...b.keywords, ...(b.help ?? [])]));
     return tabs
       .map((t) => ({ tab: t, settings: settings.filter((d) => d.tab === t.id), blocks: blocks.filter((b) => b.tab === t.id), name: label(t.id) }))
       .filter((entry) => entry.settings.length || entry.blocks.length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [needle, project]);
 
+  // The row (or block's tab) last used in the results: clearing the search returns to it.
+  const lastUsed = useRef<{ tab: TabId; id?: string } | null>(null);
+  const landRow = useRef<{ id: string; focus: boolean } | null>(null);
+  const noteUse = (target: EventTarget) => {
+    const el = target instanceof Element ? target : null;
+    const row = el?.closest<HTMLElement>("[data-setting]");
+    const block = el?.closest<HTMLElement>("[data-block-tab]");
+    if (row) {
+      const def = allSettings().find((d) => d.id === row.dataset.setting);
+      if (def) lastUsed.current = { tab: def.tab, id: def.id };
+    } else if (block) lastUsed.current = { tab: block.dataset.blockTab as TabId };
+  };
+  /** Leaves the search: the tab of the row last used opens and the row is scrolled into view (and focused, by Escape). */
+  const leaveSearch = (focus: boolean) => {
+    setQuery("");
+    const used = lastUsed.current;
+    if (!used) return;
+    openSettingsTab(used.tab);
+    landRow.current = used.id ? { id: used.id, focus } : null;
+  };
   const search = (
     <input
       type="search"
@@ -396,7 +428,17 @@ export default function SettingsPage({
       aria-label="Search settings"
       placeholder="Search settings"
       value={query}
-      onChange={(e) => setQuery(e.target.value)}
+      onChange={(e) => {
+        setQuery(e.target.value);
+        if (e.target.value.trim() === "") leaveSearch(false);
+      }}
+      onKeyDown={(e) => {
+        // Escape with words typed clears the field (Settings stays open); with the field empty it closes Settings as before.
+        if (e.key !== "Escape" || query === "") return;
+        e.preventDefault();
+        e.stopPropagation();
+        leaveSearch(true);
+      }}
     />
   );
   // The panel that scrolls (the chosen tab's, or the search results) fades at a cut edge.
@@ -410,6 +452,16 @@ export default function SettingsPage({
     if (!heading) return;
     landOn = null;
     heading.scrollIntoView({ block: "start" });
+  }, [asked, needle, tab, project]);
+  // Clearing the search lands on the row last used.
+  useEffect(() => {
+    const want = landRow.current;
+    if (!want || needle) return;
+    const row = panel.current?.querySelector<HTMLElement>(`[data-setting="${CSS.escape(want.id)}"]`);
+    if (!row) return;
+    landRow.current = null;
+    row.scrollIntoView({ block: "nearest" });
+    if (want.focus) focusByKey(row.querySelector<HTMLElement>("button, input, [tabindex]"));
   }, [asked, needle, tab, project]);
   useEffect(() => {
     const el = needle ? results.current : panel.current;
@@ -436,22 +488,24 @@ export default function SettingsPage({
         panelRef={panel}
         panelClassName="row gap-0 flush-start flush-end"
         extra={needle ? (
-          <div className="tabs-panel settings-panel stack row gap-0 flush-start flush-end" role="region" aria-label="Search results" ref={results}>
+          <div className="tabs-panel settings-panel stack row gap-0 flush-start flush-end" role="region" aria-label="Search results" ref={results} onFocusCapture={(e) => noteUse(e.target)} onPointerDownCapture={(e) => noteUse(e.target)}>
             {found && found.length === 0 && <p className="settings-help">No settings match.</p>}
             {found?.map((entry) => (
               <section className="settings-section stack gap-4" key={entry.tab.id}>
                 <h2>{entry.name}</h2>
                 <div className="settings-form stack gap-3">
-                  {entry.settings.map((def) => <SettingRow key={def.id} def={def} />)}
+                  {entry.settings.map((def) => <SettingRow key={def.id} def={def} showScope />)}
                   {entry.blocks.map((b) => (
-                    <button
-                      key={b.label}
-                      type="button"
-                      className="settings-text-action"
-                      onClick={() => { setQuery(""); openSettingsTab(b.tab); }}
-                    >
-                      {b.label}
-                    </button>
+                    <div className="row gap-3" key={b.label} data-block-tab={b.tab}>
+                      <button
+                        type="button"
+                        className="settings-text-action"
+                        onClick={() => { setQuery(""); openSettingsTab(b.tab); }}
+                      >
+                        {b.label}
+                      </button>
+                      <span className="settings-reach">{b.reach === "app" ? "All projects" : "This project"}</span>
+                    </div>
                   ))}
                 </div>
               </section>

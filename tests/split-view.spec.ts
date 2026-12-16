@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
+import { showTuckedSidebar } from "./helpers/settings";
 
 async function createProject(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
@@ -14,6 +15,7 @@ async function createProject(page: Page, title: string) {
 }
 
 async function addSection(page: Page, title: string) {
+  await showTuckedSidebar(page);
   await page.getByRole("button", { name: "New section", exact: true }).click();
   await page.getByLabel("Title", { exact: true }).fill(title);
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -29,6 +31,72 @@ test.beforeEach(async ({ page }) => {
     localStorage.setItem("personal-word.restoreTabs", "true"),
   );
 });
+
+async function prepareDividerTabOrder(page: Page, paneCount: 2 | 3) {
+  // A third pane needs 420 px per pane (tests/my-third-pane.spec.ts): at this file's 1440 with the sidebar pinned it is refused.
+  if (paneCount === 3) await page.setViewportSize({ width: 1800, height: 900 });
+  await page.goto("/");
+  await createProject(page, `${paneCount} pane tab order`);
+  await addSection(page, "Two");
+  if (paneCount === 3) await addSection(page, "Three");
+  await row(page, "Opening").click();
+  await row(page, "Two").click({ modifiers: ["ControlOrMeta"] });
+  if (paneCount === 3) await row(page, "Three").click({ modifiers: ["ControlOrMeta"] });
+  await expect(page.locator(".split-pane")).toHaveCount(paneCount);
+  await page.getByRole("textbox", { name: "Writing editor", exact: true }).click();
+  await page.keyboard.press("ControlOrMeta+Alt+t");
+  const bar = page.locator(".format-bar");
+  await expect(bar.locator(":focus")).toHaveCount(1);
+  for (let i = 0; i < 60 && (await bar.locator(":focus").count()); i++) await page.keyboard.press("Tab");
+  await expect(bar.locator(":focus")).toHaveCount(0);
+}
+
+test("split view: Tab from the formatting bar reaches the divider before the left pane", async ({ page }) => {
+  await prepareDividerTabOrder(page, 2);
+  await expect(page.getByRole("separator", { name: "Resize split view" })).toBeFocused();
+  await expect(page.locator('.split-pane[data-side="left"] :focus')).toHaveCount(0);
+});
+
+test("split view: Tab reaches both dividers before the left pane", async ({ page }) => {
+  await prepareDividerTabOrder(page, 3);
+  const leftDivider = page.getByRole("separator", { name: "Resize split view, left divider" });
+  const middleDivider = page.getByRole("separator", { name: "Resize split view, middle divider" });
+  await expect(leftDivider).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(middleDivider).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.locator('.split-pane[data-side="left"] :focus')).toHaveCount(1);
+});
+
+// KB-13 SHOTS: two panes (every size) and three panes (2560 only: below about 1,800 px a third pane is refused by the
+// 420 px rule), at rest and with a divider keyboard-focused, light and dark. Question: is the focused divider ringed,
+// and does anything move when it takes focus? (Asserted too: the pane and divider boxes are the same at rest and focused.)
+for (const paneCount of [2, 3] as const) {
+  test(`KB-13 pictures: ${paneCount} panes at rest and with a divider focused, nothing moves`, async ({ page }, testInfo) => {
+    test.setTimeout(240_000);
+    await prepareDividerTabOrder(page, paneCount);
+    const boxes = () => page.locator(".split-pane, .split-divider").evaluateAll((els) =>
+      els.map((el) => { const r = el.getBoundingClientRect(); return [el.className, Math.round(r.left * 10) / 10, Math.round(r.width * 10) / 10].join(" "); }));
+    const sizes = paneCount === 3 ? [[2560, 1415]] : [[2560, 1415], [1240, 840], [862, 682], [850, 600]];
+    for (const [width, height] of sizes) {
+      for (const scheme of ["light", "dark"] as const) {
+        await page.setViewportSize({ width, height });
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.getByRole("textbox", { name: "Writing editor", exact: true }).click();
+        await page.mouse.move(5, height - 5);
+        await page.waitForTimeout(200);
+        const rest = await boxes();
+        await page.screenshot({ path: testInfo.outputPath(`kb13-${paneCount}panes-rest-${scheme}-${width}x${height}.png`) });
+        await page.keyboard.press("Shift");
+        await page.locator(".split-divider").first().focus();
+        await expect(page.locator(".split-divider").first()).toBeFocused();
+        await page.waitForTimeout(200);
+        expect(await boxes(), `${width}x${height} ${scheme}: nothing moves when the divider takes focus`).toEqual(rest);
+        await page.screenshot({ path: testInfo.outputPath(`kb13-${paneCount}panes-divider-focused-${scheme}-${width}x${height}.png`) });
+      }
+    }
+  });
+}
 
 test("split view: two panes, one format bar, focus routing, per-pane undo, persistence", async ({
   page,
@@ -160,16 +228,19 @@ test("split view: the shared bar's menus open in place and act on the focused pa
 }, testInfo) => {
   // The shared bar is icons-only since E1, so at the fixture's default 1440 the
   // whole toolbar fits and there is no More button at all (bar 1170 px wide).
-  // This case is about the menus that live in the More panel, and the marks
-  // group only overflows below about 1040 px: at 980 the bar is 710 px, More
-  // carries Bold, Italic, Underline and Strikethrough, and the font control the
-  // second half of this test needs is still in the bar.
+  // This case is about the menus that live in the More panel. At 980 the bar is
+  // 710 px, More carries the older groups (the lists among them) and the font
+  // control the second half of this test needs is still in the bar. Bold,
+  // Italic, Underline and Strikethrough fold last (TB-4), so they are no
+  // longer in More here; the Bullet list row stands in for them.
   await page.setViewportSize({ width: 980, height: 900 });
   await page.goto("/");
   await createProject(page, "Split menus fixture");
   await addSection(page, "One");
   await addSection(page, "Two");
+  await showTuckedSidebar(page);
   await row(page, "One").click();
+  await showTuckedSidebar(page);
   await row(page, "Two").click({ modifiers: ["ControlOrMeta"] });
   await expect(page.locator(".split-pane")).toHaveCount(2);
   const left = page.getByRole("textbox", { name: "Writing editor", exact: true });
@@ -185,9 +256,9 @@ test("split view: the shared bar's menus open in place and act on the focused pa
   await more.click();
   const menu = page.getByRole("dialog", { name: "More formatting" });
   await expect(menu).toBeVisible();
-  // The fixture must actually put the marks group in the panel, or the rest of
+  // The fixture must actually put the lists group in the panel, or the rest of
   // this case would test the main bar instead. Fail here in seconds, not 90.
-  await expect(menu.getByRole("button", { name: /^Bold/ })).toBeVisible();
+  await expect(menu.getByRole("button", { name: /^Bullet list/ })).toBeVisible();
   const trigger = (await more.boundingBox())!;
   const panel = (await menu.boundingBox())!;
   expect(panel.y).toBeGreaterThanOrEqual(trigger.y + trigger.height - 1);
@@ -196,9 +267,9 @@ test("split view: the shared bar's menus open in place and act on the focused pa
     Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
   );
   await page.screenshot({ path: testInfo.outputPath("split-more.png") });
-  await menu.getByRole("button", { name: /^Bold/ }).click();
-  await expect(left.locator("strong")).toHaveText("Left sample");
-  await expect(right.locator("strong")).toHaveCount(0);
+  await menu.getByRole("button", { name: /^Bullet list/ }).click();
+  await expect(left.locator("ul li")).toHaveText("Left sample");
+  await expect(right.locator("ul")).toHaveCount(0);
 
   // The font dropdown opens under its button and changes only the left pane.
   await left.click();

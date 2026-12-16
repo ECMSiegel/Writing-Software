@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { showTuckedSidebar } from "./helpers/settings";
 
 async function createProject(page: Page, title: string) {
   await page.addInitScript(() =>
@@ -157,6 +158,7 @@ test("the sidebar has no card view: no toggle under any heading, and a stored ca
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.mouse.move(width - 10, 700);
+      await showTuckedSidebar(page);
       await page.locator(".sidebar").screenshot({ path: testInfo.outputPath(`FP37-sidebar-${width}-${scheme}.png`) });
     }
   }
@@ -246,4 +248,55 @@ test("one multi-delete takes one snapshot and offers one Undo", async ({ page })
   // And the delete took exactly one safety snapshot.
   await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
   await expect(page.locator(".versions").getByRole("button", { name: /Before deleting 2 sections/ })).toHaveCount(1);
+});
+
+// KB-8 (review V5, "Selection deserves a separate check"): with a search that matches every row and
+// long names that start alike, the picked look, the open look and the focus ring are on the right
+// rows and no two of the three look the same; no row has a fill.
+test("picked, open and focused rows each look different and none has a fill", async ({ page }) => {
+  await createProject(page, "Sidebar selection looks");
+  const titles = ["Harbour chapter one: the long evening of lamps", "Harbour chapter two: the long evening of nets", "Harbour chapter three: the long evening of ropes", "Harbour chapter four: the long evening of tides", "Harbour chapter five: the long evening of salt"];
+  for (const title of titles) await addSection(page, title);
+  await page.getByLabel("Search project").fill("Harbour");
+  const main = (i: number) => row(page, titles[i]).locator(".entry-main");
+  await main(0).click(); // open
+  await main(1).click({ modifiers: ["Shift", "ControlOrMeta"] }); // picked
+  await main(2).click({ modifiers: ["Shift", "ControlOrMeta"] }); // picked
+  await page.mouse.move(700, 500);
+  await page.keyboard.press("Shift");
+  await main(3).focus(); // keyboard focus
+  expect(await main(3).evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+
+  const look = (i: number) =>
+    row(page, titles[i]).evaluate((rowEl) => {
+      const el = rowEl.querySelector(".entry-main")!;
+      const s = getComputedStyle(el);
+      const r = getComputedStyle(rowEl);
+      return {
+        color: s.color,
+        weight: s.fontWeight,
+        outline: `${s.outlineStyle} ${s.outlineWidth}`,
+        fill: s.backgroundColor,
+        rowFill: r.backgroundColor,
+        picked: el.getAttribute("aria-selected"),
+        open: rowEl.hasAttribute("data-open"),
+      };
+    });
+  const [open, pickedA, pickedB, focused, plain] = await Promise.all([0, 1, 2, 3, 4].map(look));
+  // Each state is on the right rows.
+  expect([open.picked, pickedA.picked, pickedB.picked, focused.picked, plain.picked]).toEqual(["false", "true", "true", "false", "false"]);
+  expect(open.open).toBe(true);
+  expect([pickedA.open, pickedB.open, focused.open, plain.open]).toEqual([false, false, false, false]);
+  expect(focused.outline).not.toMatch(/^none/);
+  expect([open.outline, pickedA.outline, plain.outline].every((o) => /^none/.test(o))).toBe(true);
+  // No fill on any row.
+  for (const l of [open, pickedA, pickedB, focused, plain]) {
+    expect(l.fill).toBe("rgba(0, 0, 0, 0)");
+    expect(l.rowFill).toBe("rgba(0, 0, 0, 0)");
+  }
+  // The three states do not look the same.
+  const sig = (l: typeof open) => `${l.color}|${l.weight}|${l.outline}`;
+  expect(sig(pickedA)).toBe(sig(pickedB));
+  expect(new Set([sig(open), sig(pickedA), sig(focused)]).size).toBe(3);
+  expect(sig(plain)).not.toBe(sig(pickedA));
 });

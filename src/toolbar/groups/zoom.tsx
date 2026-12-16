@@ -21,7 +21,10 @@ defineToolbarGroup({
         )}
         onChange={(value) => setLayout({ zoom: Number(value) })}
         label="Editor zoom"
+        // WS-3 (W7): drawn under 0.995 of the zoom, the trigger reads the size the page is really drawn at.
+        triggerText={t.fitScale < 0.995 ? `Fit ${Math.round(layout.zoom * t.fitScale)}%` : undefined}
         width={74}
+        className="zoom-dropdown"
       />
     );
   },

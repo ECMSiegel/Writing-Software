@@ -32,9 +32,35 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("createApaFormatter", () => {
-  it("asks only after the key has been unchanged for 300 ms", async () => {
+  it("asks immediately on the first defined input", () => {
     const { request } = fakeRequest();
     const formatter = createApaFormatter(request);
+    formatter.set(undefined);
+    formatter.set(input("A"));
+    expect(request).toHaveBeenCalledExactlyOnceWith(input("A"));
+  });
+
+  it("waits 300 ms for a change while the first answer is pending", async () => {
+    const { request } = fakeRequest();
+    const formatter = createApaFormatter(request);
+    formatter.set(input("A"));
+    await vi.advanceTimersByTimeAsync(300);
+    formatter.set(input("B"));
+    await vi.advanceTimersByTimeAsync(299);
+    expect(request).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenLastCalledWith(input("B"));
+  });
+
+  it("after an answer asks only after the key has been unchanged for 300 ms", async () => {
+    const { asked, request } = fakeRequest();
+    const formatter = createApaFormatter(request);
+    formatter.set(input("first"));
+    await vi.advanceTimersByTimeAsync(300);
+    asked[0].finish(result("first"));
+    await settle();
+    request.mockClear();
     formatter.set(input("A"));
     await vi.advanceTimersByTimeAsync(APA_QUIET_MS - 1);
     expect(request).not.toHaveBeenCalled();
@@ -49,6 +75,9 @@ describe("createApaFormatter", () => {
   it("an equal input in a new object neither restarts the wait nor asks twice", async () => {
     const { request } = fakeRequest();
     const formatter = createApaFormatter(request);
+    formatter.set(input("first"));
+    await vi.advanceTimersByTimeAsync(300);
+    request.mockClear();
     formatter.set(input("A"));
     await vi.advanceTimersByTimeAsync(200);
     formatter.set(input("A"));
@@ -121,6 +150,10 @@ describe("createApaFormatter", () => {
   it("after dispose nothing is asked and a late result is ignored; a new set starts again", async () => {
     const { asked, request } = fakeRequest();
     const formatter = createApaFormatter(request);
+    formatter.set(input("first"));
+    await vi.advanceTimersByTimeAsync(300);
+    request.mockClear();
+    asked.length = 0;
     formatter.set(input("A"));
     formatter.dispose();
     await vi.advanceTimersByTimeAsync(1000);

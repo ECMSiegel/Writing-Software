@@ -162,8 +162,9 @@ test("switching to APA moves each citation before its punctuation; Undo, Read, W
   await expect(editor).toContainText("Tide pools matter (Okafor, 2019, p. 42).", { timeout: 10000 });
   await expect(editor).toContainText("She called it “home” (Adler, 2021).");
   await expect(editor).toContainText("Kelp shelters fish (Adler, 2021, p. 5; Okafor, 2019, p. 6).");
-  await expect(editor).toContainText("Is it true?(Okafor, 2019, p. 3)");
-  await expect(editor).toContainText("And so on...(Adler, 2021, p. 9)");
+  // FX-10: the editor draws one space before a citation that follows "?" or "..." directly (drawn only, not saved).
+  await expect(editor).toContainText("Is it true? (Okafor, 2019, p. 3)");
+  await expect(editor).toContainText("And so on... (Adler, 2021, p. 9)");
   await expect(editor).toContainText("Free notes stay numbered.1");
   await expect(editor.locator("strong")).toHaveText(".");
   const switched = await stored(page);

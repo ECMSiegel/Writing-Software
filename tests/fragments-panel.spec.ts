@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { editorCaughtUp } from "./editor-sync";
 
 const words = (prefix: string, count: number) =>
   Array.from({ length: count }, (_, i) => `${prefix}${i + 1}`).join(" ");
@@ -21,7 +22,16 @@ async function keepAsFragment(page: Page, text: string) {
   await expect(editor).not.toContainText(text.split(" ")[0]);
 }
 
+/** A tucked sidebar (narrow windows, 850 x 600) is shown from its edge first, as a writer would (as tests/ws-fit.spec.ts). */
+async function showSidebar(page: Page) {
+  if (await page.locator(".sidebar-shell.is-overlay").count()) {
+    await page.getByRole("button", { name: "Show sidebar" }).click();
+    await expect(page.locator(".sidebar")).toBeVisible();
+  }
+}
+
 async function openFragments(page: Page) {
+  await showSidebar(page);
   await page
     .locator(".group-title")
     .filter({ hasText: /^Fragments$/ })
@@ -127,6 +137,102 @@ test("two fragments both start closed: title and one preview line, nothing else"
   await expect(items.first().locator(".fragment-text")).toContainText("one80");
 });
 
+test("a three-word fragment has a title and no duplicate preview", async ({ page }) => {
+  await create(page, "Short fragment");
+  await keepAsFragment(page, "Three short words.");
+  await openFragments(page);
+  const item = page.locator(".fragment-item").first();
+  await expect(item.locator(".fragment-title")).toHaveText("Three short words.");
+  await expect(item.locator(".fragment-preview")).toHaveCount(0);
+});
+
+test("renamed and automatic fragment titles remain distinct from their previews", async ({ page }) => {
+  await create(page, "Renamed and automatic fragments");
+  await keepAsFragment(page, "A second review is planned for the following spring.");
+  await keepAsFragment(page, "The second automatic title starts here and continues afterward.");
+  const renamed = page.locator('.sidebar-groups [data-group="fragments"] .entry-row').first();
+  await renamed.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Title", { exact: true }).fill("Spring");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await openFragments(page);
+
+  const items = page.locator(".fragment-item");
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(0).locator(".fragment-title")).toHaveText("Spring");
+  await expect(items.nth(0).locator(".fragment-preview")).toHaveText("A second review is planned for the following spring.");
+  await expect(items.nth(1).locator(".fragment-title")).toHaveText("The second automatic title starts here and…");
+  await expect(items.nth(1).locator(".fragment-preview")).toHaveText("continues afterward.");
+});
+
+// The card's project title: 120 characters, words a panel can wrap between.
+const LONG_TITLE = "Long name ".repeat(12).trim().padEnd(120, "x");
+
+test("a long project title wraps in fragment details without moving the list", async ({ page }) => {
+  await page.setViewportSize({ width: 850, height: 600 });
+  await create(page, LONG_TITLE);
+  await keepAsFragment(page, "First fragment " + words("alpha", 30));
+  await keepAsFragment(page, "Second fragment " + words("beta", 30));
+  await openFragments(page);
+  const panel = page.locator(".fragment-aside");
+  const items = page.locator(".fragment-item");
+  const orderBefore = await items.locator(".fragment-title").allTextContents();
+  const scrollBefore = await panel.evaluate((node) => (node as HTMLElement).scrollTop);
+  const title = items.first().locator(".fragment-title");
+  const titleBefore = await title.textContent();
+  await title.click();
+  const meta = items.first().locator(".fragment-meta");
+  await expect(meta).toContainText(LONG_TITLE);
+  const panelBox = (await panel.boundingBox())!;
+  const metaBox = (await meta.boundingBox())!;
+  // One line's height: the computed line-height, or about 1.2 em where it is "normal".
+  const lineHeight = await meta.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
+  });
+  expect(metaBox.height, "the meta line wraps").toBeGreaterThan(lineHeight * 1.5);
+  expect(metaBox.x + metaBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width + 0.5);
+  expect(await panel.evaluate((node) => (node as HTMLElement).scrollWidth <= (node as HTMLElement).clientWidth)).toBe(true);
+  await expect(title).toHaveText(titleBefore!);
+  // There and back: closing the row leaves the list where it was, in the same order.
+  await title.click();
+  await expect(items.first().locator(".fragment-meta")).toHaveCount(0);
+  expect(await panel.evaluate((node) => (node as HTMLElement).scrollTop)).toBe(scrollBefore);
+  await expect(items.locator(".fragment-title")).toHaveText(orderBefore);
+});
+
+// HS-2 pictures: three fragments in a project with a 120-character title (an automatic title, one renamed "Spring",
+// and a long one); the library closed, then the renamed fragment open; light and dark.
+for (const [width, height] of [[2560, 1415], [850, 600]] as const) {
+  test(`HS-2 shots: fragment titles at ${width} x ${height}, closed and the renamed one open, light and dark`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await create(page, LONG_TITLE);
+    await keepAsFragment(page, "A second review is planned for the following spring.");
+    await keepAsFragment(page, "The second automatic title starts here and continues afterward.");
+    await keepAsFragment(page, "A longer fragment " + words("gamma", 40));
+    await showSidebar(page);
+    const renamed = page.locator('.sidebar-groups [data-group="fragments"] .entry-row').first();
+    await renamed.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Title", { exact: true }).fill("Spring");
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await openFragments(page);
+    await expect(page.locator(".fragment-item")).toHaveCount(3);
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.screenshot({ path: testInfo.outputPath(`hs2-${width}-closed-${scheme}.png`) });
+    }
+    await openFragment(page, "Spring");
+    await expect(page.locator(".fragment-item").first().locator(".fragment-meta")).toContainText(LONG_TITLE);
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.screenshot({ path: testInfo.outputPath(`hs2-${width}-spring-open-${scheme}.png`) });
+    }
+  });
+}
+
 test("the keyboard opens and closes a fragment from its title", async ({ page }) => {
   await create(page, "Keys fragments");
   await keepAsFragment(page, "Keyed idea " + words("k", 30));
@@ -176,7 +282,9 @@ test("inline edits in the panel are saved to the fragment (needs App wiring)", a
   await expect(text).toContainText("Edited inline.");
   await page.getByRole("button", { name: "Close fragment library" }).click();
   await openFragments(page);
-  await openFragment(page, "Original fragment words.");
+  // HS-2: the text now runs on past the saved title, so the library reads "Original fragment words.…" with the rest
+  // ("Edited inline.") under it; the item's text holds both, so the pattern is anchored at the start only.
+  await openFragment(page, /^Original fragment words\.…/);
   await expect(
     page.locator(".fragment-library .fragment-text").first(),
   ).toContainText("Edited inline.");
@@ -193,6 +301,105 @@ test("an unsplit fragment opens in the editor without a restore strip", async ({
   await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toContainText(words("delta", 40));
   await expect(page.getByText("Give these words a home")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Append to section" })).toHaveCount(0);
+});
+
+// FX-6: Keep as fragment is one project step. Cmd+Z takes back the text and the new fragment
+// together, and each extraction is its own step however quickly the next follows.
+const fragmentRows = (page: Page) =>
+  page.locator('.sidebar-group[data-group="fragments"] .entry-row');
+
+/** The editor's paragraphs (empty ones included) and the titles of the sidebar's fragment rows. */
+async function textAndRows(page: Page) {
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  const paragraphs = await editor.evaluate((el: any) => {
+    const out: string[] = [];
+    el.editor.state.doc.forEach((node: any) => out.push(node.textContent));
+    return out;
+  });
+  const rows = (await fragmentRows(page).allInnerTexts()).map((t) => t.trim());
+  return { paragraphs, rows };
+}
+
+/** Select one paragraph as a person would (triple click) and wait until the editor has read it. */
+async function selectParagraph(page: Page, text: string) {
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await editor.locator("p", { hasText: text }).click({ clickCount: 3 });
+  await editorCaughtUp(editor);
+  await expect
+    .poll(() => editor.evaluate((el: any) => {
+      const { from, to } = el.editor.state.selection;
+      return el.editor.state.doc.textBetween(from, to, "\n");
+    }))
+    .toBe(text);
+}
+
+async function twoParagraphs(page: Page, first: string, second: string) {
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  // Focus, not a click: ProseMirror counts a click within 500 ms and 10 px of the last one as the next of a double or
+  // triple click, so a click here could turn selectParagraph's triple click into a single click and the browser's
+  // own triple click would also take the paragraph break ("One.\n").
+  await editor.focus();
+  await page.keyboard.type(first);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(second);
+  await expect.poll(() => textAndRows(page)).toEqual({ paragraphs: [first, second], rows: [] });
+}
+
+test("FX-6 (a): Cmd+Z takes back Keep as fragment whole, once, and Shift+Cmd+Z puts it back", async ({ page }) => {
+  await create(page, "Fragment undo");
+  await twoParagraphs(page, "Keep this line.", "Take this away.");
+  await selectParagraph(page, "Take this away.");
+  await page.getByRole("button", { name: "Keep as fragment" }).click();
+  await expect.poll(() => textAndRows(page)).toEqual({ paragraphs: ["Keep this line.", ""], rows: ["Take this away."] });
+
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await editor.locator("p", { hasText: "Keep this line." }).click();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => textAndRows(page)).toEqual({ paragraphs: ["Keep this line.", "Take this away."], rows: [] });
+
+  await page.keyboard.press("Shift+ControlOrMeta+z");
+  await expect.poll(() => textAndRows(page)).toEqual({ paragraphs: ["Keep this line.", ""], rows: ["Take this away."] });
+});
+
+test("FX-6 (b): two extractions within a second are two steps, undone and redone one at a time", async ({ page }) => {
+  await create(page, "Fragment undo twice");
+  await twoParagraphs(page, "One.", "Two.");
+  const keep = page.getByRole("button", { name: "Keep as fragment" });
+
+  // The time between the two clicks, as the page sees them.
+  await page.evaluate(() => {
+    const w = window as unknown as { __keepClicks: number[] };
+    w.__keepClicks = [];
+    document.addEventListener("click", (event) => {
+      if ((event.target as Element).closest?.('button[aria-label="Keep as fragment"]')) w.__keepClicks.push(performance.now());
+    }, true);
+  });
+  await selectParagraph(page, "One.");
+  await keep.click();
+  // The second selection is set through the editor in one step (not a triple click) so that, on a
+  // loaded machine, the second click still lands inside the undo stack's one-second fold.
+  await page.getByRole("textbox", { name: "Writing editor" }).evaluate((el: any) => {
+    const doc = el.editor.state.doc;
+    let from = -1;
+    doc.forEach((node: any, offset: number) => { if (node.textContent === "Two.") from = offset + 1; });
+    el.editor.commands.setTextSelection({ from, to: from + "Two.".length });
+  });
+  await keep.click();
+  const clicks = await page.evaluate(() => (window as unknown as { __keepClicks: number[] }).__keepClicks);
+  expect(clicks).toHaveLength(2);
+  // The case only means something if the two extractions were inside the undo stack's one-second fold.
+  expect(clicks[1] - clicks[0], "not run: the two extractions were not within 900 ms").toBeLessThan(900);
+  await expect.poll(() => textAndRows(page)).toEqual({ paragraphs: ["", ""], rows: ["One.", "Two."] });
+
+  await page.getByRole("textbox", { name: "Writing editor" }).click();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => textAndRows(page), { message: "undo 1" }).toEqual({ paragraphs: ["", "Two."], rows: ["One."] });
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => textAndRows(page), { message: "undo 2" }).toEqual({ paragraphs: ["One.", "Two."], rows: [] });
+  await page.keyboard.press("Shift+ControlOrMeta+z");
+  await expect.poll(() => textAndRows(page), { message: "redo 1" }).toEqual({ paragraphs: ["", "Two."], rows: ["One."] });
+  await page.keyboard.press("Shift+ControlOrMeta+z");
+  await expect.poll(() => textAndRows(page), { message: "redo 2" }).toEqual({ paragraphs: ["", ""], rows: ["One.", "Two."] });
 });
 
 test.describe("FP39 screenshots", () => {

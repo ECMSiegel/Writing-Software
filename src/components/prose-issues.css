@@ -12,14 +12,11 @@
 .prose-check-panel .prose-issues:empty {
   display: none;
 }
-/* Issue rows grow with their message: the excerpt, the message's first line and "Dismiss once" share a
-   baseline (this file loads after layout.css, so it wins the tie with .row's align-items). The list is a
-   height-capped scrolling stack: rows must not shrink below their content. */
+/* Issue rows grow with their message: the excerpt's first line and "Dismiss once" share a baseline (this file
+   loads after layout.css, so it wins the tie with .row's align-items; the message sits under the excerpt, see
+   editor.css). The list is a height-capped scrolling stack: rows must not shrink below their content. */
 .prose-check-panel .prose-issue-row {
   flex: none;
-}
-.prose-check-panel .prose-issue-row,
-.prose-check-panel .prose-issue-select {
   align-items: baseline;
 }
 /* Keyboard focus rings sit inside the two issue buttons: the list scrolls, and a ring drawn outside a
@@ -29,9 +26,9 @@
   outline-offset: -3px;
 }
 /* The Views region scrolls inside the popover: the main toolbar's popover does not cap its own height, so a long
-   section would run off the window. The cap leaves room for the toolbar above and the tabs. */
+   section would run off the window. The cap matches the Checks list so the whole panel stays above the footer. */
 .prose-check-panel .language-views {
-  max-block-size: max(10rem, calc(100dvh - 20rem));
+  max-block-size: max(10rem, calc(100dvh - 24rem));
   overflow-y: auto;
 }
 /* The issue list scrolls inside the popover the same way; its cap also leaves room for the status line above it. */

@@ -27,6 +27,7 @@ import { readSidebarPreferences, writeSidebarPreferences } from "../sidebarPrefe
 import { allActions } from "../actions/core";
 import { requestFind } from "../editor/find";
 import { REPLACE_IN_PROJECT_EVENT, findFootnotesInProject, findInProject } from "../organization/replaceAll";
+import { findTextRanges } from "../organization/findCore";
 import { tintPaint } from "../looks/controls";
 import { ContextMenu, type ContextMenuItem, type ContextMenuSwatches } from "./ContextMenu";
 import { useClearPicksOnEscape } from "./useClearPicksOnEscape";
@@ -38,6 +39,7 @@ import { prune as pruneSelection, range as selectionRange, reorderSelection, tog
 import { useSpyDock } from "./scrollspy";
 import { SpyRail, type RailItem } from "./SpyRail";
 import { scrollFadeRef, watchScrollFade } from "./scrollFade";
+import { focusByKey } from "./focusByKey";
 import "./drag-reorder.css";
 import "./scrollspy.css";
 import "./floating.css";
@@ -102,6 +104,8 @@ type Props = {
   onRead: () => void;
   onVersions: () => void;
   activeDestination?: string;
+  /** True while the floating citation card is on screen (lights no sidebar heading, SB-1). */
+  cardOpen?: boolean;
   /** Ids open on screen: the main pane's entry, or both split panes' entries
       (a source PDF as `pdf:<sourceId>`). Their rows and section headers are lit. */
   openIds?: ReadonlySet<string>;
@@ -128,6 +132,12 @@ type Props = {
   /** App's useMarginFit result for the left margin (src/components/floating.ts):
       `top`/`bottom` are viewport px; `width` is the room the margin leaves. */
   floatFit?: { fits: boolean; width: number; top: number; bottom: number };
+  /** WS-1: the workspace fit has tucked the pinned sidebar for now; it behaves as unpinned. */
+  tucked?: boolean;
+  /** WS-1 (W3): Toggle sidebar, the reveal key and the pin button bring a tucked sidebar back, docked for the session. */
+  onBringBack?: () => void;
+  /** WS-1: the stored dock (pin and width), sent whenever it changes. */
+  onDock?: (dock: { pinned: boolean; width: number }) => void;
 };
 
 /** One Research, Comments or History row. */
@@ -278,10 +288,16 @@ export function ProjectSidebar(props: Props) {
   }, [editingTitle, titleRefocus]);
   const [revealed, setRevealed] = useState(false);
   const [focusKey, setFocusKey] = useState(0);
-  const pinnedRef = useRef(prefs.pinned);
+  // Docked on screen: pinned and not tucked by the workspace fit (WS-1). A tucked sidebar acts unpinned.
+  const docked = prefs.pinned && !props.tucked;
+  const pinnedRef = useRef(docked);
+  const tuckedRef = useRef(props.tucked);
+  tuckedRef.current = props.tucked;
+  const bringBackRef = useRef(props.onBringBack);
+  bringBackRef.current = props.onBringBack;
   const groupsContainer = useRef<HTMLDivElement>(null);
   const bottomGroupsContainer = useRef<HTMLElement>(null);
-  pinnedRef.current = prefs.pinned;
+  pinnedRef.current = docked;
   const reveal = (focus = false) => {
     setRevealed(true);
     if (focus) setFocusKey((n) => n + 1);
@@ -292,13 +308,25 @@ export function ProjectSidebar(props: Props) {
         ?.querySelector<HTMLElement>(".sidebar-title-row .sidebar-pin")
         ?.focus();
   }, [focusKey]);
+  // Bring a tucked sidebar back (W3): docked if it fits, else shown as an overlay; nothing is saved.
+  const bringBack = () => {
+    bringBackRef.current?.();
+    setRevealed(true);
+  };
+  // A layout effect: the reveal must land before the browser moves focus out of the now-inert sidebar.
+  useLayoutEffect(() => {
+    if (!props.tucked) setRevealed(false);
+    // A tuck must not hide the control that has keyboard focus: the sidebar stays shown as an overlay.
+    else if (aside.current?.contains(document.activeElement) && document.activeElement?.matches(":focus-visible")) setRevealed(true);
+  }, [props.tucked]);
   useEffect(() => {
     const toggle = () => {
+      if (tuckedRef.current) return bringBack();
       setPrefs((p) => ({ ...p, pinned: !p.pinned }));
       setRevealed(false);
     };
     const revealSidebar = () => {
-      if (pinnedRef.current) toggle();
+      if (pinnedRef.current || tuckedRef.current) toggle();
       else reveal(true);
     };
     window.addEventListener("personal-word:toggle-sidebar", toggle);
@@ -332,6 +360,7 @@ export function ProjectSidebar(props: Props) {
   }, [query, collapsed]); // eslint-disable-line react-hooks/exhaustive-deps
   const [localBottomOrder, setLocalBottomOrder] = useState(() => bottomRows(project));
   const aside = useRef<HTMLElement>(null);
+  const searchReturnTo = useRef<HTMLElement | null>(null);
   useNewFragmentRow(aside, props.newFragmentId);
   useEffect(() => {
     // Spread the stored value first so fields this component does not own
@@ -341,6 +370,7 @@ export function ProjectSidebar(props: Props) {
       ...prefs,
       hover: hoverReveal,
     });
+    props.onDock?.({ pinned: prefs.pinned, width: prefs.width });
   }, [prefs, hoverReveal]);
   useEffect(() => {
     setLocalOrder(workspaceGroups);
@@ -455,6 +485,18 @@ export function ProjectSidebar(props: Props) {
     .map((id) => project.entries.find((e) => e.id === id))
     .filter((e): e is Entry => !!e);
   const findHits = query ? findInProject(project, query, { caseSensitive: false, wholeWord: false }) : [];
+  /** SB-2: a result's snippet with each match of the query (the search's own rule) in a `.search-hit`. */
+  const markHits = (snippet: string) => {
+    const pieces: React.ReactNode[] = [];
+    let at = 0;
+    for (const [from, to] of findTextRanges(snippet, query, { caseSensitive: false, wholeWord: false })) {
+      if (from > at) pieces.push(snippet.slice(at, from));
+      pieces.push(<span key={from} className="search-hit">{snippet.slice(from, to)}</span>);
+      at = to;
+    }
+    if (at < snippet.length) pieces.push(snippet.slice(at));
+    return pieces;
+  };
   const footnoteHits = query ? findFootnotesInProject(project, query, { caseSensitive: false, wholeWord: false }) : [];
   const replaceLabel = allActions().find((a) => a.id === "edit.replaceInProject")?.label ?? "";
   const matches = (e: Entry) =>
@@ -601,9 +643,7 @@ export function ProjectSidebar(props: Props) {
     const rowId = menuRow.current;
     setMenu(null);
     if (rowId && restore)
-      aside.current
-        ?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(rowId)}"]`)
-        ?.focus();
+      focusByKey(aside.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(rowId)}"]`));
   }, []);
   /** Move up / Move down items, disabled at the ends of the rows shown. */
   const moveItems = (
@@ -755,7 +795,7 @@ export function ProjectSidebar(props: Props) {
     </div>
     );
   };
-  const expanded = prefs.pinned || revealed;
+  const expanded = docked || revealed;
   // Floating (wave 5, C3): only when the setting is on and the left margin has
   // room; otherwise the normal pinned panel or overlay below.
   const isFloating = !!(props.floating && props.floatFit?.fits);
@@ -814,8 +854,10 @@ export function ProjectSidebar(props: Props) {
     const reorder = isTop(id) ? moveGroup : moveBottom;
     // Manuscript has no page of its own: its heading lights only through an open section
     // (below), so a stale destination cannot light it over a fragment on screen (T244).
+    // The floating citation card lights no heading (SB-1).
     const titleSelected =
-      (props.activeDestination === id && !ms) || (id === "read" && mode === "read");
+      (props.activeDestination === id && !ms && !(id === "research" && props.cardOpen)) ||
+      (id === "read" && mode === "read");
     // A section is lit when it is the open destination or holds an open entry
     // (search and collapse do not change that). Bottom groups keep their own look.
     const open =
@@ -851,11 +893,13 @@ export function ProjectSidebar(props: Props) {
               else onSelect(e.id);
             },
           }));
+    /** The only open section is the one already shown: "Open beside" has nothing to put beside it. */
+    const onlyOpen = (id: string) => props.openIds?.size === 1 && props.openIds.has(id);
     /** One section or fragment row's menu (right-click, Shift+F10, and the row's More button). */
     const rowItemsFor = (e: Entry) => (): ContextMenuItem[] => [
       { label: "Open", run: () => onSelect(e.id) },
       ...(props.onOpenBeside
-        ? [{ label: "Open beside", run: () => props.onOpenBeside?.({ kind: "entry", id: e.id }) }]
+        ? [{ label: "Open beside", disabled: onlyOpen(e.id), run: () => props.onOpenBeside?.({ kind: "entry", id: e.id }) }]
         : []),
       { label: "Rename", run: () => onRename(e) },
       ...(ms
@@ -997,6 +1041,7 @@ export function ProjectSidebar(props: Props) {
                       className="open-beside slot"
                       aria-label={"Open " + e.title + " beside"}
                       title="Open beside"
+                      disabled={onlyOpen(e.id)}
                       onClick={() =>
                         props.onOpenBeside?.({ kind: "entry", id: e.id })
                       }
@@ -1057,12 +1102,12 @@ export function ProjectSidebar(props: Props) {
                     ...(isTop(id) ? [
                     ...(ms ? [{ label: "New section", run: () => onAdd("section", id) }] : []),
                     ...(props.onAddGroup ? [{ label: "Add header", run: props.onAddGroup }] : []),
-                    ...(props.onRenameGroup ? [{ label: "Rename", run: () => props.onRenameGroup?.(id) }] : []),
+                    ...(props.onRenameGroup ? [{ label: "Rename header", run: () => props.onRenameGroup?.(id) }] : []),
                     ...(props.onResetGroupName && !custom && project.groupTitles?.[id] !== undefined
                       ? [{ label: "Reset name", run: () => props.onResetGroupName?.(id) }]
                       : []),
                     ...(custom && props.onDeleteGroup
-                      ? [{ label: "Delete", danger: true, run: () => props.onDeleteGroup?.(id) }]
+                      ? [{ label: "Delete header", danger: true, run: () => props.onDeleteGroup?.(id) }]
                       : []),
                     ...(props.headerColours && props.onHeaderColour
                       ? [headerColourRow(id, props.headerColours, props.onHeaderColour, project.groups?.find((g) => g.id === id)?.colour, openCustomColour)]
@@ -1253,7 +1298,8 @@ export function ProjectSidebar(props: Props) {
       ref={shell}
       className={
         "sidebar-shell " +
-        (prefs.pinned ? "is-pinned" : "is-overlay") +
+        (docked ? "is-pinned" : "is-overlay") +
+        (props.tucked ? " is-tucked" : "") +
         (isFloating ? " is-floating" : "") +
         (expanded ? " is-revealed" : "")
       }
@@ -1268,7 +1314,7 @@ export function ProjectSidebar(props: Props) {
           setRevealed(false);
       }}
     >
-      {!prefs.pinned && (
+      {!docked && (
         <button
           className="sidebar-edge"
           aria-label="Show sidebar"
@@ -1288,7 +1334,7 @@ export function ProjectSidebar(props: Props) {
               e.preventDefault();
               setSelectedIds([]);
               selectionAnchor.current = null;
-            } else if (!prefs.pinned) {
+            } else if (!docked) {
               setRevealed(false);
               (
                 e.currentTarget.parentElement?.querySelector(
@@ -1344,11 +1390,11 @@ export function ProjectSidebar(props: Props) {
           <span className="cluster gap-0 flush-end">
             <button
               className="sidebar-pin slot"
-              aria-label={prefs.pinned ? "Unpin sidebar" : "Pin sidebar"}
-              aria-pressed={prefs.pinned}
-              onClick={() => setPrefs((p) => ({ ...p, pinned: !p.pinned }))}
+              aria-label={docked ? "Unpin sidebar" : "Pin sidebar"}
+              aria-pressed={docked}
+              onClick={() => (props.tucked ? bringBack() : setPrefs((p) => ({ ...p, pinned: !p.pinned })))}
             >
-              {prefs.pinned ? <PinOff size={16} /> : <Pin size={16} />}
+              {docked ? <PinOff size={16} /> : <Pin size={16} />}
             </button>
           </span>
         </div>
@@ -1359,12 +1405,25 @@ export function ProjectSidebar(props: Props) {
             placeholder="Find in project"
             value={query}
             onChange={(e) => onQuery(e.target.value)}
+            onFocus={(e) => {
+              if (e.relatedTarget instanceof HTMLElement) searchReturnTo.current = e.relatedTarget;
+            }}
             onKeyDown={(e) => {
-              // Escape empties a typed query and stays in the field; on an empty
-              // field it falls through to the sidebar's own Escape handling.
+              // Escape empties a typed query and stays in the field. On an empty
+              // field with the sidebar pinned and nothing picked it gives focus back
+              // to where it was (the writing by default); otherwise it falls through
+              // to the sidebar's own Escape handling.
               if (e.key === "Escape" && query) {
                 e.stopPropagation();
                 onQuery("");
+              } else if (e.key === "Escape" && docked && !selectedIds.length) {
+                e.stopPropagation();
+                const back = searchReturnTo.current;
+                focusByKey(
+                  back && back.isConnected && !aside.current?.contains(back)
+                    ? back
+                    : document.querySelector<HTMLElement>(".ProseMirror"),
+                );
               }
             }}
           />
@@ -1414,7 +1473,7 @@ export function ProjectSidebar(props: Props) {
                     <span className="row-trail">{hit.count}</span>
                   </button>
                   <span className="row">
-                    <span className="row-label find-hit-snippet">{hit.snippets[0]}</span>
+                    <span className="row-label find-hit-snippet">{markHits(hit.snippets[0])}</span>
                   </span>
                 </div>
               );
@@ -1436,7 +1495,7 @@ export function ProjectSidebar(props: Props) {
                     <span className="row-trail">{hit.count}</span>
                   </button>
                   <span className="row">
-                    <span className="row-label find-hit-snippet">{hit.snippet}</span>
+                    <span className="row-label find-hit-snippet">{markHits(hit.snippet)}</span>
                   </span>
                 </div>
               );

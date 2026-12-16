@@ -63,13 +63,13 @@ test("raw source fields, corporate creators and manual forms survive browser sav
   await expect(page.getByText("1 sources to add", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Add sources", exact: true }).click();
   await page.locator(".source-toggle").click();
-  await expect(page.getByLabel("author 1 organization or literal name")).toHaveValue("Coastal Research Council");
+  await expect(page.getByLabel("author 1 organisation or literal name")).toHaveValue("Coastal Research Council");
   await openMore(page);
   await page.getByLabel("Manual full note", { exact: true }).fill("Council, archival note -- preserve this text!");
   await page.getByLabel("Manual short note", { exact: true }).fill("Council, archive!");
   await page.getByLabel("Manual bibliography entry", { exact: true }).fill("Council. Archive -- exact text!");
   await expect(page.locator(".citation-preview").first()).toHaveText("Council, archival note -- preserve this text!");
-  await page.getByLabel("author 1 organization or literal name").scrollIntoViewIfNeeded();
+  await page.getByLabel("author 1 organisation or literal name").scrollIntoViewIfNeeded();
   await page.screenshot({ path: "node_modules/.cache/personal-word-beta/c1-source-light.png" });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.screenshot({ path: "node_modules/.cache/personal-word-beta/c1-source-dark.png" });
@@ -97,7 +97,7 @@ test("editing an editor keeps a chapter's legacy author and enables the bounded 
   await page.getByLabel("Publisher", { exact: true }).fill("Harbor Press");
   await page.getByLabel("Year", { exact: true }).fill("2024");
   await page.getByRole("button", { name: "Add editor", exact: true }).click();
-  await page.getByLabel("editor 1 organization or literal name", { exact: true }).fill("Ravi Patel");
+  await page.getByLabel("Editor 1 organisation or literal name", { exact: true }).fill("Ravi Patel");
   await expect(page.getByLabel("Authors", { exact: true })).toHaveValue("Mina Chen");
   await expect(page.locator(".citation-preview").first()).toHaveText("Mina Chen, “Mapping Estuaries,” in Coastal Methods, ed. Ravi Patel (Harbor Press, 2024).");
 });
@@ -250,6 +250,6 @@ test("required-detail hints recognize structured corporate authors without legac
   await page.locator(".source-toggle").click();
   const hint = page.locator(".research-hint").filter({ hasText: "Review required details:" });
   await expect(hint).toHaveCount(0); // wave 9: the sentence only shows when a required field is missing
-  await page.getByLabel("author 1 organization or literal name", { exact: true }).fill("");
+  await page.getByLabel("Author 1 organisation or literal name", { exact: true }).fill("");
   await expect(hint).toContainText("creator or intentional no-author entry");
 });

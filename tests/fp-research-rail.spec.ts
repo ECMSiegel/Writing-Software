@@ -49,7 +49,7 @@ test("30 sources: a rail with 30 marks that follows the scroll and jumps on clic
   const firstId = await page.locator("[data-research-row]").first().getAttribute("data-research-row");
   await expect(active()).toHaveAttribute("data-row-id", firstId!);
 
-  await page.locator(".research-aside").evaluate((el) => { el.scrollTop = el.scrollHeight / 2; });
+  await page.locator(".research-body").evaluate((el) => { el.scrollTop = el.scrollHeight / 2; });
   await expect.poll(async () => (await active().getAttribute("data-row-id")) !== firstId).toBe(true);
 
   const last = rail(page).locator(".spy-line").last();
@@ -58,7 +58,7 @@ test("30 sources: a rail with 30 marks that follows the scroll and jumps on clic
   await expect.poll(() =>
     page.evaluate((id) => {
       const row = document.querySelector(`[data-research-row="${id}"]`)!.getBoundingClientRect();
-      const view = document.querySelector(".research-aside")!.getBoundingClientRect();
+      const view = document.querySelector(".research-body")!.getBoundingClientRect();
       return row.bottom > view.top && row.top < view.bottom;
     }, lastId),
   ).toBe(true);
@@ -86,7 +86,7 @@ test("keyboard: the marks are reachable and Enter jumps", async ({ page }) => {
   await expect.poll(() =>
     page.evaluate((rowId) => {
       const row = document.querySelector(`[data-research-row="${rowId}"]`)!.getBoundingClientRect();
-      const view = document.querySelector(".research-aside")!.getBoundingClientRect();
+      const view = document.querySelector(".research-body")!.getBoundingClientRect();
       return row.top >= view.top - 1 && row.top < view.bottom;
     }, id),
   ).toBe(true);

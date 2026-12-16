@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
+import { showTuckedSidebar } from "./helpers/settings";
 
 // UI wave 4 R1: scrollspy line column in the sidebar's Manuscript rows
 // (docs/agent-work/2026-10-28-ui-wave-4/PLAN.md, R1 and Approach item 8).
@@ -338,6 +339,7 @@ async function seedResearch(page: Page) {
 }
 
 test("(i) Fragments and Research rows have lines with idle/open/active states and a 24 px gutter", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await createProject(page, "Spy groups");
   await addFragment(page, "Frag one");
   await addFragment(page, "Frag two");
@@ -595,6 +597,7 @@ test("(m) Reduce Motion: no magnify; hover and focus fall back to the half-lengt
 });
 
 test("(o) at the 190 px sidebar idle lines are unchanged and Fragments/Research labels stay readable", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(() =>
     localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ width: 190, pinned: true, hover: true })),
   );
@@ -697,3 +700,99 @@ test("T7b: lines are evenly spaced (+/-1 px) in each group, single and split", a
   expect(new Set(states2).size).toBeGreaterThan(1);
 });
 
+
+// RD-7: Read's own rail (the lines at the window's right edge) marks the section in view and keeps clear of the page.
+async function openReadAt862(page: Page) {
+  await seed(page, "Read rail", 600);
+  await page.setViewportSize({ width: 862, height: 682 });
+  await showTuckedSidebar(page);
+  await page.locator(".group-title").filter({ hasText: /^Read manuscript$/ }).click();
+  const scroller = page.locator(".manuscript-read");
+  await expect(scroller).toBeVisible();
+  await expect(page.locator(".manuscript-read.is-page-view .page-sheet").first()).toBeVisible();
+  const rail = page.getByRole("navigation", { name: "Manuscript sections" });
+  return { scroller, jump: (title: string) => rail.getByRole("button", { name: "Jump to " + title }) };
+}
+
+test("RD-7 (a): Read's rail marks the section in view", async ({ page }) => {
+  const { scroller, jump } = await openReadAt862(page);
+  // Scroll so Beta's title sits at the one-third line.
+  await scroller.evaluate((sc) => {
+    const beta = [...sc.querySelectorAll("[id^='read-']")].find((n) => n.textContent?.includes("Beta part"))!;
+    sc.scrollTop += beta.getBoundingClientRect().top - sc.getBoundingClientRect().top - sc.clientHeight / 3 + 2;
+  });
+  await expect(jump("Beta part")).toHaveAttribute("aria-current", "location");
+  for (const other of ["Alpha part", "Gamma part", "Delta part"]) await expect(jump(other)).not.toHaveAttribute("aria-current", "location");
+});
+
+test("RD-7 (b): the hovered line of Read's rail keeps 16 px from the page at 862 x 682", async ({ page }) => {
+  const { jump } = await openReadAt862(page);
+  await jump("Beta part").hover();
+  const line = (await jump("Beta part").locator("i").boundingBox())!;
+  expect(line.width, "the hovered line is its long 28 px").toBeGreaterThan(20);
+  const sheets = await page.locator(".manuscript-read .page-sheet").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().right));
+  expect(line.x - Math.max(...sheets), "gap between the sheet's right edge and the hovered line").toBeGreaterThanOrEqual(16);
+});
+
+// RD-7 pictures. Question: "Does the rail mark the section in view and stay clear of the page?" Read mid-manuscript
+// (Gamma part in view) at rest, hovering the rail and with keyboard focus on a rail line, with the sidebar tucked away
+// (not flown out over the page). Variants: Plain and Color, light and dark; Reduce Motion; and the current rail line in
+// the looks Paper, Sepia, Night and High contrast.
+const RD7_SIZES = [[2560, 1415], [1240, 840], [862, 682], [850, 600]] as const;
+const RD7_VARIANTS: { name: string; look?: string; palette: "plain" | "color"; scheme: "light" | "dark"; reduce?: boolean }[] = [
+  { name: "plain-light", palette: "plain", scheme: "light" },
+  { name: "plain-dark", palette: "plain", scheme: "dark" },
+  { name: "color-light", palette: "color", scheme: "light" },
+  { name: "color-dark", palette: "color", scheme: "dark" },
+  { name: "reduce-motion", palette: "plain", scheme: "light", reduce: true },
+  { name: "paper-light", look: "paper", palette: "plain", scheme: "light" },
+  { name: "sepia-light", look: "sepia", palette: "plain", scheme: "light" },
+  { name: "night-dark", look: "night", palette: "plain", scheme: "dark" },
+  { name: "high-contrast-light", look: "high-contrast", palette: "plain", scheme: "light" },
+  { name: "high-contrast-dark", look: "high-contrast", palette: "plain", scheme: "dark" },
+];
+for (const [width, height] of RD7_SIZES) {
+  for (const v of RD7_VARIANTS) {
+    test(`RD-7 shots: Read's rail at ${width} x ${height}, ${v.name}`, async ({ page }, testInfo) => {
+      test.setTimeout(120_000);
+      await page.emulateMedia({ colorScheme: v.scheme, reducedMotion: v.reduce ? "reduce" : "no-preference" });
+      await page.addInitScript(({ look, palette }) => {
+        localStorage.setItem("folio.workspace.settings", JSON.stringify(look ? { "look.id": look } : {}));
+        localStorage.setItem("folio.workspace.appearance", JSON.stringify({ palette }));
+      }, { look: v.look, palette: v.palette });
+      await seed(page, "Read rail shots", 600);
+      await page.setViewportSize({ width, height });
+      await showTuckedSidebar(page);
+      await page.locator(".group-title").filter({ hasText: /^Read manuscript$/ }).click();
+      const scroller = page.locator(".manuscript-read");
+      await expect(page.locator(".manuscript-read.is-page-view .page-sheet").first()).toBeVisible();
+      await scroller.evaluate((sc) => {
+        const g = [...sc.querySelectorAll("[id^='read-']")].find((n) => n.textContent?.includes("Gamma part"))!;
+        sc.scrollTop += g.getBoundingClientRect().top - sc.getBoundingClientRect().top - sc.clientHeight / 3 + 2;
+      });
+      const gamma = page.getByRole("navigation", { name: "Manuscript sections" }).getByRole("button", { name: "Jump to Gamma part" });
+      await expect(gamma).toHaveAttribute("aria-current", "location");
+      // Tuck the flown-out sidebar away again: pointer off it, focus off it, then wait until it is no longer shown.
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.mouse.move(width - 300, height / 2);
+      await expect(page.locator(".sidebar-shell.is-overlay.is-revealed")).toHaveCount(0);
+      await page.waitForTimeout(500);
+      const sheet = await page.locator(".manuscript-read .page-sheet").first().evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { drawn: r.width, natural: (el as HTMLElement).offsetWidth, pane: el.closest(".manuscript-read")!.getBoundingClientRect().width };
+      });
+      console.log(`RD7-SHEET ${width}x${height} ${v.name} drawn=${sheet.drawn} natural=${sheet.natural} pane=${sheet.pane} ratio=${(sheet.drawn / sheet.natural).toFixed(3)}`);
+      const base = `rd7-${width}x${height}-${v.name}`;
+      await page.mouse.move(width - 300, height / 2);
+      await page.screenshot({ path: testInfo.outputPath(`${base}-rest.png`) });
+      await gamma.hover();
+      await page.screenshot({ path: testInfo.outputPath(`${base}-hover.png`) });
+      await page.mouse.move(width - 300, height / 2);
+      await gamma.focus();
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      await expect(gamma).toBeFocused();
+      await page.screenshot({ path: testInfo.outputPath(`${base}-focus.png`) });
+    });
+  }
+}

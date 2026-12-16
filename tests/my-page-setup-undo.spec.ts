@@ -56,11 +56,11 @@ test("Page numbers toggle, position and a typed header text each undo as one ste
   // Position
   dialog = await openSetup(page);
   await dialog.getByRole("button", { name: "Page number position" }).click();
-  await page.getByRole("option", { name: "Top center" }).click();
+  await page.getByRole("option", { name: "Top centre" }).click();
   await page.keyboard.press("Escape");
   await undo(page);
   dialog = await openSetup(page);
-  await expect(dialog.getByRole("button", { name: "Page number position" })).not.toContainText("Top center");
+  await expect(dialog.getByRole("button", { name: "Page number position" })).not.toContainText("Top centre");
   await page.keyboard.press("Escape");
 
   // Typed header text: one step for the whole word.
@@ -118,10 +118,10 @@ test("Cmd+Z with focus on the Page numbers or Different first page checkbox or t
 
   const position = dialog.getByRole("button", { name: "Page number position" });
   await position.click();
-  await page.getByRole("option", { name: "Top center" }).click();
-  await expect(position).toContainText("Top center");
+  await page.getByRole("option", { name: "Top centre" }).click();
+  await expect(position).toContainText("Top centre");
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(position).not.toContainText("Top center");
+  await expect(position).not.toContainText("Top centre");
 });
 
 test("Cmd+Z inside the Page header text field stays the field's own undo", async ({ page }) => {

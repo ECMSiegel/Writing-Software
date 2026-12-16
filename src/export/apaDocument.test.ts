@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { newProject } from "../model";
+import { entry, newProject } from "../model";
 import { defaultDocumentSettings, type Footnote, type ResearchData } from "../research/types";
 import type { ExportProject, Block } from "./document";
 import { documentBlocks } from "./document";
@@ -132,6 +132,34 @@ describe("APA export model", () => {
     const quoted = documentBlocks(chicago).blocks.find((b) => flat(b).startsWith("This is the end"))!;
     expect(quoted.lineHeight).toBe(1);
     expect(quoted.spaceBefore).toBe(12);
+  });
+});
+
+// RD-2: APA's rule for level 1 (centred, bold) is the one a section title follows in exports; it stays level 2.
+describe("APA section titles (RD-2)", () => {
+  const withSections = (pr: ExportProject) => {
+    pr.entries[0].title = "Introduction";
+    const method = entry("section", "Method");
+    pr.entries.push(method);
+    pr.order = [...pr.order, method.id];
+    return pr;
+  };
+  const titleBlocks = (blocks: Block[]) =>
+    blocks.filter((b) => b.kind === "heading" && ["Introduction", "Method"].includes(flat(b))).map((b) => [flat(b), b.level, b.align]);
+
+  it("an APA project's section titles are centred and stay level 2; the project title has no alignment of its own", async () => {
+    const pr = withSections(apaProject());
+    const { blocks } = documentBlocks(await withApaFormatting(pr));
+    expect(titleBlocks(blocks)).toEqual([["Introduction", 2, "center"], ["Method", 2, "center"]]);
+    const projectTitle = blocks.find((b) => b.kind === "heading" && flat(b) === pr.title)!;
+    expect(projectTitle.level).toBe(1);
+    expect(projectTitle.align).toBeUndefined();
+  });
+
+  it("a Chicago project's section titles carry no alignment", () => {
+    const chicago = withSections(apaProject());
+    chicago.research = { ...chicago.research!, citationStyle: undefined };
+    expect(titleBlocks(documentBlocks(chicago).blocks)).toEqual([["Introduction", 2, undefined], ["Method", 2, undefined]]);
   });
 });
 

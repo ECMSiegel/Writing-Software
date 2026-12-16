@@ -286,9 +286,10 @@ test.describe("focus mode in page view: the reserved toolbar band is desk (X1c)"
   }
 });
 
-// UI wave 4 review finding 2: in split view the shared bar stays visible in focus mode, so neither
-// pane jumps and the bar never covers the pane headers.
-test("focus mode in split view: panes do not jump and headers are never covered", async ({ page }) => {
+// Owner decision 14, default W13 (WS-11): in split view the shared bar collapses in focus mode, so both panes
+// move up one bar height on entering and back on leaving; while the bar is hidden nothing covers the pane headers,
+// and revealing it moves neither pane. tests/ws-focus-split.spec.ts covers the reveal itself.
+test("focus mode in split view: both panes move up one bar height, revealing the bar moves neither, and headers are clear while it is hidden", async ({ page }) => {
   await page.goto("/");
   await create(page, "Split focus");
   for (const t of ["One", "Two"]) {
@@ -307,14 +308,11 @@ test("focus mode in split view: panes do not jump and headers are never covered"
     page.evaluate(() => [...document.querySelectorAll(".split-pane .ProseMirror")].map((n) => Math.round(n.getBoundingClientRect().top * 10) / 10));
   const before = await tops();
   expect(before.length).toBe(2);
+  const barHeight = (await page.locator(".split-toolbar .format-bar").boundingBox())!.height;
+  expect(barHeight, "the shared bar takes room before focus mode").toBeGreaterThan(0);
+  const raised = before.map((y) => Math.round((y - barHeight) * 10) / 10);
   await left.press("ControlOrMeta+Shift+F");
-  await page.waitForTimeout(400);
-  expect(await tops(), "pane tops after focus mode").toEqual(before);
-  // pointer at the top of the writing area, where a hidden bar would be revealed
-  const wTop = await page.evaluate(() => document.querySelector(".editor-area")!.getBoundingClientRect().top);
-  await page.mouse.move(700, wTop + 20);
-  await page.waitForTimeout(500);
-  expect(await tops(), "pane tops with pointer at the top").toEqual(before);
+  await expect.poll(tops, { message: "pane tops after focus mode: one bar height up" }).toEqual(raised);
   const covered = await page.evaluate(() =>
     [...document.querySelectorAll(".split-pane-header")].map((h) => {
       const r = h.getBoundingClientRect();
@@ -322,5 +320,14 @@ test("focus mode in split view: panes do not jump and headers are never covered"
       return !!hit && h.contains(hit);
     }),
   );
-  expect(covered, "each pane header is the topmost thing at its own point").toEqual([true, true]);
+  expect(covered, "with the bar hidden, each pane header is the topmost thing at its own point").toEqual([true, true]);
+  // pointer at the top of the writing area, where the hidden bar is revealed
+  const wTop = await page.evaluate(() => document.querySelector(".editor-area")!.getBoundingClientRect().top);
+  await page.mouse.move(700, wTop + 20);
+  await page.waitForTimeout(500);
+  await expect(page.locator(".split-toolbar .format-bar")).toHaveCSS("opacity", "1");
+  expect(await tops(), "pane tops with the bar revealed").toEqual(raised);
+  await page.mouse.move(700, wTop + 400);
+  await left.press("ControlOrMeta+Shift+F");
+  await expect.poll(tops, { message: "pane tops after leaving focus mode" }).toEqual(before);
 });

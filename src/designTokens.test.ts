@@ -168,7 +168,7 @@ describe("design tokens", () => {
     expect(editorLines).not.toMatch(stale);
     expect(styles).toMatch(/--focus-ring:\s*2px solid var\(--accent\)/);
     expect(styles).toMatch(/--pressed:\s*var\(--line\)/);
-    expect(styles).toMatch(/--disabled-opacity:\s*0\.35/);
+    expect(styles).toMatch(/--disabled-opacity:\s*0\.65/);
   });
   it("paints no grey box on hover or press in any stylesheet", () => {
     // Hover, focus and selection show by colour or weight, never by a fill.
@@ -228,7 +228,7 @@ describe("design tokens", () => {
       body
         .split(";")
         .map((part) => part.split(":")[0].trim())
-        .filter((prop) => prop.startsWith("--") && !/^--(type|space|ease|duration|focus|pressed|disabled|elevation|shadow-raised|control|header|icon|emph|bar-height|row-height|slot|edge|layer|page$|desk$|page-text$|page-muted$|density$)/.test(prop))
+        .filter((prop) => prop.startsWith("--") && !/^--(type|space|ease|duration|focus|pressed|disabled|elevation|shadow-raised|control|header|icon|emph|bar-height|row-height|slot|edge|layer|tip-width$|page$|desk$|page-text$|page-muted$|density$)/.test(prop))
         .sort();
     const lightNames = names(find(":root")!.body);
     const darkNames = names(find(':root[data-theme="dark"]')!.body);

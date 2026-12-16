@@ -70,4 +70,22 @@ describe("peekFromProject", () => {
     ]);
     expect(Array.from(peek.opening)).toHaveLength(1200);
   });
+  const titlePage = "Essay\n[Your name]\n[Course]\n[Instructor]\n[Date]";
+  const sectionOf = (id: string, title: string, text: string) => ({ id, kind: "section" as const, title, text });
+  const projectOf = (...entries: ReturnType<typeof sectionOf>[]) =>
+    ({ id: "project", title: "Essay", order: entries.map((entry) => entry.id), entries }) as Project;
+
+  it("skips a title page of the title and bracketed placeholders and opens at the next section", () => {
+    const peek = peekFromProject(projectOf(sectionOf("a", "Title", titlePage), sectionOf("b", "Body", "The real opening.")));
+    expect(peek.opening).toBe("The real opening.");
+  });
+
+  it("shows no opening when the only section is a title page", () => {
+    expect(peekFromProject(projectOf(sectionOf("a", "Title", titlePage))).opening).toBe("");
+  });
+
+  it("keeps a first section with a bracket among words", () => {
+    const peek = peekFromProject(projectOf(sectionOf("a", "Title", "[Draft] A real line.")));
+    expect(peek.opening).toBe("[Draft] A real line.");
+  });
 });

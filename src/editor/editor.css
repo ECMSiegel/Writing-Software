@@ -32,9 +32,10 @@
   text-decoration-color: var(--prose-long);
 }
 .prose-check-panel {
-  /* The panel now carries the padding the popover used to; keep the 260 px content width. */
+  /* The panel carries the padding the popover used to. On the bar its content is at least 360 px wide so a short
+     reason fits one line under its excerpt (TB-7); in More min-width is 0 so the panel fits the list. */
   box-sizing: content-box;
-  min-width: 260px;
+  min-width: 360px;
   max-width: min(420px, 80vw);
 }
 .prose-check-panel input[type="checkbox"] {
@@ -46,8 +47,12 @@
 }
 /* Each issue is a .row button (not .toolbar-text-button, whose fixed 26px height clipped wrapped messages):
    at least the panel's compact row height, growing with its message. Two classes beat
-   styles.css `.format-bar button` padding, which loads later. */
+   styles.css `.format-bar button` padding, which loads later. Every issue stacks its message under a
+   full-width excerpt, on the bar as in More, so all messages share one left edge (TB-7). */
 .prose-issues .prose-issue-select {
+  flex-direction: column;
+  align-items: stretch;
+  --gap: 0px;
   padding: var(--space-1) var(--space-2);
   border: 0;
   border-radius: 0;
@@ -57,13 +62,11 @@
   white-space: normal;
   text-align: left;
 }
-/* The excerpt takes at most half the button, breaks anywhere and shows at most three lines (a long-sentence
-   issue's excerpt is the whole sentence; choosing the issue selects all of it); the message takes the rest and
-   breaks inside a word only when that word alone is wider than the space left. The excerpt never shrinks below
-   its own text width (up to the 50% cap), so short excerpts keep whole words. */
+/* The excerpt breaks anywhere and shows at most three lines (a long-sentence issue's excerpt is the whole
+   sentence; choosing the issue selects all of it); the message below it breaks inside a word only when that
+   word alone is wider than the row. */
 .prose-issue-select span:first-child {
   flex: 0 0 auto;
-  max-width: 50%;
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -73,16 +76,6 @@
 /* Opened from More, the panel takes the list's width instead of forcing it to scroll sideways. */
 .writer .toolbar-popover.is-more .prose-check-panel {
   min-width: 0;
-}
-/* That list is narrow (220 px), so there each issue stacks its message under a full-width excerpt
-   instead of squeezing two columns. */
-.writer .toolbar-popover.is-more .prose-issue-select {
-  flex-direction: column;
-  align-items: stretch;
-  --gap: 0px;
-}
-.writer .toolbar-popover.is-more .prose-issue-select span:first-child {
-  max-width: none;
 }
 .prose-issue-select span:last-child {
   flex: 1 1 0;
@@ -193,6 +186,12 @@
   border-radius: 0;
   font-size: var(--type-small);
 }
+/* WS-3 (coordinator ruling on Q080, owner may reverse): "Fit n%" needs up to 50 px; the zoom trigger keeps its
+   74 px and its text start, and gives the chevron's gap and end padding to the text (room 54 px). */
+.writer .format-bar .zoom-dropdown .dropdown-button {
+  padding-inline-end: 0;
+  gap: 0;
+}
 .writer .format-bar .font-family-dropdown {
   min-width: 124px;
   max-width: 220px;
@@ -281,11 +280,14 @@
    opened from a row unfold in the list instead of floating outside it. */
 .writer .toolbar-popover.is-more {
   overflow-y: auto;
+  /* A row focused with the keys comes into view with More's own inset, so the first row brings More back to its top. */
+  scroll-padding-block: var(--space-1);
 }
 .writer .toolbar-popover.is-more .toolbar-popover {
   position: static;
   min-width: 0;
   margin-top: var(--space-1);
+  border: 0;
   box-shadow: none;
 }
 .writer .toolbar-popover.is-more .toolbar-group {
@@ -304,6 +306,10 @@
   justify-content: flex-start;
   padding: 0 var(--space-2);
 }
+/* Align's menu unfolds in More's list: no height cap and no inner scroll, so More is the one list that scrolls. */
+.writer .toolbar-popover.is-more .toolbar-popover.dropdown-menu {
+  overflow: visible;
+}
 /* The More list's own controls only: a panel opened from More keeps its .row rhythm and trailing edge. */
 .writer .toolbar-popover.is-more :is(.dropdown, .toolbar-number):not(.panel *) {
   align-self: flex-start;
@@ -313,6 +319,11 @@
 .writer .toolbar-field-title {
   color: var(--muted);
   font-size: var(--type-small);
+  max-width: 28em;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .writer .toolbar-button-row .toolbar-text-button {
   flex: 1 1 auto;
@@ -347,11 +358,23 @@
   font-weight: 600;
   background: transparent;
 }
+/* HS-10: a header strip (a fragment's "Kept from" line) takes the page's box as drawn: the page vars
+   are on .writer-scroll, so the width follows paper size, zoom and the fit scale. Page view: it starts on
+   the page's left edge. Continuous view: it is the paper's box inset by the margins, so it starts on the
+   text's left edge; the line-length width is in the document font's ch, as on the ruler. */
 .writer-slot {
   box-sizing: border-box;
-  max-width: var(--page-width, 816px);
+  max-width: calc(var(--slot-width, var(--page-width, 816px)) * var(--paper-zoom, 1) * var(--page-scale, 1));
   margin: 16px auto;
-  padding: 0 24px;
+  padding: 0 calc(var(--slot-inset-right, 0px) * var(--paper-zoom, 1)) 0
+    calc(var(--slot-inset-left, 0px) * var(--paper-zoom, 1));
+}
+.writer-scroll:has(> .is-continuous) > .writer-slot {
+  --slot-width: var(--line-paper-width, var(--page-width, 816px));
+  --slot-inset-left: var(--page-margin-left, 0px);
+  --slot-inset-right: var(--page-margin-right, 0px);
+  font-family: var(--line-font, inherit);
+  font-size: var(--line-size, inherit);
 }
 .footnote-overflow {
   display: flex;
@@ -580,6 +603,11 @@
 .page-spacer {
   display: none;
 }
+/* HS-10: in Page view the whole scroll area is desk, so a header strip above the sheet (a fragment's
+   "Kept from" line, .writer-slot) sits on the desk like the rest of the area around the page. */
+.writer-scroll:has(> .is-paged) {
+  background: var(--desk);
+}
 .is-paged {
   background: var(--desk);
   padding: 16px calc(16px * max(1, var(--paper-zoom, 1)));
@@ -587,6 +615,11 @@
      would then have nothing to stick to (.writer-scroll is the real scroller). */
   overflow-x: clip;
   overflow-y: visible;
+}
+/* WS-19 (W20): a sheet wider than its pane at the 25% floor (usePaneScale.ts sets data-clipped) spills out
+   so .writer-scroll, still the scroller, scrolls sideways; the sticky ruler strip keeps that scroller. */
+.is-paged[data-clipped] {
+  overflow-x: visible;
 }
 .is-paged .editor-paper {
   margin: 0 auto;
@@ -650,6 +683,12 @@
   color: var(--page-muted, var(--muted));
   white-space: nowrap;
 }
+/* An APA paper's page number is part of the paper: the document's typeface, size and page text colour (RD-4). */
+.is-paged .page-label[data-look="apa"] {
+  font-family: var(--document-font, var(--ui-font, Futura, system-ui, sans-serif));
+  font-size: var(--document-size, var(--type-small));
+  color: var(--page-text, var(--text));
+}
 /* A custom page colour (MY17) brings its own text colour and native-control scheme. */
 .is-paged .editor-paper {
   color: var(--page-text, var(--text));
@@ -699,6 +738,9 @@
   .is-paged {
     overflow: visible;
     padding: 0;
+    background: none;
+  }
+  .writer-scroll:has(> .is-paged) {
     background: none;
   }
   .is-continuous .editor-paper {
@@ -943,7 +985,7 @@
   outline: none;
 }
 .writer .toolbar-popover .toolbar-input:focus {
-  border-color: var(--accent);
+  border-bottom-color: var(--accent);
 }
 
 /* Table controls button list */

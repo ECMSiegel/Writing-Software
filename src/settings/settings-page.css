@@ -27,6 +27,20 @@
 .settings-page .tabs-set > .tabs-panel > * {
   --edge: 0px;
 }
+/* ST-14: while a group scrolls, its name stays at the top of the panel, and the next group's name pushes it out
+   (sticky inside its own section). Its own background hides what scrolls under it; no rule, no shadow. */
+.project-settings .settings-section > h2 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper);
+}
+/* A control that focus brings into view stops below the stuck name (one line of --type-large, measured 18 px)
+   with the gap a name has under it at rest, so the control and its focus ring are shown whole. */
+.settings-page .tabs-panel {
+  --settings-h2-height: calc(var(--type-large) * 1.2);
+  scroll-padding-top: calc(var(--settings-h2-height, 3rem) + var(--space-4));
+}
 /* The panel runs down to the footer; the page's own bottom padding would leave a blank band under the cut. */
 .project-settings.settings-page {
   padding-bottom: 0;
@@ -47,6 +61,17 @@
   padding-block: 0;
   font-size: var(--type-body);
 }
+/* Every row ends at one right edge: the form is held to 700 px (label 180 + control 300 + mark and Reset). */
+.settings-form {
+  max-width: 700px;
+}
+/* Colour rows (ColourField): the dropdown keeps the 300 px column width and the Custom swatch sits beside it. */
+.project-settings .settings-field > span.row:has(> .dropdown) {
+  flex: 0 1 auto;
+}
+.project-settings .settings-field > span.row > .dropdown {
+  flex: 0 0 300px;
+}
 /* A toggle row: its box and label on the left, reach and Reset at the far end. */
 .settings-page .settings-row {
   justify-content: flex-start;
@@ -55,9 +80,16 @@
   color: var(--muted);
   font-size: var(--type-small);
 }
+.project-settings .settings-scope-reserve {
+  visibility: hidden;
+}
 .settings-unit {
   color: var(--muted);
   font-size: var(--type-small);
+}
+/* Goals number fields carry a "Not set" placeholder and multi-digit word targets; 72 px clips them. */
+.project-settings .settings-field input[type="number"][placeholder] {
+  width: 100px;
 }
 /* A slider row (MY60f): square and flat like the History slider (owner answer 27): a 1 px --line track
    with no fill and a square accent thumb; its value kept at one width so it does not jump. */
@@ -124,10 +156,6 @@
 .settings-reset:focus-visible {
   opacity: 1;
 }
-.settings-row:is(:hover, :focus-within) .settings-reset:disabled,
-.settings-field:is(:hover, :focus-within) .settings-reset:disabled {
-  opacity: var(--disabled-opacity);
-}
 /* A tall row: the label, the reach mark and the control all start on the first line (each is one control
    height, from .row), so a stack or list control grows downward and nothing is centred against it. Every other
    row stays centred (.row), so a label without its own control-height box sits on its control's middle. */
@@ -167,6 +195,10 @@
 /* Buttons in a settings block keep one line each and stack at the start; they never squeeze to a column. */
 .settings-buttons {
   align-items: flex-start;
+}
+/* A dropdown in a block of buttons (Template to save) keeps the 300 px control column like every other dropdown. */
+.settings-buttons > .dropdown {
+  max-width: 300px;
 }
 /* A button of a wrapped group keeps its words on one line; a stacked one that is wider than its column wraps
    its words inside the column instead of running off it. */

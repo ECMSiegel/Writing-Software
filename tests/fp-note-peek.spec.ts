@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { editorCaughtUp } from "./editor-sync";
 
@@ -188,3 +188,53 @@ test("while the citation card floats in the margin no peek shows; after it close
   await expect(peek(page).locator("em").first()).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("peek-cited.png") });
 });
+
+// FX-12 (ledger FX-j): "Peek at note" never does nothing: with no room, or no number next to the caret, it says why.
+async function runPeekAction(page: Page, editor: Locator) {
+  await editor.click();
+  await editorCaughtUp(editor);
+  await page.keyboard.press("ControlOrMeta+End");
+  await editorCaughtUp(editor);
+}
+async function palettePeek(page: Page) {
+  await page.keyboard.press("ControlOrMeta+Shift+p");
+  await page.keyboard.type("Peek at note");
+  await page.keyboard.press("Enter");
+}
+
+test("Peek at note with no room beside the page says so", async ({ page }) => {
+  const { editor } = await setUp(page, "Peek note words", { width: 1100, height: 800 });
+  await runPeekAction(page, editor);
+  await palettePeek(page);
+  await expect(page.locator(".notice")).toHaveText("No room beside the page to show the note -- use Open note at caret.");
+  await expect(peek(page)).toHaveCount(0);
+});
+
+test("Peek at note with no number next to the caret says so", async ({ page }) => {
+  const { editor } = await setUp(page, "Peek note words", { width: 1100, height: 800 });
+  await editor.click();
+  await editorCaughtUp(editor);
+  await page.keyboard.press("ControlOrMeta+Home");
+  await editorCaughtUp(editor);
+  await palettePeek(page);
+  await expect(page.locator(".notice")).toHaveText("No footnote number next to the caret.");
+  await expect(peek(page)).toHaveCount(0);
+});
+
+// SHOTS (FX-12): the peek run from the palette with room, and the notice without it, light and dark, saved through testInfo.
+for (const [width, height, question] of [
+  [2560, 1415, "peek-room: is the note beside the page, clear of the text?"],
+  [1240, 840, "peek-notice: does the notice say why nothing is shown and what to use instead?"],
+] as const) {
+  test(`pictures of Peek at note at ${width} x ${height}`, async ({ page }, testInfo) => {
+    const { editor } = await setUp(page, "Peek note words", { width, height });
+    await runPeekAction(page, editor);
+    await palettePeek(page);
+    if (width > 1500) await expect(peek(page)).toContainText("Peek note words");
+    else await expect(page.locator(".notice")).toHaveText("No room beside the page to show the note -- use Open note at caret.");
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.screenshot({ path: testInfo.outputPath(`${question.split(":")[0]}-${width}x${height}-${scheme}.png`) });
+    }
+  });
+}

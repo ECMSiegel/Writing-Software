@@ -1,5 +1,6 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
 import { X } from "lucide-react";
+import { reportsUnzoomedRects, totalZoom } from "./floating";
 
 export type NoticeAction = { label: string; run: () => void };
 type NoticeProps = {
@@ -9,7 +10,84 @@ type NoticeProps = {
   onDismiss: () => void;
 };
 
+type Box = { left: number; right: number; top: number; bottom: number };
+
+const DEFAULT_BOTTOM = 16;
+
+function isVisible(el: Element): boolean {
+  const s = getComputedStyle(el);
+  if (s.display === "none" || s.visibility === "hidden") return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+}
+
+function drawnBox(el: Element): Box {
+  const r = el.getBoundingClientRect();
+  const zoom = totalZoom(el);
+  const k = zoom !== 1 && reportsUnzoomedRects() ? zoom : 1;
+  return { left: r.left * k, right: r.right * k, top: r.top * k, bottom: r.bottom * k };
+}
+
+function intersects(a: Box, b: Box): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+type EditorDom = HTMLElement & {
+  editor?: {
+    view?: {
+      state: { selection: { head: number } };
+      domAtPos: (pos: number) => { node: Node; offset: number };
+      coordsAtPos: (pos: number, side?: number) => { left: number; right: number; top: number; bottom: number };
+    };
+  };
+};
+
+function findCaretBox(): { scroller: HTMLElement; box: Box } | null {
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount > 0 && sel.focusNode) {
+    const focusEl = sel.focusNode instanceof Element ? sel.focusNode : sel.focusNode.parentElement;
+    const scroller = focusEl?.closest<HTMLElement>(".writer-scroll");
+    if (scroller) {
+      const cell = focusEl?.closest<HTMLElement>("td, th");
+      if (cell && scroller.contains(cell)) return { scroller, box: drawnBox(cell) };
+      const range = document.createRange();
+      range.setStart(sel.focusNode, sel.focusOffset);
+      range.collapse(true);
+      const r = range.getBoundingClientRect();
+      if (r.height > 0) {
+        const zoom = totalZoom(focusEl);
+        const k = zoom !== 1 && reportsUnzoomedRects() ? zoom : 1;
+        return {
+          scroller,
+          box: { left: r.left * k, right: Math.max(r.right, r.left + 1) * k, top: r.top * k, bottom: r.bottom * k },
+        };
+      }
+      if (focusEl) return { scroller, box: drawnBox(focusEl) };
+    }
+  }
+  const pm =
+    document.querySelector<EditorDom>(".split-pane[data-focused] .ProseMirror") ??
+    document.querySelector<EditorDom>(".writer .ProseMirror");
+  const scroller = pm?.closest<HTMLElement>(".writer-scroll");
+  const view = pm?.editor?.view;
+  if (!scroller || !view) return null;
+  const head = view.state.selection.head;
+  const domAt = view.domAtPos(head);
+  const el = domAt.node instanceof Element ? domAt.node : domAt.node.parentElement;
+  const cell = el?.closest<HTMLElement>("td, th");
+  if (cell && scroller.contains(cell)) return { scroller, box: drawnBox(cell) };
+  const c = view.coordsAtPos(head, 1);
+  const zoom = totalZoom(pm);
+  const k = zoom !== 1 && reportsUnzoomedRects() ? zoom : 1;
+  return {
+    scroller,
+    box: { left: c.left * k, right: Math.max(c.right, c.left + 1) * k, top: c.top * k, bottom: c.bottom * k },
+  };
+}
+
 export default function Notice({ text, action, style, onDismiss }: NoticeProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const didScroll = useRef(false);
   const dismiss = useRef(onDismiss);
   useEffect(() => { dismiss.current = onDismiss; }, [onDismiss]);
   useEffect(() => {
@@ -17,8 +95,96 @@ export default function Notice({ text, action, style, onDismiss }: NoticeProps) 
     return () => window.clearTimeout(timer);
   }, [!!action, text]);
 
+  useLayoutEffect(() => {
+    didScroll.current = false;
+  }, [!!action, text]);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const place = () => {
+      const rawSpace2 = parseFloat(getComputedStyle(el).getPropertyValue("--space-2"))
+        || parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--space-2"));
+      const space2 = Number.isFinite(rawSpace2) && rawSpace2 > 0 ? rawSpace2 : 8;
+      // A revealed sidebar overlay (an unpinned or tucked sidebar) is drawn above the notice: the
+      // notice narrows to start --space-2 right of the sidebar's edge instead of sliding under it.
+      // The edge is the sidebar's laid-out width, not its box, which is still sliding in.
+      el.style.maxWidth = "";
+      const overlay = document.querySelector<HTMLElement>(".sidebar-shell.is-overlay.is-revealed");
+      const sidebar = overlay?.querySelector<HTMLElement>(".sidebar");
+      if (overlay && sidebar) {
+        const edge = overlay.getBoundingClientRect().left + sidebar.offsetWidth + space2;
+        const box = el.getBoundingClientRect();
+        // Never under 160 px: past that (a very wide panel in a narrow window) the overlay may cover its start.
+        if (box.left < edge) el.style.maxWidth = `${Math.max(160, box.right - edge)}px`;
+      }
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      // An open menu or popover keeps the notice in its corner: the raise is for footers and the
+      // caret, and a raised notice must not sit over a menu's rows (the Export popover's PDF row at
+      // 1280 x 480, since RD-1 added its "Section headings" row).
+      if (Array.from(document.querySelectorAll('.popover:not([data-state="closing"])')).some(isVisible)) {
+        el.style.bottom = "";
+        return;
+      }
+
+      const footers = Array.from(document.querySelectorAll<HTMLElement>(".pane-footer")).filter((f) => {
+        if (!isVisible(f)) return false;
+        const r = f.getBoundingClientRect();
+        return r.left < rect.right && rect.left < r.right;
+      });
+      if (footers.length === 0) {
+        el.style.bottom = "";
+        return;
+      }
+
+      const minFooterTop = Math.min(...footers.map((f) => f.getBoundingClientRect().top));
+      const bottomPx = Math.max(DEFAULT_BOTTOM, window.innerHeight - minFooterTop + space2);
+      el.style.bottom = `${bottomPx}px`;
+
+      const placed = el.getBoundingClientRect();
+      const obstacles = Array.from(
+        document.querySelectorAll<HTMLElement>(".editor-paper, .pane-footer span, .research-aside, .versions, .citation-card-float"),
+      ).filter(isVisible);
+      const meetsDeskObstacle = obstacles.some((obs) => intersects(placed, drawnBox(obs)));
+      if (!meetsDeskObstacle || didScroll.current) return;
+
+      const caret = findCaretBox();
+      if (!caret || !intersects(placed, caret.box)) return;
+      const delta = Math.ceil(caret.box.bottom - (placed.top - space2));
+      if (delta > 0) {
+        caret.scroller.scrollBy(0, delta);
+        didScroll.current = true;
+      }
+    };
+
+    place();
+    const ro = new ResizeObserver(place);
+    document.querySelectorAll<HTMLElement>(".pane-footer").forEach((f) => ro.observe(f));
+    window.addEventListener("resize", place);
+    // A menu opening or closing, or the sidebar overlay showing or hiding, while the notice shows
+    // places it again (before that frame paints).
+    // Only those changes run it, not every edit to the page (no layout reads while typing).
+    const isMenu = (n: Node) => n instanceof Element && (n.matches(".popover") || !!n.querySelector(".popover"));
+    const menus = new MutationObserver((records) => {
+      const moved = records.some((r) =>
+        r.type === "attributes"
+          ? (r.target as Element).classList.contains("sidebar-shell")
+          : [...r.addedNodes, ...r.removedNodes].some(isMenu),
+      );
+      if (moved) place();
+    });
+    menus.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+    return () => {
+      ro.disconnect();
+      menus.disconnect();
+      window.removeEventListener("resize", place);
+    };
+  }, [!!action, text, style?.right]);
+
   return (
-    <div className="notice" role="status" style={style}>
+    <div ref={ref} className="notice" role="status" style={style}>
       <span>{text}</span>
       {action && <button onClick={action.run}>{action.label}</button>}
       <button aria-label="Dismiss notification" onClick={onDismiss}>

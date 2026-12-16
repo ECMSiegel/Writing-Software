@@ -202,6 +202,7 @@ export function validateProject(value: unknown): asserts value is Project {
       (d.notes !== undefined && !["foot", "end"].includes(d.notes as string)) ||
       (d.noteNumbering !== undefined && !["continuous", "per-section"].includes(d.noteNumbering as string)) ||
       (d.toc !== undefined && typeof d.toc !== "boolean") ||
+      (d.sectionHeadings !== undefined && typeof d.sectionHeadings !== "boolean") ||
       (d.hyphenate !== undefined && typeof d.hyphenate !== "boolean") ||
       (d.paragraphLook !== undefined && !["indent", "space"].includes(d.paragraphLook as string))
     )

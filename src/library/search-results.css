@@ -29,11 +29,15 @@
   overflow-wrap: anywhere;
 }
 
-.search-result-snippet,
-.search-results-empty {
+.search-result-snippet {
   color: var(--muted);
   font-size: var(--type-small);
   overflow-wrap: anywhere;
+}
+
+.search-hit {
+  font-weight: 600;
+  color: var(--text);
 }
 
 .search-results-error {

@@ -69,8 +69,10 @@ export function placePopover(input: {
   viewport: { width: number; height: number };
   boundary: RectLike | null;
   align: "start" | "end";
+  /** The space the stylesheet leaves between the trigger and the popup (toolbar popovers 6 px). */
+  gap?: number;
 }): { end: boolean; up: boolean; maxWidth: number | null; maxHeight: number } {
-  const { trigger, popupWidth, popupHeight, viewport, align } = input;
+  const { trigger, popupWidth, popupHeight, viewport, align, gap = 0 } = input;
 
   // The visible part of the boundary; an invisible boundary is no boundary.
   let box: RectLike | null = null;
@@ -92,8 +94,8 @@ export function placePopover(input: {
     (trigger.left + popupWidth > fitsEnd &&
       trigger.right - popupWidth >= (box ? fitsStart : MARGIN));
 
-  const below = (box?.bottom ?? viewport.height) - trigger.bottom - MARGIN;
-  const above = trigger.top - (box?.top ?? 0) - MARGIN;
+  const below = (box?.bottom ?? viewport.height) - trigger.bottom - gap - MARGIN;
+  const above = trigger.top - (box?.top ?? 0) - gap - MARGIN;
   const up = popupHeight > below && above > below;
 
   return {
@@ -189,15 +191,23 @@ export function Popover({
       return;
     }
     const boundary = nearestScrollBoundary(popup);
-    const measure = () => {
+    // widthToo is false when only the content grew: the height cap follows it and the width is left as it is.
+    const measure = (widthToo = true) => {
       const t = trigger.getBoundingClientRect();
       const viewport = { width: window.innerWidth, height: window.innerHeight };
       const box = boundary ? boundary.getBoundingClientRect() : null;
+      // Clearing the cap below resets the popup's own scroll; put it back after, so a re-measure does not move the list.
+      const scrolled = popup.scrollTop;
+      // The room is measured from where the popup really starts, past the stylesheet's gap below (or above) the trigger.
+      const p = popup.getBoundingClientRect();
+      const gap = Math.max(0, p.top >= t.bottom ? p.top - t.bottom : t.top - p.bottom);
       // Measure the un-clamped menu first so the flip decision uses its natural
       // width, and so a later resize does not measure the already-clamped width.
-      popup.style.maxWidth = "";
+      if (widthToo) {
+        popup.style.maxWidth = "";
+        popup.removeAttribute("data-bounded");
+      }
       popup.style.maxHeight = "";
-      popup.removeAttribute("data-bounded");
       const cssMaxHeight = parseFloat(getComputedStyle(popup).maxHeight);
       const natural = placePopover({
         trigger: t,
@@ -206,8 +216,9 @@ export function Popover({
         viewport,
         boundary: box,
         align,
+        gap,
       });
-      if (natural.maxWidth != null) {
+      if (widthToo && natural.maxWidth != null) {
         // Only ever narrow the menu: keep the stylesheet's own cap (320 px for a Dropdown).
         const cssMax = parseFloat(getComputedStyle(popup).maxWidth);
         popup.style.maxWidth = `${Math.min(natural.maxWidth, Number.isFinite(cssMax) ? cssMax : Infinity)}px`;
@@ -223,6 +234,7 @@ export function Popover({
         viewport,
         boundary: box,
         align,
+        gap,
       });
       // Panels that let nested menus spill out (overflow: visible) keep their height.
       const style = getComputedStyle(popup);
@@ -230,6 +242,7 @@ export function Popover({
         // Only ever shorten the menu: keep the stylesheet's own cap (320 px for a Dropdown).
         popup.style.maxHeight = `${Math.min(out.maxHeight, Number.isFinite(cssMaxHeight) ? cssMaxHeight : Infinity)}px`;
       }
+      popup.scrollTop = scrolled;
       up.current = out.up;
       setPlace((p) =>
         p.end === natural.end && p.up === out.up
@@ -238,20 +251,29 @@ export function Popover({
       );
     };
     let raf = 0;
-    const schedule = () => {
+    let widthToo = false;
+    const schedule = (width = true) => {
+      widthToo ||= width;
       if (raf) return;
       raf = requestAnimationFrame(() => {
         raf = 0;
-        measure();
+        measure(widthToo);
+        widthToo = false;
       });
     };
+    const onResize = () => schedule();
     measure();
-    window.addEventListener("resize", schedule);
-    boundary?.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", onResize);
+    boundary?.addEventListener("scroll", onResize, { passive: true });
+    // Content that grows after the popup opened (a menu or panel unfolding inside More) is measured again, so the
+    // height cap follows the content instead of staying at the height the popup had when it opened (TB-1).
+    const grown = new ResizeObserver(() => schedule(false));
+    for (const child of popup.children) grown.observe(child);
     return () => {
       if (raf) cancelAnimationFrame(raf);
-      window.removeEventListener("resize", schedule);
-      boundary?.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", onResize);
+      boundary?.removeEventListener("scroll", onResize);
+      grown.disconnect();
     };
   }, [open, align, morph, anchor, anchorOffset]);
 

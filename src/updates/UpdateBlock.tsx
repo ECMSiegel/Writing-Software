@@ -31,14 +31,14 @@ export function UpdateBlock() {
       <div className="settings-form stack gap-3">
         <div className="settings-field row gap-3">
           <span className="settings-label">Writing Software {packageInfo.version}</span>
-          <span className="cluster gap-3">
+          <div className="cluster gap-3">
             <button type="button" className="settings-button" disabled={checking} onClick={() => void runCheck()}>
               {checking ? "Checking…" : "Check for updates"}
             </button>
             {hasWhatsNew() && <button type="button" className="settings-button" onClick={showWhatsNew}>What's new</button>}
-          </span>
+            {!result && <p className="settings-status" role="status">Not checked yet</p>}
+          </div>
         </div>
-        {!result && <p className="settings-status" role="status">Not checked yet</p>}
         {result?.state === "current" && <p className="settings-status" role="status">Writing Software is up to date ({packageInfo.version}).</p>}
         {result?.state === "error" && <p className="settings-status" role="status">{result.text}</p>}
         {result?.state === "newer" && (

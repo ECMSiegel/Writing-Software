@@ -56,11 +56,11 @@ function ReplaceInProject({ ctx }: { ctx: AppContext }) {
         <label className="cluster gap-2"><input type="checkbox" checked={caseSensitive} onChange={(e) => setCaseSensitive(e.target.checked)} /> Match case</label>
         <label className="cluster gap-2"><input type="checkbox" checked={wholeWord} onChange={(e) => setWholeWord(e.target.checked)} /> Whole word</label>
         <label className="cluster gap-2"><input type="checkbox" checked={titles} onChange={(e) => setTitles(e.target.checked)} /> Titles too</label>
-        <p>{query ? `${preview} ${preview === 1 ? "match" : "matches"} in the project${hidden > 0 ? ` (${hidden} in synopses, fragment origins and comment quotes)` : ""}` : "Type what to find."}</p>
+        <p>{query ? `${preview} ${preview === 1 ? "match" : "matches"} in the project${hidden > 0 ? ` (${hidden} in places the page does not show, such as fragment origins and comment quotes)` : ""}` : "Type what to find."}</p>
       </div>
-      <div className="dialog-actions">
-        <button type="button" className="settings-button" onClick={() => setOpen(false)}>Cancel</button>
-        <button type="button" className="settings-button" disabled={preview === 0} onClick={() => void replace()}>Replace all</button>
+      <div className="dialog-actions cluster gap-4">
+        <button type="button" onClick={() => setOpen(false)}>Cancel</button>
+        <button type="button" className="primary" disabled={preview === 0} onClick={() => void replace()}>Replace all</button>
       </div>
     </ModalFrame>
   );

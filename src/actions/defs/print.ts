@@ -13,10 +13,18 @@ defineAction({
   enabled: (ctx) => !!ctx.project,
   run: async (ctx) => {
     if (!ctx.project) return;
-    const assets = await collectAndResolveAssets(ctx.project);
-    const blob = await exportPdfChosen(ctx.project as ExportProject, undefined, assets);
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    const name = `${safeFilename(ctx.project.title)}.pdf`;
+    let bytes: Uint8Array;
+    let name: string;
+    try {
+      const assets = await collectAndResolveAssets(ctx.project);
+      const blob = await exportPdfChosen(ctx.project as ExportProject, undefined, assets);
+      bytes = new Uint8Array(await blob.arrayBuffer());
+      name = `${safeFilename(ctx.project.title)}.pdf`;
+    } catch (e) {
+      // The PDF could not be made (FX-c): say why, the same notice Export shows.
+      ctx.notify(e instanceof Error ? e.message : String(e));
+      return;
+    }
     try {
       // "cancelled" means the person closed the Print panel: nothing more to do.
       await printPdf(bytes, name);

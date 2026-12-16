@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Download } from "lucide-react";
 import { Popover, PopoverItem } from "../components/Popover";
+import { OverflowTip } from "../components/OverflowTip";
 import { Dropdown } from "../components/Dropdown";
 import { useSetting } from "../settings/store";
 import { pdfEngineSetting } from "../settings/defs/pdfEngine";
 import { PdfEngineControl } from "./PdfEngineControl";
 import { ModalFrame } from "../app/ProjectDialogs";
 import { defaultDocumentSettings, type DocumentSettings } from "../research/types";
+import { sectionHeadingsOn } from "../research/documentSettingsDefaults";
 import "./export-menu.css";
 import type { ExportProject } from "./document";
 import { CitationCheckPanel } from "../research/CitationCheckPanel";
@@ -67,6 +69,7 @@ export function ExportMenu({
   onSettingsChange,
   onExportComplete,
   onGoToCitation,
+  compact = false,
 }: {
   project: ExportProject;
   open: boolean;
@@ -76,6 +79,8 @@ export function ExportMenu({
   onSettingsChange: (patch: Partial<DocumentSettings>) => void;
   onExportComplete: () => Promise<void>;
   onGoToCitation?: (issue: CitationCheckIssue) => void;
+  /** WS-7: a narrow top bar shows the icon only; the name is in a tip (on hover and keyboard focus). */
+  compact?: boolean;
 }) {
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -203,17 +208,20 @@ export function ExportMenu({
 
   return (
     <span style={{ position: "relative", display: "inline-flex" }}>
-      <button
-        ref={button}
-        type="button"
-        className="export-menu-button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        title="Export (⇧⌘E)"
-        onClick={() => onOpenChange(!open)}
-      >
-        <Download size={16} aria-hidden="true" /> Export
-      </button>
+      <OverflowTip label="Export (⇧⌘E)" always={compact}>
+        <button
+          ref={button}
+          type="button"
+          className="export-menu-button"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label="Export"
+          title={compact ? undefined : "Export (⇧⌘E)"}
+          onClick={() => onOpenChange(!open)}
+        >
+          <Download size={16} aria-hidden="true" /> {compact ? <span className="visually-hidden">Export</span> : "Export"}
+        </button>
+      </OverflowTip>
       <Popover
         open={open}
         anchor={button}
@@ -265,6 +273,14 @@ export function ExportMenu({
               />
               <span className="row-label">Include bibliography</span>
             </label>
+            <label className="row settings-check cluster gap-2">
+              <input
+                type="checkbox"
+                checked={sectionHeadingsOn(s)}
+                onChange={(e) => onSettingsChange({ sectionHeadings: e.target.checked })}
+              />
+              <span className="row-label">Section headings</span>
+            </label>
             <div className="row">
               <span className="row-label">PDF engine</span>
               <span className="row-trail">
@@ -286,12 +302,14 @@ export function ExportMenu({
               {label}
             </PopoverItem>
           ))}
+          <div role="separator" className="menu-rule" />
           <PopoverItem
             role="menuitem"
             onClick={() => void choose(() => chooseExport("preview"))}
           >
             Preview PDF
           </PopoverItem>
+          <div role="separator" className="menu-rule" />
           <PopoverItem
             role="menuitem"
             onClick={() => void choose(onExportComplete)}

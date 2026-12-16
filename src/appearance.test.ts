@@ -90,15 +90,16 @@ describe("appearance preference", () => {
       sections: { manuscript: "purple", fragments: "green", research: "teal" },
     });
     expect(root.dataset).toEqual({
+      look: "default",
       theme: "dark",
       palette: "color",
       tintManuscript: "purple",
       tintResearch: "teal",
     });
     applyAppearance(root, { ...defaultAppearance, theme: "light" });
-    expect(root.dataset).toEqual({ theme: "light" });
+    expect(root.dataset).toEqual({ look: "default", theme: "light" });
     applyAppearance(root, defaultAppearance);
-    expect(root.dataset).toEqual({});
+    expect(root.dataset).toEqual({ look: "default" });
   });
 
   it("switches to the opposite of the effective theme", () => {

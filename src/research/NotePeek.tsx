@@ -42,6 +42,11 @@ function place(marker: HTMLElement): Peek | null {
   return { id: marker.dataset.footnoteId!, top, left: right + FLOAT_GAP, width };
 }
 
+/** True when the peek has room for this marker (the margin beside the page is wide enough and the citation card is not in it). */
+export function peekRoom(marker: HTMLElement): boolean {
+  return place(marker) !== null;
+}
+
 /** Sits inside the editor or reading area it serves: one delegated listener set on its parent. Resting
  * on a footnote number for `peekDelay` ms shows the note; it goes on leaving the number, scrolling, a
  * key, a click or the number leaving the page. It never takes focus and never edits. `caretMarker`

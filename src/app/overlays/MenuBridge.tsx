@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import type { Editor } from "@tiptap/core";
 import { allActions, runAction } from "../../actions/registry";
 import type { AppContext } from "../../actions/context";
-import { buildMenuModel, createMenuSender, observeMenuEditor } from "../../actions/menuModel";
+import { buildMenuModel, createMenuSender, MENU_REFRESH, observeMenuEditor } from "../../actions/menuModel";
 import { defineOverlay } from "../overlays";
 import { onMenuClick, setAppMenu } from "../../native/menu";
 import { useShortcutOverrides } from "../../shortcuts/store";
@@ -58,12 +58,15 @@ function MenuBridge({ ctx }: { ctx: AppContext }) {
     document.addEventListener("focusin", editorStateChanged);
     document.addEventListener("selectionchange", editorStateChanged);
     document.addEventListener(RECENT_CHANGED, scheduleRefresh);
+    // MN-10: a writer's Page view or Focus mode changed (its check mark), however it was changed.
+    document.addEventListener(MENU_REFRESH, scheduleRefresh);
     findEditor();
 
     return () => {
       document.removeEventListener("focusin", editorStateChanged);
       document.removeEventListener("selectionchange", editorStateChanged);
       document.removeEventListener(RECENT_CHANGED, scheduleRefresh);
+      document.removeEventListener(MENU_REFRESH, scheduleRefresh);
       if (poll !== undefined) window.clearTimeout(poll);
       if (frame !== null) cancelAnimationFrame(frame);
       detachEditor?.();
@@ -76,7 +79,11 @@ function MenuBridge({ ctx }: { ctx: AppContext }) {
   useEffect(() => {
     let stop: (() => void) | undefined;
     let cancelled = false;
-    void onMenuClick((id) => runAction(id, currentContext.current)).then(
+    void onMenuClick((id) => {
+      runAction(id, currentContext.current);
+      // A menu item that changes what the menu shows (a check mark) is drawn again at once.
+      requestRefresh.current();
+    }).then(
       (unlisten) => {
         if (cancelled) unlisten();
         else stop = unlisten;

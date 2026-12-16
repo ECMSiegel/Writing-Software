@@ -147,3 +147,20 @@ describe("planFonts", () => {
     expect(firsts(ok.faces)).toEqual([1, 2]);
   });
 });
+
+describe("FX-18: does the chosen typeface reach the engine", () => {
+  it("control: a document typeface of Georgia with an embeddable face puts Georgia in the plan's body and its faces", async () => {
+    const { plan, faces } = await planFonts(projectWith("Georgia"), [para(run("Body text"))], fake(georgia).source);
+    expect(plan.body).toBe("Georgia");
+    expect(firsts(faces)).toEqual([1, 2, 3, 4]);
+  });
+
+  it("control: the same with every face marked restricted (today) gives Times New Roman and no faces", async () => {
+    const restricted: Spec = Object.fromEntries(
+      Object.entries(georgia).map(([k, v]) => [k, face((v as ResolvedFont).family, (v as ResolvedFont).bytes[0], "restricted")]),
+    );
+    const { plan, faces } = await planFonts(projectWith("Georgia"), [para(run("Body text"))], fake(restricted).source);
+    expect(plan.body).toBe("Times New Roman");
+    expect(faces).toEqual([]);
+  });
+});

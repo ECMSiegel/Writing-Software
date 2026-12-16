@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { documentTextFromPages, } from "./documentText";
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { documentTextFromPages, forgetDocumentText, loadDocumentText } from "./documentText";
 import { buildPageText, type PdfTextItem } from "./pageText";
 import { searchDocument, searchPageText } from "./search";
 
@@ -91,5 +92,24 @@ describe("searchDocument", () => {
     const started = performance.now();
     expect(searchDocument(big, "needle")).toHaveLength(3);
     expect(performance.now() - started).toBeLessThan(3000);
+  });
+});
+
+// FX-13 (ledger FX-l): reproduced, not a search fault. The Typst sample's pointed line makes the unpointed word 4 times
+// on the page but its text layer holds "\u05dd\u05b8\u05dc\u05dc\u05dc\u05b9\u05d5\u05dd" where the word is: a final mem, three lameds, a vav and a final mem
+// (no shin), so no comparing rule can match it. Both queries therefore find only the three plain lines. The cause is
+// the PDF's own text (its character map), recorded in docs/limitations.md; the day the engine writes the text right,
+// this expectation changes to 4 (notes/FX-13.md).
+describe("a real right-to-left PDF (the Typst Hebrew sample)", () => {
+  vi.setConfig({ testTimeout: 30000 });
+  afterEach(() => forgetDocumentText());
+
+  it("finds the unpointed and the pointed word in the three plain lines; the pointed line's own text has no shin to match", async () => {
+    const bytes = new Uint8Array(readFileSync("src/research/pdf/fixtures/rtl-sample.pdf"));
+    const doc = await loadDocumentText("p", "rtl-sample", { readBytes: async () => bytes });
+    const text = doc.pages.map((page) => page.text("joined").text).join("\n");
+    expect(text).toContain("\u05dd\u05b8\u05dc\u05dc\u05dc\u05b9\u05d5\u05dd"); // the pointed word as the reader gives it
+    expect(searchDocument(doc, "שלום")).toHaveLength(3);
+    expect(searchDocument(doc, "שָׁלוֹם")).toHaveLength(3);
   });
 });

@@ -6,6 +6,7 @@ import { RESTORE_BACKUP_EVENT } from "../native/restore";
 import { desktop } from "../storage";
 import { backupKeep } from "./defs/backup";
 import { useSetting } from "./store";
+import { formatDate } from "../dates";
 
 type Note = { text: string; error?: boolean } | null;
 
@@ -87,11 +88,17 @@ export function BackupBlock({ folder, setFolder }: { folder: string; setFolder: 
     }
   };
 
+  const status = lastBackup
+    ? `Last backup: ${formatDate(new Date(lastBackup), true)}`
+    : folder
+      ? project ? "No backups yet." : "Open a project to see its backups."
+      : null;
+
   return (
     <div className="stack gap-2">
       <div className="cluster gap-2">
-        <span className="row-label" title={folder}>{folder || "Off"}</span>
         <button type="button" className="settings-button" onClick={() => void choose()}>Choose...</button>
+        <span title={folder}>{folder || "Off"}</span>
       </div>
       <div className="cluster gap-2">
         <button type="button" className="settings-button" disabled={!project || !folder || busy} onClick={() => void makeBackup()}>
@@ -110,9 +117,7 @@ export function BackupBlock({ folder, setFolder }: { folder: string; setFolder: 
           Restore from a backup...
         </button>
       </div>
-      <p className="settings-status" role="status">
-        {lastBackup ? `Last backup: ${new Date(lastBackup).toLocaleString()}` : folder ? project ? "No backups yet." : "Open a project to see its backups." : "Automatic backups are off."}
-      </p>
+      {status && <p className="settings-status" role="status">{status}</p>}
       {note && <p className="settings-status" role="status" data-error={note.error || undefined}>{note.text}</p>}
     </div>
   );

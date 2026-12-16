@@ -15,6 +15,7 @@ import {
   type DocumentSettings,
   type ResearchData,
 } from "../../research/types";
+import { sectionHeadingsOn } from "../../research/documentSettingsDefaults";
 import { createVisit } from "./blocks";
 import { createImageBlock } from "./images";
 import { createInline } from "./inline";
@@ -122,8 +123,10 @@ export function documentBlocks(
   const visit = createVisit(blocks, textWidth, inline, imageBlock, settings.paragraphLook, settings.fontSize, layout.blockQuote);
   // Same title set as the Markdown export. The Chicago template leaves the
   // project title to the writer's own first page; empty titles add nothing.
-  const titleBlock = (title: string, level: number): Block[] =>
-    title.trim() ? [{ kind: "heading", level, runs: [{ text: title }] }] : [];
+  const titleBlock = (title: string, level: number, align?: string): Block[] =>
+    title.trim() ? [{ kind: "heading", level, ...(align ? { align } : {}), runs: [{ text: title }] }] : [];
+  // APA centres each section title like a level 1 heading; it stays level 2 in the contents and Word's styles.
+  const sectionAlign = layout.headingLook === "apa" ? "center" : undefined;
   if (!layout.titlePage)
     blocks.push(...titleBlock(project.title, 1));
   const sections: { id: string; title: string; blocks: Block[] }[] = [];
@@ -133,8 +136,8 @@ export function documentBlocks(
     const start = firstSection ? 0 : blocks.length;
     if (e) {
       // On Chicago the first section is the title page, so it carries no heading.
-      if (!(layout.titlePage && id === project.order[0]))
-        blocks.push(...titleBlock(e.title, 2));
+      if (!(layout.titlePage && id === project.order[0]) && sectionHeadingsOn(project.documentSettings))
+        blocks.push(...titleBlock(e.title, 2, sectionAlign));
       visit(e.content);
       sections.push({ id: e.id, title: e.title, blocks: [] });
     }

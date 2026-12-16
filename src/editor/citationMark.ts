@@ -13,11 +13,14 @@ function setAttr(el: HTMLElement, name: string, value: string) {
 /**
  * parts: the citation to draw; `[]` for a later mark of a merged cluster (drawn empty);
  * `undefined` for a numbered footnote, which shows `number` as it always has.
+ * spaceBefore: draw one space before the citation (the text before it ends in neither a space nor "("). It is drawn
+ * only: the saved text does not change, and the aria-label stays without it.
  */
 export function drawCitationMark(
   el: HTMLElement,
   parts: CitationPart[] | undefined,
   number: number | undefined,
+  spaceBefore = false,
 ): void {
   if (!parts) {
     const text = String(number ?? 1);
@@ -29,11 +32,14 @@ export function drawCitationMark(
     return;
   }
   const text = parts.map((part) => part.text).join("");
-  const key = JSON.stringify(parts);
+  const space = spaceBefore && parts.length > 0;
+  const drawnText = space ? ` ${text}` : text;
+  const key = JSON.stringify(parts) + (space ? "+space" : "");
   if (!el.classList.contains("cite-inline")) el.classList.add("cite-inline");
-  if (drawn.get(el) !== key || el.textContent !== text) {
+  if (drawn.get(el) !== key || el.textContent !== drawnText) {
     const doc = el.ownerDocument;
     el.replaceChildren(
+      ...(space ? [doc.createTextNode(" ")] : []),
       ...parts.map((part) => {
         if (!part.italic) return doc.createTextNode(part.text);
         const italic = doc.createElement("i");

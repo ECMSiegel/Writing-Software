@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Check, ChevronDown } from "lucide-react";
+import { OverflowTip } from "../components/OverflowTip";
 import { Popover } from "../components/Popover";
 import type { LibraryPreferences, LibrarySort } from "../libraryPreferences";
 import type { PropertyDef } from "./properties";
@@ -138,21 +139,22 @@ export function SortMenu({
 
   return (
     <div className="dropdown">
-      <button
-        ref={button}
-        type="button"
-        className="dropdown-button"
-        aria-label="Sort projects"
-        title="Sort projects"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={() => (open ? setOpen(false) : openMenu())}
-        onKeyDown={onButtonKeyDown}
-      >
-        <span className="dropdown-value">{sortRows.find((r) => r.value === sort)?.label ?? "Custom"}</span>
-        <ChevronDown size={14} aria-hidden="true" />
-      </button>
+      <OverflowTip label="Sort projects" always={!open}>
+        <button
+          ref={button}
+          type="button"
+          className="dropdown-button"
+          aria-label="Sort projects"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          onClick={() => (open ? setOpen(false) : openMenu())}
+          onKeyDown={onButtonKeyDown}
+        >
+          <span className="dropdown-value">{sortRows.find((r) => r.value === sort)?.label ?? "Custom"}</span>
+          <ChevronDown size={14} aria-hidden="true" />
+        </button>
+      </OverflowTip>
       <Popover
         open={open}
         anchor={button}
@@ -165,7 +167,7 @@ export function SortMenu({
         highlight={highlight}
         onKeyDown={onMenuKeyDown}
         ref={menu}
-        className="dropdown-menu dropdown-capped menu"
+        className="dropdown-menu menu"
       >
         {groups.map((group, g) => (
           <div key={group} role="group" aria-label={group}>

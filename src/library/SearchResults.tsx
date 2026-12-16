@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { searchProjects, type Hit } from "../native/search";
+import { splitMatches } from "./searchMarks";
 import "./search-results.css";
 
 export type SearchGroup = { projectId: string; projectTitle: string; hits: Hit[] };
@@ -24,13 +25,16 @@ export function searchPending(query: string, normalized: string, loading: boolea
   return loading || query.trim() !== normalized;
 }
 
-export function SearchResults({
-  query,
-  onOpen,
-}: {
-  query: string;
-  onOpen: (projectId: string, entryId: string, offset: number) => void;
-}) {
+export type TextSearch = {
+  hits: Hit[];
+  pending: boolean;
+  error: string;
+  truncated: boolean;
+  normalized: string;
+};
+
+// The text search for what is typed: 150 ms debounce, then searchProjects.
+export function useTextSearch(query: string): TextSearch {
   const [hits, setHits] = useState<Hit[]>([]);
   const [normalized, setNormalized] = useState(query.trim());
   const [loading, setLoading] = useState(() => Boolean(query.trim()));
@@ -67,16 +71,25 @@ export function SearchResults({
     return () => { current = false; };
   }, [normalized]);
 
+  return { hits, pending: searchPending(query, normalized, loading), error, truncated, normalized };
+}
+
+export function SearchResults({
+  hits,
+  pending,
+  error,
+  truncated,
+  normalized,
+  onOpen,
+}: TextSearch & {
+  onOpen: (projectId: string, entryId: string, offset: number) => void;
+}) {
   const groups = groupSearchResults(hits);
-  const pending = searchPending(query, normalized, loading);
   return (
     <section className="search-results" aria-label={`Search results for ${normalized}`}>
       {pending && <div role="status">Searching…</div>}
       {error && <div className="search-results-error" role="alert">{error}</div>}
       {truncated && <div className="search-results-more" role="status">Showing the first 100 results.</div>}
-      {!pending && !error && normalized && groups.length === 0 && (
-        <div className="search-results-empty">No results found.</div>
-      )}
       {!pending && groups.length > 0 && (
         <div className="search-result-projects stack gap-4">
           {groups.map((group) => (
@@ -94,7 +107,11 @@ export function SearchResults({
                       onClick={() => onOpen(hit.projectId, hit.entryId, hit.offset)}
                     >
                       <span className="search-result-title">{hit.entryTitle}</span>
-                      <span className="search-result-snippet">{hit.snippet}</span>
+                      <span className="search-result-snippet">
+                        {splitMatches(hit.snippet, normalized).map((piece, index) =>
+                          piece.hit ? <span className="search-hit" key={index}>{piece.text}</span> : piece.text,
+                        )}
+                      </span>
                     </button>
                   </div>
                 ))}

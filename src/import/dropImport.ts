@@ -13,6 +13,9 @@ export function dropProblem(names: string[]): string | null {
   if (names.length !== 1) return "Drop one file at a time.";
   const name = names[0].toLowerCase();
   if (WRITING_DROP_EXTENSIONS.some((ext) => name.endsWith(ext))) return null;
+  if (name.endsWith(".json")) {
+    return "A project.json file is recovered, not imported: use Recover from a project.json file in the Start new project panel.";
+  }
   return "Writing Software can import .txt, .md, .docx, .html or .zip files.";
 }
 

@@ -15,12 +15,21 @@ export function seedPreviewPeek(id: string, peek: Peek) {
   preview.set(id, peek);
 }
 
+/** True when every non-empty line is the project's title or a whole bracketed placeholder, like `[Your name]`. */
+export function isPlaceholderPage(text: string, title: string): boolean {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .every((line) => line === title.trim() || (line.startsWith("[") && line.endsWith("]")));
+}
+
 export function peekFromProject(project: Project): Peek {
   const byId = new Map(project.entries.map((entry) => [entry.id, entry]));
   const sections = project.order
     .map((entryId) => byId.get(entryId))
     .filter((entry): entry is Entry => entry?.kind === "section");
-  const opening = sections[0]?.text ?? "";
+  const opening = sections.find((entry) => !isPlaceholderPage(entry.text, project.title))?.text ?? "";
   return {
     title: project.title,
     sections: sections.map((entry) => ({

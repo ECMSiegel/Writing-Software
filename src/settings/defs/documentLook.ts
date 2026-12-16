@@ -33,6 +33,7 @@ const editorFont = (p: Project) => {
 
 export const screenTypeface = defineSetting<string>({
   id: "page.screenTypeface",
+  help: "The typeface you see while writing; exports keep theirs. \"As before\" shows Times New Roman or Courier New if the Document typeface is one of them, else the interface font.",
   reach: "project",
   default: "today",
   parse: (raw) => (typeof raw === "string" && raw.trim() ? raw : undefined),
@@ -67,6 +68,7 @@ export const screenTypeface = defineSetting<string>({
 
 export const exportTypeface = defineSetting<string>({
   id: "page.exportTypeface",
+  help: "The typeface used in Word and PDF exports. Changing it does not change the typeface you see on screen.",
   reach: "project",
   default: "serif",
   parse: (raw) => (typeof raw === "string" && raw.trim() ? raw : undefined),
@@ -98,6 +100,7 @@ export const exportTypeface = defineSetting<string>({
 // Holds nothing: one button that makes the exported typeface the one shown on screen.
 export const copyScreenTypeface = defineSetting<null>({
   id: "page.copyScreenTypeface",
+  help: "Makes the exported typeface match the one you see on screen. Sans on screen is the interface font, but exports as Arial in Word and Noto Sans in PDF.",
   reach: "project",
   default: null,
   parse: () => undefined,

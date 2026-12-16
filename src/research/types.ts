@@ -165,10 +165,10 @@ export type PageNumberPosition =
   | "bottom-right";
 export const pageNumberPositionOptions: { value: PageNumberPosition; label: string }[] = [
   { value: "top-left", label: "Top left" },
-  { value: "top-center", label: "Top center" },
+  { value: "top-center", label: "Top centre" },
   { value: "top-right", label: "Top right" },
   { value: "bottom-left", label: "Bottom left" },
-  { value: "bottom-center", label: "Bottom center" },
+  { value: "bottom-center", label: "Bottom centre" },
   { value: "bottom-right", label: "Bottom right" },
 ];
 export type DocumentSettings = {
@@ -198,6 +198,8 @@ export type DocumentSettings = {
   notes?: "foot" | "end";
   noteNumbering?: "continuous" | "per-section";
   toc?: boolean;
+  /** Section titles in exports; absent means on. */
+  sectionHeadings?: boolean;
   hyphenate?: boolean;
   paragraphLook?: "indent" | "space";
 };

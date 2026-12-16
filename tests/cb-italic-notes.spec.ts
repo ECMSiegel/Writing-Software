@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
 
 test("a book title is italic in the editor's note list and in the Read view", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 }); // WS-17: wide enough that the Research panel does not tuck the sidebar
   await page.goto("/");
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();

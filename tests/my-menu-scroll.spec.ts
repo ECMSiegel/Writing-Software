@@ -37,7 +37,8 @@ test("a long menu stays open when scrolled inside, and a scroll behind it still 
   // FP25: a right-click menu may use the whole window height, so it only scrolls in a short window.
   // T567: 340 px, not 300: the section menu (about 339 px) still has to scroll, and the bottom
   // feature rows (130 px) leave the first section row uncovered.
-  await page.setViewportSize({ width: 900, height: 340 });
+  // WS-17: 1240 wide, not 900, so the sidebar stays docked (a single writer under about 1000 px tucks it); the short height is the case.
+  await page.setViewportSize({ width: 1240, height: 340 });
   await createProject(page, "Menu scroll");
   await addSection(page, "Second section");
   const row = page.locator('[data-group="manuscript"] .entry-main').first();

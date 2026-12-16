@@ -73,8 +73,8 @@ test("property columns edit, sort, filter, resize, reorder and survive reload", 
   await expect(statusHeading).toHaveAttribute("aria-sort", "ascending");
   await statusHeading.getByRole("button", { name: /^Status/ }).click({ button: "right" });
   await chooseColumnMenuItem(page, "Filter…");
-  const filter = page.getByRole("dialog", { name: "Filter Status" });
-  await filter.getByRole("textbox", { name: "Filter Status" }).fill("done");
+  const filter = page.getByRole("dialog", { name: "Filter by Status" });
+  await filter.getByRole("textbox", { name: "Filter by Status" }).fill("done");
   await filter.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.locator(".project-row")).toHaveCount(1);
   await expect(page.locator(`[data-project-id="${FIRST}"]`)).toBeVisible();
@@ -271,8 +271,8 @@ test("a filter on Edited matches the date as shown", async ({ page }) => {
   await seedWith(page, { library: withProps });
   await page.locator(".outline-heading.col-edited").getByRole("button", { name: /^Edited/ }).click({ button: "right" });
   await chooseColumnMenuItem(page, "Filter…");
-  const dialog = page.getByRole("dialog", { name: "Filter Edited" });
-  await dialog.getByRole("textbox", { name: "Filter Edited" }).fill("Mar");
+  const dialog = page.getByRole("dialog", { name: "Filter by Edited" });
+  await dialog.getByRole("textbox", { name: "Filter by Edited" }).fill("Mar");
   await dialog.getByRole("button", { name: "Apply", exact: true }).click();
   // Stored as ISO strings ("2026-03-02..."); shown as "Mar 2, 2026" (Feb 28 for the first, in a
   // time zone west of UTC), so "Mar" keeps the two shown in March.
@@ -281,7 +281,7 @@ test("a filter on Edited matches the date as shown", async ({ page }) => {
   for (const text of shown) expect(text).toContain("Mar");
   await page.locator(".outline-heading.col-edited").getByRole("button", { name: /^Edited/ }).click({ button: "right" });
   await chooseColumnMenuItem(page, "Edit filter…");
-  await page.getByRole("textbox", { name: "Filter Edited" }).fill("Apr");
+  await page.getByRole("textbox", { name: "Filter by Edited" }).fill("Apr");
   await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.locator(".project-row")).toHaveCount(0);
 });

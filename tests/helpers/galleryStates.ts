@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { openProjectWithEntry } from "../layout-helpers";
 import { setPageView } from "../pages-helpers";
+import { showTuckedSidebar } from "./settings";
 
 // The layout gallery's list of states (moved out of tests/layout-gallery.spec.ts; same states, same
 // order). Shared by the gallery and by tests/fp-parity.spec.ts. Isolated browser storage only:
@@ -21,6 +22,7 @@ export async function settle(page: Page) {
 
 /** Clicks an add button; fills the name dialog when one opens. */
 async function addNamed(page: Page, button: string, title: string) {
+  await showTuckedSidebar(page);
   await page.getByRole("button", { name: button, exact: true }).first().click();
   const dialog = page.getByRole("dialog");
   if (await dialog.waitFor({ timeout: 2000 }).then(() => true, () => false)) {
@@ -66,6 +68,7 @@ export const SURFACES: Surface[] = [
     name: "heading-context-menu",
     run: async (page) => {
       await richProject(page);
+      await showTuckedSidebar(page);
       await page.locator('.sidebar-groups [data-group="manuscript"] .group-title').click({ button: "right" });
       await expect(page.getByRole("menu")).toBeVisible();
     },
@@ -74,6 +77,7 @@ export const SURFACES: Surface[] = [
     name: "entry-context-menu",
     run: async (page) => {
       await richProject(page);
+      await showTuckedSidebar(page);
       await sidebar(page).locator(".entry-main").first().click({ button: "right" });
       await expect(page.getByRole("menu")).toBeVisible();
     },
@@ -160,6 +164,7 @@ export const SURFACES: Surface[] = [
     name: "comments-panel",
     run: async (page) => {
       await openProjectWithEntry(page, "Gallery project");
+      await showTuckedSidebar(page);
       await groupTitle(page, "Comments").click();
     },
   },
@@ -167,6 +172,7 @@ export const SURFACES: Surface[] = [
     name: "research-source",
     run: async (page) => {
       await openProjectWithEntry(page, "Gallery project");
+      await showTuckedSidebar(page);
       await groupTitle(page, "Research").click();
       await expect(page.locator(".research-panel")).toBeVisible();
       await page.getByRole("button", { name: "Enter manually" }).click();
@@ -182,6 +188,7 @@ export const SURFACES: Surface[] = [
       await openProjectWithEntry(page, "Gallery project");
       await editor(page).press("ControlOrMeta+a");
       await page.getByRole("button", { name: "Keep as fragment" }).click();
+      await showTuckedSidebar(page);
       await groupTitle(page, "Fragments").click();
       await expect(page.locator(".fragment-library")).toBeVisible();
     },
@@ -190,6 +197,7 @@ export const SURFACES: Surface[] = [
     name: "read-manuscript",
     run: async (page) => {
       await richProject(page);
+      await showTuckedSidebar(page);
       await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
     },
   },
@@ -197,6 +205,7 @@ export const SURFACES: Surface[] = [
     name: "split-view",
     run: async (page) => {
       await richProject(page);
+      await showTuckedSidebar(page);
       await sidebar(page).locator(".entry-main", { hasText: "Chapter two" }).hover();
       await page.getByRole("button", { name: "Open Chapter two beside" }).click();
       await expect(page.locator(".split-pane")).toHaveCount(2);

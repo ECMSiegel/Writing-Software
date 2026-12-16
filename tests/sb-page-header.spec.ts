@@ -119,10 +119,10 @@ test("(b) each corner lands in the matching band and side", async ({ page }) => 
   await configure(page, { numbers: true, text: "Siegel" });
   const cases: [string, "topBand" | "bottomBand", "left" | "right" | "centre"][] = [
     ["Top left", "topBand", "left"],
-    ["Top center", "topBand", "centre"],
+    ["Top centre", "topBand", "centre"],
     ["Top right", "topBand", "right"],
     ["Bottom left", "bottomBand", "left"],
-    ["Bottom center", "bottomBand", "centre"],
+    ["Bottom centre", "bottomBand", "centre"],
     ["Bottom right", "bottomBand", "right"],
   ];
   for (const [name, band, side] of cases) {

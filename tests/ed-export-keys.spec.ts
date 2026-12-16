@@ -29,6 +29,8 @@ const ORDER = [
   "Line spacing",
   "First-line indent",
   "Include bibliography",
+  // RD-1 (0.7.0): the Section headings row sits between Include bibliography and PDF engine.
+  "Section headings",
   "PDF engine",
   "Word (.docx)",
   "PDF",

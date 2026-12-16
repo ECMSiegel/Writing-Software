@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
-test("Page setup: page numbers toggle and Top center position persist", async ({
+test("Page setup: page numbers toggle and Top centre position persist", async ({
   page,
 }) => {
   await page.goto("/");
@@ -37,12 +37,12 @@ test("Page setup: page numbers toggle and Top center position persist", async ({
   await expect(dialog.getByRole("button", { name: "Page number position" })).toHaveCount(0);
   await checkbox.check();
   await dialog.getByRole("button", { name: "Page number position" }).click();
-  await page.getByRole("option", { name: "Top center" }).click();
+  await page.getByRole("option", { name: "Top centre" }).click();
   await page.keyboard.press("Escape");
 
   dialog = await openSetup();
   await expect(
     dialog.getByRole("button", { name: "Page number position" }),
-  ).toContainText("Top center");
+  ).toContainText("Top centre");
   await page.keyboard.press("Escape");
 });

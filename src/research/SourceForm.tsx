@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { Dropdown, type DropdownOption } from "../components/Dropdown";
 import { DropTarget, type DropItem } from "../components/DropTarget";
 import { readDroppedPdf } from "../import/dropImport";
@@ -101,9 +101,11 @@ function LaterKinds({ source, patch, fieldId }: { source: Source; patch: Patch; 
   </>;
   return null;
 }
-const nameTypeOptions: DropdownOption<string>[] = [{ value: "person", label: "Person" }, { value: "organization", label: "Organization" }];
+const nameTypeOptions: DropdownOption<string>[] = [{ value: "person", label: "Person" }, { value: "organization", label: "Organisation" }];
 type Add = [string, SourceCreator];
 const person = (role: string): SourceCreator => ({ role, given: "", family: "" });
+// RS-4: a role is shown with a capital ("Author 1"); the stored role stays lower case.
+const capital = (role: string) => role.charAt(0).toUpperCase() + role.slice(1);
 // The "Add ..." buttons each kind offers.
 function addButtons(source: Source): Add[] {
   const buttons: Add[] = [];
@@ -114,7 +116,7 @@ function addButtons(source: Source): Add[] {
     if (medium !== "film") buttons.push(["Add host", person("host")]);
     if (medium !== "podcast") buttons.push(["Add director", person("director")]);
   }
-  buttons.push(["Add organization author", { role: "author", literal: "", organization: true }]);
+  buttons.push(["Add organisation author", { role: "author", literal: "", organization: true }]);
   return buttons;
 }
 export function SourceForm({ source, patch, idPrefix, onError, onAttachPdf, onOpenPdf, variant = "full", citationStyle = "chicago", children }: { source: Source; patch: (value: Partial<Source>) => void; idPrefix: string; onError: (text: string, error?: boolean) => void; onAttachPdf?: (id: string, file: File) => Promise<void>; onOpenPdf?: (id: string) => void; variant?: "full" | "card"; citationStyle?: "chicago" | "apa"; children?: ReactNode }) {
@@ -156,20 +158,25 @@ export function SourceForm({ source, patch, idPrefix, onError, onAttachPdf, onOp
         </div>
         <div className="research-fields">
           {variant === "full" && source.creators?.map((creator, index) => (
-            <div className="field-group" key={index}>
-              <span>{creator.role} {index + 1}</span>
+            <Fragment key={index}>
+            {/* RS-5: the row's title and Remove on one line, then the name fields (side by side when they fit). */}
+            <div className="row">
+              <span className="row-label">{capital(creator.role)} {index + 1}</span>
+              <button type="button" aria-label={`Remove ${capital(creator.role)} ${index + 1}`} onClick={() => changeCreators(source.creators!.filter((_, i) => i !== index))}>Remove</button>
+            </div>
+            <div className="field-group names">
               {(creator.literal !== undefined ? ["literal"] : ["given", "family"]).map((key) => (
-                <Field key={key} id={fieldId(`creator-${index}-${key}`)} label={`${creator.role} ${index + 1} ${key === "literal" ? "organization or literal name" : key + " name"}`}
+                <Field key={key} id={fieldId(`creator-${index}-${key}`)} label={`${capital(creator.role)} ${index + 1} ${key === "literal" ? "organisation or literal name" : key + " name"}`}
                   value={creator[key as "given" | "family" | "literal"] ?? ""}
                   onChange={(value) => changeCreators(source.creators!.map((person, i) => i === index ? { ...person, [key]: value } : person))} />
               ))}
-              {creator.literal !== undefined && <Pick label={`${creator.role} ${index + 1} name type`} value={creator.organization ? "organization" : "person"} options={nameTypeOptions}
+              {creator.literal !== undefined && <Pick label={`${capital(creator.role)} ${index + 1} name type`} value={creator.organization ? "organization" : "person"} options={nameTypeOptions}
                 onChange={(value) => changeCreators(source.creators!.map((person, i) => i === index ? { ...person, organization: value === "organization" ? true : undefined } : person))} />}
-              <button type="button" aria-label={`Remove ${creator.role} ${index + 1}`} onClick={() => changeCreators(source.creators!.filter((_, i) => i !== index))}>Remove</button>
             </div>
+            </Fragment>
           ))}
           {(!source.creators?.some((creator) => creator.role === "author") || variant === "card") && <Field
-            id={fieldId("authors")} label="Authors" multiline wide
+            id={fieldId("authors")} label="Authors" multiline wide rows={Math.max(1, source.authors.length)}
             placeholder="One name per line, first name first" value={source.authors.join("\n")}
             onChange={(value) => patch({ authors: value.split("\n") })}
           />}
@@ -192,6 +199,7 @@ export function SourceForm({ source, patch, idPrefix, onError, onAttachPdf, onOp
               <Field
                 id={fieldId("year")}
                 label="Year"
+                wide={variant === "card"}
                 value={source.year ?? ""}
                 onChange={(year) => patch({ year })}
               />
@@ -226,12 +234,16 @@ export function SourceForm({ source, patch, idPrefix, onError, onAttachPdf, onOp
                   onChange={(pages) => patch({ pages })}
                 />
               </div>
-              <Field
-                id={fieldId("year")}
-                label="Year"
-                value={source.year ?? ""}
-                onChange={(year) => patch({ year })}
-              />
+              {/* RS-5: Year and Article number in the same columns as Volume and Issue; RS-8: the card's Year is full width. */}
+              {variant === "full" ? <div className="field-group">
+                <Field
+                  id={fieldId("year")}
+                  label="Year"
+                  value={source.year ?? ""}
+                  onChange={(year) => patch({ year })}
+                />
+                <Field id={fieldId("articleNumber")} label="Article number" value={source.articleNumber ?? ""} onChange={(articleNumber) => patch({ articleNumber })} />
+              </div> : <Field id={fieldId("year")} label="Year" wide value={source.year ?? ""} onChange={(year) => patch({ year })} />}
             </>
           )}
           {source.kind === "website" && (
@@ -259,7 +271,6 @@ export function SourceForm({ source, patch, idPrefix, onError, onAttachPdf, onOp
               />
             </>
           )}
-          {variant === "full" && source.kind === "journal" && <Field id={fieldId("articleNumber")} label="Article number" value={source.articleNumber ?? ""} onChange={(articleNumber) => patch({ articleNumber })} />}
           {variant === "full" && source.kind === "thesis" && <WorkType source={source} patch={patch} fieldId={fieldId} />}
           {variant === "full" && kindBoxes[source.kind]?.map(([key, label, help]) =>
             <Field key={key} id={fieldId(key)} label={label} help={help} wide={key === "container" || key === "event"} value={source[key] ?? ""} onChange={(value) => patch({ [key]: value })} />)}
@@ -269,14 +280,14 @@ export function SourceForm({ source, patch, idPrefix, onError, onAttachPdf, onOp
               onChange={(value) => patch({ unpublished: value === "unpublished" ? true : undefined })} />
           </div>}
           {variant === "card" && !["book", "journal", "website"].includes(source.kind) && (["container", "publisher", "year"] as const).map((key) =>
-            <Field key={key} id={fieldId(key)} label={{ container: "Container title", publisher: "Publisher", year: "Year" }[key]} value={source[key] ?? ""} onChange={(value) => patch({ [key]: value })} />)}
+            <Field key={key} id={fieldId(key)} label={{ container: "Container title", publisher: "Publisher", year: "Year" }[key]} wide value={source[key] ?? ""} onChange={(value) => patch({ [key]: value })} />)}
           {variant === "full" && <LaterKinds source={source} patch={patch} fieldId={fieldId} />}
           {variant === "full" && <div className="field is-wide"><div className="item-actions source-add-names">
             {addButtons(source).map(([label, creator]) => <button key={label} type="button" onClick={() => addCreator(creator)}>{label}</button>)}
           </div></div>}
           {variant === "card" && <>
             <Field id={fieldId("doi")} label="DOI" wide value={source.doi ?? ""} onChange={(doi) => patch({ doi })} />
-            {source.kind === "book" && <Field id={fieldId("isbn")} label="ISBN" value={source.isbn ?? ""} onChange={(isbn) => patch({ isbn })} />}
+            {source.kind === "book" && <Field id={fieldId("isbn")} label="ISBN" wide value={source.isbn ?? ""} onChange={(isbn) => patch({ isbn })} />}
             <Field id={fieldId("url")} label="URL" wide value={source.url ?? ""} onChange={(url) => patch({ url })} />
           </>}
           {variant === "full" && missing.length > 0 && <p className="research-hint">Review required details: {missing.join("; ")}.</p>}
@@ -287,7 +298,7 @@ export function SourceForm({ source, patch, idPrefix, onError, onAttachPdf, onOp
             <summary>More details</summary>
             <div className="research-fields">
               <Field id={fieldId("shortTitle")} label="Short title" wide value={source.shortTitle ?? ""} placeholder="Used in shortened notes" onChange={(shortTitle) => patch({ shortTitle: shortTitle || undefined })} />
-              <Field id={fieldId("edition")} label="Edition" value={source.edition ?? ""} onChange={(edition) => patch({ edition })} />
+              <Field id={fieldId("edition")} label="Edition" wide value={source.edition ?? ""} onChange={(edition) => patch({ edition })} />
               <Field id={fieldId("doi")} label="DOI" wide value={source.doi ?? ""} onChange={(doi) => patch({ doi })} />
               {source.kind === "book" && <Field id={fieldId("isbn")} label="ISBN" value={source.isbn ?? ""} onChange={(isbn) => patch({ isbn })} />}
               <Field id={fieldId("url")} label="URL" wide value={source.url ?? ""} onChange={(url) => patch({ url })} />

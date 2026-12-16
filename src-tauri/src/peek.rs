@@ -37,8 +37,8 @@ fn peek_from(db: &Connection, id: &str) -> Result<Peek, String> {
         .map_err(|e| e.to_string())?;
 
     let mut sections = Vec::with_capacity(header.order.len());
-    let mut opening = String::new();
-    for (index, entry_id) in header.order.iter().enumerate() {
+    let mut opening: Option<String> = None;
+    for entry_id in header.order.iter() {
         let row = query
             .query_row([entry_id], |row| {
                 let title = match row.get::<_, rusqlite::types::Value>(0)? {
@@ -57,8 +57,8 @@ fn peek_from(db: &Connection, id: &str) -> Result<Peek, String> {
             "Project database is missing a section. Restore a backup or import project.json; no files were replaced."
                 .to_string()
         })?;
-        if index == 0 {
-            opening = text.chars().take(1200).collect();
+        if opening.is_none() && !is_placeholder_page(&text, &header.title) {
+            opening = Some(text.chars().take(1200).collect());
         }
         sections.push(PeekSection {
             title,
@@ -68,8 +68,16 @@ fn peek_from(db: &Connection, id: &str) -> Result<Peek, String> {
     Ok(Peek {
         title: header.title,
         sections,
-        opening,
+        opening: opening.unwrap_or_default(),
     })
+}
+
+/// True when every non-empty line is the project's title or a whole bracketed placeholder.
+fn is_placeholder_page(text: &str, title: &str) -> bool {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .all(|line| line == title.trim() || (line.starts_with('[') && line.ends_with(']')))
 }
 
 fn read_header(db: &Connection, id: &str) -> Result<Header, String> {
@@ -162,6 +170,52 @@ mod tests {
             [3, 3]
         );
         assert_eq!(got.opening, "Keep this opening.");
+    }
+
+    fn set_text(project: &mut Project, index: usize, text: &str) {
+        project.entries[index].text = text.to_string();
+        project.entries[index].content = serde_json::json!({
+            "type": "doc",
+            "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]
+        });
+    }
+
+    const TITLE_PAGE: &str = "Essay\n[Your name]\n[Course]\n[Instructor]\n[Date]";
+
+    #[test]
+    fn opening_skips_a_title_page_and_uses_the_next_section() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut store = Store::new(temp.path().to_path_buf()).unwrap();
+        let mut project = project();
+        set_text(&mut project, 0, TITLE_PAGE);
+        set_text(&mut project, 1, "The real opening.");
+        store.save(&project).unwrap();
+        let db = store.read_only(&project.id).unwrap();
+        assert_eq!(peek_from(&db, &project.id).unwrap().opening, "The real opening.");
+    }
+
+    #[test]
+    fn opening_is_empty_when_only_a_title_page_exists() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut store = Store::new(temp.path().to_path_buf()).unwrap();
+        let mut project = project();
+        project.entries.truncate(1);
+        project.order.truncate(1);
+        set_text(&mut project, 0, TITLE_PAGE);
+        store.save(&project).unwrap();
+        let db = store.read_only(&project.id).unwrap();
+        assert_eq!(peek_from(&db, &project.id).unwrap().opening, "");
+    }
+
+    #[test]
+    fn opening_keeps_a_first_section_with_a_bracket_among_words() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut store = Store::new(temp.path().to_path_buf()).unwrap();
+        let mut project = project();
+        set_text(&mut project, 0, "[Draft] A real line.");
+        store.save(&project).unwrap();
+        let db = store.read_only(&project.id).unwrap();
+        assert_eq!(peek_from(&db, &project.id).unwrap().opening, "[Draft] A real line.");
     }
 
     #[test]

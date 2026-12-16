@@ -1,12 +1,19 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { AlertCircle, Check, History, PanelLeftClose, Trash2 } from "lucide-react";
 import { listTitle } from "../research/citationStyle";
+import { focusByKey } from "../components/focusByKey";
 import type { Transaction } from "@tiptap/pm/state";
 import type { Entry, Project } from "../model";
 import type { SaveStatus } from "../save-queue";
 import { ExportMenu } from "../export/ExportMenu";
 import type { ExportProject } from "../export/document";
-import { hintFor } from "../actions/registry";
+import { hintFor, runAction } from "../actions/registry";
+import { useAppContext } from "../actions/context";
 import { HealthPopover } from "./HealthPopover";
+import { OverflowTip } from "../components/OverflowTip";
+
+/** WS-7 (W11): under this top bar width Snapshot and Export show their icons only. */
+const COMPACT_BELOW = 520;
 
 type Mutate = (
   change: (p: Project) => Project,
@@ -54,18 +61,29 @@ export function Topbar({
   goToFootnote: (footnoteId: string) => void;
   snapshot: () => void;
 }) {
+  const savedRef = useRef<HTMLButtonElement>(null);
+  // WS-15: the sidebar button runs Toggle sidebar, as the key does (pin and unpin; a tucked sidebar comes back).
+  const actionCtx = useAppContext();
+  // The bar's own width (not saved): a narrow bar gives the section name the room of Snapshot's and Export's words.
+  const header = useRef<HTMLElement>(null);
+  const [compact, setCompact] = useState(false);
+  useLayoutEffect(() => {
+    const el = header.current;
+    if (!el) return;
+    const measure = () => setCompact(el.getBoundingClientRect().width < COMPACT_BELOW);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   return (
-      <header className="topbar bar bar-main">
+      <header ref={header} className="topbar bar bar-main work-column">
         <div className="cluster gap-2">
           <button
             className="slot"
             aria-label="Toggle sidebar"
             title={`Toggle sidebar (${hintFor("toggleSidebar")})`}
-            onClick={() =>
-              window.dispatchEvent(
-                new Event("personal-word:reveal-sidebar"),
-              )
-            }
+            onClick={() => runAction("toggleSidebar", actionCtx)}
           >
             <PanelLeftClose size={16} />
           </button>
@@ -74,14 +92,15 @@ export function Topbar({
               <li aria-current="page">
                 {writing && item ? (
                   <>
-                    <button
-                      className="breadcrumb-title"
-                      title={"Rename " + item.kind}
-                      aria-label={"Rename " + item.kind}
-                      onClick={() => rename(item)}
-                    >
-                      {item.title}
-                    </button>
+                    <OverflowTip label={item.title}>
+                      <button
+                        className="breadcrumb-title"
+                        aria-label={"Rename " + item.kind}
+                        onClick={() => rename(item)}
+                      >
+                        {item.title}
+                      </button>
+                    </OverflowTip>
                     <button
                       className="delete-entry"
                       title={"Delete " + item.kind}
@@ -93,6 +112,8 @@ export function Topbar({
                   </>
                 ) : destination === "bibliography" ? (
                   listTitle(project?.research)
+                ) : destination === "comments" ? (
+                  "Comments"
                 ) : (
                   "Manuscript"
                 )}
@@ -102,6 +123,7 @@ export function Topbar({
         </div>
         <div className="cluster gap-4">
           <button
+            ref={savedRef}
             type="button"
             className={"save-status " + status.state}
             aria-haspopup="dialog"
@@ -127,12 +149,17 @@ export function Topbar({
               projectId={project.id}
               status={status}
               anchor={healthAt}
-              onClose={() => setHealthAt(null)}
+              onClose={(restore) => {
+                setHealthAt(null);
+                if (restore) focusByKey(savedRef.current);
+              }}
             />
           )}
-          <button className="snapshot-button" onClick={snapshot}>
-            <History size={16} /> Snapshot
-          </button>
+          <OverflowTip label="Snapshot" always={compact}>
+            <button className="snapshot-button" aria-label="Snapshot" onClick={snapshot}>
+              <History size={16} /> {compact ? <span className="visually-hidden">Snapshot</span> : "Snapshot"}
+            </button>
+          </OverflowTip>
           <ExportMenu
             project={exportProject}
             open={exportMenuOpen}
@@ -147,6 +174,7 @@ export function Topbar({
             }
             onExportComplete={exportCompleteProject}
             onGoToCitation={(i) => { if (i.footnoteId) goToFootnote(i.footnoteId); }}
+            compact={compact}
           />
         </div>
       </header>

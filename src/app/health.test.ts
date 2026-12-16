@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { healthRows } from "./HealthPopover";
+import { formatDate } from "../dates";
 import type { Health } from "../native/health";
 
 const healthy: Health = {
@@ -10,7 +11,7 @@ const healthy: Health = {
   readableCopyCurrent: true,
 };
 const saved = { state: "saved" as const };
-const when = (iso: string) => new Date(iso).toLocaleString();
+const when = (iso: string) => formatDate(new Date(iso), true);
 
 describe("healthRows", () => {
   it("lists the five facts in order", () => {

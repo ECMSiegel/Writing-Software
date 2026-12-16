@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
+import { editorCaughtUp } from "./editor-sync";
 
 // PV-16: the reader's three modes (worker, main-thread, none) and the app's content security policy, in Chromium.
 // PDFs are made here with pdf-lib. Nothing is written under docs/.
@@ -80,10 +81,14 @@ test("(c) no reader at all: the old frame, the muted line, and no text tools", a
   await expect(frame).toHaveAttribute("src", /.+/);
   await expect(page.getByText("Text tools need the PDF reader, which did not start here.")).toBeVisible();
   await expect(page.locator(".pdf-viewer")).toHaveAttribute("data-pdf-worker-mode", "none");
-  await expect(page.getByRole("button", { name: /highlight/i })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /capture quote/i })).toHaveCount(0);
-  await expect(page.getByRole("textbox", { name: /find/i })).toHaveCount(0);
-  await expect(page.getByRole("searchbox")).toHaveCount(0);
+  // The PDF's own text tools are looked for in the PDF's pane: the formatting bar's "Text colour and highlight" is not one
+  // (it shows on the bar whenever the bar is wide enough, as with the sidebar tucked beside a PDF at 1280).
+  const pdfPane = page.getByRole("region", { name: "Right pane" });
+  await expect(pdfPane.locator("iframe.pdf-pane-frame")).toHaveCount(1);
+  await expect(pdfPane.getByRole("button", { name: /highlight/i })).toHaveCount(0);
+  await expect(pdfPane.getByRole("button", { name: /capture quote/i })).toHaveCount(0);
+  await expect(pdfPane.getByRole("textbox", { name: /find/i })).toHaveCount(0);
+  await expect(pdfPane.getByRole("searchbox")).toHaveCount(0);
   await expect(page.locator(".pdf-viewer canvas")).toHaveCount(0);
 });
 
@@ -153,4 +158,94 @@ test("(d) under the policy of tauri.conf.json: no violation, no .wasm, no foreig
     wasm: [],
     pageErrors: [],
   });
+});
+
+test("(e) under the policy of tauri.conf.json a picture in the editor and in Read draws", async ({ page }) => {
+  // FX-1: every picture on screen is a blob: address, which the policy's img-src must allow.
+  expect(POLICY).toContain("img-src");
+  await page.route(
+    (url) => url.pathname === "/",
+    async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, headers: { ...response.headers(), "content-security-policy": POLICY } });
+    },
+  );
+  await page.addInitScript(() => {
+    (window as unknown as { __violations: string[] }).__violations = [];
+    document.addEventListener("securitypolicyviolation", (event) => {
+      (window as unknown as { __violations: string[] }).__violations.push(`${event.violatedDirective} ${event.blockedURI}`);
+    });
+  });
+  await page.goto("/");
+  await create(page, "Picture policy");
+  const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
+  await editor.click();
+  await page.keyboard.type("Before the pictures.");
+
+  /** A one-colour picture drawn in the page, so each has its own bytes (a JPEG is a real JPEG). */
+  const picture = async (colour: string, type: string) =>
+    Buffer.from(
+      await page.evaluate(
+        ({ colour, type }) => {
+          const canvas = document.createElement("canvas");
+          canvas.width = 50;
+          canvas.height = 20;
+          const ctx = canvas.getContext("2d")!;
+          ctx.fillStyle = colour;
+          ctx.fillRect(0, 0, 50, 20);
+          return canvas.toDataURL(type).split(",")[1];
+        },
+        { colour, type },
+      ),
+      "base64",
+    );
+  const insert = async (name: string, mimeType: string, buffer: Buffer, alt: string) => {
+    const button = page.getByRole("button", { name: "Insert image", exact: true });
+    if (!(await button.isVisible())) await page.getByRole("button", { name: "More formatting", exact: true }).click();
+    const chooser = page.waitForEvent("filechooser");
+    await button.click();
+    await (await chooser).setFiles({ name, mimeType, buffer });
+    const altBox = page.getByRole("textbox", { name: "Image alternative text" });
+    await altBox.fill(alt);
+    await altBox.press("Enter");
+  };
+  const naturalWidths = (root: Locator) => root.locator("figure.doc-image img").evaluateAll((all) => all.map((i) => (i as HTMLImageElement).naturalWidth));
+  const violationsSoFar = () => page.evaluate(() => (window as unknown as { __violations: string[] }).__violations);
+  await insert("red.png", "image/png", await picture("#c00", "image/png"), "Red picture");
+  await expect(editor.locator("figure.doc-image")).toHaveCount(1);
+  // The first picture must have drawn (naturalWidth above 0) with no img-src violation.
+  await expect.poll(() => naturalWidths(editor), { timeout: 15000 }).toEqual([50]);
+  expect((await violationsSoFar()).filter((v) => v.startsWith("img-src"))).toEqual([]);
+  // The first picture is still selected and a second insert would replace it: put the caret back in the text. The editor
+  // must have read the click's caret before End and the typing (otherwise its focus timer can put the picture's selection
+  // back and the typing replaces the picture): focus, caught up, click, caught up (tests/editor-sync.ts).
+  await editor.focus();
+  await editorCaughtUp(editor);
+  await editor.locator("p").first().click();
+  await editorCaughtUp(editor);
+  await expect.poll(() => editor.evaluate((el: any) => el.editor.state.selection.empty)).toBe(true);
+  await page.keyboard.press("End");
+  await page.keyboard.type(" And after.");
+  await insert("blue.jpg", "image/jpeg", await picture("#00c", "image/jpeg"), "Blue picture");
+  await expect(editor.locator("figure.doc-image")).toHaveCount(2);
+
+  // Give the second picture its caption: select it, Enter moves into the caption box.
+  await editorCaughtUp(editor);
+  const second = editor.locator("figure.doc-image").nth(1);
+  await second.locator("img").click();
+  await page.keyboard.press("Enter");
+  await expect(second.locator("input.doc-image-caption")).toBeFocused();
+  await page.keyboard.type("A blue field");
+  await page.keyboard.press("Escape");
+
+  await expect.poll(() => naturalWidths(editor), { timeout: 15000 }).toEqual([50, 50]);
+
+  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
+  const read = page.locator(".read-prose");
+  await expect(read.locator("figure.doc-image")).toHaveCount(2);
+  await expect.poll(() => naturalWidths(read), { timeout: 15000 }).toEqual([50, 50]);
+  await expect(read.locator("figcaption", { hasText: "A blue field" })).toBeVisible();
+
+  const violations = await page.evaluate(() => (window as unknown as { __violations: string[] }).__violations);
+  expect(violations.filter((v) => v.startsWith("img-src"))).toEqual([]);
 });

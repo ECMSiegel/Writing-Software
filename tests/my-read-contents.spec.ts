@@ -77,7 +77,7 @@ for (const paged of [true, false]) {
     await typeCaptionedImage(page);
     await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
     const read = page.locator(".manuscript-read");
-    if (!paged) await read.getByRole("button", { name: "Page view", exact: true }).click();
+    if (!paged) await read.getByRole("checkbox", { name: "Page view" }).uncheck();
     const nav = read.getByRole("navigation", { name: "Contents" });
     await expect(nav).toHaveCount(1);
     await expect(nav.getByRole("heading", { name: "Contents" })).toBeVisible();
@@ -110,8 +110,8 @@ for (const paged of [true, false]) {
     await seed(page, false);
     await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
     const read = page.locator(".manuscript-read");
-    if (!paged) await read.getByRole("button", { name: "Page view", exact: true }).click();
-    await expect(read.locator(".read-title").first()).toBeVisible();
+    if (!paged) await read.getByRole("checkbox", { name: "Page view" }).uncheck();
+    await expect(read.getByRole("heading", { level: 2 }).first()).toBeVisible(); // RD-3: titles are headings
     await expect(read.getByRole("navigation", { name: "Contents" })).toHaveCount(0);
   });
 }

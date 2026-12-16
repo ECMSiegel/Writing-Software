@@ -1,6 +1,7 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { expectEvenRows, expectSharedEdge, expectSlots, ink, openProjectWithEntry } from "./layout-helpers";
 import { settle, setPageView } from "./pages-helpers";
+import { showTuckedSidebar } from "./helpers/settings";
 
 // Layout invariants (plan T0, docs/agent-work/2026-11-12-layout-primitives/PLAN.md, "The system").
 // They assert relationships -- shared edges, slot sizes, even rows -- not recorded pixels.
@@ -251,10 +252,17 @@ test.describe("format bar and toolbar popovers (T3)", () => {
     await expect(list).toHaveClass(/\bgap-0\b/);
     const m = await list.evaluate((l) => {
       const buttons = [...l.querySelectorAll<HTMLElement>(".prose-issue-select")];
+      // TB-7 stacks the message under a full-width excerpt, so count the drawn lines of both (a clamped
+      // excerpt's hidden lines excluded): some issue must take three lines or more.
       const msgLines = buttons.map((b) => {
-        const range = document.createRange();
-        range.selectNodeContents(b.lastElementChild!);
-        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+        const lines = new Set<number>();
+        for (const span of b.children) {
+          const range = document.createRange();
+          range.selectNodeContents(span);
+          const own = span.getBoundingClientRect();
+          for (const r of range.getClientRects()) if (r.width > 0 && r.top < own.bottom - 1) lines.add(Math.round(r.top));
+        }
+        return lines.size;
       });
       // Neither the button nor its row may be shorter than its content (the list is a capped, scrolling stack,
       // so a shrinkable row would let the button spill over the next row).
@@ -549,6 +557,110 @@ test.describe("dialogs, forms, Settings, versions (T6)", () => {
     await expectActionsAtEnd(page.getByRole("dialog", { name: "Capture quote" }), "Capture quote");
   });
 
+  for (const size of [{ width: 2560, height: 1415 }, { width: 1240, height: 840 }, { width: 862, height: 682 }, { width: 850, height: 600 }]) {
+    test(`MN-18: Replace in project keeps its buttons at the end and its count line in view at ${size.width} x ${size.height}`, async ({ page }, testInfo) => {
+      await page.setViewportSize(size);
+      const editor = await openProjectWithEntry(page, "Layout replace");
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent("personal-word:replace-in-project", { detail: { query: "zzzz-nothing" } })));
+      const dialog = page.getByRole("dialog", { name: "Replace in project" });
+      await expect(dialog).toBeVisible();
+      await expectActionsAtEnd(dialog, "Replace in project");
+      const line = dialog.getByText("0 matches in the project");
+      await expect(line).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Replace all" })).toBeDisabled();
+      // The Find field, the "Titles too" option row, the count line directly under the options, and the buttons are all inside the window together, in order.
+      const findField = dialog.getByLabel("Find", { exact: true });
+      const titlesRow = dialog.locator("label", { hasText: "Titles too" });
+      const actions = dialog.locator(".dialog-actions");
+      const [findBox, titlesBox, lineBox, actionsBox] = await Promise.all(
+        [findField, titlesRow, line, actions].map((l) => l.boundingBox()),
+      );
+      for (const b of [findBox, titlesBox, lineBox, actionsBox]) {
+        expect(b).not.toBeNull();
+        expect(b!.y).toBeGreaterThanOrEqual(0);
+        expect(b!.y + b!.height).toBeLessThanOrEqual(size.height);
+        expect(b!.x).toBeGreaterThanOrEqual(0);
+        expect(b!.x + b!.width).toBeLessThanOrEqual(size.width);
+      }
+      expect(titlesBox!.y).toBeGreaterThanOrEqual(findBox!.y + findBox!.height);
+      expect(lineBox!.y).toBeGreaterThanOrEqual(titlesBox!.y + titlesBox!.height - 1);
+      expect(lineBox!.y - (titlesBox!.y + titlesBox!.height)).toBeLessThanOrEqual(32);
+      expect(actionsBox!.y).toBeGreaterThanOrEqual(lineBox!.y + lineBox!.height);
+      for (const scheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+        await settle(page);
+        await page.screenshot({ path: testInfo.outputPath(`mn18-replace-${size.width}x${size.height}-${scheme}.png`) });
+      }
+      await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+      // A matching text turns the line to the count and enables the button; Escape closes with nothing saved.
+      await findField.fill("opening");
+      await dialog.getByLabel("Replace with", { exact: true }).fill("closing");
+      await expect(dialog.getByText("1 match in the project")).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Replace all" })).toBeEnabled();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await expect(editor).toContainText("The opening paragraph of the first section.");
+    });
+
+    test(`MN-18: Capture quote with nothing filled in keeps its buttons disabled and in view at ${size.width} x ${size.height}`, async ({ page }, testInfo) => {
+      await page.setViewportSize(size);
+      await openProjectWithEntry(page, "Layout capture empty");
+      await showTuckedSidebar(page);
+      await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+      await page.getByRole("button", { name: "Enter manually" }).click();
+      await page.getByLabel("Authors", { exact: true }).fill("Marguerite Halloway");
+      await page.getByLabel("Title", { exact: true }).fill("Lamps and Ledgers");
+      // The Research panel's "Capture quote" button clears captureSourceId so Source starts empty.
+      await page.getByRole("button", { name: "Capture quote" }).click();
+      const dialog = page.getByRole("dialog", { name: "Capture quote" });
+      await expect(dialog).toBeVisible();
+      const sourceBox = dialog.getByRole("button", { name: "Source", exact: true });
+      await expect(sourceBox).toContainText("Choose a source");
+      const quotation = dialog.getByLabel("Quotation");
+      await expect(quotation).toHaveValue("");
+      const saveToSource = dialog.getByRole("button", { name: "Save to source" });
+      const saveAndInsert = dialog.getByRole("button", { name: "Save and insert" });
+      await expectActionsAtEnd(dialog, "Capture quote");
+      await expect(saveToSource).toBeDisabled();
+      await expect(saveAndInsert).toBeDisabled();
+      const actions = dialog.locator(".dialog-actions");
+      const [srcBox, quoteBox, actionsBox] = await Promise.all(
+        [sourceBox, quotation, actions].map((l) => l.boundingBox()),
+      );
+      for (const b of [srcBox, quoteBox, actionsBox]) {
+        expect(b).not.toBeNull();
+        expect(b!.y).toBeGreaterThanOrEqual(0);
+        expect(b!.y + b!.height).toBeLessThanOrEqual(size.height);
+        expect(b!.x).toBeGreaterThanOrEqual(0);
+        expect(b!.x + b!.width).toBeLessThanOrEqual(size.width);
+      }
+      for (const scheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+        await settle(page);
+        await page.screenshot({ path: testInfo.outputPath(`mn18-capture-${size.width}x${size.height}-${scheme}.png`) });
+      }
+      await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+      await quotation.fill("Unsaved quote text");
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      const sourceItem = page.locator(".source-item").filter({ hasText: "Lamps and Ledgers" });
+      await expect(sourceItem.getByText("0 footnotes, 0 quotes").first()).toBeVisible();
+      // Filling both Source and Quotation enables both buttons, and Save to source stores the quote on the source.
+      await page.getByRole("button", { name: "Capture quote" }).click();
+      await expect(dialog).toBeVisible();
+      await expect(sourceBox).toContainText("Choose a source");
+      await sourceBox.click();
+      await page.getByRole("option", { name: /Marguerite Halloway -- Lamps and Ledgers/ }).click();
+      await quotation.fill("Saved quote line");
+      await expect(saveToSource).toBeEnabled();
+      await expect(saveAndInsert).toBeEnabled();
+      await saveToSource.click();
+      await expect(dialog).toHaveCount(0);
+      await expect(sourceItem.getByText("0 footnotes, 1 quote").first()).toBeVisible();
+      await expect(sourceItem.getByLabel("Quote text")).toHaveValue("Saved quote line");
+    });
+  }
+
   test("T6: a versions row's title and date are 4 px apart", async ({ page }) => {
     await openProjectWithEntry(page, "Layout versions");
     await page.getByRole("button", { name: "Snapshot", exact: true }).click();
@@ -622,11 +734,15 @@ test.describe("research panel and citation card (T7)", () => {
     const card = page.locator(".citation-card");
     await expect(card).toBeVisible();
     await settle(page);
+    // RS-8: the first action, Look up, is a filled `primary` button: its fill's edge (not its inset text) lines up with
+    // the text edge below; the title, label and link text keep the shared ink edge.
     await expectSharedEdge(
       page,
-      [card.locator(".citation-card-title"), card.locator(".field > label").first(), card.locator(".citation-card-actions button").first(), card.locator(".citation-card-link")],
+      [card.locator(".citation-card-title"), card.locator(".field > label").first(), card.locator(".citation-card-link")],
       "left",
     );
+    const fill = (await card.locator(".citation-card-actions button.primary").first().boundingBox())!;
+    expect(Math.abs(fill.x - (await ink(card.locator(".citation-card-title"))).left), "Look up's fill starts at the text edge").toBeLessThanOrEqual(1);
     await expectSlots(card.getByRole("button", { name: "Close citation card" }), 24, 24);
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });

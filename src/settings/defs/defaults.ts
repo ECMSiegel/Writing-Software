@@ -84,6 +84,7 @@ export const RESET_LABELS = {
 
 export const newProjectDefaults = defineSetting<NewProjectDefaults>({
   id: "newProject.defaults",
+  help: "The page and export settings every new blank project starts with. Use a project you have already set up as the model.",
   reach: "app",
   default: {},
   parse: parseDefaults,
@@ -96,13 +97,14 @@ export const newProjectDefaults = defineSetting<NewProjectDefaults>({
 });
 
 // The three below hold nothing; each only draws file buttons (setupFile.ts leaves them out).
-const buttonsOnly = (id: string, label: string, tab: "general" | "appearance" | "writing", group: string, order: number, keywords: string[], block: () => ReturnType<typeof createElement>) =>
+const buttonsOnly = (id: string, label: string, tab: "general" | "appearance" | "writing", group: string, order: number, keywords: string[], block: () => ReturnType<typeof createElement>, help?: string) =>
   defineSetting<null>({
-    id, reach: "app", default: null, parse: () => undefined, label, tab, group, order, keywords, buttonsOnly: true,
+    id, help, reach: "app", default: null, parse: () => undefined, label, tab, group, order, keywords, buttonsOnly: true,
     control: { kind: "custom", render: block },
   });
 export const setupFileButtons = buttonsOnly("setup.file", "Setup", "general", "My setup", 10,
-  ["setup", "save", "load", "backup", "export", "import"], () => createElement(SetupBlock));
+  ["setup", "save", "load", "backup", "export", "import"], () => createElement(SetupBlock),
+  "Saves your app-wide settings, shortcuts and own looks to a file, or loads them from one. Settings for a single project, templates and your writing are not included.");
 export const lookFileButtons = buttonsOnly("look.file", "Look file", "appearance", "Look", 50,
   ["look", "share", "save", "load", "file"], () => createElement(LookFileButtons));
 export const templateFileButtons = buttonsOnly("template.file", "Template file", "writing", "Templates", 50,

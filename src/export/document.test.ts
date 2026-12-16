@@ -350,6 +350,7 @@ it("rejects scripts that need shaping instead of exporting corrupted PDF text", 
     ],
   };
   await expect(exportPdf(p)).rejects.toThrow("needs script shaping");
+  await expect(exportPdf(p)).rejects.toThrow("choose Typst under PDF engine in the Export menu");
 });
 
 it("refuses a footnote too long for one legacy PDF page instead of truncating it, while DOCX still exports", async () => {

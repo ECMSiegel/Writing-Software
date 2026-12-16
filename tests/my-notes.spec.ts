@@ -134,6 +134,7 @@ for (const [name, settings, before, after] of [
   ["per-section", { noteNumbering: "per-section" }, [[1, 2], [1, 2]], [[1, 2, 3], [1, 2]]],
 ] as const) {
   test(`adding then deleting a footnote renumbers (${name}, Endnotes)`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 }); // WS-17: wide enough that the Research panel does not tuck the sidebar
     await create(page, `Notes renumber ${name}`);
     await seedTwoSections(page, { notes: "end", ...settings });
     await openSection(page, "Opening");

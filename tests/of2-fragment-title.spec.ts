@@ -72,6 +72,7 @@ test.describe("OF2 floating title", () => {
     await page.getByRole("button", { name: "Keep as fragment", exact: true }).click();
     await page.locator("aside.sidebar").getByText("Angela is my best friend").first().click();
     await expect(page.locator(".origin")).toBeVisible();
+    await expect(page.locator(".origin")).toContainText(/-- [A-Z][a-z]{2} \d{1,2}, \d{4}$/);
     await settle(page);
     const fragment = await measure(page);
 

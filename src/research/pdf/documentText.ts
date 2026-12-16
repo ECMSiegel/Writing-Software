@@ -57,7 +57,7 @@ async function readDocumentText(
       const items: PdfTextItem[] = [];
       for (const item of content.items) {
         if (!("str" in item) || typeof item.str !== "string") continue;
-        items.push({ str: item.str, hasEOL: item.hasEOL, transform: item.transform, width: item.width, height: item.height });
+        items.push({ str: item.str, hasEOL: item.hasEOL, transform: item.transform, width: item.width, height: item.height, fontFamily: content.styles[item.fontName]?.fontFamily });
       }
       const size = page.getViewport({ scale: 1 });
       pages.push(buildPageText(n - 1, items, { width: size.width, height: size.height }));

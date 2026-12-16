@@ -1,4 +1,5 @@
 import type { JSONContent } from "@tiptap/react";
+import { screenplayAttributes } from "./editor/formatting";
 import {
   defaultDocumentSettings,
   type DocumentSettings,
@@ -100,7 +101,21 @@ export const writingTemplates: WritingTemplate[] = [
     name: "Screenplay",
     description:
       "12 pt monospace, single spacing, and a scene-heading starter. Includes scene, action, character, dialogue, and parenthetical styles.",
-    sections: [section("Scene 1", "INT. LOCATION - DAY")],
+    sections: [
+      {
+        title: "Scene 1",
+        content: {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              attrs: screenplayAttributes("scene"),
+              content: [{ type: "text", text: "INT. LOCATION - DAY" }],
+            },
+          ],
+        },
+      },
+    ],
     settings: {
       ...defaultDocumentSettings,
       font: "mono",

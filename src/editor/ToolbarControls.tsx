@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Popover } from "../components/Popover";
 import { visibleLabel } from "../actions/registry";
@@ -47,6 +47,28 @@ export function NumberInput({
       }}
     />
   );
+}
+
+/** Up, Down, Home and End between More's own rows, from a row or from More's frame. A key from inside an
+ * unfolded menu or panel is left to it, and the browser's own default (WebKit moves focus into the text) is stopped. */
+function moveInMore(event: KeyboardEvent<HTMLDivElement>): boolean {
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) || event.altKey || event.metaKey || event.ctrlKey) return false;
+  const more = event.currentTarget;
+  const rows = [...more.querySelectorAll<HTMLElement>("[data-popover-item]")].filter(
+    (row) => row.closest(".popover") === more && row.offsetParent !== null,
+  );
+  const from = event.target as HTMLElement;
+  if (from !== more && !rows.includes(from)) return false;
+  const at = rows.indexOf(from);
+  const last = rows.length - 1;
+  const to =
+    event.key === "Home" ? 0
+    : event.key === "End" ? last
+    : event.key === "ArrowDown" ? (at < 0 ? 0 : Math.min(last, at + 1))
+    : at < 0 ? last : Math.max(0, at - 1);
+  event.preventDefault();
+  rows[to]?.focus();
+  return true;
 }
 
 /** Icon button that opens a small square popover. Escape and outside pointer closes it. */
@@ -115,6 +137,7 @@ export function PanelButton({
         highlight={isMore ? "follow" : null}
         ref={popover}
         onKeyDown={(event) => {
+          if (isMore && moveInMore(event)) return;
           if (event.key !== "Escape") return;
           event.preventDefault();
           event.stopPropagation();

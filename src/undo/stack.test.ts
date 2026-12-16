@@ -120,9 +120,9 @@ function harness() {
     project: { ...newProject("Doc"), title: "" } as Project,
     ctx: undefined as unknown as AppContext,
     tick(ms: number) { time += ms; },
-    change(label: string, title: string) {
+    change(label: string, title: string, extra?: { discrete?: boolean; group?: string }) {
       const before = h.project;
-      pushUndo({ label, before, after: before.revision + 1, at: time });
+      pushUndo({ label, before, after: before.revision + 1, at: time, ...extra });
       h.project = { ...before, title, revision: before.revision + 1 };
     },
     /** Any change that is not on the stack: typing, a rename, a ruler key, autosave's own bump. */
@@ -141,6 +141,62 @@ function harness() {
   } as unknown as AppContext;
   return h;
 }
+
+// FX-6: each Keep as fragment is its own step, however quickly the next one follows.
+describe("discrete entries (FX-6)", () => {
+  const steps = (flags: (boolean | undefined)[]) => {
+    const h = harness();
+    flags.forEach((discrete, i) => {
+      if (i > 0) h.tick(100);
+      h.change("Keep as fragment", `F${i + 1}`, discrete === undefined ? undefined : { discrete });
+    });
+    let undone = 0;
+    while (h.undo()) undone++;
+    return undone;
+  };
+
+  it("two discrete pushes with the same label, 100 ms apart, leave two entries", () => {
+    expect(steps([true, true])).toBe(2);
+  });
+
+  it("the same pushes without discrete still fold into one (today's rule)", () => {
+    expect(steps([undefined, undefined])).toBe(1);
+  });
+
+  it("a non-discrete push after a discrete one with the same label leaves two", () => {
+    expect(steps([true, undefined])).toBe(2);
+  });
+});
+
+// FX-7: a note's typing folds only within one editing session of that one note.
+describe("grouped entries (FX-7)", () => {
+  const steps = (groups: (string | undefined)[]) => {
+    const h = harness();
+    groups.forEach((group, i) => {
+      if (i > 0) h.tick(100);
+      h.change("Edit note", `N${i + 1}`, group === undefined ? undefined : { group });
+    });
+    let undone = 0;
+    while (h.undo()) undone++;
+    return undone;
+  };
+
+  it("two Edit note pushes for different notes, 100 ms apart, leave two entries", () => {
+    expect(steps(["note:a:1", "note:b:1"])).toBe(2);
+  });
+
+  it("two pushes in the same note's same session fold into one", () => {
+    expect(steps(["note:a:1", "note:a:1"])).toBe(1);
+  });
+
+  it("a new focus of the same box (a new session) starts a new entry", () => {
+    expect(steps(["note:a:1", "note:a:2"])).toBe(2);
+  });
+
+  it("two pushes with no group still fold (today's rule)", () => {
+    expect(steps([undefined, undefined])).toBe(1);
+  });
+});
 
 describe("undo chain (second review)", () => {
   it("does not fold two same-label changes when anything happened in between", () => {

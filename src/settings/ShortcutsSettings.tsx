@@ -1,7 +1,7 @@
 import { FilePicker } from "../components/controls/FilePicker";
 import "./shortcuts-settings.css";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isModifierOnly, formatChord, parseChord } from "../shortcuts/chords";
 import {
   chordFor,
@@ -45,6 +45,7 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
   const [messageIsError, setMessageIsError] = useState(false);
   const [messageAction, setMessageAction] = useState<ActionId | null>(null);
   const [query, setQuery] = useState("");
+  const listRef = useRef<HTMLElement>(null);
   const [openGroups, setOpenGroups] = useState<string[]>(readOpenGroups);
   const toggleGroup = (group: string) => {
     const next = openGroups.includes(group)
@@ -57,6 +58,15 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
       // Storage can be unavailable; the groups still fold for this session.
     }
   };
+
+  // Recording, and a refusal at a row, bring that row (with its message) into view and keep focus on its button.
+  useEffect(() => {
+    const id = messageAction ?? recording;
+    if (!id) return;
+    const row = listRef.current?.querySelector<HTMLElement>(`li[data-shortcut="${id}"]`);
+    row?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "nearest" });
+  }, [recording, messageAction, message]);
 
   useEffect(() => {
     if (!recording) return;
@@ -164,30 +174,32 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
   };
 
   return (
-    <section className="shortcuts-settings stack gap-4" aria-label="Shortcuts">
-      <h2>Shortcuts</h2>
-      <label className="shortcut-filter stack gap-2">
-        Filter shortcuts
-        <input
-          type="search"
-          className="settings-search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </label>
-      <div className="cluster gap-3">
-        <button type="button" onClick={() => void saveKeys()}>
-          Save key set...
-        </button>
-        <FilePicker label="Choose key set file" accept=".pwkeys,application/json" className="shortcut-file" onFiles={([file]) => void loadKeys(file)}>
-          {(open) => (
-            <button type="button" onClick={open}>
-              Load key set...
-            </button>
-          )}
-        </FilePicker>
+    <section className="shortcuts-settings stack gap-4" aria-label="Shortcuts" ref={listRef}>
+      <div className="stack gap-3">
+        <label className="settings-field row gap-3">
+          <span className="settings-label">Filter shortcuts</span>
+          <input
+            type="search"
+            className="settings-search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        <div className="settings-field row gap-3">
+          <span className="settings-label" aria-hidden="true" />
+          <button type="button" className="settings-button" onClick={() => void saveKeys()}>
+            Save key set...
+          </button>
+          <FilePicker label="Choose key set file" accept=".pwkeys,application/json" className="shortcut-file" onFiles={([file]) => void loadKeys(file)}>
+            {(open) => (
+              <button type="button" className="settings-button" onClick={open}>
+                Load key set...
+              </button>
+            )}
+          </FilePicker>
+        </div>
       </div>
-      <p role="status" className={message ? (messageIsError ? "shortcut-error" : "") : "visually-hidden"}>
+      <p role="status" className={message && !messageAction ? (messageIsError ? "shortcut-error" : "") : "visually-hidden"}>
         {message}
       </p>
       {groups.map((group) => (
@@ -212,14 +224,14 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
             {actions
               .filter((action) => action.group === group)
               .map((action) => (
-                <li key={action.id} data-shortcut={action.id}>
+                <li key={action.id} data-shortcut={action.id} data-recording={recording === action.id ? "" : undefined}>
                   <span>{action.label}</span>
                   <kbd className="shortcut-chord">
                     {recording === action.id
                       ? "Press keys…"
                       : (() => {
                           const chord = chordFor(action.id, overrides);
-                          return chord ? formatChord(chord) : "";
+                          return chord ? formatChord(chord) : "None";
                         })()}
                   </kbd>
                   {action.fixedChord ? (
@@ -228,6 +240,8 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
                     <>
                       <button
                         type="button"
+                        className="settings-button"
+                        aria-pressed={recording === action.id}
                         onClick={() => {
                           setMessage("");
                           setMessageIsError(false);
@@ -241,6 +255,7 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
                       </button>
                       <button
                         type="button"
+                        className="settings-text-action"
                         disabled={!overrides[action.id]}
                         onClick={() => reset(action.id)}
                       >
@@ -262,27 +277,31 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
           ) : null}
         </section>
       ))}
-      <button
-        type="button"
-        disabled={Object.keys(overrides).length === 0}
-        onClick={() => {
-          setRecording(null);
-          setMessage("");
-          setMessageIsError(false);
-          setMessageAction(null);
-          const result = updateShortcutSet(
-            { type: "reset-all" },
-            overrides,
-            onChange,
-          );
-          if (result.refused.length) {
-            setMessage(result.refused.join(" "));
-            setMessageIsError(true);
-          }
-        }}
-      >
-        Reset all
-      </button>
+      <div className="settings-field row gap-3">
+        <span className="settings-label" aria-hidden="true" />
+        <button
+          type="button"
+          className="settings-button"
+          disabled={Object.keys(overrides).length === 0}
+          onClick={() => {
+            setRecording(null);
+            setMessage("");
+            setMessageIsError(false);
+            setMessageAction(null);
+            const result = updateShortcutSet(
+              { type: "reset-all" },
+              overrides,
+              onChange,
+            );
+            if (result.refused.length) {
+              setMessage(result.refused.join(" "));
+              setMessageIsError(true);
+            }
+          }}
+        >
+          Reset all
+        </button>
+      </div>
     </section>
   );
 }

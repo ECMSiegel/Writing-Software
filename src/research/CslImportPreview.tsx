@@ -68,7 +68,7 @@ export function CslImportPreview({ result, busy = false, onCancel, onAdd }: {
   const marks = zotero && zotero.mode !== "unchanged" ? zotero.removedSourceIds.length + zotero.backSourceIds.length : 0;
   return <ModalFrame title={isBibtex ? "Import sources" : isFileImport ? "Import research sources" : "Import Zotero sources"} busy={busy} onCancel={onCancel}>
     <p>{count} sources to add</p>
-    <p>Review each record before adding. Identifier matches start unchecked; select one to keep both records. Field updates change only the fields you choose and keep existing notes linked to the same source.</p>
+    <p>Review each record before adding. Matches start unchecked.</p>
     {Object.keys(updates).length > 0 && <p>{chosenUpdates.length} existing sources to update. Manual citation text and unselected fields stay unchanged. A checked safety snapshot is kept first.</p>}
     {gone.length > 0 && <div><p>No longer in Zotero -- kept in your project</p><ul>{gone.map((title, i) => <li key={i}>{title}</li>)}</ul></div>}
     {Object.entries(result.skipped).length > 0 && <div><p>Invalid items skipped:</p><ul>{Object.entries(result.skipped).map(([type, n]) => <li key={type}>{n} {type === "invalid" ? (isBibtex ? "sources" : "CSL items") : type}</li>)}</ul></div>}
@@ -80,14 +80,19 @@ export function CslImportPreview({ result, busy = false, onCancel, onAdd }: {
       const update = updates[index];
       const target = result.existingSources.find((candidate) => candidate.id === update?.existingSourceId);
       return <li key={index}>
-        <label style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><input type="checkbox" checked={selected[index]} disabled={busy} onChange={(event) => {
-          setSelected((values) => values.map((value, i) => i === index ? event.target.checked : value));
-          if (event.target.checked) setUpdates((values) => { const next = { ...values }; delete next[index]; return next; });
-        }} />Add {source.title}</label>
-        <p>{source.authors.join("; ") || "No author"} -- {source.kind}{source.year ? ` -- ${source.year}` : ""}{source.edition ? ` -- edition ${source.edition}` : ""}</p>
-        {source.doi && <p>DOI: {source.doi}</p>}
-        {duplicate && <p>Identifier match with {duplicate.existingSourceIds.map(sourceName).join("; ")} ({duplicate.matchedBy.map((method) => method === "doi" ? "DOI" : method === "external-id" ? (isBibtex ? "citation key" : "Zotero item") : "ISBN, edition and source type").join(", ")}). Unchecked keeps the existing record; checking adds a separate copy.</p>}
-        {match && <p>Possible match: {match.matches.map((candidate) => `${sourceName(candidate.existingSourceId)} (${candidate.reasons.map((reason) => reasonLabels[reason] ?? reason).join(", ")})`).join("; ")}. Retained for your review.</p>}
+        <div className="row gap-3 import-record">
+          <input id={`import-add-${index}`} type="checkbox" checked={selected[index]} disabled={busy} onChange={(event) => {
+            setSelected((values) => values.map((value, i) => i === index ? event.target.checked : value));
+            if (event.target.checked) setUpdates((values) => { const next = { ...values }; delete next[index]; return next; });
+          }} />
+          <div className="row-label stack gap-1">
+            <label htmlFor={`import-add-${index}`}>Add {source.title}</label>
+            <p>{source.authors.join("; ") || "No author"} -- {source.kind}{source.year ? ` -- ${source.year}` : ""}{source.edition ? ` -- edition ${source.edition}` : ""}</p>
+            {source.doi && <p>DOI: {source.doi}</p>}
+            {duplicate && <p>Identifier match with {duplicate.existingSourceIds.map(sourceName).join("; ")} ({duplicate.matchedBy.map((method) => method === "doi" ? "DOI" : method === "external-id" ? (isBibtex ? "citation key" : "Zotero item") : "ISBN, edition and source type").join(", ")}). Unchecked keeps the existing record; checking adds a separate copy.</p>}
+            {match && <p>Possible match: {match.matches.map((candidate) => `${sourceName(candidate.existingSourceId)} (${candidate.reasons.map((reason) => reasonLabels[reason] ?? reason).join(", ")})`).join("; ")}. Retained for your review.</p>}
+          </div>
+        </div>
         {targets.length > 0 && <>
           <button type="button" disabled={busy} aria-expanded={Boolean(update)} onClick={() => {
             setSelected((values) => values.map((value, i) => i === index ? false : value));

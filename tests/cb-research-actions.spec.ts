@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { showTuckedSidebar } from "./helpers/settings";
 
 // CB-13: the four action links of the Research panel (Capture quote, Enter manually, Upload PDF, Import file)
 // sit two and two in two rows, never three and one or four in a row with one alone.
@@ -11,6 +12,7 @@ async function create(page: Page, title: string) {
 }
 
 async function openResearch(page: Page) {
+  await showTuckedSidebar(page);
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await expect(page.locator(".research-panel")).toBeVisible();
 }

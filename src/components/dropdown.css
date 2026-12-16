@@ -28,8 +28,7 @@
   transform: scale(0.99);
   transition: transform var(--duration-press) var(--ease-out);
 }
-.dropdown-button:focus-visible,
-.dropdown-menu:focus-visible {
+.dropdown-button:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
@@ -67,9 +66,6 @@
   min-width: 100%;
   /* Row text starts where the trigger's text does: the trigger pads by --space-2, the menu has a 1 px border. */
   --edge: calc(var(--space-2) - 1px);
-}
-.dropdown-option.is-current {
-  font-weight: 600;
 }
 .dropdown-option[aria-disabled="true"] {
   opacity: 0.4;

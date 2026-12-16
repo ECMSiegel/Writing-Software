@@ -1,7 +1,7 @@
 // The Typst PDF engine, as the app calls it (PLAN-TY D1, D4, D5): the shared document model becomes data
 // (`typstData`), the fonts are planned (`planFonts`), and the Tauri command `typst_pdf` returns the PDF bytes.
-// A failure reaches the writer as one of two fixed sentences; the engine's own text goes to `error.cause`
-// and the console only.
+// A failure reaches the writer as one of two fixed sentences followed by the engine's reason in brackets
+// ("(compile: ...)", at most 160 characters); the full text also goes to `error.cause` and the console.
 import { invoke } from "@tauri-apps/api/core";
 import type { AssetId, PendingAsset } from "../../assets/types";
 import { withApaFormatting } from "../apaExport";
@@ -16,11 +16,23 @@ export const TYPST_FAILED =
 export const TYPST_NO_FONTS =
   "The new PDF engine could not find the fonts it needs on this Mac. Choose Classic under PDF engine in the Export menu and export again.";
 
-/** The engine's failure ("<code>|<detail>") as the writer's one sentence. The detail is kept in `cause` and logged. */
+const DETAIL_LIMIT = 160;
+
+/** The engine's failure ("<code>|<detail>") as the writer's sentence plus its reason in brackets. */
 function failure(reason: unknown): Error {
   const code = typeof reason === "string" ? reason.split("|", 1)[0] : "";
   console.error("Typst PDF engine failed:", reason);
-  return new Error(code === "fonts" ? TYPST_NO_FONTS : TYPST_FAILED, { cause: reason });
+  let label = code || "error";
+  let detail = "";
+  if (typeof reason === "string") detail = reason.includes("|") ? reason.slice(reason.indexOf("|") + 1) : "";
+  else if (reason instanceof Error) {
+    label = "error";
+    detail = reason.message;
+  }
+  detail = detail.trim();
+  if (detail.length > DETAIL_LIMIT) detail = `${detail.slice(0, DETAIL_LIMIT)}…`;
+  const sentence = code === "fonts" ? TYPST_NO_FONTS : TYPST_FAILED;
+  return new Error(detail ? `${sentence} (${label}: ${detail})` : sentence, { cause: reason });
 }
 
 export async function exportTypstPdf(

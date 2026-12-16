@@ -437,6 +437,7 @@ for (const width of [190, 270, 390]) {
   test(`every list row starts with a 16 px icon and one label x at ${width} px`, async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 1600, height: 900 }); // WS-17: a 390 px sidebar beside the Research panel does not tuck
     await page.addInitScript((w) => {
       localStorage.setItem(
         "folio.workspace.sidebar",

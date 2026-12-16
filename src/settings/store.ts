@@ -24,6 +24,8 @@ export type SettingDef<T> = {
   subgroup?: string;
   order?: number;
   keywords?: string[];
+  /** One or two sentences shown as a tip when the pointer rests on the row's name or its control has keyboard focus; the wording is SETTING-TIPS.md's. */
+  help?: string;
   /** A row that holds only file buttons: no reach mark and no Reset. */
   buttonsOnly?: true;
   control: Control;

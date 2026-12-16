@@ -334,8 +334,8 @@ test("search: matching projects only, with their folder path; a miss says so", a
   await expect(page.locator(`[data-project-id="${DEEP}"] .project-name`)).toHaveText("Deep draft -- Essays / Drafts");
   await page.getByRole("searchbox", { name: "Filter projects by title" }).fill("zzz");
   await expect(page.locator(".outline-row")).toHaveCount(0);
-  await expect(page.getByText("No matching projects.")).toBeVisible();
-  await expect(page.locator(".outline-header")).toHaveCount(0);
+  await expect(page.getByText("No matches in project names or text.")).toBeVisible();
+  await expect(page.locator(".outline-header")).toBeHidden();
 });
 
 test("an empty library shows the empty state and no header", async ({ page }) => {

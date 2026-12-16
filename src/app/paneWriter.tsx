@@ -7,6 +7,7 @@ import type { WriterCommands } from "../actions/context";
 import type { useCitations } from "./useCitations";
 import { projectLayout } from "../layoutTraits";
 import { paneNames } from "./panes";
+import { formatDate } from "../dates";
 import { makeWriterHandlers, type WriterBridge } from "./writerBridge";
 
 type Citations = ReturnType<typeof useCitations>;
@@ -187,7 +188,7 @@ export function renderPaneWriter({
         pane ? undefined : entry.origin ? (
           <p className="origin">
             Kept from “{entry.origin.sectionTitle}” --{" "}
-            {new Date(entry.origin.removedAt).toLocaleDateString()}
+            {formatDate(new Date(entry.origin.removedAt))}
           </p>
         ) : undefined
       }

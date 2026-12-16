@@ -5,6 +5,7 @@ import { storage } from "../storage";
 import { entryWords, type Entry, type Project } from "../model";
 import { Dropdown } from "../components/Dropdown";
 import { FragmentEditor } from "./FragmentEditor";
+import { fragmentLabel, fragmentRest } from "./fragmentLabel";
 import "./fragments.css";
 
 type Section = { id: string; title: string };
@@ -174,7 +175,7 @@ function FragmentItem({
             aria-expanded={open}
             onClick={onToggle}
           >
-            {entry.title}
+            {fragmentLabel(entry)}
           </button>
         </h2>
         <button
@@ -191,7 +192,7 @@ function FragmentItem({
           )}
         </button>
       </div>
-      {!open && <p className="fragment-preview">{entry.text}</p>}
+      {!open && fragmentRest(entry) && <p className="fragment-preview">{fragmentRest(entry)}</p>}
       {open && (
         <>
           <small className="fragment-meta">

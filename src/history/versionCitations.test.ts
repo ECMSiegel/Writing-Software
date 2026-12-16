@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { VersionContent } from "./VersionPages";
+import { VersionContent, numberNotes } from "./VersionPages";
 import type { Project } from "../model";
 import type { ResearchData } from "../research/types";
 import { apaInput } from "../research/apa/input";
@@ -25,6 +25,10 @@ const version = (style?: "apa"): Project =>
 const draw = (v: Project, apa?: unknown) => renderToStaticMarkup(createElement(VersionContent, { version: v, apa: apa as never }));
 
 describe("History version citations", () => {
+  it("numberNotes counts every mark with no style, and only the free note under APA", () => {
+    expect(numberNotes(version())).toEqual({ c1: 1, n1: 2 });
+    expect(numberNotes(version("apa"))).toEqual({ n1: 1 });
+  });
   it("a version with no style renders exactly as today: both marks numbered, no APA text", () => {
     const out = draw(version());
     expect(out).toContain(">1</sup>");

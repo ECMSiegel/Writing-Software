@@ -86,11 +86,13 @@ export async function exportDocx(
   // Chicago's unnumbered title page too, so those cases keep a bookmark on the last paragraph (PAGEREF).
   const totalPages = !numbering.frontMatterEnd && !layout.titlePageUnnumbered;
   const labelWidth = Math.round((paperPt(project.pageLayout?.paper).width - (exportMargins(s).left + exportMargins(s).right) * 72) * 20);
-  // With native endnotes the last page of the document is where the endnotes end, so the "of Y" bookmark goes into the
-  // last endnote's last paragraph (word/endnotes.xml) and not after the body. Everything else keeps the body bookmark.
+  // With native endnotes the last page of the document is where the endnotes end, and no bookmark place gives that page
+  // (FX-9): those cases count instead (below). Everything else keeps the body bookmark.
   const needsLastPageBookmark = !!s.pageNumbers && numbering.style === "n-of-total" && !totalPages;
   const lastPageInEndnotes = needsLastPageBookmark && s.notes === "end" && s.noteNumbering !== "per-section" && d.notes.length > 0;
-  const { footer, header } = createPageLabels(s, { ...numbering, totalPages }, labelWidth);
+  // FX-9: with endnotes at the end no bookmark place works, so the footer asks Word for a count instead.
+  const ofTotal = lastPageInEndnotes ? (numbering.frontMatterEnd ? "section-pages" : "pages-minus-one") : undefined;
+  const { footer, header } = createPageLabels(s, { ...numbering, totalPages, ofTotal }, labelWidth);
   // Roman front pages read "ii", never "page ii of 6": the PDF does the same.
   const front = createPageLabels(s, { ...numbering, style: "n" }, labelWidth);
   const endnoteTitles = Object.fromEntries(
@@ -130,6 +132,13 @@ export async function exportDocx(
   // `numbered`: the library writes the entries itself from the document's Heading 1-2 paragraphs, each linked to a
   // bookmark, which is what lets it write the page numbers (it cannot number the cached entries below: they have no
   // bookmark to ask about). The headings it finds are the ones listed below, in the same order.
+  const contentsEntries = [
+    ...tocEntries([...d.blocks, ...gatheredNotes]),
+    // The list (Bibliography, or References under APA) and Notes headings are Heading 1 paragraphs written after the body (see below).
+    ...(d.bibliography.length ? [{ level: 1, text: listTitle(project.research) }] : []),
+    ...(notesHeading ? [{ level: 1, text: "Notes" }] : []),
+  ];
+  const contents = !!s.toc && contentsEntries.length > 0;
   const contentsField = (numbered: boolean) =>
     new TableOfContents("Contents", {
       hyperlink: true,
@@ -137,12 +146,7 @@ export async function exportDocx(
       ...(numbered
         ? {}
         : {
-            cachedEntries: [
-              ...tocEntries([...d.blocks, ...gatheredNotes]),
-              // The list (Bibliography, or References under APA) and Notes headings are Heading 1 paragraphs written after the body (see below).
-              ...(d.bibliography.length ? [{ level: 1, text: listTitle(project.research) }] : []),
-              ...(notesHeading ? [{ level: 1, text: "Notes" }] : []),
-            ].map(({ level, text }) => ({ title: text, level })),
+            cachedEntries: contentsEntries.map(({ level, text }) => ({ title: text, level })),
           }),
     });
   // A centred line on a new page that Word lists in the contents: Heading 1, with the Heading 1 look (bold, spacing) held off.
@@ -170,7 +174,7 @@ export async function exportDocx(
   const bodyChildren = (blocks: typeof d.blocks, first: boolean, numbered: boolean) => {
     type Item = { block: (typeof d.blocks)[number] } | { contents: "title" | "field" | "break" };
     const items: Item[] = blocks.map((block) => ({ block }));
-    if (s.toc && first) {
+    if (contents && first) {
       const at =
         layout.titlePage
           ? blocks.findIndex((block) => block.kind === "pageBreak") + 1
@@ -335,7 +339,6 @@ export async function exportDocx(
             d.notes,
             endnoteTitles,
             s.noteNumbering ?? "continuous",
-            lastPageInEndnotes ? LAST_PAGE_BOOKMARK : undefined,
           ),
         }
       : { footnotes: footnotesFor(d.notes) }),
@@ -348,7 +351,7 @@ export async function exportDocx(
   const numberedContents = async (docFonts: typeof fonts): Promise<Blob | undefined> => {
     // The layout reads the body only: it gives a bookmark in an endnote the page of the note's reference, not of the
     // note, so the footer's "of Y" would be written wrong and Word would not ask to update it. Word fills it itself.
-    if (!s.toc || lastPageInEndnotes || wordsIn(d.blocks) >= LAYOUT_WORD_LIMIT) return undefined;
+    if (!contents || lastPageInEndnotes || wordsIn(d.blocks) >= LAYOUT_WORD_LIMIT) return undefined;
     try {
       const { estimatePageNumbers, layoutDocument } = await import("docx/layout");
       if (layoutDocument(buildDoc(docFonts, true)).stoppedAt !== undefined) return undefined;

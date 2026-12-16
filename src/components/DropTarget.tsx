@@ -94,6 +94,8 @@ export function DropTarget(props: {
    * places its own labelled control (the Projects toolbar).
    */
   openPicker?: { current: (() => void) | null };
+  /** True while a search is open: the region then shrinks to its content (data-searching). */
+  searching?: boolean;
   children?: ReactNode;
 }) {
   const [drag, dispatch] = useReducer(dragReducer, idleDrag);
@@ -180,6 +182,7 @@ export function DropTarget(props: {
       ref={region}
       className="drop-target"
       data-state={state === "idle" ? undefined : state}
+      data-searching={props.searching ? "" : undefined}
       onDragOver={onDragOver}
       onDrop={onDrop}
     >

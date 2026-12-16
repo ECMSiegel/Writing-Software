@@ -37,7 +37,7 @@ test("search expands from the magnifier, filters by title, and Escape collapses"
   await expect(page.locator(".project-row")).toContainText("Beta notes");
   await input.fill("zzz");
   await expect(page.locator(".project-row")).toHaveCount(0);
-  await expect(page.getByText("No matching projects.")).toBeVisible();
+  await expect(page.getByText("No matches in project names or text.")).toBeVisible();
   await input.press("Escape");
   await expect(input).toHaveValue("");
   await expect(button).toHaveAttribute("aria-expanded", "false");
@@ -282,7 +282,7 @@ test("Import a file opens the writing picker and a chosen file reaches the impor
   const chooser = page.waitForEvent("filechooser");
   await panel.getByRole("button", { name: "Import a file…", exact: true }).click();
   const picker = await chooser;
-  expect(await picker.element().evaluate((el) => el.id)).toBe("import-writing-text");
+  expect(await picker.element().evaluate((el) => (el as Element).id)).toBe("import-writing-text");
   await expect(page.locator("#create-panel")).toHaveCount(0);
   await picker.setFiles({ name: "Panel.md", mimeType: "text/markdown", buffer: Buffer.from("# From the panel\n\nBody.") });
   await expect(page.getByRole("dialog", { name: "Import writing" })).toBeVisible();
@@ -293,7 +293,7 @@ test("Recover from a project.json file opens the project.json picker", async ({ 
   const chooser = page.waitForEvent("filechooser");
   await panel.getByRole("button", { name: "Recover from a project.json file…", exact: true }).click();
   const picker = await chooser;
-  expect(await picker.element().evaluate((el) => el.id)).toBe("import-project-json");
+  expect(await picker.element().evaluate((el) => (el as Element).id)).toBe("import-project-json");
   await expect(page.locator("#create-panel")).toHaveCount(0);
 });
 

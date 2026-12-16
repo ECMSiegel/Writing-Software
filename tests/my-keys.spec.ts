@@ -207,7 +207,7 @@ test("a formatting default held by an old saved key shows no key; target actions
     section.locator('[data-shortcut="focusMode"] .shortcut-chord'),
   ).toHaveText("⇧⌘8");
   const bullet = section.locator('[data-shortcut="bulletList"]');
-  await expect(bullet.locator(".shortcut-chord")).toHaveText("");
+  await expect(bullet.locator(".shortcut-chord")).toHaveText("None");
   await expect(bullet.getByRole("button", { name: "Change" })).toBeEnabled();
   await expect(section.locator("li", { hasText: /^Duplicate/ })).toHaveCount(0);
   await expect(section.getByText(/^Duplicate /)).toHaveCount(0);

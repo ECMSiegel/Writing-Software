@@ -3,6 +3,7 @@ import { footnoteText } from "../research/citations";
 import { citationStyleOf, inlineParts, listTitle, markKind, noteParts, referenceItems } from "../research/citationStyle";
 import { footnoteIdsInOrder, resolveCitationContext } from "../research/noteForms";
 import { emptyResearch, type ResearchData } from "../research/types";
+import { sectionHeadingsOn } from "../research/documentSettingsDefaults";
 import type { ApaFormatted } from "../research/apa/types";
 import type { AssetId, PendingAsset } from "../assets/types";
 import type { ExportProject, Inline } from "./document";
@@ -261,11 +262,12 @@ export function projectMarkdown(project: ExportProject, assets: Assets = new Map
 
 function markdownText(project: ExportProject, assets: Assets): string {
   const { research, numbers, notes } = projectParts(project);
+  const showHeadings = sectionHeadingsOn(project.documentSettings);
   const sections: string[] = [`# ${escapeMarkdown(project.title)}`];
   for (const id of project.order) {
     const entry = project.entries.find((e) => e.id === id && e.kind === "section");
     if (!entry) continue;
-    sections.push(`## ${escapeMarkdown(entry.title)}`, ...markdownBlocks(entry.content, numbers, research, "", assets));
+    sections.push(...(showHeadings ? [`## ${escapeMarkdown(entry.title)}`] : []), ...markdownBlocks(entry.content, numbers, research, "", assets));
   }
   if (notes.length) sections.push("## Notes", ...notes.map((note) => formatMarkdownFootnote(note.number, note.text)));
   const bib = project.documentSettings?.bibliography === false
@@ -355,11 +357,12 @@ export function projectPlainText(project: ExportProject, assets: Assets = new Ma
 
 function plainText(project: ExportProject, assets: Assets): string {
   const { research, numbers, notes } = projectParts(project);
+  const showHeadings = sectionHeadingsOn(project.documentSettings);
   const sections = [`${project.title}\n${"=".repeat(Math.max(1, project.title.length))}`];
   for (const id of project.order) {
     const entry = project.entries.find((e) => e.id === id && e.kind === "section");
     if (!entry) continue;
-    sections.push(`${entry.title}\n${"-".repeat(Math.max(1, entry.title.length))}`, ...plainBlocks(entry.content, numbers, research, "", assets));
+    sections.push(...(showHeadings ? [`${entry.title}\n${"-".repeat(Math.max(1, entry.title.length))}`] : []), ...plainBlocks(entry.content, numbers, research, "", assets));
   }
   if (notes.length) sections.push("Notes", "-----", ...notes.map((note) => `${note.number}. ${note.text}`));
   const bib = project.documentSettings?.bibliography === false

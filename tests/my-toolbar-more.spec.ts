@@ -41,8 +41,8 @@ for (const reduced of [true, false]) {
         await page.keyboard.press("Escape");
         await expect(page.getByRole("button", { name: "More formatting", exact: true })).toHaveAttribute("aria-expanded", "false");
       };
-      await pick("Align center");
-      await check("Align center");
+      await pick("Align centre");
+      await check("Align centre");
       await pick("Justify");
       await check("Justify");
       const menu = await openMore(page);

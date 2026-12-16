@@ -1,11 +1,14 @@
-import { Fragment, type CSSProperties, type ReactNode } from "react";
+import { type CSSProperties, type ReactNode } from "react";
 import { X } from "lucide-react";
 import type { Entry, Project } from "../model";
 import type { ResearchData, ResearchNote, Source } from "../research/types";
 import { PdfPane } from "../research/PdfPane";
 import { SplitDivider } from "../components/SplitDivider";
+import { OverflowTip } from "../components/OverflowTip";
+import { formatDate } from "../dates";
 import { canClose, focusPane, shares, type PaneContent, type Split } from "../split";
 import { paneNames, type PaneName } from "./panes";
+import { paneTitleParts } from "./paneTitle";
 
 export function EditorArea({
   changeSplit,
@@ -44,6 +47,15 @@ export function EditorArea({
   splitOn: boolean;
   splitSources: (content: PaneContent) => Source | undefined;
 }) {
+  const panes = splitOn && split ? split.panes : [{ kind: "entry", id: item.id } as PaneContent];
+  const paneShares = splitOn && split ? shares(split) : [1];
+  const names = paneNames(panes.length);
+  const paneTitles = panes.map((content) =>
+    content.kind === "entry"
+      ? project.entries.find((e) => e.id === content.id)?.title ?? ""
+      : splitSources(content)?.pdf?.name ?? "PDF",
+  );
+
   return (
     <div className={"editor-area" + (splitOn ? " is-split" : "")}>
       {reattachment?.projectId === project.id && reattachment.entryId === item.id && (
@@ -65,43 +77,57 @@ export function EditorArea({
         key="split-panes"
         data-single={splitOn ? undefined : ""}
       >
+        {splitOn && split && panes.slice(1).map((_, index) => {
+          const paneIndex = index + 1;
+          return (
+            <SplitDivider
+              key={"divider-" + paneIndex}
+              style={{ order: 2 * paneIndex - 1 }}
+              position={paneShares.slice(0, paneIndex).reduce((sum, share) => sum + share, 0)}
+              onPosition={(position) => resizePanes(paneIndex - 1, position)}
+              label={panes.length === 2 ? "Resize split view" : `Resize split view, ${names[paneIndex - 1]} divider`}
+              min={panes.length === 2 ? 25 : 20}
+              max={panes.length === 2 ? 75 : 80}
+            />
+          );
+        })}
         {/* One list for one pane and for several, keyed by what each pane shows: a pane
             keeps its editor (undo history, scroll) when another opens or closes. */}
-        {(splitOn && split ? split.panes : [{ kind: "entry", id: item.id } as PaneContent]).map((content, index, list) => {
-          const names = paneNames(list.length);
+        {panes.map((content, index) => {
           const entry = content.kind === "entry" ? project.entries.find((e) => e.id === content.id) : undefined;
           const pdfSource = splitSources(content);
-          const paneShares = splitOn && split ? shares(split) : [1];
           const focusThis = splitOn && split ? () => changeSplit(focusPane(split, index)) : undefined;
           return (
-            <Fragment key={content.kind === "entry" ? "e:" + content.id : "p:" + content.sourceId}>
-              {splitOn && split && index > 0 && (
-                <SplitDivider
-                  position={paneShares.slice(0, index).reduce((sum, share) => sum + share, 0)}
-                  onPosition={(position) => resizePanes(index - 1, position)}
-                  label={list.length === 2 ? "Resize split view" : `Resize split view, ${names[index - 1]} divider`}
-                  min={list.length === 2 ? 25 : 20}
-                  max={list.length === 2 ? 75 : 80}
-                />
-              )}
-              <section
-                className="split-pane"
-                data-side={names[index]}
-                data-focused={splitOn && split && index === split.focused ? "" : undefined}
-                aria-label={names[index][0].toUpperCase() + names[index].slice(1) + " pane"}
-                style={splitOn ? ({ "--pane-share": paneShares[index] } as CSSProperties) : undefined}
-                onPointerDownCapture={focusThis}
-                onFocusCapture={focusThis}
-              >
+            <section
+              key={content.kind === "entry" ? "e:" + content.id : "p:" + content.sourceId}
+              className="split-pane"
+              data-side={names[index]}
+              data-focused={splitOn && split && index === split.focused ? "" : undefined}
+              aria-label={names[index][0].toUpperCase() + names[index].slice(1) + " pane"}
+              style={splitOn ? ({ "--pane-share": paneShares[index], order: 2 * index } as CSSProperties) : undefined}
+              onPointerDownCapture={focusThis}
+              onFocusCapture={focusThis}
+            >
                 {splitOn && split && (
                   <div className="split-pane-header bar bar-compact bar-main">
-                    <span className="split-pane-title">{content.kind === "entry"
-                      ? entry?.title
-                      : pdfSource?.pdf?.name ?? "PDF"}</span>
+                    {(() => {
+                      const title = paneTitles[index];
+                      const { head, tail } = paneTitleParts(title, paneTitles.filter((_, other) => other !== index));
+                      return tail ? (
+                        <span className="split-pane-title">
+                          <OverflowTip label={title}>
+                            <span className="split-pane-title-head">{head}</span>
+                          </OverflowTip>
+                          <span className="split-pane-title-tail">{tail}</span>
+                        </span>
+                      ) : (
+                        <span className="split-pane-title">{content.kind === "entry" ? entry?.title : pdfSource?.pdf?.name ?? "PDF"}</span>
+                      );
+                    })()}
                     {entry?.origin && (
                       <span className="split-pane-origin">
                         Kept from “{entry.origin.sectionTitle}” --{" "}
-                        {new Date(entry.origin.removedAt).toLocaleDateString()}
+                        {formatDate(new Date(entry.origin.removedAt))}
                       </span>
                     )}
                     {canClose(split, index) && (
@@ -118,18 +144,17 @@ export function EditorArea({
                     )}
                   </div>
                 )}
-                {content.kind === "entry"
+              {content.kind === "entry"
                   ? entry && (
                       <>
-                        {renderWriter(entry, splitOn ? { index, count: list.length } : undefined)}
+                        {renderWriter(entry, splitOn ? { index, count: panes.length } : undefined)}
                         {splitOn && paneFooter(entry, names[index], index === 0)}
                       </>
                     )
                   : pdfSource
                     ? <PdfPane projectId={project.id} source={pdfSource} research={project.research} onResearchChange={onResearchChange} onInsertQuote={onInsertQuote} />
                     : <p role="alert">This PDF is not stored in this project.</p>}
-              </section>
-            </Fragment>
+            </section>
           );
         })}
       </div>

@@ -1,0 +1,16 @@
+/* WS-4: the one shared tip (OverflowTip). Spacing comes from the .tip primitive (layout.css). */
+.overflow-tip {
+  position: fixed;
+  /* WS-18: above the overlay sidebar (60) and the context menu (70) that can hold its child; inside a dialog
+     the tip is drawn in the dialog itself. */
+  z-index: var(--layer-modal-over);
+  max-width: var(--tip-width);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--type-small);
+  font-family: var(--ui-font);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}

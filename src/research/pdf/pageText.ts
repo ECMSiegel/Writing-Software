@@ -10,7 +10,7 @@ import { normaliseText, type Mapped } from "./normalise";
 export type Rect = [x: number, y: number, w: number, h: number];
 
 /** The parts of a PDF.js text item this code uses. */
-export type PdfTextItem = { str: string; hasEOL: boolean; transform: number[]; width: number; height: number };
+export type PdfTextItem = { str: string; hasEOL: boolean; transform: number[]; width: number; height: number; fontFamily?: string };
 
 export type Variant = "joined" | "kept";
 
@@ -93,6 +93,25 @@ function variantOf(raw: string, joinHyphens: boolean): Mapped {
 
 const round4 = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 10000) / 10000;
 
+// PDF.js names a text item's font by a generic family (its fallbackName) and the text layer uses it
+// unquoted; a quoted generic would be a family name, which the canvas would not find.
+const GENERIC = new Set(["serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui"]);
+let measureContext: CanvasRenderingContext2D | null | undefined;
+
+function textOffset(it: PdfTextItem, offset: number): number {
+  if (it.fontFamily && typeof document !== "undefined") {
+    if (measureContext === undefined) measureContext = document.createElement("canvas").getContext("2d");
+    const context = measureContext;
+    const fontSize = Math.hypot(it.transform[0], it.transform[1]);
+    if (context && fontSize > 0) {
+      context.font = `${fontSize}px ${GENERIC.has(it.fontFamily) ? it.fontFamily : JSON.stringify(it.fontFamily)}`;
+      const total = context.measureText(it.str).width;
+      if (total > 0) return (it.width * context.measureText(it.str.slice(0, offset)).width) / total;
+    }
+  }
+  return (it.width * offset) / it.str.length;
+}
+
 export function buildPageText(index: number, items: PdfTextItem[], size: { width: number; height: number }): PageText {
   const { raw, itemOf, offsetOf } = rawOf(items);
   const joined = variantOf(raw, true);
@@ -117,8 +136,8 @@ export function buildPageText(index: number, items: PdfTextItem[], size: { width
       const it = items[n];
       const len = it.str.length;
       if (len === 0) continue;
-      const x0 = (it.transform[4] + (it.width * a) / len) / size.width;
-      const x1 = (it.transform[4] + (it.width * (b + 1)) / len) / size.width;
+      const x0 = (it.transform[4] + textOffset(it, a)) / size.width;
+      const x1 = (it.transform[4] + textOffset(it, b + 1)) / size.width;
       const top = (size.height - it.transform[5] - it.height) / size.height;
       const h = it.height / size.height;
       const line = lines[lines.length - 1];

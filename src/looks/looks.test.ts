@@ -132,6 +132,21 @@ describe("applyLook", () => {
     applyLook(root, BUILT_IN_LOOKS[0], "dark");
     expect(root.dataset.theme).toBe("dark");
   });
+  it("marks the painted built-in look and clears its night marker when the tokens change", () => {
+    const root = fakeRoot();
+    const night = BUILT_IN_LOOKS.find((item) => item.id === "night")!;
+    applyLook(root, night, "dark");
+    expect(root.dataset.look).toBe("night");
+    expect(root.dataset.lookNight).toBe("");
+
+    applyLook(root, night, "light");
+    expect(root.dataset.look).toBe("night");
+    expect(root.dataset.lookNight).toBeUndefined();
+
+    applyLook(root, BUILT_IN_LOOKS[0], "dark");
+    expect(root.dataset.look).toBe("default");
+    expect(root.dataset.lookNight).toBeUndefined();
+  });
   it("applyAppearance applies the chosen look last", () => {
     const root = fakeRoot();
     writeSetting(lookId, "sepia");

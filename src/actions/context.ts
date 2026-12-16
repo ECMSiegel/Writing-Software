@@ -35,6 +35,11 @@ export type WriterCommands = {
   zoomStep: (direction: 1 | -1) => void;
   /** Page view on or off, the same toggle as the toolbar button. */
   togglePageView: () => void;
+  /** Opens the alt-text popover for the selected picture. */
+  editImageAlt: () => void;
+  /** MN-10: the writer's live state, read for the Mac menu's check marks. */
+  isPageView: () => boolean;
+  isFocusMode: () => boolean;
 };
 
 export type AppContext = {

@@ -10,6 +10,6 @@
   cursor: grabbing;
 }
 .checkbox-list-row:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: 1px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
 }

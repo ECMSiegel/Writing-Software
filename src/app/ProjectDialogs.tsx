@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 import { LogoMark } from "../components/LogoMark";
 import "./modal-frame.css";
 
-export type NameDialog = { title: string; label: string; value: string; action: (name: string) => Promise<void> | void };
+export type NameDialog = { title: string; label: string; value: string; quote?: string; action: (name: string) => Promise<void> | void };
 export type ChoiceDialog = { title: string; body: string; actions: { label: string; run: () => Promise<void> | void; primary?: boolean; destructive?: boolean; keep?: boolean }[] };
 
 /** The open dialogs, oldest first: with focus outside every dialog, Escape closes only the newest one. */
@@ -63,6 +63,12 @@ export function ModalFrame({ title, busy = false, size = "normal", focusClose = 
   </div></div>;
 }
 
+/** The chosen words as the dialog shows them: white space collapsed, cut at 160 characters with a real ellipsis. */
+function shownQuote(quote: string) {
+  const text = quote.replace(/\s+/g, " ").trim();
+  return "\u201C" + (text.length > 160 ? text.slice(0, 160) + "\u2026" : text) + "\u201D";
+}
+
 export function ProjectDialogs({ name, choice, busy, setName, setChoice, setBusy, run }: {
   name: NameDialog | null; choice: ChoiceDialog | null; busy: boolean;
   setName: (value: NameDialog | null) => void; setChoice: (value: ChoiceDialog | null) => void;
@@ -71,6 +77,7 @@ export function ProjectDialogs({ name, choice, busy, setName, setChoice, setBusy
   return <>
     {name && <ModalFrame key="name" title={name.title} busy={busy} onCancel={() => setName(null)}>
       <form className="stack gap-5" onSubmit={(e) => { e.preventDefault(); if (!name.value.trim() || busy) return; setBusy(true); void run(async () => { await name.action(name.value.trim()); setName(null); }).finally(() => setBusy(false)); }}>
+        {name.quote?.trim() && <p className="panel-help">{shownQuote(name.quote)}</p>}
         <label className="stack gap-2">{name.label}<input value={name.value} onChange={(e) => setName({ ...name, value: e.target.value })} /></label>
         <div className="dialog-actions cluster gap-4"><button type="button" disabled={busy} onClick={() => setName(null)}>Cancel</button><button className="primary" type="submit" disabled={!name.value.trim() || busy}>{busy ? "Saving…" : "Save"}</button></div>
       </form>

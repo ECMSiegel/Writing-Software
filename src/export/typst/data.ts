@@ -151,7 +151,7 @@ function convert(b: Block, ctx: Ctx, inCell = false): TypstBlock | null {
     return {
       kind: "image",
       index: ctx.images.length - 1,
-      format: b.image.mime === "image/png" ? "png" : "jpeg",
+      format: b.image.mime === "image/png" ? "png" : "jpg",
       width: b.image.width,
       height: b.image.height,
       keepNext: !!b.keepNext,

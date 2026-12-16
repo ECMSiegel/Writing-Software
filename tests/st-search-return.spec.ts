@@ -1,0 +1,173 @@
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { create } from "./pages-helpers";
+import { openSettings } from "./helpers/settings";
+
+// ST-15: in Settings search every result says where it reaches ("This project" or "All projects"); changing a setting
+// through a result keeps the list put; clearing the search returns to the tab and row last used.
+
+const SIZES = [[1240, 840], [862, 682]] as const;
+const FONTS = ["System", "Futura"] as const;
+const ROW = '[data-setting="page.screenTypeface"]';
+
+async function openWith(page: Page, font: (typeof FONTS)[number], width: number, height: number) {
+  await create(page, `Search return ${font}`);
+  await page.setViewportSize({ width, height });
+  const dialog = await openSettings(page, "Appearance");
+  if (font === "Futura") {
+    await page.getByLabel("Interface font", { exact: true }).click();
+    await page.getByRole("option", { name: "Futura", exact: true }).click();
+  }
+  const search = dialog.getByRole("searchbox", { name: "Search settings" });
+  const results = dialog.getByRole("region", { name: "Search results" });
+  return { dialog, search, results };
+}
+const tabSelected = (dialog: ReturnType<Page["locator"]>, name: string) =>
+  expect(dialog.getByRole("tab", { name, exact: true })).toHaveAttribute("aria-selected", "true");
+async function clearByBackspace(search: ReturnType<Page["locator"]>) {
+  await search.focus();
+  await search.press("ControlOrMeta+a");
+  await search.press("Backspace");
+  await expect(search).toHaveValue("");
+}
+const inView = async (row: ReturnType<Page["locator"]>, panel: ReturnType<Page["locator"]>) => {
+  const r = (await row.boundingBox())!;
+  const p = (await panel.boundingBox())!;
+  return r.y >= p.y - 0.5 && r.y + r.height <= p.y + p.height + 0.5;
+};
+
+async function checkSearchScope(page: Page, testInfo: TestInfo, font: (typeof FONTS)[number], width: number, height: number) {
+  const { dialog, search, results } = await openWith(page, font, width, height);
+  await search.fill("typeface");
+  await expect(results).toBeVisible();
+  const rows = results.locator("[data-setting]");
+  expect(await rows.count()).toBeGreaterThan(0);
+  for (let i = 0; i < (await rows.count()); i++) {
+    await expect(rows.nth(i).locator(".settings-reach"), `row ${i} says its scope`).toHaveText(/^(This project|All projects)$/);
+  }
+  await expect(results.locator(ROW).locator(".settings-reach")).toHaveText("This project");
+  const block = results.getByRole("button", { name: "Interface font", exact: true });
+  await expect(block).toBeVisible();
+  await expect(block.locator("xpath=..").locator(".settings-reach")).toHaveText("All projects");
+  const writingMarks = results.getByRole("heading", { name: "Writing", exact: true }).locator("xpath=..").locator(".settings-reach");
+  const writingMarkLefts = await writingMarks.evaluateAll((marks) => marks.map((mark) => mark.getBoundingClientRect().left));
+  expect(writingMarkLefts.length, "Writing has scope marks").toBeGreaterThan(0);
+  expect(
+    Math.max(...writingMarkLefts) - Math.min(...writingMarkLefts),
+    "every Writing result scope mark shares one left edge",
+  ).toBeLessThanOrEqual(1);
+  const sourceRow = results.getByText("Typeface source", { exact: true }).locator("xpath=ancestor::*[@data-setting][1]");
+  await expect(sourceRow.getByRole("button", { name: "Reset", exact: true })).toHaveCount(0);
+  await expect(sourceRow.locator(".settings-scope-reserve")).toBeHidden();
+  const lines = await results.locator(`${ROW} .settings-label`).evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+  });
+  expect(lines, "On-screen typeface stays on one line").toBe(1);
+  await page.mouse.move(0, 0);
+  await page.screenshot({ path: testInfo.outputPath(`st15-results-${font}-${width}x${height}.png`) });
+  await clearByBackspace(search);
+  await tabSelected(dialog, "Appearance");
+  await expect(dialog.getByRole("tabpanel")).not.toContainText("All projects");
+}
+
+const SCOPE_SIZES = [[2560, 1415], ...SIZES] as const;
+for (const font of FONTS) for (const [width, height] of SCOPE_SIZES) {
+  const at = `${font} at ${width} x ${height}`;
+  test(`(a) every result says its scope, app rows only in search (${at})`, async ({ page }, testInfo) => {
+    await checkSearchScope(page, testInfo, font, width, height);
+  });
+}
+
+for (const font of FONTS) for (const [width, height] of SIZES) {
+  const at = `${font} at ${width} x ${height}`;
+  test.describe(at, () => {
+    test(`(b) changing a setting through its result keeps the list put (${at})`, async ({ page }) => {
+      const { search, results } = await openWith(page, font, width, height);
+      await search.fill("typeface");
+      const row = results.locator(ROW);
+      await expect(row).toBeVisible();
+      const scroll = await results.evaluate((el) => el.scrollTop);
+      const top = (await row.boundingBox())!.y;
+      await row.getByRole("button").first().click();
+      await page.getByRole("option").nth(1).click();
+      await expect(results.locator(ROW)).toBeVisible();
+      expect(await results.evaluate((el) => el.scrollTop)).toBeLessThanOrEqual(scroll + 1);
+      expect(Math.abs((await results.locator(ROW).boundingBox())!.y - top)).toBeLessThanOrEqual(1);
+      await expect(search).toHaveValue("typeface");
+    });
+
+    test(`(c) clearing by Backspace returns to the row last used, focus stays in the field; (g) again (${at})`, async ({ page }, testInfo) => {
+      const { dialog, search, results } = await openWith(page, font, width, height);
+      for (const round of [1, 2]) {
+        if (round === 1) {
+          await search.fill("typeface");
+          await results.locator(`${ROW} .settings-label`).click();
+        } else {
+          await search.fill("typeface"); // nothing used this time: the remembered row comes back
+        }
+        await clearByBackspace(search);
+        await tabSelected(dialog, "Writing");
+        const panel = dialog.getByRole("tabpanel");
+        await expect(dialog.locator(ROW)).toBeVisible();
+        await expect.poll(() => inView(dialog.locator(ROW), panel), { message: `round ${round}: the row is in view` }).toBe(true);
+        await expect(search).toBeFocused();
+        if (round === 1) await page.screenshot({ path: testInfo.outputPath(`st15-landed-${font}-${width}x${height}.png`) });
+        await dialog.getByRole("tab", { name: "Appearance", exact: true }).click();
+      }
+    });
+
+    test(`(d) Escape with words typed clears the field and moves focus to the row; a second Escape closes Settings (${at})`, async ({ page }) => {
+      const { dialog, search, results } = await openWith(page, font, width, height);
+      await search.fill("typeface");
+      await results.locator(`${ROW} .settings-label`).click();
+      await search.focus();
+      await search.press("Escape");
+      await expect(dialog).toBeVisible();
+      await expect(search).toHaveValue("");
+      await tabSelected(dialog, "Writing");
+      const first = dialog.locator(ROW).getByRole("button").first();
+      await expect(first).toBeFocused();
+      expect(await inView(dialog.locator(ROW), dialog.getByRole("tabpanel"))).toBe(true);
+      // The field is empty now: its own Escape closes Settings as today.
+      await search.focus();
+      await search.press("Escape");
+      await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
+    });
+
+    test(`(e) clearing when no row was used brings the tab back and focuses nothing else; (f) a tab chosen while searching just opens (${at})`, async ({ page }) => {
+      const { dialog, search } = await openWith(page, font, width, height);
+      await search.fill("typeface");
+      await clearByBackspace(search);
+      await tabSelected(dialog, "Appearance");
+      await expect(search).toBeFocused();
+      // (f): with a row remembered, a chosen tab still just opens that tab.
+      await search.fill("typeface");
+      await dialog.getByRole("region", { name: "Search results" }).locator(`${ROW} .settings-label`).click();
+      await dialog.getByRole("tab", { name: "General", exact: true }).click();
+      await tabSelected(dialog, "General");
+      await expect(search).toHaveValue("");
+    });
+  });
+}
+
+// Pictures. Question: "Can I tell for each result whether it changes this project or every project, and did clearing
+// return to the row I used?" The results for "typeface", then the tab landed on after clearing; light and dark.
+for (const [width, height] of [[2560, 1415], [1240, 840], [862, 682]] as const) {
+  test(`ST-15 shots: results for "typeface" and the tab after clearing at ${width} x ${height}`, async ({ page }, testInfo) => {
+    const { search, results } = await openWith(page, "System", width, height);
+    await search.fill("typeface");
+    await results.locator(`${ROW} .settings-label`).click();
+    await page.mouse.move(0, 0);
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.screenshot({ path: testInfo.outputPath(`st15-results-${width}x${height}-${scheme}.png`) });
+    }
+    await clearByBackspace(search);
+    await page.waitForTimeout(300);
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.screenshot({ path: testInfo.outputPath(`st15-after-clear-${width}x${height}-${scheme}.png`) });
+    }
+  });
+}

@@ -1,4 +1,5 @@
 import type { Summary } from "../model";
+import { formatDate as formatDay } from "../dates";
 import {
   ROOT,
   containerOf,
@@ -42,7 +43,7 @@ export const formatDate = (value?: string, style: "exact" | "relative" = "exact"
       : [Math.round(days / 365), "year"] as const;
     return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(amount[0], amount[1] as Intl.RelativeTimeFormatUnit);
   }
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  return Number.isNaN(parsed.getTime()) ? value : formatDay(parsed);
 };
 /** A count as the page shows it: "12,345". */
 export const formatCount = (n: number) => n.toLocaleString("en-US");

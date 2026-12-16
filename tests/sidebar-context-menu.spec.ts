@@ -58,6 +58,8 @@ async function seedResearch(page: Page) {
     mimeType: "application/pdf",
     buffer: pdfBytes,
   });
+  // The notes are added only once the attach is in the project (a note written before it can overwrite it).
+  await expect(alpha.locator(".source-pdf-name")).toHaveText("alpha.pdf");
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
   for (const text of ["Note one", "Note two"]) {
     await page.getByRole("button", { name: "Add note", exact: true }).click();
@@ -104,7 +106,7 @@ test("right-click on a section opens the menu at the pointer; Escape returns foc
   const at = await rightClick(page, row, 30);
   await expect(menu(page)).toBeVisible();
   await expect(menu(page)).toHaveAccessibleName(`${first} actions`);
-  expect(await itemNames(page)).toEqual(["Open", "Open beside", "Rename", "Move up", "Move down", "New section below", "Delete", "Copy Link", "Duplicate", "Merge with next section"]);
+  expect(await itemNames(page)).toEqual(["Open", "Open beside", "Rename", "Move up", "Move down", "New section below", "Copy link", "Duplicate", "Merge with next section", "Delete"]);
   const box = await menuBox(page);
   expect(Math.abs(box.left - at.x)).toBeLessThanOrEqual(1.5);
   expect(Math.abs(box.top - at.y)).toBeLessThanOrEqual(1.5);
@@ -152,7 +154,7 @@ test("Shift+F10 and the ContextMenu key open it on the focused row; arrows, Home
   const active = () => menu(page).locator('[role="menuitem"][data-highlighted]');
   await expect(active()).toHaveText("Open");
   await page.keyboard.press("End");
-  await expect(active()).toHaveText("Merge with next section");
+  await expect(active()).toHaveText("Delete");
   await page.keyboard.press("Home");
   await expect(active()).toHaveText("Open");
   // Down skips the disabled Move up.
@@ -174,7 +176,7 @@ test("Shift+F10 and the ContextMenu key open it on the focused row; arrows, Home
   await expect(menu(page)).toBeVisible();
   await expect(item(page, "Move down")).toHaveAttribute("aria-disabled", "true");
   // The last section has nothing to merge with.
-  expect(await itemNames(page)).toEqual(["Open", "Open beside", "Rename", "Move up", "Move down", "New section below", "Delete", "Copy Link", "Duplicate"]);
+  expect(await itemNames(page)).toEqual(["Open", "Open beside", "Rename", "Move up", "Move down", "New section below", "Copy link", "Duplicate", "Delete"]);
   await item(page, "Move up").click();
   expect(await rowTitles(page, "manuscript")).toEqual([first, second]);
   await expect(status(page)).toHaveText(`Moved ${first} to position 1 of 2`);
@@ -202,7 +204,7 @@ test("Open, Open beside, Rename and Delete from a section and a fragment", async
 
   // Rename (the fragment's own items match a section's)
   await rightClick(page, mainRow(page, "fragments", "Loose idea"));
-  expect(await itemNames(page)).toEqual(["Open", "Open beside", "Rename", "Move up", "Move down", "Delete", "Duplicate"]);
+  expect(await itemNames(page)).toEqual(["Open", "Open beside", "Rename", "Move up", "Move down", "Duplicate", "Delete"]);
   await expect(item(page, "Move up")).toHaveAttribute("aria-disabled", "true");
   await expect(item(page, "Move down")).toHaveAttribute("aria-disabled", "true");
   await item(page, "Rename").click();
@@ -226,7 +228,7 @@ test("Open, Open beside, Rename and Delete from a section and a fragment", async
 test("group heading: Collapse/Expand, Move up, Move down", async ({ page }) => {
   await createProject(page, "Group menu");
   await rightClick(page, heading(page, "manuscript"));
-  expect(await itemNames(page)).toEqual(["Collapse", "Move up", "Move down", "New section", "Add header", "Rename"]);
+  expect(await itemNames(page)).toEqual(["Collapse", "Move up", "Move down", "New section", "Add header", "Rename header"]);
   // T12: Plain palette has no colour row.
   await expect(menu(page).getByRole("menuitemradio")).toHaveCount(0);
   await expect(item(page, "Move up")).toHaveAttribute("aria-disabled", "true");
@@ -273,7 +275,99 @@ test("T12: in Color, every built-in heading menu ends with a rule and one colour
   }
 });
 
+// MN-22 (ledger MN-l): the ninth, empty swatch says what it is -- the shared tip (WS-4 OverflowTip, `always`) shows
+// "Custom colour" after the pointer rests on it and at once on keyboard focus; its accessible name stays.
+const colourPalette = (page: Page) =>
+  page.addInitScript(() =>
+    localStorage.setItem("folio.workspace.appearance", JSON.stringify({ theme: "system", palette: "color" })));
+const customSwatch = (page: Page) =>
+  menu(page).getByRole("group", { name: "Colour" }).getByRole("menuitemradio", { name: "Custom colour", exact: true });
+
+test("MN-22: the Custom colour swatch shows the tip \"Custom colour\" on pointer rest and on keyboard focus", async ({ page }) => {
+  await colourPalette(page);
+  await createProject(page, "Custom tip");
+  const tip = page.getByRole("tooltip");
+  // Pointer: rest on the empty slot.
+  await rightClick(page, heading(page, "manuscript"));
+  await menuBox(page);
+  await expect(tip).toHaveCount(0);
+  await customSwatch(page).hover();
+  await expect(tip).toHaveText("Custom colour");
+  await expect(tip).toBeVisible();
+  const inside = await tip.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+  });
+  expect(inside, "the tip is inside the window").toBe(true);
+  // The first Escape hides only the tip (Decision 7); the second closes the menu.
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+  await expect(menu(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu(page)).toHaveCount(0);
+
+  // Keyboard: Shift+F10, End reaches the swatch row (on the current colour: no tip), End again the Custom slot.
+  await heading(page, "manuscript").focus();
+  await page.keyboard.press("Shift+F10");
+  await expect(menu(page)).toBeVisible();
+  await page.keyboard.press("End");
+  await expect(menu(page).getByRole("group", { name: "Colour" }).locator(":focus")).toHaveCount(1);
+  await expect(customSwatch(page)).not.toBeFocused();
+  await expect(tip).toHaveCount(0);
+  await page.keyboard.press("End");
+  await expect(customSwatch(page)).toBeFocused();
+  await expect(tip).toHaveText("Custom colour");
+  await expect(customSwatch(page)).toHaveAccessibleName("Custom colour");
+  await expect(customSwatch(page)).toHaveAttribute("aria-describedby", (await tip.getAttribute("id"))!);
+  // Leaving the slot hides the tip and takes its description off.
+  await page.keyboard.press("ArrowLeft");
+  await expect(customSwatch(page)).not.toBeFocused();
+  await expect(tip).toHaveCount(0);
+  await expect(customSwatch(page)).not.toHaveAttribute("aria-describedby", /./);
+  await page.keyboard.press("Escape");
+  await expect(menu(page)).toHaveCount(0);
+});
+
+for (const size of [
+  { width: 2560, height: 1415 },
+  { width: 1240, height: 840 },
+  { width: 862, height: 682 },
+  { width: 850, height: 600 },
+] as const) {
+  test(`MN-22 screenshots: the Manuscript heading's menu with the Custom swatch focused, Color, ${size.width}x${size.height} light and dark`, async ({ page }, testInfo) => {
+    await page.setViewportSize(size);
+    await colourPalette(page);
+    await createProject(page, "Custom swatch shots");
+    // A narrow window tucks the sidebar (WS-1); bring it out from its edge first, as a writer would.
+    const shell = page.locator(".sidebar-shell");
+    if (await shell.evaluate((el) => el.matches(".is-tucked:not(.is-revealed)"))) {
+      await page.getByRole("button", { name: "Show sidebar" }).click();
+      await expect(shell).toHaveClass(/is-revealed/);
+      await shell.evaluate(async (el) => {
+        await Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined)));
+      });
+    }
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await heading(page, "manuscript").focus();
+      await page.keyboard.press("Shift+F10");
+      await expect(menu(page)).toBeVisible();
+      await page.keyboard.press("End");
+      await page.keyboard.press("End");
+      await expect(customSwatch(page)).toBeFocused();
+      await expect(page.getByRole("tooltip")).toHaveText("Custom colour");
+      await page.screenshot({ path: testInfo.outputPath(`mn22-custom-${size.width}x${size.height}-${scheme}.png`) });
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await expect(menu(page)).toHaveCount(0);
+    }
+  });
+}
+
 test("research rows: source, PDF, note and Bibliography items; moves are announced", async ({ page }) => {
+  // WS-17: Research open and then a PDF beside one writing pane at an even divider; the workspace fit tucks the
+  // sidebar at 1440 and narrower there (WS-1), so this runs where nothing tucks.
+  await page.setViewportSize({ width: 2560, height: 1415 });
   await createProject(page, "Research menu");
   await seedResearch(page);
 
@@ -311,6 +405,7 @@ test("research rows: source, PDF, note and Bibliography items; moves are announc
 });
 
 test("Delete source snapshots, and refuses while a footnote is linked", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 }); // WS-17: wide enough that the Research panel does not tuck the sidebar
   await createProject(page, "Delete research source");
   await seedResearch(page);
 
@@ -340,6 +435,9 @@ test("Delete source snapshots, and refuses while a footnote is linked", async ({
 });
 
 test("Delete source closes a pane showing that source's PDF", async ({ page }) => {
+  // WS-17: Research open and then a PDF beside one writing pane at an even divider; the workspace fit tucks the
+  // sidebar at 1440 and narrower there (WS-1), so this runs where nothing tucks.
+  await page.setViewportSize({ width: 2560, height: 1415 });
   await createProject(page, "Delete source with PDF open");
   await seedResearch(page);
   await rightClick(page, mainRow(page, "research", "alpha.pdf"));
@@ -355,7 +453,8 @@ test("Delete source closes a pane showing that source's PDF", async ({ page }) =
 });
 
 test("the menu stays inside the window near its edges", async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 600 });
+  // WS-17: 1240 wide, not 900, so the sidebar stays docked (a single writer under about 1000 px tucks it); the height is the case.
+  await page.setViewportSize({ width: 1240, height: 600 });
   await createProject(page, "Edges");
   const row = mainRow(page, "manuscript", (await rowTitles(page, "manuscript"))[0]);
   // A context-menu event at the very bottom-right corner of the window.
@@ -377,7 +476,8 @@ test("the menu stays inside the window near its edges", async ({ page }) => {
 
 // FP25: a context menu fits its content. Only a window too short for it scrolls.
 test("FP25: the longest menu fits an 800 px window at the top and at the bottom, without scrolling", async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 800 });
+  // WS-17: 1240 wide, not 900, so the sidebar stays docked (a single writer under about 1000 px tucks it); the height is the case.
+  await page.setViewportSize({ width: 1240, height: 800 });
   await createProject(page, "Fit menu");
   const first = (await rowTitles(page, "manuscript"))[0];
   const row = mainRow(page, "manuscript", first);
@@ -422,7 +522,8 @@ test("FP25: the longest menu fits an 800 px window at the top and at the bottom,
 });
 
 test("FP25: in a 300 px window the menu scrolls and still sits inside the window", async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 300 });
+  // WS-17: 1240 wide, not 900, so the sidebar stays docked (a single writer under about 1000 px tucks it); the height is the case.
+  await page.setViewportSize({ width: 1240, height: 300 });
   await createProject(page, "Short menu");
   const row = mainRow(page, "manuscript", (await rowTitles(page, "manuscript"))[0]);
   await row.evaluate((el) =>
@@ -439,7 +540,8 @@ test("FP25: in a 300 px window the menu scrolls and still sits inside the window
 
 // FP25b: a long shared Dropdown really stops at 320 px as drawn; a context menu is capped by the window only.
 test("FP25: a long Dropdown stops at 320 px as drawn; a context menu does not", async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 800 });
+  // WS-17: 1240 wide, not 900, so the sidebar stays docked (a single writer under about 1000 px tucks it); the height is the case.
+  await page.setViewportSize({ width: 1240, height: 800 });
   await createProject(page, "Cap check");
   // Settings > Appearance > Interface font opens below its button (edge placement), the case the inline max-height broke.
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
@@ -624,3 +726,60 @@ test("Split section at cursor shows only in the menu of the section that is open
   await rightClick(page, mainRow(page, "manuscript", first));
   expect(await itemNames(page)).not.toContain("Split section at cursor");
 });
+
+test("a custom header's menu names its items Rename header and Delete header", async ({ page }) => {
+  await createProject(page, "Header words");
+  await page.getByRole("button", { name: "Add header", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Part two");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.locator('.sidebar-groups [data-group-kind="manuscript"]:not([data-group="manuscript"]) .group-title').click({ button: "right" });
+  expect(await itemNames(page)).toEqual(["Collapse", "Move up", "Move down", "New section", "Add header", "Rename header", "Delete header"]);
+  await page.keyboard.press("Escape");
+});
+
+for (const size of [
+  { width: 2560, height: 1415 },
+  { width: 1240, height: 840 },
+] as const) {
+  for (const scheme of ["light", "dark"] as const) {
+    test(`MN-14 screenshots: section, fragment, source and header menus ${size.width}x${size.height} ${scheme}`, async ({ page }, testInfo) => {
+      await page.setViewportSize(size);
+      await page.emulateMedia({ colorScheme: scheme });
+      await createProject(page, "Delete last shots");
+      await addSection(page, "Second section");
+      await addFragment(page, "Loose idea");
+      await seedResearch(page);
+      const first = (await rowTitles(page, "manuscript"))[0];
+      const shots: [string, Locator][] = [
+        ["section", mainRow(page, "manuscript", first)],
+        ["fragment", mainRow(page, "fragments", "Loose idea")],
+        ["source", mainRow(page, "research", "Alpha source")],
+        ["header", heading(page, "manuscript")],
+      ];
+      for (const [name, row] of shots) {
+        // Since WS-1 the sidebar tucks beside the open Research panel at 1240; bring it out from its edge first, as a
+        // writer would (as tests/fragments-panel.spec.ts), and let it finish sliding in before the right-click.
+        const shell = page.locator(".sidebar-shell");
+        if ((await shell.evaluate((el) => el.matches(".is-tucked:not(.is-revealed)")))) {
+          await page.getByRole("button", { name: "Show sidebar" }).click();
+          await expect(shell).toHaveClass(/is-revealed/);
+          await shell.evaluate(async (el) => {
+            await Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined)));
+          });
+        }
+        await expect(row).toBeVisible();
+        await rightClick(page, row);
+        await menuBox(page);
+        // The last row of a section or fragment menu is Delete (MN-14).
+        if (name === "section" || name === "fragment") {
+          const names = await itemNames(page);
+          expect(names[names.length - 1]).toBe("Delete");
+        }
+        await page.screenshot({ path: testInfo.outputPath(`mn14-${name}-${size.width}x${size.height}-${scheme}.png`) });
+        await page.keyboard.press("Escape");
+        await expect(menu(page)).toHaveCount(0);
+      }
+    });
+  }
+}

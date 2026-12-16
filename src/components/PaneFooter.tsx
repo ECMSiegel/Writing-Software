@@ -28,8 +28,8 @@ export function PaneFooter({
   sessionWords,
 }: {
   status?: { current: number; total: number };
-  words: number;
-  characters: number;
+  words?: number;
+  characters?: number;
   goals?: ReactNode;
   side?: "left" | "middle" | "right" | "single";
   items?: FooterItem[];
@@ -48,23 +48,27 @@ export function PaneFooter({
       case "goal":
         return <Fragment key={item}>{goals}</Fragment>;
       case "words":
+        if (words === undefined) return null;
         return (
-          <span key={item} className="pane-footer-words" title={`${characters} characters`}>
+          <span key={item} className="pane-footer-words" title={characters === undefined ? undefined : `${characters} characters`}>
             {words.toLocaleString()} words
           </span>
         );
       case "characters":
+        if (words === undefined || characters === undefined) return null;
         return <span key={item}>{characters.toLocaleString()} characters</span>;
       case "selection":
+        if (words === undefined) return null;
         return selected > 0 && <span key={item}>{selected.toLocaleString()} selected</span>;
       case "readingTime":
+        if (words === undefined) return null;
         return words > 0 && <span key={item}>{Math.ceil(words / 250)} min read</span>;
       case "session":
         return sessionWords !== undefined && <span key={item}>{sessionWords.toLocaleString()} this session</span>;
     }
   };
   return (
-    <footer className="pane-footer bar bar-compact bar-main" data-side={side}>
+    <footer className="pane-footer bar bar-compact bar-main work-column" data-side={side}>
       {items.map((item) => shown(item))}
     </footer>
   );

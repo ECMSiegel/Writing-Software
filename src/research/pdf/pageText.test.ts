@@ -1,5 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildPageText, type PdfTextItem } from "./pageText";
+
+afterEach(() => vi.unstubAllGlobals());
+
+// pageText keeps one canvas context for the whole module, so every case shares this stand-in.
+const measure = vi.fn((_text: string) => ({ width: 0 }));
+const fakeContext = { font: "", measureText: (text: string) => measure(text) };
+const stubCanvas = () => vi.stubGlobal("document", { createElement: () => ({ getContext: () => fakeContext }) });
 
 const SIZE = { width: 600, height: 800 };
 
@@ -75,6 +82,27 @@ describe("rectsFor", () => {
     const rects = page.rectsFor("joined", start, start + "brown fox".length);
     expect(rects).toHaveLength(2);
     expect(rects[1][1]).toBeGreaterThan(rects[0][1]);
+  });
+  it("uses measured font widths for the end of a range inside a PDF text item", () => {
+    const line = "known resource of the committee and more words";
+    measure.mockImplementation((text: string) => ({ width: text === line ? 100 : text === "known resource" ? 50 : 0 }));
+    stubCanvas();
+    const textItem = { ...item(line, 50, 700, true, 200), fontFamily: "TestFont" } as PdfTextItem;
+    const page = buildPageText(0, [textItem], SIZE);
+    const start = page.joined.text.indexOf("known resource");
+    const rect = page.rectsFor("joined", start, start + "known resource".length)[0];
+    expect((rect[0] + rect[2]) * SIZE.width).toBeCloseTo(150, 1);
+  });
+  it("measures in the family the text layer uses: a generic keyword unquoted, a real name quoted", () => {
+    measure.mockImplementation((text: string) => ({ width: text.length }));
+    stubCanvas();
+    const used: string[] = [];
+    for (const fontFamily of ["sans-serif", "monospace", "Test Font"]) {
+      const page = buildPageText(0, [{ ...item("alpha beta", 50, 700, true), fontFamily } as PdfTextItem], SIZE);
+      page.rectsFor("joined", 0, 5);
+      used.push(fakeContext.font);
+    }
+    expect(used).toEqual(["12px sans-serif", "12px monospace", '12px "Test Font"']);
   });
   it("joins the pieces of one line into one rect and rounds to four decimals", () => {
     const page = buildPageText(0, [item("alpha ", 50, 700, false), item("beta", 86, 700, true)], SIZE);

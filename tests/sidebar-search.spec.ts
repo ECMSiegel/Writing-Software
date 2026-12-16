@@ -78,16 +78,20 @@ test("clear button is icon-only, flat, square, colour hover at the search end", 
   );
 });
 
-test("Escape clears a non-empty query without leaving the field; empty Escape is unchanged", async ({ page }) => {
+test("Escape clears a non-empty query without leaving the field; the second Escape gives focus back to the writing", async ({ page }) => {
   await page.setViewportSize({ width: 1300, height: 850 });
   await openProject(page);
-  await field(page).fill("abc");
+  const editor = page.getByRole("textbox", { name: "Writing editor" }).first();
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type("abc");
   await page.keyboard.press("Escape");
   await expect(field(page)).toHaveValue("");
   await expect(field(page)).toBeFocused();
-  // Empty field: Escape does nothing new (pinned sidebar stays, focus stays).
+  // KB-7 (ledger KB-g): Escape on the empty field lets go; the pinned sidebar stays.
   await page.keyboard.press("Escape");
-  await expect(field(page)).toBeFocused();
+  await expect(editor).toBeFocused();
   await expect(page.locator(".sidebar")).toBeVisible();
 });
 

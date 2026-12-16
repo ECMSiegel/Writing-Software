@@ -104,11 +104,21 @@ describe("APA PDF export (today's exporter)", () => {
     expect(two.x).toBeLessThan(100);
   });
 
+  // RD-2: "Method" and "Sample" above are headings the writer typed; the section title is the fixture's "Opening".
+  it("draws a section title centred, as Heading 1 (RD-2)", async () => {
+    const all = await drawn(project("apa"));
+    const title = all.find((d) => d.text === "Opening")!;
+    expect(title.page).toBe(0);
+    expect(title.x).toBeGreaterThan(200);
+    expect(title.x).toBeLessThan(306);
+  });
+
   it("leaves a Chicago project alone: Bibliography, headings on the left", async () => {
     const all = await drawn(project("chicago"));
     const joined = all.map((d) => d.text).join("");
     expect(joined).toContain("Bibliography");
     expect(joined).not.toContain("References");
     expect(all.find((d) => d.text === "Method")!.x).toBeLessThan(100);
+    expect(all.find((d) => d.text === "Opening")!.x).toBeLessThan(100);
   });
 });

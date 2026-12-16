@@ -108,6 +108,7 @@ test("Reduce Motion: a pointer open runs no animation", async ({ page }) => {
 });
 
 test("closing the panel runs no animation on it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 }); // WS-17: wide enough that the Research panel does not tuck the sidebar
   await createProject(page, "Research motion close");
   await researchRow(page).click();
   await expect(page.locator(".research-aside")).toBeVisible();

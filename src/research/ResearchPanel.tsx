@@ -1,7 +1,8 @@
 import { FilePicker } from "../components/controls/FilePicker";
-import { useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { SpyRail, type RailItem } from "../components/SpyRail";
-import { prefersReducedMotion } from "../motion";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { SpyRail } from "../components/SpyRail";
+import { useResearchRail } from "./useResearchRail";
+import { formatDate } from "../dates";
 import type { Project } from "../model";
 import { useLookup } from "./useLookup";
 import { PdfSearchPanel } from "./pdf/PdfSearchPanel";
@@ -51,6 +52,9 @@ import "../components/drag-reorder.css";
 import "../components/scroll-fade.css";
 import { watchScrollFade } from "../components/scrollFade";
 import { readCollapsed, writeCollapsed, type ResearchCollapseState } from "./collapsePreferences";
+import { useSourceIdentity, type SourceIdentity } from "./useSourceIdentity";
+import type { FootnoteLocation } from "../derived/footnoteLocations";
+import { SourceTitleTip } from "./SourceTitleTip";
 
 export type ResearchTab = "sources" | "notes" | "folder" | "pdfs";
 const emptyResearchData: ResearchData = { sources: [], notes: [], footnotes: [] };
@@ -87,9 +91,11 @@ export function ResearchPanel({
   onDeleteTextOnlyFootnote,
   onReorderSources,
   project,
+  onIdentity,
 }: {
   data?: ResearchData;
-  onChange: (data: ResearchData) => void;
+  /** `undo`, when given, makes the change one step of the project's Undo (a note's typing: FX-7). */
+  onChange: (data: ResearchData, undo?: { label: string; group: string }) => void;
   onInsertFootnote?: (id: string) => void;
   onInsertNote?: (note: ResearchNote) => void;
   initialTab?: ResearchTab | "footnotes";
@@ -105,7 +111,7 @@ export function ResearchPanel({
   /** Stores a PDF in Research without a source. */
   onUploadPdf?: (file: File) => Promise<void>;
   onOpenPdf?: (sourceId: string) => void;
-  footnoteLocations?: ReadonlyMap<string, { entryId: string; title: string }>;
+  footnoteLocations?: ReadonlyMap<string, FootnoteLocation>;
   onGoToFootnote?: (footnoteId: string) => void;
   /** Waits until the project is saved (the save queue's flush); a website's page copy is only kept after that. */
   onFlush?: () => Promise<void>;
@@ -114,6 +120,8 @@ export function ResearchPanel({
   onReorderSources?: (id: string, toIndex: number) => void;
   /** Supplied by the app when this panel can show read-only sibling sources and saved page copies. */
   project?: Project;
+  /** RS-12: the open source's name while its row is scrolled out above the body (null otherwise), for the header. */
+  onIdentity?: (identity: SourceIdentity | null) => void;
 }) {
   const [tab, setTab] = useState<ResearchTab>(
     initialTab === "notes" ? "notes" : "sources",
@@ -152,6 +160,10 @@ export function ResearchPanel({
   const [savedCopySourceId, setSavedCopySourceId] = useState<string | null>(null);
   const [doiOffer, setDoiOffer] = useState<{ sourceId: string; doi: string; text: string } | null>(null);
   const [pendingFocus, setPendingFocus] = useState<string | null>(null);
+  // A note box's editing session: counted up each time a box gains focus, so its typing is one Undo
+  // step per note and per session (two notes typed in one after the other stay two steps).
+  const noteSession = useRef(0);
+  const noteSessions = useRef(new Map<string, number>());
   const [captureSourceId, setCaptureSourceId] = useState<string | undefined>();
   const [capturingQuote, setCapturingQuote] = useState(false);
   const lookupTipId = useId();
@@ -166,11 +178,18 @@ export function ResearchPanel({
   const importFile = useRef<HTMLInputElement>(null);
   const pdfFile = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const identity = useSourceIdentity({ body, tab, source: openSource });
+  // Reported when that one object changes (it is kept the same while nothing about it changes), and null on unmount.
+  useEffect(() => {
+    onIdentity?.(identity);
+    return () => onIdentity?.(null);
+  }, [identity]); // eslint-disable-line react-hooks/exhaustive-deps
   const sourceAnnouncementFrame = useRef(0);
   const pendingSourceFocus = useRef<string | null>(null);
-  // The panel scrolls inside its host `.research-aside` (App.tsx), so the fade goes on that.
+  // Only `.research-body` scrolls (the title, tabs and close button stay fixed above it), so the fade goes on that.
   useEffect(() => {
-    const scroller = panel.current?.closest<HTMLElement>(".research-aside");
+    const scroller = body.current;
     return scroller ? watchScrollFade(scroller) : undefined;
   }, []);
   const latest = useRef(data);
@@ -198,8 +217,10 @@ export function ResearchPanel({
     });
     return () => abort.abort();
   }, [zoteroConnected, zoteroVersion, project?.id]);
-  const rail = useResearchRail(panel);
   const sourceIds = data.sources.map((source) => source.id);
+  // RS-2: a rail line opens its source (set, never toggled, so another open source closes as on a row click);
+  // footnote, note and group lines only scroll.
+  const rail = useResearchRail(body, (id) => { if (sourceIds.includes(id)) setOpenId(id); });
   const sourceDrag = useDragReorder({
     items: data.sources,
     onReorder: (from, to) => {
@@ -236,11 +257,15 @@ export function ResearchPanel({
     const field = panel.current?.querySelector<HTMLTextAreaElement>(
       `[data-research-id="${CSS.escape(pendingFocus)}"]`,
     );
-    if (!field) return;
+    if (!field) {
+      const row = panel.current?.querySelector(`[data-research-row="${CSS.escape(pendingFocus)}"]`);
+      if (row) setPendingFocus(null);
+      return;
+    }
     field.scrollIntoView({ block: "nearest" });
     field.focus();
     setPendingFocus(null);
-  }, [pendingFocus, tab, openId, data]);
+  }, [pendingFocus, tab, openId, data, footnoteLocations]);
 
   useEffect(() => {
     const id = pendingSourceFocus.current;
@@ -256,7 +281,10 @@ export function ResearchPanel({
 
   const patchSource = (id: string, patch: Partial<Source>) => onChange(patchSourceData(data, id, patch));
   const patchNote = (id: string, patch: Partial<ResearchNote>) => onChange(patchResearchNote(data, id, patch));
-  const patchFootnote = (id: string, patch: Partial<Footnote>) => onChange(patchFootnoteData(data, id, patch));
+  const patchFootnote = (id: string, patch: Partial<Footnote>) =>
+    "text" in patch
+      ? onChange(patchFootnoteData(data, id, patch), { label: "Edit note", group: `note:${id}:${noteSessions.current.get(id) ?? 0}` })
+      : onChange(patchFootnoteData(data, id, patch));
   const deleteNote = (id: string) => onChange({ ...data, notes: data.notes.filter((n) => n.id !== id) });
 
   const toggleCollapsed = (key: keyof ResearchCollapseState) => {
@@ -375,6 +403,16 @@ export function ResearchPanel({
     setPendingFocus(id);
   };
 
+  // A citation taken back (Undo) leaves its record without a mark; Redo brings the mark back with the same id, so the record is kept but not listed or counted.
+  const inText = (f: Footnote) => !footnoteLocations || footnoteLocations.has(f.id);
+
+  // RS-4 (RS-D7): under APA an in-text citation counts as a citation and a note with words as a footnote (shown
+  // only when there is one); Chicago reads as before.
+  const citationCount = (notes: Footnote[]) => (isApa ? notes.filter((note) => markKind(note, data) === "inline").length : 0);
+  const usedInCounts = (all: number, citations: number, quotes: number) =>
+    isApa
+      ? [plural(citations, "citation"), ...(all > citations ? [plural(all - citations, "footnote")] : []), plural(quotes, "quote")].join(", ")
+      : `${plural(all, "footnote")}, ${plural(quotes, "quote")}`;
   const renderFootnote = (note: Footnote, extraActions?: ReactNode) => {
     const linked = Boolean(note.sourceId);
     const context = citationContext[note.id];
@@ -382,25 +420,32 @@ export function ResearchPanel({
     const parts = footnoteParts(note, data, context?.form, context?.locator);
     // Under APA a note that carries a source has no Note form (Chicago's idea) and its preview is the paper's in-text citation.
     const apaLinked = isApa && linked;
+    // RS-4: under APA an in-text citation is a "Citation"; a note with words of its own stays a "Footnote".
+    const word = markKind(note, data) === "inline" ? "Citation" : "Footnote";
+    // RS-13 (RS-D21): in a section holding more than one marker, the place line and Go to name which one this is.
+    const place = where && where.count > 1 ? `${markKind(note, data) === "inline" ? "citation" : "note"} ${where.nth} of ${where.count}` : "";
     return (
-      <div className="footnote-item stack gap-2" key={note.id} data-research-row={note.id} data-research-title={note.text.trim() ? `Footnote: ${firstWords(note.text)}` : "Footnote"}>
+      <div className="footnote-item stack gap-2" key={note.id} data-research-row={note.id} data-research-title={note.text.trim() ? `${word}: ${firstWords(note.text)}` : word}>
         <span className="field-label">
-          Footnote
+          {word}
           {note.text.trim() ? ` -- ${firstWords(note.text)}` : ""}
         </span>
         {where && (
           <div className="footnote-where cluster gap-3">
-            <span className="research-hint">in {where!.title}</span>
-            {onGoToFootnote && <button type="button" onClick={() => onGoToFootnote(note.id)}>Go to</button>}
+            <span className="research-hint">in {where.title}{place && ` -- ${place}`}</span>
+            {onGoToFootnote && <button type="button" aria-label={place ? `Go to ${place} in ${where.title}` : undefined} onClick={() => onGoToFootnote(note.id)}>Go to</button>}
           </div>
         )}
-        <textarea
-          aria-label="Footnote text"
-          data-research-id={note.id}
-          rows={2}
-          value={note.text}
-          onChange={(e) => patchFootnote(note.id, { text: e.target.value })}
-        />
+        {!(apaLinked && markKind(note, data) === "inline") && (
+          <textarea
+            aria-label="Footnote text"
+            data-research-id={note.id}
+            rows={2}
+            value={note.text}
+            onFocus={() => { noteSession.current += 1; noteSessions.current.set(note.id, noteSession.current); }}
+            onChange={(e) => patchFootnote(note.id, { text: e.target.value })}
+          />
+        )}
         {linked && (
           <div className="footnote-options">
             <Field
@@ -505,7 +550,7 @@ export function ResearchPanel({
 
   const renderSource = (source: Source) => {
     const patch = (value: Partial<Source>) => patchSource(source.id, value);
-      const footnotes = data.footnotes.filter((f) => f.sourceId === source.id);
+      const footnotes = data.footnotes.filter((f) => f.sourceId === source.id && inText(f));
     const quotes = data.notes.filter((n) => n.sourceId === source.id);
     return (
       <div className="source-body stack gap-4" id={`${source.id}-panel`}>
@@ -565,20 +610,13 @@ export function ResearchPanel({
               <button type="button" onClick={() => { setCaptureSourceId(source.id); setCapturingQuote(true); }}>
                 Add quote
               </button>
-              <button
-                type="button"
-                className="is-danger"
-                onClick={() => deleteSource(source)}
-              >
-                Delete source
-              </button>
             </div>
           </section>
         </SourceForm>
         {source.snapshot && project && (
           <section className="stack gap-2" aria-label="Saved copy">
             <p className="research-hint">
-              Saved copy -- {new Date(source.snapshot.fetchedAt).toLocaleString()}
+              Saved copy -- {formatDate(new Date(source.snapshot.fetchedAt), true)}
             </p>
             <button
               type="button"
@@ -605,30 +643,32 @@ export function ResearchPanel({
             </button>
           </h4>
           {!collapsed.usedIn && <>
-            <p className="research-hint">{plural(footnotes.length, "footnote")}, {plural(quotes.length, "quote")}</p>
+            <p className="research-hint">{usedInCounts(footnotes.length, citationCount(footnotes), quotes.length)}</p>
             {quotes.length > 0 && (
               <section className="linked stack gap-3" aria-label="Quotes from this source">
                 {quotes.map(renderQuote)}
               </section>
             )}
-            <section className="linked stack gap-3" aria-label="Footnotes from this source">
+            <section className="linked stack gap-3" aria-label={isApa ? "Citations of this source" : "Footnotes from this source"}>
               {footnotes.length === 0 && (
                 <p className="research-hint">
-                  No footnotes cite this source yet. Use Cite here.
+                  {isApa ? "No citations of this source yet. Use Cite here." : "No footnotes cite this source yet. Use Cite here."}
                 </p>
               )}
               {footnotes.map((note) => renderFootnote(note))}
             </section>
           </>}
         </section>
+        {/* RS-5: Delete source on its own line after Used in, outside its collapsible part, so it is always reachable. */}
+        <div className="row"><button type="button" className="is-danger" onClick={() => deleteSource(source)}>Delete source</button></div>
       </div>
     );
   };
 
-  const sourceNotes = (source: Source) => ({
-    footnotes: data.footnotes.filter((f) => f.sourceId === source.id).length,
-    quotes: data.notes.filter((n) => n.sourceId === source.id).length,
-  });
+  const sourceNotes = (source: Source) => {
+    const linked = data.footnotes.filter((f) => f.sourceId === source.id && inText(f));
+    return { footnotes: linked.length, citations: citationCount(linked), quotes: data.notes.filter((n) => n.sourceId === source.id).length };
+  };
   const textOnly = data.footnotes.filter((f) => !f.sourceId);
   const looseNotes = data.notes.filter((n) => !n.sourceId);
   const cited = data.sources.filter((s) =>
@@ -638,20 +678,12 @@ export function ResearchPanel({
     bibliographyProp ?? bibliography({ ...data, sources: cited });
 
   return (
-    <>
-    {rail.items.length > 0 && (
-      <div className="research-rail">
-        <div className="research-rail-box" style={{ height: rail.height }}>
-          <SpyRail items={rail.items} label="Research" />
-        </div>
-      </div>
-    )}
     <section
-      className={"research-panel stack gap-4" + (rail.items.length > 0 ? " has-rail" : "")}
+      className="research-panel stack gap-4"
       aria-label="Research workspace"
       ref={panel}
     >
-      <nav className="research-tabs bar gap-4" aria-label="Research sections">
+      <nav className="research-tabs bar bar-wrap gap-4" aria-label="Research sections">
         {(
           [
             ["sources", "Sources"],
@@ -663,6 +695,7 @@ export function ResearchPanel({
           <button
             key={value}
             type="button"
+            data-label={label}
             aria-pressed={tab === value}
             onClick={() => setTab(value)}
           >
@@ -670,6 +703,15 @@ export function ResearchPanel({
           </button>
         ))}
       </nav>
+      <div className="research-stage stack gap-0">
+      {rail.items.length > 0 && (
+        <div className="research-rail">
+          <div className="research-rail-box" style={{ height: rail.height }}>
+            <SpyRail items={rail.items} label="Research" />
+          </div>
+        </div>
+      )}
+      <div className="research-body stack gap-4 has-rail" ref={body}>
       {tab === "folder" && project ? (
         <FolderSources
           project={project}
@@ -771,7 +813,8 @@ export function ResearchPanel({
               </span>
             </div>
             <p className="research-hint">Lookup needs an internet connection -- everything else works offline.</p>
-            <div className="research-actions research-actions-grid">
+            {/* RS-6: while a source is open these links are quiet (text colour), so its Cite here is the accent action. */}
+            <div className={"research-actions research-actions-grid" + (openId ? " is-quiet" : "")}>
               <button type="button" onClick={() => { setCaptureSourceId(undefined); setCapturingQuote(true); }}>
                 Capture quote
               </button>
@@ -797,7 +840,7 @@ export function ResearchPanel({
                 void onUploadPdf?.(file);
               }}
             >{() => null}</FilePicker>
-            <div className="zotero-refresh-section" style={{ marginTop: 8, position: "relative" }}>
+            <div className={"zotero-refresh-section" + (openId ? " is-quiet" : "")} style={{ marginTop: 8, position: "relative" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 {!zoteroConnected ? (
                   <button
@@ -908,6 +951,7 @@ export function ResearchPanel({
                     drag.onPointerDown(event);
                   }}
                 >
+                  <SourceTitleTip label={sourceSummary(source)}>
                   <button
                     type="button"
                     className="source-toggle row"
@@ -927,13 +971,13 @@ export function ResearchPanel({
                       </span>
                       <small>
                         {kindLabels[source.kind]} --{" "}
-                        {plural(counts.footnotes, "footnote")},{" "}
-                        {plural(counts.quotes, "quote")}
+                        {usedInCounts(counts.footnotes, counts.citations, counts.quotes)}
                         {source.notInZotero && <> -- <span className="source-not-in-zotero">No longer in Zotero</span></>}
                       </small>
                     </span>
                     <ChevronRight size={14} aria-hidden="true" />
                   </button>
+                  </SourceTitleTip>
                   {open && renderSource(source)}
                 </li>
               );
@@ -1126,65 +1170,18 @@ export function ResearchPanel({
         </p>
       ) : (
         <p className="research-help">
-          Chicago 18 notes and bibliography for common books, journal articles,
-          and websites. Review names, dates, and special cases against the{" "}
+          Chicago 18 --{" "}
           <a href={citationGuidance.citation} target="_blank" rel="noreferrer">
             citation guide
           </a>
-          .{" "}
+          {" "}--{" "}
           <a href={citationGuidance.layout} target="_blank" rel="noreferrer">
             Student paper layout
           </a>
         </p>
       )}
+      </div>
+      </div>
     </section>
-    </>
   );
-}
-
-/** The Research panel's line rail: one mark per `[data-research-row]`, the row nearest the top of the view is current.
- *  The panel scrolls inside `.research-aside` (App.tsx); there is no rail when fewer than two rows or everything fits. */
-function useResearchRail(panel: React.RefObject<HTMLElement | null>) {
-  const [state, setState] = useState<{ rows: { id: string; title: string }[]; current: string; height: number }>({ rows: [], current: "", height: 0 });
-  useEffect(() => {
-    const root = panel.current;
-    const scroller = root?.closest<HTMLElement>(".research-aside");
-    if (!root || !scroller) return;
-    let frame = 0;
-    const measure = () => {
-      frame = 0;
-      const els = [...root.querySelectorAll<HTMLElement>("[data-research-row]")];
-      const view = scroller.getBoundingClientRect();
-      const fits = scroller.scrollHeight <= scroller.clientHeight + 1;
-      const rows = els.length < 2 || fits ? [] : els.map((el) => ({ id: el.dataset.researchRow!, title: el.dataset.researchTitle || el.textContent!.trim().slice(0, 60) }));
-      const top = Math.max(0, root.getBoundingClientRect().top - view.top);
-      const nearest = els.find((el) => el.getBoundingClientRect().bottom > view.top + 1) ?? els[els.length - 1];
-      const next = { rows, current: nearest?.dataset.researchRow ?? "", height: Math.max(0, scroller.clientHeight - top) };
-      setState((prev) => (prev.current === next.current && prev.height === next.height && JSON.stringify(prev.rows) === JSON.stringify(next.rows) ? prev : next));
-    };
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(measure); };
-    measure();
-    scroller.addEventListener("scroll", schedule, { passive: true });
-    const resize = new ResizeObserver(schedule);
-    resize.observe(scroller);
-    resize.observe(root);
-    const mutate = new MutationObserver(schedule);
-    mutate.observe(root, { childList: true, subtree: true });
-    return () => {
-      scroller.removeEventListener("scroll", schedule);
-      resize.disconnect();
-      mutate.disconnect();
-      if (frame) cancelAnimationFrame(frame);
-    };
-  }, [panel]);
-  const items: RailItem[] = state.rows.map((row) => ({
-    id: row.id,
-    title: row.title,
-    state: row.id === state.current ? "active" : "idle",
-    onActivate: (event: MouseEvent) => {
-      const el = panel.current?.querySelector<HTMLElement>(`[data-research-row="${CSS.escape(row.id)}"]`);
-      el?.scrollIntoView({ block: "start", behavior: event.detail === 0 || prefersReducedMotion() ? "auto" : "smooth" });
-    },
-  }));
-  return { items, height: state.height };
 }

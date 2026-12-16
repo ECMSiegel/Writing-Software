@@ -1,6 +1,7 @@
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from "react";
 import type { Project } from "../model";
 import { FLOAT_GAP } from "../components/floating";
+import { footnoteLocations } from "../derived/footnoteLocations";
 import { CitationCard } from "../research/CitationCard";
 import type { CitationContext } from "../research/noteForms";
 
@@ -56,6 +57,7 @@ export function CitationCardFloat({
         citationContext={citationContext}
         width={width}
         animateIn={animateIn}
+        placeOf={(id) => footnoteLocations(project).get(id)?.title}
         onOpenFullPanel={(target) => {
           setFocusSource(target.sourceId);
           setFocusFootnote(target.footnoteId);

@@ -1,7 +1,7 @@
 import type { Source } from "../types";
 import type { CitationMode, CitationPart, KindModule } from "./types";
 import { authors, joinNames, namesForRole } from "./names";
-import { link, quotedChapterTitle, shortTitle } from "./text";
+import { endPeriod, link, quotedChapterTitle, shortTitle } from "./text";
 // Edition rule (CH-4 writes the same rule for books): digits give "2nd ed."; text ending in ed. or edition stays; other text gets " ed.".
 const editionText = (value: string | undefined) => {
   const v = value?.trim();
@@ -43,7 +43,7 @@ const chapterCitationParts = (
   }
   if (mode === "bibliography") {
     return [
-      { text: `${author}. ` },
+      { text: `${endPeriod(author)} ` },
       { text: quotedChapterTitle(title, ".") },
       { text: " In " },
       { text: container, italic: true },

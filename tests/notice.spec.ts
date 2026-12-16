@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { editorCaughtUp } from "./editor-sync";
+import { closeSettings, openSettings, showTuckedSidebar } from "./helpers/settings";
 
 async function createWithNotice(page: Page) {
   await page.goto("/");
@@ -48,6 +50,43 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(page.locator(".notice")).toHaveCount(0, { timeout: 7000 });
   });
 }
+
+// WS-9 repair (coordinator, from HS-2's 850 x 600 picture): the sidebar overlay, revealed over a tucked
+// sidebar, is drawn above the notice; the notice must start clear of it.
+test("a revealed sidebar overlay never covers the notice at 850x600", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 850, height: 600 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start new project" }).click();
+  await page.getByRole("button", { name: "Blank", exact: true }).click();
+  await page.getByLabel("Project title").fill("Notice overlay");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".sidebar-shell")).toHaveClass(/is-overlay/);
+  await page.getByRole("button", { name: "Show sidebar" }).click();
+  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+  await expect(page.locator(".research-aside")).toBeVisible();
+  await page.getByRole("button", { name: "Snapshot", exact: true }).click();
+  await page.getByLabel("Snapshot name").fill("A long snapshot name that widens the notice toast");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".notice")).toBeVisible();
+  if (!(await page.locator(".sidebar").isVisible())) await page.getByRole("button", { name: "Show sidebar" }).click();
+  await expect(page.locator(".sidebar")).toBeVisible();
+  await page.waitForTimeout(400); // the sidebar's slide (--duration-base) has finished
+  const sidebar = (await page.locator(".sidebar").boundingBox())!;
+  const toast = (await page.locator(".notice").boundingBox())!;
+  console.log(`overlay: sidebar ${JSON.stringify(sidebar)} notice ${JSON.stringify(toast)}`);
+  expect(intersects(toast, sidebar), `notice ${JSON.stringify(toast)} vs sidebar ${JSON.stringify(sidebar)}`).toBe(false);
+  const text = page.locator(".notice > span");
+  expect(await text.evaluate((el) => el.scrollHeight <= el.clientHeight + 0.5)).toBe(true);
+  const dismiss = page.getByRole("button", { name: "Dismiss notification" });
+  const at = (await dismiss.boundingBox())!;
+  expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('[aria-label="Dismiss notification"]'), [at.x + at.width / 2, at.y + at.height / 2])).toBe(true);
+  // Pictures: 850 x 600, a new project with Research open and the sidebar overlay shown after a snapshot's
+  // notice; the question: does the whole notice show beside the sidebar, nothing under it?
+  await page.screenshot({ path: testInfo.outputPath("ws9-overlay-850x600-light.png") });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator(".notice")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("ws9-overlay-850x600-dark.png") });
+});
 
 test("notice stays clear of the comments and research panels at 1280x800", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -142,6 +181,415 @@ for (const size of [
       expect(editorBox).toBeTruthy();
       expect(intersects(toast, textBox), `last line ${JSON.stringify(textBox)} vs toast ${JSON.stringify(toast)}`).toBe(false);
       await page.screenshot({ path: `${process.env.NOTICE_SHOTS ?? "node_modules/.cache/personal-word-beta/notice-shots"}/notice-writing-${size.width}-${scheme}.png` });
+    });
+  }
+}
+
+async function addSection(page: Page, title: string) {
+  await page.getByRole("button", { name: "New section", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill(title);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+
+async function deleteSidebarSection(page: Page, title: string) {
+  await showTuckedSidebar(page);
+  const row = page.locator('.sidebar-groups [data-group="manuscript"] .entry-row').filter({ hasText: title }).first();
+  await row.click({ button: "right" });
+  const item = page.getByRole("menuitem", { name: "Delete", exact: true });
+  await expect(item).toBeVisible();
+  await item.click();
+}
+
+async function insertTableFromToolbar(page: Page) {
+  const btn = page.getByRole("button", { name: "Insert table", exact: true });
+  if (!(await btn.isVisible())) {
+    await page.getByRole("button", { name: "More formatting", exact: true }).click();
+  }
+  await btn.click();
+}
+
+// WS-17 (step 4): in a narrow window WS-1 tucks the sidebar; its controls are reached by showing it first.
+// Decided by the shell's class, not by visibility: a sidebar still sliding out reads as visible.
+async function enableGoalsInFooter(page: Page, extraItems: string[] = []) {
+  await showTuckedSidebar(page);
+  const dialog = await openSettings(page, "Goals");
+  await dialog.getByLabel("Daily word goal", { exact: true }).fill("10");
+  await dialog.getByLabel("Total word goal", { exact: true }).fill("500");
+  await dialog.getByRole("tab", { name: "Writing", exact: true }).click();
+  const goalBox = dialog.getByLabel("Writing goal");
+  await goalBox.scrollIntoViewIfNeeded();
+  await expect(goalBox).toBeChecked();
+  for (const label of extraItems) {
+    const cb = dialog.getByLabel(label);
+    await cb.scrollIntoViewIfNeeded();
+    if (!(await cb.isChecked())) await cb.check();
+  }
+  await closeSettings(page);
+}
+
+const LONG_SECTION_TITLE = "A second section with a title that is sixty characters long.";
+
+for (const size of [
+  { width: 1440, height: 900 },
+  { width: 1024, height: 700 },
+]) {
+  for (const scheme of ["light", "dark"] as const) {
+    test(`notice clears footer and caret cell without jumping (${size.width}x${size.height}, ${scheme})`, async ({ page }, testInfo) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize(size);
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/");
+      await page.getByRole("button", { name: "Start new project" }).click();
+      await page.getByRole("button", { name: "Blank", exact: true }).click();
+      await page.getByLabel("Project title").fill("Notice V3");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
+
+      await addSection(page, LONG_SECTION_TITLE);
+      await addSection(page, `${LONG_SECTION_TITLE} (2)`);
+      await addSection(page, `${LONG_SECTION_TITLE} (3)`);
+      await showTuckedSidebar(page);
+      await page.locator('.sidebar-groups [data-group="manuscript"] .entry-row').filter({ hasText: "Opening" }).first().click();
+
+      await enableGoalsInFooter(page);
+      await expect(page.getByLabel("Writing goals", { exact: true })).toBeVisible();
+
+      const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
+      await editor.click();
+      await editorCaughtUp(editor);
+      // Fill past page 1 so the trailing table sits on page 2 with scrollable page room beneath it.
+      const lines = Array.from({ length: 44 }, (_, i) => `Paragraph ${i + 1} for notice clearance testing.`).join("\n");
+      await page.keyboard.insertText(lines);
+      await page.keyboard.press("Enter");
+      await insertTableFromToolbar(page);
+      const lastCell = editor.locator("table td").last();
+      await expect(lastCell).toBeVisible();
+
+      // Open Research and keep the last table cell near the bottom of the writing viewport.
+      await showTuckedSidebar(page);
+      await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+      await expect(page.locator(".research-aside")).toBeVisible();
+
+      await page.evaluate(() => {
+        const scroller = document.querySelector<HTMLElement>(".writer-scroll");
+        const cells = document.querySelectorAll<HTMLElement>(".ProseMirror table td");
+        const cell = cells[cells.length - 1];
+        const footer = document.querySelector<HTMLElement>(".pane-footer");
+        if (!scroller || !cell || !footer) return;
+        const c = cell.getBoundingClientRect();
+        const f = footer.getBoundingClientRect();
+        // Position the cell's bottom ~14 px above the footer so a raised notice would cover it.
+        scroller.scrollTop += c.bottom - (f.top - 14);
+      });
+      await lastCell.click();
+      await editorCaughtUp(editor);
+
+      // Observe the notice rect on the exact frame it enters the DOM.
+      await page.evaluate(() => {
+        (window as any).__firstNoticeRect = null;
+        const obs = new MutationObserver(() => {
+          const el = document.querySelector<HTMLElement>(".notice");
+          if (el && !(window as any).__firstNoticeRect) {
+            const r = el.getBoundingClientRect();
+            (window as any).__firstNoticeRect = { x: r.x, y: r.y, width: r.width, height: r.height };
+            obs.disconnect();
+          }
+        });
+        obs.observe(document.body, { childList: true, subtree: true });
+      });
+
+      const before = await page.evaluate(() => {
+        const scroller = document.querySelector<HTMLElement>(".writer-scroll");
+        const papers = Array.from(document.querySelectorAll<HTMLElement>(".editor-paper")).map((p) => {
+          const r = p.getBoundingClientRect();
+          return { left: r.left, top: r.top, count: getComputedStyle(p).getPropertyValue("--page-count").trim() };
+        });
+        return { scrollTop: scroller?.scrollTop ?? 0, papers };
+      });
+
+      await deleteSidebarSection(page, `${LONG_SECTION_TITLE} (3)`);
+      const notice = page.locator(".notice");
+      await expect(notice).toBeVisible();
+
+      const firstRect = await page.evaluate(() => (window as any).__firstNoticeRect as Box | null);
+      expect(firstRect).not.toBeNull();
+      await page.waitForTimeout(500);
+      const laterRect = (await notice.boundingBox())!;
+      // (c) Notice rect at first paint matches 500 ms later within 0.5 px.
+      expect(Math.abs(firstRect!.x - laterRect.x)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(firstRect!.y - laterRect.y)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(firstRect!.width - laterRect.width)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(firstRect!.height - laterRect.height)).toBeLessThanOrEqual(0.5);
+
+      // (a) Notice box meets no visible .pane-footer span and not the caret's cell box.
+      const footerSpans = await page.evaluate(() =>
+        Array.from(document.querySelectorAll<HTMLElement>(".pane-footer span"))
+          .filter((el) => {
+            const s = getComputedStyle(el);
+            const r = el.getBoundingClientRect();
+            return s.display !== "none" && s.visibility !== "hidden" && r.width > 0 && r.height > 0;
+          })
+          .map((el) => {
+            const r = el.getBoundingClientRect();
+            return { text: el.innerText, box: { x: r.x, y: r.y, width: r.width, height: r.height } };
+          }),
+      );
+      expect(footerSpans.length).toBeGreaterThan(0);
+      for (const span of footerSpans) {
+        expect(
+          intersects(laterRect, span.box),
+          `notice ${JSON.stringify(laterRect)} overlaps footer "${span.text}" ${JSON.stringify(span.box)}`,
+        ).toBe(false);
+      }
+      const cellBox = (await lastCell.boundingBox())!;
+      expect(
+        intersects(laterRect, cellBox),
+        `notice ${JSON.stringify(laterRect)} overlaps caret cell ${JSON.stringify(cellBox)}`,
+      ).toBe(false);
+
+      // (b) elementFromPoint at Undo button's centre returns the Undo button.
+      const undoBtn = notice.getByRole("button", { name: "Undo", exact: true });
+      const undoBox = (await undoBtn.boundingBox())!;
+      const undoHit = await page.evaluate(
+        ([x, y]) => {
+          const el = document.elementFromPoint(x, y);
+          return !!el && (el.textContent?.trim() === "Undo" || !!el.closest("button")?.textContent?.includes("Undo"));
+        },
+        [undoBox.x + undoBox.width / 2, undoBox.y + undoBox.height / 2],
+      );
+      expect(undoHit).toBe(true);
+
+      // (f) Notice text is not cut, wraps to at least two lines, and stays in window.
+      const textMetrics = await notice.locator("span").first().evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const lh = parseFloat(getComputedStyle(el).lineHeight) || 14;
+        return { scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, height: r.height, lineHeight: lh };
+      });
+      expect(textMetrics.scrollHeight).toBeLessThanOrEqual(textMetrics.clientHeight + 0.5);
+      expect(textMetrics.height).toBeGreaterThan(textMetrics.lineHeight * 1.4);
+      expect(laterRect.x).toBeGreaterThanOrEqual(0);
+      expect(laterRect.y).toBeGreaterThanOrEqual(0);
+      expect(laterRect.x + laterRect.width).toBeLessThanOrEqual(size.width + 0.5);
+      expect(laterRect.y + laterRect.height).toBeLessThanOrEqual(size.height + 0.5);
+
+      // (d) Paper rects and page count stay unchanged except one bounded scroll when needed.
+      const whileShowing = await page.evaluate(() => {
+        const scroller = document.querySelector<HTMLElement>(".writer-scroll");
+        const papers = Array.from(document.querySelectorAll<HTMLElement>(".editor-paper")).map((p) => {
+          const r = p.getBoundingClientRect();
+          return { left: r.left, top: r.top, count: getComputedStyle(p).getPropertyValue("--page-count").trim() };
+        });
+        return { scrollTop: scroller?.scrollTop ?? 0, papers };
+      });
+      const scrollDelta = whileShowing.scrollTop - before.scrollTop;
+      const placement = await page.evaluate(() => {
+        const notice = document.querySelector<HTMLElement>(".notice")?.getBoundingClientRect();
+        if (!notice) return "missing";
+        const meets = (selector: string) => Array.from(document.querySelectorAll<HTMLElement>(selector)).some((el) => {
+          const style = getComputedStyle(el);
+          const rect = el.getBoundingClientRect();
+          return style.display !== "none" && style.visibility !== "hidden" && rect.width > 0 && rect.height > 0 &&
+            notice.left < rect.right && notice.right > rect.left && notice.top < rect.bottom && notice.bottom > rect.top;
+        });
+        return meets(".editor-paper, .pane-footer span, .research-aside, .versions, .citation-card-float") ? "scroll" : "desk";
+      });
+      testInfo.annotations.push({ type: "W12 placement", description: placement });
+      console.info(`WS-9 W12 placement ${size.width}x${size.height} ${scheme}: ${placement}; scrollDelta=${scrollDelta}`);
+      if (placement === "desk") expect(Math.abs(scrollDelta)).toBeLessThanOrEqual(0.5);
+      else expect(scrollDelta).toBeGreaterThan(0);
+      expect(scrollDelta).toBeGreaterThanOrEqual(0);
+      expect(scrollDelta).toBeLessThanOrEqual(laterRect.height + 8 + 1);
+      expect(whileShowing.papers.length).toBe(before.papers.length);
+      for (let i = 0; i < before.papers.length; i++) {
+        expect(whileShowing.papers[i].count).toBe(before.papers[i].count);
+        expect(Math.abs(whileShowing.papers[i].left - before.papers[i].left)).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(whileShowing.papers[i].top + scrollDelta - before.papers[i].top)).toBeLessThanOrEqual(1);
+      }
+
+      if (size.width === 1024) {
+        await page.screenshot({ path: testInfo.outputPath(`ws9-table-1024x700-${scheme}.png`) });
+      }
+
+      // (e) Dismissing never scrolls back or moves papers.
+      await notice.getByRole("button", { name: "Dismiss notification" }).click();
+      await expect(notice).toHaveCount(0);
+      const afterDismiss = await page.evaluate(() => {
+        const scroller = document.querySelector<HTMLElement>(".writer-scroll");
+        const papers = Array.from(document.querySelectorAll<HTMLElement>(".editor-paper")).map((p) => {
+          const r = p.getBoundingClientRect();
+          return { left: r.left, top: r.top, count: getComputedStyle(p).getPropertyValue("--page-count").trim() };
+        });
+        return { scrollTop: scroller?.scrollTop ?? 0, papers };
+      });
+      expect(Math.abs(afterDismiss.scrollTop - whileShowing.scrollTop)).toBeLessThanOrEqual(0.5);
+      expect(afterDismiss.papers).toEqual(whileShowing.papers);
+
+      // (e) Timing out also never scrolls back or moves papers.
+      await deleteSidebarSection(page, `${LONG_SECTION_TITLE} (2)`);
+      await expect(notice).toBeVisible();
+      const duringSecond = await page.evaluate(() => {
+        const scroller = document.querySelector<HTMLElement>(".writer-scroll");
+        const papers = Array.from(document.querySelectorAll<HTMLElement>(".editor-paper")).map((p) => {
+          const r = p.getBoundingClientRect();
+          return { left: r.left, top: r.top };
+        });
+        return { scrollTop: scroller?.scrollTop ?? 0, papers };
+      });
+      await expect(notice).toHaveCount(0, { timeout: 12_000 });
+      const afterTimeout = await page.evaluate(() => {
+        const scroller = document.querySelector<HTMLElement>(".writer-scroll");
+        const papers = Array.from(document.querySelectorAll<HTMLElement>(".editor-paper")).map((p) => {
+          const r = p.getBoundingClientRect();
+          return { left: r.left, top: r.top };
+        });
+        return { scrollTop: scroller?.scrollTop ?? 0, papers };
+      });
+      expect(Math.abs(afterTimeout.scrollTop - duringSecond.scrollTop)).toBeLessThanOrEqual(0.5);
+      expect(afterTimeout.papers).toEqual(duringSecond.papers);
+
+      // (b) Pressing Undo restores the deleted section.
+      await deleteSidebarSection(page, LONG_SECTION_TITLE);
+      await expect(notice).toBeVisible();
+      await notice.getByRole("button", { name: "Undo", exact: true }).click();
+      await expect(
+        page.locator('.sidebar-groups [data-group="manuscript"] .entry-row').filter({ hasText: LONG_SECTION_TITLE }),
+      ).toHaveCount(1);
+    });
+  }
+}
+
+test("notice clears a two-line wrapped footer at narrow width with goals on", async ({ page }) => {
+  // Coordinator ruling (a), WS-17: before WS-1 this window was 850 x 600 with the sidebar docked and a 390 px panel, a
+  // writing pane about 187 px wide. The fit now narrows the panel to 260 and tucks the sidebar, so no footer setting
+  // makes the footer this tall at 850 (notes/WS-9.md, Repair 3). 720 = 187 + 270 + 263 gives that pane back, docked,
+  // with the panel at 260. Below the Mac window's 850 px minimum: browser-only geometry.
+  await page.setViewportSize({ width: 720, height: 600 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start new project" }).click();
+  await page.getByRole("button", { name: "Blank", exact: true }).click();
+  await page.getByLabel("Project title").fill("Wrapped footer");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
+
+  await enableGoalsInFooter(page, ["Character count", "Reading time (250 words a minute)", "Words this session"]);
+  await showTuckedSidebar(page);
+  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+  await expect(page.locator(".research-aside")).toBeVisible();
+  // WS-17: the fit tucks the sidebar here (WS-1); its pin button (shown over the page now) brings it back docked for the
+  // session (W3), so the writing pane is as narrow as this case had it (720 - 270 - the 260 px panel) and the footer wraps
+  // as before. (The bar's "Toggle sidebar" does the same but lies under the shown sidebar here.)
+  await page.locator(".sidebar").getByRole("button", { name: "Pin sidebar", exact: true }).click();
+  await expect(page.locator(".sidebar-shell.is-pinned")).toHaveCount(1);
+
+  const footerBox = (await page.locator(".pane-footer").boundingBox())!;
+  const footerText = await page.locator(".pane-footer").innerText();
+  console.log(`WS-9 wrapped footer ${JSON.stringify(footerBox)} ${JSON.stringify(footerText)}`);
+  expect(footerBox.height).toBeGreaterThan(44);
+
+  await page.getByRole("button", { name: "Snapshot", exact: true }).click();
+  await page.getByLabel("Snapshot name").fill("Snapshot over a wrapped footer");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const notice = page.locator(".notice");
+  await expect(notice).toBeVisible();
+
+  const toast = (await notice.boundingBox())!;
+  const footerSpans = await page.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLElement>(".pane-footer span"))
+      .filter((el) => {
+        const s = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        return s.display !== "none" && s.visibility !== "hidden" && r.width > 0 && r.height > 0;
+      })
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        return { text: el.innerText, box: { x: r.x, y: r.y, width: r.width, height: r.height } };
+      }),
+  );
+  for (const span of footerSpans) {
+    expect(intersects(toast, span.box), `wrapped footer "${span.text}" vs toast`).toBe(false);
+  }
+  expect(toast.x).toBeGreaterThanOrEqual(0);
+  expect(toast.y).toBeGreaterThanOrEqual(0);
+});
+
+for (const size of [
+  { width: 2560, height: 1415 },
+  { width: 1240, height: 840 },
+]) {
+  for (const scheme of ["light", "dark"] as const) {
+    test(`notice after deleting a section at ${size.width}x${size.height} (${scheme})`, async ({ page }, testInfo) => {
+      await page.setViewportSize(size);
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/");
+      await page.getByRole("button", { name: "Start new project" }).click();
+      await page.getByRole("button", { name: "Blank", exact: true }).click();
+      await page.getByLabel("Project title").fill(`Shots ${size.width}`);
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
+
+      await addSection(page, LONG_SECTION_TITLE);
+      await page.locator('.sidebar-groups [data-group="manuscript"] .entry-row').filter({ hasText: "Opening" }).first().click();
+      await enableGoalsInFooter(page);
+
+      const beforeNotice = await page.evaluate(() => {
+        const scroller = document.querySelector<HTMLElement>(".writer-scroll");
+        const papers = Array.from(document.querySelectorAll<HTMLElement>(".editor-paper")).map((paper) => {
+          const rect = paper.getBoundingClientRect();
+          return { left: rect.left, top: rect.top, count: getComputedStyle(paper).getPropertyValue("--page-count").trim() };
+        });
+        return { scrollTop: scroller?.scrollTop ?? 0, papers };
+      });
+      await deleteSidebarSection(page, LONG_SECTION_TITLE);
+      const notice = page.locator(".notice");
+      await expect(notice).toBeVisible();
+      const toast = (await notice.boundingBox())!;
+      const footerSpans = await page.evaluate(() =>
+        Array.from(document.querySelectorAll<HTMLElement>(".pane-footer span"))
+          .filter((el) => {
+            const s = getComputedStyle(el);
+            const r = el.getBoundingClientRect();
+            return s.display !== "none" && s.visibility !== "hidden" && r.width > 0 && r.height > 0;
+          })
+          .map((el) => {
+            const r = el.getBoundingClientRect();
+            return { text: el.innerText, box: { x: r.x, y: r.y, width: r.width, height: r.height } };
+          }),
+      );
+      for (const span of footerSpans) {
+        expect(intersects(toast, span.box)).toBe(false);
+      }
+      const whileShowing = await page.evaluate(() => {
+        const scroller = document.querySelector<HTMLElement>(".writer-scroll");
+        const papers = Array.from(document.querySelectorAll<HTMLElement>(".editor-paper")).map((paper) => {
+          const rect = paper.getBoundingClientRect();
+          return { left: rect.left, top: rect.top, count: getComputedStyle(paper).getPropertyValue("--page-count").trim() };
+        });
+        return { scrollTop: scroller?.scrollTop ?? 0, papers };
+      });
+      const placementDelta = whileShowing.scrollTop - beforeNotice.scrollTop;
+      testInfo.annotations.push({ type: "W12 placement", description: "desk" });
+      console.info(`WS-9 W12 placement ${size.width}x${size.height} ${scheme}: desk; scrollDelta=${placementDelta}`);
+      expect(Math.abs(placementDelta)).toBeLessThanOrEqual(0.5);
+      expect(whileShowing.papers.length).toBe(beforeNotice.papers.length);
+      for (let i = 0; i < beforeNotice.papers.length; i++) {
+        expect(whileShowing.papers[i].left).toBeCloseTo(beforeNotice.papers[i].left, 1);
+        expect(whileShowing.papers[i].top).toBeCloseTo(beforeNotice.papers[i].top, 1);
+        expect(whileShowing.papers[i].count).toBe(beforeNotice.papers[i].count);
+      }
+      await page.screenshot({ path: testInfo.outputPath(`ws9-delete-${size.width}x${size.height}-${scheme}.png`) });
+      await notice.getByRole("button", { name: "Dismiss notification" }).click();
+      await expect(notice).toHaveCount(0);
+      const afterDismiss = await page.evaluate(() => {
+        const scroller = document.querySelector<HTMLElement>(".writer-scroll");
+        const papers = Array.from(document.querySelectorAll<HTMLElement>(".editor-paper")).map((paper) => {
+          const rect = paper.getBoundingClientRect();
+          return { left: rect.left, top: rect.top, count: getComputedStyle(paper).getPropertyValue("--page-count").trim() };
+        });
+        return { scrollTop: scroller?.scrollTop ?? 0, papers };
+      });
+      expect(Math.abs(afterDismiss.scrollTop - whileShowing.scrollTop)).toBeLessThanOrEqual(0.5);
+      expect(afterDismiss.papers).toEqual(whileShowing.papers);
     });
   }
 }

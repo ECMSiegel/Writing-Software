@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { showTuckedSidebar } from "./helpers/settings";
 
 // FP23: panels and menus hide the Mac scroll bar; inner scrollers fade their cut edges, framed
 // surfaces (dialogs, popovers, menus) do not. The writing page, Read, Bibliography and the
@@ -229,7 +230,8 @@ test("the project Settings panel, the sidebar and the Research panel hide their 
   expect((await state(page.locator(".sidebar-groups"))).bar).toBe("none");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await expect(page.locator(".research-aside")).toBeVisible();
-  expect((await state(page.locator(".research-aside"))).bar, "research aside").toBe("none");
+  expect((await state(page.locator(".research-body"))).bar, "research body").toBe("none");
+  await showTuckedSidebar(page);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("tab", { name: "Shortcuts", exact: true }).click();
   await expectQuiet(page, page.locator(".settings-page .tabs-set > .tabs-panel"), "project Settings panel");
@@ -275,7 +277,8 @@ for (const scheme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 1100, height: 420 });
     await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
     await expect(page.locator(".research-aside")).toBeVisible();
-    await three("research", page.locator(".research-aside"));
+    await three("research", page.locator(".research-body"));
+    await showTuckedSidebar(page);
     await page.locator(".group-title").filter({ hasText: /^Fragments$/ }).click();
     await expect(page.locator(".fragment-aside")).toBeVisible();
     await three("fragments", page.locator(".fragment-aside"));

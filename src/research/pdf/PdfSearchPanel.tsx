@@ -52,6 +52,7 @@ export function PdfSearchPanel({ project, onShowInPdf }: {
         <input
           className="pdf-find-input"
           aria-label="Search all PDFs"
+          placeholder="Search all PDFs"
           autoComplete="off"
           spellCheck={false}
           value={query}
@@ -69,12 +70,12 @@ export function PdfSearchPanel({ project, onShowInPdf }: {
       {progress ? <p role="status" className="research-hint">Searching {Math.min(progress.done + 1, progress.total)} of {progress.total} PDFs</p> : null}
       {groups && groups.length === 0 ? <p role="status" className="research-hint">No matches</p> : null}
       {groups && groups.length > 0 ? (
-        <ul className="stack gap-4">
+        <ul className="pdf-list stack gap-4">
           {groups.map((group) => (
             <li key={group.holderId} className="stack gap-2" data-search-group={group.holderId}>
               <strong>{group.name}{group.unreadable ? ` -- ${UNREADABLE[group.unreadable]}` : ""}</strong>
               {group.hits.length > 0 ? (
-                <ul className="stack gap-2">
+                <ul className="pdf-list stack gap-2">
                   {group.hits.map((hit, i) => (
                     <li key={i} className="stack">
                       <button

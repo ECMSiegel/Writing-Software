@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "../components/popover.css";
+import { formatDate } from "../dates";
 import { allSettings, readSetting } from "../settings/store";
 import { listBackups } from "../native/backup";
 import { projectHealth, type Health } from "../native/health";
@@ -10,7 +11,7 @@ import type { SaveStatus } from "../save-queue";
 export type HealthRow = { label: string; value: string };
 export type BackupState = { state: "off" } | { state: "none" } | { state: "at"; madeAt: string };
 
-const when = (iso: string) => new Date(iso).toLocaleString();
+const when = (iso: string) => formatDate(new Date(iso), true);
 
 const COULD_NOT_READ = "Could not be read";
 
@@ -88,12 +89,15 @@ export function HealthPopover({
   projectId: string;
   status: SaveStatus;
   anchor: DOMRect;
-  onClose: () => void;
+  /** `restore` is true when Escape closed it (focus goes back to the Saved mark), false for a press outside. */
+  onClose: (restore: boolean) => void;
 }) {
   const [health, setHealth] = useState<Health | null>(null);
   const [backup, setBackup] = useState<BackupState>({ state: "off" });
   const [root, setRoot] = useState("");
   const [failed, setFailed] = useState<string | null>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const [left, setLeft] = useState(anchor.left);
 
   useEffect(() => {
     let live = true;
@@ -111,11 +115,11 @@ export function HealthPopover({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onClose(true);
     };
     const onDown = (e: MouseEvent) => {
       const target = e.target as Element | null;
-      if (!target?.closest?.(".health-popover")) onClose();
+      if (!target?.closest?.(".health-popover")) onClose(false);
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("mousedown", onDown);
@@ -125,29 +129,54 @@ export function HealthPopover({
     };
   }, [onClose]);
 
+  useLayoutEffect(() => {
+    const element = popoverRef.current;
+    if (!element) return;
+
+    const place = () => {
+      const width = element.getBoundingClientRect().width;
+      setLeft(Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8)));
+    };
+
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(element);
+    window.addEventListener("resize", place);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+    };
+  }, [anchor.left]);
+
   return (
     <div
+      ref={popoverRef}
       className="popover panel health-popover"
       role="dialog"
       aria-label="Storage health"
       style={{
         position: "fixed",
-        left: anchor.left,
+        left,
         // Always opens just below the Saved mark; in a short window it scrolls rather than moving up over the mark.
         top: anchor.bottom + 4,
         maxHeight: Math.max(120, window.innerHeight - anchor.bottom - 8),
+        // Its own content width, never the room left of the window's edge (that squeezed the rows); clamped above.
+        width: "max-content",
+        // A value too long for the window wraps inside it; the labels keep their width.
+        maxWidth: "calc(100vw - 16px)",
         overflowY: "auto",
       }}
     >
       {healthRows(health, status, backup, failed !== null).map((row) => (
-        <div className="row" key={row.label}>
-          <span className="row-label">{row.label}</span>
-          <span className="row-value">{row.value}</span>
+        <div className="row" key={row.label} style={{ flexShrink: 0 }}>
+          <span className="row-label" style={{ flexShrink: 0 }}>{row.label}</span>
+          <span className="row-value" style={{ minWidth: 0, overflowWrap: "anywhere" }}>{row.value}</span>
         </div>
       ))}
       <button
         type="button"
         className="row"
+        style={{ flexShrink: 0 }}
         disabled={!root}
         onClick={() => void revealPath(`${root}/${projectId}`)}
       >

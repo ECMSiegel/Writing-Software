@@ -93,7 +93,8 @@ function item(action: ActionDef, ctx: AppContext): MenuItem {
   const overrides = getShortcutOverrides();
   const chord = getAction(action.id) === action ? chordFor(action.id, overrides) : overrides[action.id] ?? action.defaultChord;
   const key = accelerator(chord);
-  const label = action.appMenuLabel ?? action.menuLabel ?? action.label;
+  // The Mac menu library reads one "&" as a shortcut marker and drops it, so double it.
+  const label = (action.appMenuLabel ?? action.menuLabel ?? action.label).replaceAll("&", "&&");
   return {
     id: action.id,
     // A shortcut that cannot be a menu key (no Cmd/Ctrl, or a key the menu cannot read) is shown
@@ -104,6 +105,9 @@ function item(action: ActionDef, ctx: AppContext): MenuItem {
     ...(action.checked ? { checked: action.checked(ctx) } : {}),
   };
 }
+
+/** MN-10: an in-page document event that asks the Mac menu to rebuild (a writer's Page view or Focus mode changed). */
+export const MENU_REFRESH = "personal-word:menu-refresh";
 
 /** Menu id of a recent project row (`recent:<project id>`) and of "Clear Menu". */
 export const RECENT_PREFIX = "recent:";
@@ -132,6 +136,18 @@ const FIND_BAR_ONLY = [
   "edit.replaceOne", "edit.replaceAll", "edit.findClose",
 ];
 
+/** Actions that work on a clicked target (a row's own menu): their menu-bar item would sit greyed beside the real one. */
+const TARGET_ONLY = [
+  "project.copyLink", "section.copyLink", "section.duplicate",
+  "fragment.duplicate", "project.duplicate", "project.delete",
+];
+
+/** The Find items as one block at the end of Edit, in this order. */
+const EDIT_FIND_BLOCK = ["edit.find", "edit.findNext", "edit.findPrevious", "edit.replace", "edit.replaceInProject", "findInProject"];
+
+/** MN-11: menu-bar group for an action shown away from its own group (the palette and Settings keep the action's group). */
+const MENU_GROUP_OVERRIDE: Record<string, ActionGroup> = { commentOnSelection: "Insert" };
+
 /** The native menu is rebuilt from the same action definitions and current app context. */
 export function buildMenuModel(
   actions: ActionDef[],
@@ -141,18 +157,64 @@ export function buildMenuModel(
   const byGroup = new Map<ActionGroup, MenuItem[]>(
     GROUPS.map((group) => [group, []]),
   );
+  // Redirected items go at the end of their new group, after its own actions.
+  const moved: [ActionGroup, MenuItem][] = [];
   for (const action of actions) {
     // Edit roles are supplied by AppKit/Tauri so they continue to work in native text fields.
     if (["edit.undo", "redo", "openSettings"].includes(action.id)) continue;
     // The find bar's own buttons stay off the menu bar (owner, 2026-12-02, decision 33).
     if (FIND_BAR_ONLY.includes(action.id)) continue;
+    // Actions that need a clicked row stay in that row's menu, not in the menu bar.
+    if (TARGET_ONLY.includes(action.id)) continue;
     // Find lives in Edit in a conventional Mac menu, even though the action belongs to Go.
     if (action.id === "findInProject") {
       byGroup.get("Edit")!.push(item(action, ctx));
       continue;
     }
+    const group = MENU_GROUP_OVERRIDE[action.id];
+    if (group) {
+      moved.push([group, item(action, ctx)]);
+      continue;
+    }
     byGroup.get(action.group)?.push(item(action, ctx));
   }
+  for (const [group, menuItem] of moved) byGroup.get(group)?.push(menuItem);
+  // Edit: the other actions first, then the Find items together after a separator.
+  const edit = byGroup.get("Edit")!;
+  const findItems = EDIT_FIND_BLOCK.map((id) => edit.find((i) => i.id === id)).filter((i): i is MenuItem => !!i);
+  const editOthers = edit.filter((i) => !EDIT_FIND_BLOCK.includes(i.id));
+  byGroup.set("Edit", [
+    ...editOthers,
+    ...(editOthers.length && findItems.length ? [{ id: "separator.edit.find", label: "", enabled: true, separator: true }] : []),
+    ...findItems,
+  ]);
+  // Format: marks, lists, blocks and alignment each in their own block, then the two colour submenus (MN-12).
+  const orderOf = new Map(actions.map((action) => [action.id, action.order ?? 0]));
+  const format = byGroup.get("Format")!;
+  const inSubmenu = (menuItem: MenuItem, prefix: string, clear: string) => menuItem.id.startsWith(prefix) || menuItem.id === clear;
+  const sections: MenuItem[][] = [[], [], [], [], []];
+  for (const menuItem of format) {
+    if (inSubmenu(menuItem, "format.colour.", "format.clearColour") || inSubmenu(menuItem, "format.highlight.", "format.clearHighlight")) continue;
+    const order = orderOf.get(menuItem.id) ?? 0;
+    sections[order < 50 ? 0 : order < 70 ? 1 : order < 200 ? 2 : 3].push(menuItem);
+  }
+  const submenu = (id: string, label: string, prefix: string, clear: string): MenuItem[] => {
+    const children = format.filter((menuItem) => inSubmenu(menuItem, prefix, clear));
+    return children.length ? [{ id, label, enabled: true, children }] : [];
+  };
+  sections[4] = [
+    ...submenu("format.textColour", "Text colour", "format.colour.", "format.clearColour"),
+    ...submenu("format.highlight", "Highlight", "format.highlight.", "format.clearHighlight"),
+  ];
+  byGroup.set(
+    "Format",
+    sections
+      .filter((section) => section.length)
+      .flatMap((section, n) => [
+        ...(n ? [{ id: `separator.format.${n}`, label: "", enabled: true, separator: true }] : []),
+        ...section,
+      ]),
+  );
   const settings = actions.find((action) => action.id === "openSettings");
   const app: MenuGroup = {
     title: "Writing Software",
@@ -211,6 +273,7 @@ export function buildMenuModel(
         accelerator: "Cmd+A",
         enabled: true,
       },
+      ...(byGroup.get("Edit")!.length ? [{ id: "separator.edit.actions", label: "", enabled: true, separator: true }] : []),
     );
   groups
     .find((group) => group.title === "Window")!

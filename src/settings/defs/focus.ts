@@ -6,6 +6,7 @@ export type FocusUnit = "paragraph" | "sentence";
 // Every default reproduces Focus mode as it was before these rows existed.
 export const focusUnit = defineSetting<FocusUnit>({
   id: "focus.unit",
+  help: "In Focus mode, the paragraph or the single sentence the cursor is in stays at full strength. The rest is dimmed.",
   reach: "app",
   default: "paragraph",
   parse: (raw) => (raw === "paragraph" || raw === "sentence" ? raw : undefined),
@@ -18,6 +19,7 @@ export const focusUnit = defineSetting<FocusUnit>({
 
 export const focusDim = defineSetting<number>({
   id: "focus.dim",
+  help: "How faint the dimmed text is in Focus mode. A lower number is fainter, and a higher one is easier to read.",
   reach: "app",
   default: 0.35,
   // Opacity of everything outside the bright part, kept between 0.1 and 0.6.
@@ -55,6 +57,7 @@ export const focusHideSidebar = defineSetting<boolean>({
 
 export const focusHideFooter = defineSetting<boolean>({
   id: "focus.hideFooter",
+  help: "In Focus mode, hides the strip under the writing pane that shows the word count. The footer printed on pages stays.",
   reach: "app",
   default: false,
   parse: parseBool,

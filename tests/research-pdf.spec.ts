@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
 
@@ -24,6 +25,7 @@ async function addSource(page: Page, title: string) {
 test("a source PDF opens beside its section and survives reload", async ({ page }) => {
   const externalRequests: string[] = [];
   const pdfBytes = Buffer.from(await textPdf([["Source PDF page one"]]));
+  await page.setViewportSize({ width: 2560, height: 1415 }); // WS-17: a PDF beside one writer does not tuck the sidebar
   await page.goto("/");
   const appOrigin = new URL(page.url()).origin;
   page.on("request", (request) => {
@@ -100,4 +102,70 @@ test("source PDFs reject non-PDF bytes and files over 25 MB", async ({ page }) =
   // The PDF slot's drop target refuses it before any bytes are read.
   await expect(page.locator(".research-status")).toContainText("PDFs must be 25 MB or smaller.");
   await expect(source.getByText("too-large.pdf", { exact: true })).toHaveCount(0);
+});
+
+// FX-17 (ledger FX-p): a word copied from the PDF pane pastes as plain text (no HTML, so no font or size comes along).
+test("a word copied from the PDF pane puts only plain text on the clipboard", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const pdfBytes = Buffer.from(await textPdf([["The government of the colony", "was well known to all."]]));
+  await page.goto("/");
+  await create(page, "PDF copy");
+  await openResearch(page);
+  const source = await addSource(page, "A local source");
+  await source.locator('.source-pdf-field input[type="file"]').setInputFiles({ name: "source.pdf", mimeType: "application/pdf", buffer: pdfBytes });
+  await source.locator("details.source-more").evaluate((el) => { (el as HTMLDetailsElement).open = true; });
+  await expect(source.getByText("source.pdf", { exact: true })).toBeVisible();
+  await source.getByRole("button", { name: "Open beside" }).click();
+  const viewer = page.locator('[role="region"][aria-label="PDF: source.pdf"]');
+  await expect(viewer.locator(".textLayer span").first()).toBeAttached({ timeout: 15_000 });
+
+  const word = viewer.locator(".textLayer span", { hasText: "government" }).first();
+  await word.dblclick();
+  const selected = await page.evaluate(() => window.getSelection()?.toString().trim() ?? "");
+  expect(selected).toBe("government");
+
+  const copied = await word.evaluate((el) => {
+    const data = new DataTransfer();
+    const event = new ClipboardEvent("copy", { clipboardData: data, bubbles: true, cancelable: true });
+    el.dispatchEvent(event);
+    return { plain: data.getData("text/plain"), html: data.getData("text/html"), types: [...data.types], prevented: event.defaultPrevented };
+  });
+  expect(copied.plain).toBe("government");
+  expect(copied.html).toBe("");
+  expect(copied.types).toEqual(["text/plain"]);
+  expect(copied.prevented).toBe(true);
+  // The selection stays where it was.
+  expect(await page.evaluate(() => window.getSelection()?.toString().trim() ?? "")).toBe("government");
+});
+
+test("a right-to-left word copied from the PDF pane keeps logical order and plain text only", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const pdfBytes = readFileSync("src/research/pdf/fixtures/rtl-sample.pdf");
+  await page.goto("/");
+  await create(page, "PDF RTL copy");
+  await openResearch(page);
+  const source = await addSource(page, "RTL source");
+  await source.locator('.source-pdf-field input[type="file"]').setInputFiles({ name: "rtl-sample.pdf", mimeType: "application/pdf", buffer: pdfBytes });
+  await source.locator("details.source-more").evaluate((el) => { (el as HTMLDetailsElement).open = true; });
+  await expect(source.getByText("rtl-sample.pdf", { exact: true })).toBeVisible();
+  await source.getByRole("button", { name: "Open beside" }).click();
+  const viewer = page.locator('[role="region"][aria-label="PDF: rtl-sample.pdf"]');
+  await expect(viewer.locator(".textLayer span").first()).toBeAttached({ timeout: 15_000 });
+
+  const word = viewer.locator(".textLayer span", { hasText: /^שלום$/ }).first();
+  await word.dblclick();
+  const selected = await page.evaluate(() => window.getSelection()?.toString().trim() ?? "");
+  expect(selected).toBe("\u05e9\u05dc\u05d5\u05dd");
+
+  const copied = await word.evaluate((el) => {
+    const data = new DataTransfer();
+    const event = new ClipboardEvent("copy", { clipboardData: data, bubbles: true, cancelable: true });
+    el.dispatchEvent(event);
+    return { plain: data.getData("text/plain"), html: data.getData("text/html"), types: [...data.types], prevented: event.defaultPrevented };
+  });
+  expect(copied.plain).toBe("\u05e9\u05dc\u05d5\u05dd");
+  expect([...copied.plain].map((c) => c.codePointAt(0))).toEqual([0x05e9, 0x05dc, 0x05d5, 0x05dd]);
+  expect(copied.html).toBe("");
+  expect(copied.types).toEqual(["text/plain"]);
+  expect(copied.prevented).toBe(true);
 });

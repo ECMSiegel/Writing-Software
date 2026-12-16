@@ -48,7 +48,7 @@ test("Dimmed text opacity is a slider: arrows and Home/End move it, the value sh
   await expect(slider).toHaveAttribute("step", "0.05");
   await expect(slider).toHaveValue("0.35");
   const row = page.locator('[data-setting="focus.dim"]');
-  await expect(row).toContainText("0.35");
+  await expect(row).toContainText("35%");
   await slider.focus();
   await page.keyboard.press("ArrowRight");
   await expect(slider).toHaveValue("0.4");
@@ -58,7 +58,7 @@ test("Dimmed text opacity is a slider: arrows and Home/End move it, the value sh
     return { matches: el.matches(":focus-visible"), outline: `${s.outlineStyle} ${s.outlineWidth}`, borderBottom: s.borderBottomWidth };
   });
   expect(ring).toEqual({ matches: true, outline: "solid 2px", borderBottom: "0px" });
-  await expect(row).toContainText("0.4");
+  await expect(row).toContainText("40%");
   await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--focus-dim"))).toBe("0.4");
   await page.keyboard.press("End");
   await expect(slider).toHaveValue("0.6");
@@ -254,4 +254,146 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(slider).toHaveValue("0.4");
     await page.screenshot({ path: `${process.env.MY_SHOTS}/focus-dim-slider-focused-${scheme}.png` });
   });
+}
+
+const PNG_1X1 = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+  "base64",
+);
+
+async function seedLibraryWithTextColumn(page: Page) {
+  await page.goto("/");
+  await page.evaluate(() => {
+    const id = "eeee0001-0000-4000-8000-000000000001";
+    localStorage.setItem(
+      `folio.preview.project.${id}`,
+      JSON.stringify({
+        id,
+        title: "Focus draft",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-03-01T00:00:00.000Z",
+        revision: 1,
+        order: [],
+        entries: [],
+      }),
+    );
+    localStorage.setItem(
+      "folio.preview.library",
+      JSON.stringify({
+        version: 1,
+        folders: [],
+        placement: {},
+        order: {},
+        properties: [{ id: "note", name: "Notes", kind: "text" }],
+        values: { [id]: { note: "Draft" } },
+      }),
+    );
+    localStorage.setItem("folio.workspace.library", JSON.stringify({ columns: ["edited", "prop:note"] }));
+  });
+  await page.reload();
+  await expect(page.locator(".project-row")).toHaveCount(1);
+}
+
+async function tabTo(page: Page, target: ReturnType<Page["locator"]>) {
+  await target.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(target).toBeFocused();
+}
+
+async function expectAccentBottomEdge(target: ReturnType<Page["locator"]>) {
+  const result = await target.evaluate((el) => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--accent)";
+    document.body.appendChild(probe);
+    const accent = getComputedStyle(probe).color;
+    probe.remove();
+    const s = getComputedStyle(el);
+    return {
+      accent,
+      outlineStyle: s.outlineStyle,
+      borderTopColor: s.borderTopColor,
+      borderRightColor: s.borderRightColor,
+      borderBottomColor: s.borderBottomColor,
+      borderLeftColor: s.borderLeftColor,
+      boxShadow: s.boxShadow,
+    };
+  });
+  expect(result.outlineStyle).toBe("none");
+  expect(result.borderTopColor).not.toBe(result.accent);
+  expect(result.borderRightColor).not.toBe(result.accent);
+  expect(result.borderLeftColor).not.toBe(result.accent);
+  const hasBottomBorder = result.borderBottomColor === result.accent;
+  const hasInsetShadow =
+    result.boxShadow.includes(result.accent) &&
+    result.boxShadow.includes("inset") &&
+    result.boxShadow.includes("-1px");
+  expect(hasBottomBorder || hasInsetShadow).toBe(true);
+}
+
+test("text fields show the accent bottom edge on focus with no outline ring", async ({ page }) => {
+  await seedLibraryWithTextColumn(page);
+
+  await page.getByRole("button", { name: "Search projects", exact: true }).click();
+  const searchInput = page.getByRole("searchbox", { name: "Filter projects by title" });
+  await tabTo(page, searchInput);
+  await expectAccentBottomEdge(page.locator(".library-search-field"));
+  await expect(searchInput).toHaveCSS("outline-style", "none");
+
+  const propInput = page.getByRole("textbox", { name: "Notes for Focus draft" });
+  await tabTo(page, propInput);
+  await expectAccentBottomEdge(propInput);
+
+  await start(page, "Focus text fields");
+
+  const fileInput = page.locator('.format-bar input[type="file"][accept*="image"]');
+  await fileInput.setInputFiles({ name: "dot.png", mimeType: "image/png", buffer: PNG_1X1 });
+  const altInput = page.getByRole("textbox", { name: "Image alternative text" });
+  await expect(altInput).toBeVisible();
+  await tabTo(page, altInput);
+  await expectAccentBottomEdge(altInput);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  await page.getByRole("textbox", { name: "Writing editor" }).click();
+  await page.keyboard.press("ControlOrMeta+f");
+  const findInput = page.getByRole("textbox", { name: "Find", exact: true });
+  await expect(findInput).toBeVisible();
+  await tabTo(page, findInput);
+  await expectAccentBottomEdge(findInput);
+});
+
+for (const size of [
+  { width: 2560, height: 1415 },
+  { width: 1240, height: 840 },
+] as const) {
+  for (const scheme of ["light", "dark"] as const) {
+    test(`text-field focus screenshots ${size.width}x${size.height} ${scheme}`, async ({ page }, testInfo) => {
+      await page.setViewportSize(size);
+      await page.emulateMedia({ colorScheme: scheme });
+
+      await seedLibraryWithTextColumn(page);
+      await page.getByRole("button", { name: "Search projects", exact: true }).click();
+      await tabTo(page, page.getByRole("searchbox", { name: "Filter projects by title" }));
+      await page.screenshot({ path: testInfo.outputPath(`focus-search-${size.width}x${size.height}-${scheme}.png`) });
+
+      await tabTo(page, page.getByRole("textbox", { name: "Notes for Focus draft" }));
+      await page.screenshot({ path: testInfo.outputPath(`focus-property-${size.width}x${size.height}-${scheme}.png`) });
+
+      await start(page, `Focus shots ${size.width} ${scheme}`);
+      const fileInput = page.locator('.format-bar input[type="file"][accept*="image"]');
+      await fileInput.setInputFiles({ name: "dot.png", mimeType: "image/png", buffer: PNG_1X1 });
+      const altInput = page.getByRole("textbox", { name: "Image alternative text" });
+      await expect(altInput).toBeVisible();
+      await tabTo(page, altInput);
+      await page.screenshot({ path: testInfo.outputPath(`focus-alt-${size.width}x${size.height}-${scheme}.png`) });
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
+
+      await page.getByRole("textbox", { name: "Writing editor" }).click();
+      await page.keyboard.press("ControlOrMeta+f");
+      const findInput = page.getByRole("textbox", { name: "Find", exact: true });
+      await expect(findInput).toBeVisible();
+      await tabTo(page, findInput);
+      await page.screenshot({ path: testInfo.outputPath(`focus-find-${size.width}x${size.height}-${scheme}.png`) });
+    });
+  }
 }

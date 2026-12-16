@@ -5,7 +5,9 @@
 export const projectSelectionLabels = {
   select: "Select",
   deselect: "Deselect",
-  moveToFolder: "Move to folder…",
+  /** MN-23: the selection's first row names how many it moves; a single row's own menu keeps "Move to folder…". */
+  moveToFolder: (count: number) => `Move ${count} items to folder…`,
+  selected: (count: number) => `${count} selected`,
   moveTitle: (count: number) => `Move ${count} items to`,
   moved: (count: number, place: string) => `Moved ${count} items to ${place}`,
   topLevel: "Top level",

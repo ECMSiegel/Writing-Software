@@ -1,4 +1,7 @@
 import type { Editor } from "@tiptap/react";
+import { NodeSelection } from "@tiptap/pm/state";
+import { closeHistory } from "@tiptap/pm/history";
+import type { Node as PMNode } from "@tiptap/pm/model";
 import { Ellipsis, type LucideIcon } from "lucide-react";
 import {
   useState,
@@ -39,6 +42,8 @@ export interface FormatBarProps {
   actionCtx: AppContext;
   item: Entry;
   layout: PageLayout;
+  /** The page's drawn scale against the zoom (1 outside Page view): the zoom control reads "Fit n%" under it. */
+  fitScale: number;
   setLayout: (patch: Partial<PageLayout>) => void;
   documentSettings?: Partial<DocumentSettings>;
   onDocumentSettingsChange?: (patch: Partial<DocumentSettings>) => void;
@@ -48,6 +53,8 @@ export interface FormatBarProps {
     width?: number | null;
     height?: number | null;
   } | null>;
+  /** FormatBar sets this to the function that opens the alt-text popover for the selected picture. */
+  editImageAltRef: MutableRefObject<(() => void) | null>;
   documentFontOptions: ToolbarContext["documentFontOptions"];
   defaultFont: string;
   defaultSize: number;
@@ -89,10 +96,12 @@ export function FormatBar({
   actionCtx,
   item,
   layout,
+  fitScale,
   setLayout,
   documentSettings,
   onDocumentSettingsChange,
   onInsertImage,
+  editImageAltRef,
   documentFontOptions,
   defaultFont,
   defaultSize,
@@ -144,13 +153,34 @@ export function FormatBar({
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [altText, setAltText] = useState("");
   const [isInsertingImage, setIsInsertingImage] = useState(false);
+  const [editingAlt, setEditingAlt] = useState(false);
   const [overflowCount, setOverflowCount] = useState(0);
 
   useEffect(() => {
-    if (pendingFile) {
-      altInputRef.current?.focus();
+    if (pendingFile || editingAlt) {
+      altInputRef.current?.focus({ preventScroll: true });
     }
-  }, [pendingFile]);
+  }, [pendingFile, editingAlt]);
+
+  // FX-21 (Decision 20): the picture the edit popover describes, pinned when it opens; Save writes there or nowhere.
+  const altTarget = useRef<{ editor: Editor; pos: number; node: PMNode } | null>(null);
+  // Set while the popover is shown inside More because Insert is folded there; closing More ends the edit.
+  const altOpenedMore = useRef(false);
+  const endAltEdit = () => {
+    altTarget.current = null;
+    setEditingAlt(false);
+    if (altOpenedMore.current) {
+      altOpenedMore.current = false;
+      setPanel(null);
+    }
+  };
+  useEffect(() => {
+    if (!altOpenedMore.current || panel === "more") return;
+    altOpenedMore.current = false;
+    altTarget.current = null;
+    setEditingAlt(false);
+    setAltText("");
+  }, [panel]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -161,6 +191,7 @@ export function FormatBar({
   };
 
   const handleCancelImage = () => {
+    endAltEdit();
     setPendingFile(null);
     setAltText("");
     if (fileInputRef.current) fileInputRef.current.value = "";
@@ -169,6 +200,23 @@ export function FormatBar({
 
   const handleCommitImage = async () => {
     const editor = editorRef.current;
+    if (editingAlt && editor) {
+      // Checked again just before acting: the pinned picture must still be at its place, unchanged; else nothing is written.
+      const target = altTarget.current;
+      const node = target?.editor === editor ? editor.state.doc.nodeAt(target.pos) : null;
+      if (target && node?.type.name === "image" && node.eq(target.node)) {
+        const alt = altText.trim();
+        // The alt change is its own undo step, never folded into the typing before it.
+        editor.chain().focus().command(({ tr }) => {
+          closeHistory(tr);
+          tr.setNodeMarkup(target.pos, undefined, { ...node.attrs, alt });
+          return true;
+        }).run();
+      }
+      endAltEdit();
+      setAltText("");
+      return;
+    }
     if (!pendingFile || !editor) return;
     const file = pendingFile;
     const customAlt = altText.trim();
@@ -197,6 +245,26 @@ export function FormatBar({
     }
   };
 
+  // WS-2: the working column. While this pane's own bar is on screen (not portalled into a split), its full
+  // width with every group is set on .workspace as --work-column-width; only the instance that set it removes it.
+  const columnHost = useRef<HTMLElement | null>(null);
+  const setColumn = (bar: HTMLElement | null, width: number | null) => {
+    const host = bar?.closest<HTMLElement>(".workspace") ?? null;
+    if (width === null || !host) {
+      columnHost.current?.style.removeProperty("--work-column-width");
+      columnHost.current = null;
+      return;
+    }
+    const value = `${width}px`;
+    // Written only when it changes: the band's padding must not feed back into another measure.
+    if (host.style.getPropertyValue("--work-column-width") !== value) host.style.setProperty("--work-column-width", value);
+    columnHost.current = host;
+  };
+  useLayoutEffect(() => {
+    if (!showToolbar || toolbarTarget !== undefined) setColumn(null, null);
+  }, [showToolbar, toolbarTarget]);
+  useLayoutEffect(() => () => setColumn(null, null), []);
+
   const fitToolbar = () => {
     const bar = barRef.current;
     if (!bar) return;
@@ -206,14 +274,21 @@ export function FormatBar({
       if (el) widths[id] = el.offsetWidth;
     }
     const style = getComputedStyle(bar);
-    const available =
-      bar.clientWidth -
-      parseFloat(style.paddingLeft) -
-      parseFloat(style.paddingRight);
     // Groups are separated by the bar's gap, which is not part of their widths.
     const gap = parseFloat(style.columnGap) || 0;
     const sum = (ids: ToolbarGroup[]) =>
       ids.reduce((total, id) => total + (widths[id] ?? 0), 0);
+    if (toolbarTarget === undefined) {
+      // The content width with every group shown, as the loop below sums it at k = 0, plus 2 px (W6). offsetWidth
+      // rounds each group, so the unrounded sum is taken when it is larger.
+      const all = [...ALWAYS_VISIBLE, ...OVERFLOW_ORDER];
+      const exact = all.reduce((total, id) => total + (groupEls.current[id]?.getBoundingClientRect().width ?? widths[id] ?? 0), 0);
+      setColumn(bar, Math.ceil(Math.max(sum(all), exact) + gap * Math.max(0, all.length - 1)) + 2);
+    }
+    const available =
+      bar.clientWidth -
+      parseFloat(style.paddingLeft) -
+      parseFloat(style.paddingRight);
     let count = OVERFLOW_ORDER.length;
     for (let k = 0; k <= OVERFLOW_ORDER.length; k++) {
       const visible = OVERFLOW_ORDER.slice(k);
@@ -253,10 +328,26 @@ export function FormatBar({
     if (!barEl) return;
     const observer = new ResizeObserver(() => fitToolbar());
     observer.observe(barEl);
+    // WS-2: the groups too, so a change of the interface font re-measures the band (the dock's hover grow is a
+    // transform and resizes nothing).
+    for (const el of Object.values(groupEls.current)) if (el) observer.observe(el);
     return () => observer.disconnect();
-  }, [editor, barEl, savedToolbarOrder, hiddenToolbarGroups]);
+  }, [editor, barEl, savedToolbarOrder, hiddenToolbarGroups, overflowCount]);
 
   const hidden = OVERFLOW_ORDER.slice(0, overflowCount);
+  editImageAltRef.current = () => {
+    const ed = editorRef.current;
+    const sel = ed?.state.selection;
+    if (!ed || !(sel instanceof NodeSelection) || sel.node.type.name !== "image") return;
+    altTarget.current = { editor: ed, pos: sel.from, node: sel.node };
+    setAltText(String(sel.node.attrs.alt ?? ""));
+    setEditingAlt(true);
+    // With Insert folded into More, the popover can only show inside More's panel: open it there.
+    if (hidden.includes("insert")) {
+      altOpenedMore.current = true;
+      setPanel("more");
+    }
+  };
   const closePanel = (name: ToolbarPanel) => {
     const isHidden =
       name === "table"
@@ -379,6 +470,7 @@ export function FormatBar({
         setPanel,
         item,
         layout,
+        fitScale,
         setLayout,
         documentSettings,
         onDocumentSettingsChange,
@@ -395,6 +487,7 @@ export function FormatBar({
         imageButtonRef,
         altInputRef,
         pendingFile,
+        editingAlt,
         altText,
         setAltText,
         isInsertingImage,
@@ -484,7 +577,7 @@ export function FormatBar({
   );
   const bar = showToolbar ? (
     <div
-      className="format-bar bar bar-main gap-0"
+      className="format-bar bar bar-main gap-0 work-column"
       role="toolbar"
       aria-label="Formatting"
       ref={setBar}

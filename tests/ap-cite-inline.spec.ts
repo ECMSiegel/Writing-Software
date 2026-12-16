@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
+import { showTuckedSidebar } from "./helpers/settings";
 
 // AP-10: under APA a citation is drawn in the sentence ("(Okafor, 2019)") before the full stop, only free
 // footnotes are numbered, and switching style never re-creates the editor (its undo history stays).
@@ -14,6 +15,7 @@ async function create(page: Page, title: string) {
 }
 
 async function chooseStyle(page: Page, style: "APA 7" | "Chicago") {
+  await showTuckedSidebar(page);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("tab", { name: "Writing", exact: true }).click();
   const row = page.locator('[data-setting="research.citationStyle"]');
@@ -159,6 +161,7 @@ for (const palette of ["Plain", "Color"] as const) {
     await addFreeNote(page);
     await expect(editor.locator("[data-footnote-id]:not(.cite-inline)")).toHaveText("1");
     await page.getByRole("button", { name: "Close research" }).click();
+    await showTuckedSidebar(page);
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("tab", { name: "Appearance", exact: true }).click();
     await page.getByRole("group", { name: "Palette" }).getByRole("button", { name: palette, exact: true }).click();
@@ -188,3 +191,149 @@ for (const palette of ["Plain", "Color"] as const) {
     }
   });
 }
+
+// FX-10: the editor draws one space before an in-text citation when the text before it does not end in a space or
+// "(". Drawn only: the saved text gains no space. Measured between characters (the drawn space is inside the mark).
+async function gapBeforeCitation(page: Page) {
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  return editor.evaluate((root) => {
+    const mark = root.querySelector<HTMLElement>("[data-footnote-id].cite-inline");
+    if (!mark) return { error: "no citation drawn" };
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let before: Text | null = null;
+    for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+      if (mark.contains(node)) break;
+      if (node.data.trim()) before = node;
+    }
+    if (!before) return { error: "no text before the citation" };
+    const last = new Range();
+    last.setStart(before, before.data.length - 1);
+    last.setEnd(before, before.data.length);
+    const markWalker = document.createTreeWalker(mark, NodeFilter.SHOW_TEXT);
+    for (let node = markWalker.nextNode() as Text | null; node; node = markWalker.nextNode() as Text | null) {
+      const at = node.data.indexOf("(");
+      if (at < 0) continue;
+      const paren = new Range();
+      paren.setStart(node, at);
+      paren.setEnd(node, at + 1);
+      return {
+        lastChar: before.data.slice(-1),
+        gap: paren.getBoundingClientRect().left - last.getBoundingClientRect().right,
+      };
+    }
+    return { error: "no opening bracket in the citation" };
+  });
+}
+
+test("FX-10 (a): APA, a citation put straight before a full stop is drawn with a space before it, and none is saved", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  await create(page, "APA drawn space");
+  const editor = await typeSentence(page, "in the town.");
+  await chooseStyle(page, "APA 7");
+  await openResearch(page);
+  await editor.focus();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.press("ArrowLeft");
+  await citeBook(page);
+  await expect(editor.locator("[data-footnote-id].cite-inline")).toHaveText("(Okafor, 2019)", { timeout: 5000 });
+  const result = await gapBeforeCitation(page);
+  expect(result, "measure").not.toHaveProperty("error");
+  expect(result).toMatchObject({ lastChar: "n" });
+  expect((result as { gap: number }).gap, "gap between the n and the (").toBeGreaterThanOrEqual(2);
+  expect(await editor.evaluate((el) => (el as unknown as { editor: { state: { doc: { textContent: string } } } }).editor.state.doc.textContent)).toBe("in the town.");
+  for (const [width, height] of [[2560, 1415], [1240, 840]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.screenshot({ path: testInfo.outputPath(`drawn-space-apa-${width}-${scheme}.png`) });
+    }
+  }
+});
+
+test("FX-10 (b): a Chicago citation after a question mark keeps the same gap when the project switches to APA", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  await create(page, "Chicago to APA drawn space");
+  const editor = await typeSentence(page, "Was it true?");
+  await openResearch(page);
+  await citeBook(page);
+  await expect(editor.locator("[data-footnote-id]")).toHaveText("1");
+  await chooseStyle(page, "APA 7");
+  await expect(editor.locator("[data-footnote-id].cite-inline")).toHaveText("(Okafor, 2019)", { timeout: 5000 });
+  const result = await gapBeforeCitation(page);
+  expect(result, "measure").not.toHaveProperty("error");
+  expect(result).toMatchObject({ lastChar: "?" });
+  expect((result as { gap: number }).gap, "gap between the ? and the (").toBeGreaterThanOrEqual(2);
+  for (const [width, height] of [[2560, 1415], [1240, 840]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.screenshot({ path: testInfo.outputPath(`drawn-space-chicago-to-apa-${width}-${scheme}.png`) });
+    }
+  }
+});
+
+test("FX-10 (c): APA, ArrowLeft and clicking the right edge of 'n' keep the caret positions unchanged", async ({ page }) => {
+  test.setTimeout(120_000);
+  await create(page, "APA caret positions");
+  const editor = await typeSentence(page, "in the town.");
+  await chooseStyle(page, "APA 7");
+  await openResearch(page);
+  await editor.focus();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.press("ArrowLeft");
+  await citeBook(page);
+  await expect(editor.locator("[data-footnote-id].cite-inline")).toHaveText("(Okafor, 2019)", { timeout: 5000 });
+
+  // The document: "in the town" [1..12], the citation [12..13], "." [13..14]. From the end of the line, each ArrowLeft's
+  // selection ("node" when the citation itself is selected). The expected values are the untouched tree's, measured on
+  // a build with the FX-10 change reversed (notes/FX-10.md, "Repair"): the drawn space must not change them.
+  await editor.focus();
+  await page.keyboard.press("ControlOrMeta+End");
+  const readFrom = () =>
+    editor.evaluate((el) => (el as unknown as { editor: { state: { selection: { from: number } } } }).editor.state.selection.from);
+  const readStep = () =>
+    editor.evaluate((el) => {
+      const selection = (el as unknown as { editor: { state: { selection: { from: number; node?: unknown } } } }).editor.state.selection;
+      return `${selection.from}${selection.node ? " node" : ""}`;
+    });
+  const steps: string[] = [await readStep()];
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press("ArrowLeft");
+    // A plain caret move is the browser's; ProseMirror reads it on the next selectionchange, so wait until the
+    // editor's selection has moved (each press of this walk moves it; one that does not fails here).
+    const previous = steps.at(-1);
+    await expect.poll(readStep, { message: `press ${i + 1} moves the selection (was ${previous})` }).not.toBe(previous);
+    steps.push(await readStep());
+  }
+  console.log("FX-10 caret steps " + JSON.stringify(steps));
+  expect(steps).toEqual(["14", "13", "12 node", "12", "11"]);
+
+  // Click at the right edge of 'n' (box.right - 3): caret lands before the citation (pos 12), no citation card opens.
+  const nBox = await editor.evaluate((root) => {
+    const mark = root.querySelector<HTMLElement>("[data-footnote-id].cite-inline")!;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let before: Text | null = null;
+    for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+      if (mark.contains(node)) break;
+      if (node.data.trim()) before = node;
+    }
+    const r = new Range();
+    r.setStart(before!, before!.data.length - 1);
+    r.setEnd(before!, before!.data.length);
+    const rect = r.getBoundingClientRect();
+    return { right: rect.right, y: (rect.top + rect.bottom) / 2 };
+  });
+  // The click must land on the "n", not on the citation (a click on a citation opens its note).
+  await page.evaluate(() => {
+    const w = window as unknown as { __clickOnCitation: boolean[] };
+    w.__clickOnCitation = [];
+    document.addEventListener("click", (event) => {
+      w.__clickOnCitation.push(!!(event.target as Element).closest?.("[data-footnote-id]"));
+    }, true);
+  });
+  // 3 px inside, not 1 (ruling WS-18 item 4, notes/WS-18.md): at 1 px the hit depends on the n's sub-pixel right edge
+  // (x.28 lands on the citation, x.78 on the n); 3 px is still the right half of the n.
+  await page.mouse.click(nBox.right - 3, nBox.y);
+  expect(await page.evaluate(() => (window as unknown as { __clickOnCitation: boolean[] }).__clickOnCitation)).toEqual([false]);
+  await expect.poll(readFrom).toBe(12);
+});

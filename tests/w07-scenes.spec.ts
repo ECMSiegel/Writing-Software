@@ -3,7 +3,7 @@ import { deflateSync } from "node:zlib";
 import { openProjectWithEntry } from "./layout-helpers";
 import { SURFACES, settle } from "./helpers/galleryStates";
 import { setPageView } from "./pages-helpers";
-import { openSettings, closeSettings } from "./helpers/settings";
+import { openSettings, closeSettings, showTuckedSidebar } from "./helpers/settings";
 
 // Writing Software 0.7.0, card W0-C: the before-pictures of the combined scenes CS-1 to CS-8 (master FIN-3).
 // Only runs with W07_BASELINE=1 (the other runs skip the case):
@@ -145,6 +145,7 @@ async function keyAsideTo260(page: Page) {
 
 /** tests/my-third-pane.spec.ts addSection (focuses the new section). */
 async function addSection(page: Page, title: string, text?: string) {
+  await showTuckedSidebar(page);
   await page.getByRole("button", { name: "New section", exact: true }).click();
   await page.getByLabel("Title", { exact: true }).fill(title);
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -238,6 +239,7 @@ async function floatingResearchFind(page: Page, floating: boolean): Promise<Take
   await openProjectWithEntry(page, "Gallery project");
   await setPageView(page, true);
   await insertImage(page);
+  await showTuckedSidebar(page);
   await groupTitle(page, "Research").click();
   let researchSurface: string;
   if (floating) {
@@ -280,6 +282,7 @@ async function researchNarrow(page: Page, futura: boolean): Promise<Taken> {
   // Borrowed: tests/my-research.spec.ts (keys the handle to 260), tests/fp-research-rail.spec.ts importSources, tests/my-defaults.spec.ts (Futura stored).
   if (futura) await seed(page, FUTURA_STORAGE);
   await openProjectWithEntry(page, "Gallery project");
+  await showTuckedSidebar(page);
   await groupTitle(page, "Research").click();
   await expect(page.locator(".research-panel")).toBeVisible();
   await importSources(page, 5);
@@ -463,6 +466,7 @@ async function readScene(page: Page, withTitlePage: boolean): Promise<Taken> {
     await insertImage(page);
     await editorBox(page).focus();
     await page.keyboard.press("ControlOrMeta+End");
+    await showTuckedSidebar(page);
     await groupTitle(page, "Research").click();
     await expect(page.locator(".research-panel")).toBeVisible();
     await manualSource(page, "Coastal Methods", "Tunde Okafor", "Harbor Press", "2019");

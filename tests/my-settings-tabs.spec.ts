@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { showTuckedSidebar } from "./helpers/settings";
 
 // MY09: Settings is tabs. Six tabs by role, arrow keys, search across tabs, a per-row Reset,
 // and and the Page and Sidebar tabs folded into Writing and Appearance (FP31).
@@ -8,6 +9,7 @@ const NAMES = ["General", "Appearance", "Writing", "Shortcuts", "Goals", "Storag
 
 async function openSettings(page: Page, title: string) {
   await create(page, title);
+  await showTuckedSidebar(page);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("tablist", { name: "Settings tabs" })).toBeVisible();
 }
@@ -114,11 +116,12 @@ test("the tab strip does not jump between tabs in the dialog", async ({ page }) 
 });
 
 // The strip's rule is the one rule; the first heading sits one --space-5 (24 px) under it.
+// Shortcuts has no heading of its own (ST-4): its first row, the filter row, is measured instead.
 async function gapUnderStrip(scope: ReturnType<Page["locator"]>) {
   return scope.evaluate((root) => {
     const strip = root.querySelector('[role="tablist"]')!.getBoundingClientRect();
-    const h2 = root.querySelector('[role="tabpanel"] h2');
-    return h2 ? h2.getBoundingClientRect().top - strip.bottom : null;
+    const first = root.querySelector('[role="tabpanel"] h2') ?? root.querySelector('[role="tabpanel"] .shortcuts-settings > :first-child');
+    return first ? first.getBoundingClientRect().top - strip.bottom : null;
   });
 }
 
@@ -498,6 +501,61 @@ test("Writing ends with This document under three small headings, and its rows s
   await toc.check();
   await expect(toc).toBeChecked();
 });
+
+test("Writing can scroll to the end of This document at compact window sizes", async ({ page }) => {
+  await page.setViewportSize({ width: 1240, height: 840 });
+  await openSettings(page, "Writing end");
+  await page.getByRole("tab", { name: "Writing", exact: true }).click();
+  const panel = page.getByRole("tabpanel");
+  for (const size of [{ width: 1240, height: 840 }, { width: 862, height: 682 }]) {
+    await page.setViewportSize(size);
+    await panel.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    // ST-1 step 3: the panel's measures, for the record (an h2 whose top is below scrollHeight means a layout rule,
+    // an absent h2 a render fault).
+    const measures = await panel.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const h2 = [...el.querySelectorAll("h2")].find((h) => h.textContent === "This document");
+      const toc = el.querySelector('[data-setting="page.toc"]');
+      const rel = (node: Element | null | undefined) => {
+        if (!node) return null;
+        const r = node.getBoundingClientRect();
+        return { top: Math.round(r.top - box.top), bottom: Math.round(r.bottom - box.top) };
+      };
+      return { scrollTop: Math.round(el.scrollTop), scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, h2: rel(h2), toc: rel(toc) };
+    });
+    console.log(`ST1-MEASURE ${size.width}x${size.height} ${JSON.stringify(measures)}`);
+    // At the end the last row is in view and nothing is left to scroll. The group is taller than the panel, so its
+    // heading has scrolled above the panel's top by then: it must be drawn inside the scroll range (its top at or
+    // below the content's top) and come into view when scrolled to.
+    await expect(panel.locator('[data-setting="page.toc"]')).toBeInViewport();
+    await expect.poll(() => panel.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(1);
+    expect(measures.h2, "This document is drawn").not.toBeNull();
+    expect(measures.scrollTop + measures.h2!.top, "the heading's top lies inside the scroll range").toBeGreaterThanOrEqual(0);
+    expect(measures.scrollTop + measures.h2!.bottom, "the heading ends above the scroll range's end").toBeLessThanOrEqual(measures.scrollHeight);
+    const heading = panel.getByRole("heading", { level: 2, name: "This document" });
+    await heading.scrollIntoViewIfNeeded();
+    await expect(heading).toBeInViewport();
+  }
+});
+
+// ST-1 pictures: Settings > Writing scrolled to its end, light and dark. Question: is "This document" there, with
+// Type, Page numbers and notes, and Contents under it?
+for (const [width, height] of [[2560, 1415], [1240, 840], [862, 682], [850, 600]] as const) {
+  test(`ST-1 shots: Settings > Writing scrolled to its end at ${width} x ${height}, light and dark`, async ({ page }, testInfo) => {
+    // Opened at 1240 x 840 first (below that the sidebar, which holds Settings, is tucked), then the window is set.
+    await page.setViewportSize({ width: 1240, height: 840 });
+    await openSettings(page, "Writing end shots");
+    await page.getByRole("tab", { name: "Writing", exact: true }).click();
+    await page.setViewportSize({ width, height });
+    const panel = page.getByRole("tabpanel");
+    await panel.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await expect(panel.locator('[data-setting="page.toc"]')).toBeInViewport();
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.screenshot({ path: testInfo.outputPath(`st1-writing-end-${width}-${scheme}.png`) });
+    }
+  });
+}
 
 test("Appearance holds Theme rows in the Look group and a Sidebar group", async ({ page }) => {
   await openSettings(page, "Appearance rows");

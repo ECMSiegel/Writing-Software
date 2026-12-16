@@ -5,6 +5,7 @@ import { defineSetting } from "../store";
 // The chosen look, by id. Custom looks live in folio.workspace.looks (src/looks/looks.ts).
 export const lookId = defineSetting<string>({
   id: "look.id",
+  help: "A ready-made set of colours for the whole app, including looks you save or load. Paper and Sepia are always light; Default, Night and High contrast follow Appearance.",
   reach: "app",
   default: "default",
   parse: (raw) => (typeof raw === "string" && raw ? raw : undefined),

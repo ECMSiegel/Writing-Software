@@ -263,9 +263,10 @@ test.describe("floating sidebar", () => {
     await page.keyboard.press("Escape");
     await expect(shell(page)).not.toHaveClass(/is-revealed/);
     await expect(strip).toBeFocused();
-    // Toggle sidebar on an unpinned sidebar reveals it (as without floating);
+    // The strip reveals the unpinned sidebar (WS-15: the top bar's Toggle sidebar now pins it, as the key does);
     // the pin pins it again: floating and shown.
-    await page.getByRole("button", { name: "Toggle sidebar" }).click();
+    await strip.focus();
+    await page.keyboard.press("Enter");
     await expect(shell(page)).toHaveClass(/is-revealed/);
     await page.getByRole("button", { name: "Pin sidebar" }).click();
     await expect(shell(page)).toHaveClass(/is-pinned/);
@@ -413,6 +414,13 @@ async function openReader(page: Page, title: string) {
     await page.getByLabel("Title", { exact: true }).fill(name);
     await page.getByRole("button", { name: "Save", exact: true }).click();
   }
+  // WS-17: seedBlocks rewrites the saved project and reloads; wait until the new sections are saved (no journal
+  // left), or the journal wins on reload and they come back empty (RD-3 draws no prose box for an empty section).
+  await expect.poll(() => page.evaluate(() => {
+    if (Object.keys(localStorage).some((k) => k.startsWith("folio.recovery."))) return -1;
+    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."));
+    return key ? JSON.parse(localStorage.getItem(key)!).entries.filter((e: { kind: string }) => e.kind === "section").length : -1;
+  })).toBeGreaterThanOrEqual(4);
   await seedBlocks(page, dense(8));
   await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
   await expect(page.locator(".manuscript-read")).toBeVisible();
@@ -873,6 +881,13 @@ test.describe("citation card", () => {
       await page.setViewportSize({ width: widths[0], height: 800 });
       await writingProject(page, `Coupled fit ${label}`, true);
       await settle(page);
+      if (widths[0] < 1000) {
+        // WS-17: under about 996 px the workspace fit tucks the sidebar (WS-1); bring it out from its edge, as a
+        // writer would, to reach the Research heading.
+        await expect(page.locator(".sidebar-shell.is-overlay:not(.is-revealed)")).toHaveCount(1);
+        await page.getByRole("button", { name: "Show sidebar" }).click();
+        await expect(shell(page)).toHaveClass(/is-revealed/);
+      }
       await researchHeader(page).click();
       await settle(page);
       for (const w of widths) {
@@ -1120,4 +1135,137 @@ test.describe("floating sidebar: zoomed continuous view", () => {
       expect(down).toEqual(up);
     });
   }
+});
+
+test.describe("WS-10: floating mode agrees with the working column", () => {
+  async function measureFloatingBand(page: Page) {
+    return page.evaluate(() => {
+      const box = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+      };
+      const bar = document.querySelector(".writer > .format-bar")!;
+      const groups = [...bar.querySelectorAll(":scope > .toolbar-group")];
+      const last = groups[groups.length - 1];
+      const beforeEnd = groups[groups.length - 2];
+      const barStyle = getComputedStyle(bar);
+      const paper = box(document.querySelector(".editor-paper")!);
+      const footer = document.querySelector('.pane-footer[data-side="single"]')!;
+      const footerStyle = getComputedStyle(footer);
+      const footItems = [...footer.children].map(box).filter((b) => b.width > 0);
+      const sidebar = document.querySelector(".sidebar-shell.is-floating .sidebar");
+      const b = box(bar);
+      return {
+        groupLeft: box(groups[0]).left,
+        groupRight: box(last).right + parseFloat(getComputedStyle(last).marginRight),
+        bandLeft: b.left + parseFloat(barStyle.paddingLeft),
+        bandRight: b.right - parseFloat(barStyle.paddingRight),
+        slack: box(last).left - box(beforeEnd).right,
+        more: bar.querySelectorAll('[aria-label="More formatting"]').length,
+        overflow: bar.scrollWidth - bar.clientWidth,
+        paperCentre: (paper.left + paper.right) / 2,
+        footLeft: Math.min(...footItems.map((c) => c.left)),
+        footItems,
+        groupBoxes: groups.map(box),
+        edge: parseFloat(footerStyle.getPropertyValue("--edge")) || 24,
+        sidebarBox: sidebar ? box(sidebar) : null,
+      };
+    });
+  }
+
+  for (const size of [
+    { width: 2560, height: 1415 },
+    { width: 1600, height: 900 },
+  ] as const) {
+    test(`WS-10 (a)-(d): floating sidebar agrees with working column at ${size.width} x ${size.height}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await seedFloating(page, true);
+      await create(page, `WS10 ${size.width}`);
+      await expect(shell(page)).toHaveClass(/is-floating/);
+      await expect.poll(async () => (await measureFloatingBand(page)).slack).toBeLessThanOrEqual(12);
+      const m = await measureFloatingBand(page);
+
+      // (a) Format bar groups lie inside the working column, centred over the page.
+      expect(m.more, "no More formatting").toBe(0);
+      expect(m.overflow, "bar groups fit inside bar").toBeLessThanOrEqual(0);
+      expect(m.slack, "working column active").toBeLessThanOrEqual(12);
+      expect(Math.abs((m.groupLeft + m.groupRight) / 2 - m.paperCentre), "band centre vs paper centre").toBeLessThanOrEqual(2);
+
+      // (b) Footer first text starts within 2 px of max(column left, sidebar right + --edge), never left of sidebar right + --edge.
+      expect(m.sidebarBox, "floating sidebar is present").not.toBeNull();
+      const sidebarClear = m.sidebarBox!.right + m.edge;
+      expect(m.footLeft, "footer clear of floating sidebar + --edge").toBeGreaterThanOrEqual(sidebarClear - 1);
+      const expectedFootLeft = Math.max(sidebarClear, m.bandLeft);
+      expect(Math.abs(m.footLeft - expectedFootLeft), `footer left (${m.footLeft}) vs max(sidebar+edge, columnLeft) (${expectedFootLeft})`).toBeLessThanOrEqual(2);
+
+      // (c) Floating sidebar does not overlap the format bar's controls or the footer's text.
+      for (const g of m.groupBoxes) {
+        expect(intersects(m.sidebarBox!, g), "sidebar does not overlap format bar controls").toBe(false);
+      }
+      for (const item of m.footItems) {
+        expect(intersects(m.sidebarBox!, item), "sidebar does not overlap footer text").toBe(false);
+      }
+    });
+  }
+
+  test("WS-10 (e): note peek meets neither the floating sidebar nor the footer, and closing it moves nothing", async ({ page }) => {
+    await page.setViewportSize({ width: 2560, height: 1415 });
+    await seedFloating(page, true);
+    await create(page, "WS10 peek");
+    await expect(shell(page)).toHaveClass(/is-floating/);
+    const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
+    await editor.fill("Evidence here.");
+    // Insert a footnote via the floating citation card (Enter manually -> Cite here -> Done).
+    await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+    await expect(card(page)).toBeVisible();
+    await card(page).getByRole("button", { name: "Enter manually", exact: true }).click();
+    await page.keyboard.type("Charles Yu");
+    await card(page).getByRole("button", { name: "Cite here", exact: true }).click();
+    await expect(card(page)).toHaveAttribute("data-stage", "cited");
+    await card(page).getByRole("button", { name: "Done", exact: true }).click();
+    await expect(card(page)).toHaveCount(0);
+    await expect(shell(page)).toHaveClass(/is-floating/);
+
+    const before = await measureFloatingBand(page);
+    const marker = editor.locator("[data-footnote-id]").first();
+    await marker.hover();
+    await page.waitForTimeout(400);
+    const peek = page.locator(".note-peek");
+    await expect(peek).toBeVisible();
+    const peekBox = await peek.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    });
+
+    expect(intersects(peekBox, before.sidebarBox!), "note peek does not meet floating sidebar").toBe(false);
+    for (const item of before.footItems) {
+      expect(intersects(peekBox, item), "note peek does not meet footer text").toBe(false);
+    }
+
+    // Move away so the peek closes and confirm nothing moved.
+    await page.mouse.move(10, 10);
+    await expect(peek).toHaveCount(0);
+    const after = await measureFloatingBand(page);
+    expect(Math.abs(after.footLeft - before.footLeft)).toBeLessThanOrEqual(1);
+    expect(Math.abs(after.bandLeft - before.bandLeft)).toBeLessThanOrEqual(1);
+    expect(Math.abs(after.sidebarBox!.right - before.sidebarBox!.right)).toBeLessThanOrEqual(1);
+  });
+
+  test("WS-10 shots: floating mode with working column at 2560, 1600 and 1240 (light and dark)", async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 2560, height: 1415 });
+    await seedFloating(page, true);
+    await create(page, "WS10 shots");
+    for (const size of [
+      { width: 2560, height: 1415 },
+      { width: 1600, height: 900 },
+      { width: 1240, height: 840 },
+    ] as const) {
+      await page.setViewportSize(size);
+      await settle(page);
+      for (const scheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.screenshot({ path: testInfo.outputPath(`ws10-floating-${size.width}x${size.height}-${scheme}.png`) });
+      }
+    }
+  });
 });

@@ -232,13 +232,13 @@ test("ED-6: Replace in project changes the quoted words of a comment, the commen
     await expect(comment).toBeVisible();
   };
   await openComments();
-  await expect(comment.locator("blockquote")).toHaveText("cat");
+  await expect(comment.locator("blockquote")).toHaveText("\u201ccat\u201d");
   await expect(comment.getByRole("button", { name: "Go to passage" })).toBeEnabled();
 
   await search(page, "cat");
   const dialog = await openReplace(page);
   await dialog.getByLabel("Replace with").fill("dog");
-  await expect(dialog).toContainText("2 matches in the project (1 in synopses, fragment origins and comment quotes)");
+  await expect(dialog).toContainText("2 matches in the project (1 in places the page does not show, such as fragment origins and comment quotes)");
   await dialog.getByRole("button", { name: "Replace all" }).click();
   await expect(notice(page)).toContainText("Replaced 2");
   // The search hides the sections that no longer match, and the Comments panel stands where the document was:
@@ -247,7 +247,7 @@ test("ED-6: Replace in project changes the quoted words of a comment, the commen
   await main(page, "Opening").click();
   await expect(editor).toContainText("The black dog");
   await openComments();
-  await expect(comment.locator("blockquote")).toHaveText("dog");
+  await expect(comment.locator("blockquote")).toHaveText("\u201cdog\u201d");
   await expect(comment).toContainText("cat is wrong");
   await expect(comment).not.toContainText("Detached from text");
   await expect(comment.getByRole("button", { name: "Go to passage" })).toBeEnabled();
@@ -258,7 +258,7 @@ test("ED-6: Replace in project changes the quoted words of a comment, the commen
     document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "z", code: "KeyZ", metaKey: true, bubbles: true, cancelable: true }));
   });
   await openComments();
-  await expect(comment.locator("blockquote")).toHaveText("cat");
+  await expect(comment.locator("blockquote")).toHaveText("\u201ccat\u201d");
   await expect(comment).not.toContainText("Detached from text");
   await expect(comment.getByRole("button", { name: "Go to passage" })).toBeEnabled();
   await main(page, "Opening").click();

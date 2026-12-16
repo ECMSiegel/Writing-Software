@@ -1,11 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { showTuckedSidebar } from "./helpers/settings";
 
 // MY69 (T458): tall Settings rows follow the multi-line rule, label and reach mark sit on the first
 // control line, Shift+Tab reaches Reset, and the New projects row wraps at 800 px.
 
 async function openSettings(page: Page, title: string) {
   await create(page, title);
+  await showTuckedSidebar(page);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("tablist", { name: "Settings tabs" })).toBeVisible();
 }
@@ -140,6 +142,8 @@ function measureRows(page: Page) {
       return {
         name: labelEl?.textContent ?? `(no label) ${e.textContent?.slice(0, 20)}`,
         stackOrList: column || oneColumnGrid || isList,
+        // A row of buttons in the controls column (ST-4: Shortcuts' Save/Load and Reset all) has an empty label cell.
+        labelEmpty: !!labelEl && !labelEl.textContent?.trim(),
         h: Math.round(r.height * 10) / 10,
         labelX: label?.left ?? NaN, controlX: control?.left ?? NaN, markX: hasMark ? trail!.left : null,
         labelTop: label?.top ?? NaN, controlTop: control?.top ?? NaN, markTop: hasMark ? trail!.top : null,
@@ -188,7 +192,7 @@ test("at 800 px every row with a single-line control is one line, inside the pan
       checked++;
       // One line: the label's text, the control and the mark's text share a vertical centre (a bare label is
       // shorter than its control, so top edges are not the test).
-      const mids = [row.labelTextMid, row.controlMid, ...(row.markMid === null ? [] : [row.markMid])];
+      const mids = [...(row.labelEmpty ? [] : [row.labelTextMid]), row.controlMid, ...(row.markMid === null ? [] : [row.markMid])];
       const problems = [
         Math.abs(row.h - 32) > 1 && `height ${row.h}`,
         !(Math.max(...mids) - Math.min(...mids) <= 1) && `centres label ${row.labelTextMid} control ${row.controlMid} mark ${row.markMid}`,
@@ -215,7 +219,7 @@ for (const width of [1440, 800])
     for (const name of await settingsTabs(page)) {
       await tab(page, name);
       for (const row of await measureRows(page)) {
-        if (row.stackOrList) continue;
+        if (row.stackOrList || row.labelEmpty) continue;
         checked++;
         if (!(Math.abs(row.labelTextMid - row.controlMid) <= 1)) bad.push(`${name} / ${row.name}: label text centre ${row.labelTextMid.toFixed(1)}, control centre ${row.controlMid.toFixed(1)}`);
       }
@@ -257,31 +261,32 @@ test("the Shortcuts header is spaced by the layout primitives", async ({ page })
   await tab(page, "Shortcuts");
   // Groups start closed (FP33a): open the first so its list can be measured.
   await page.locator('.shortcut-group h3 button[aria-expanded="false"]').first().click();
+  // ST-4: no heading of its own; the filter row, the Save/Load row and the Reset all row are settings rows.
   const gaps = await page.locator("section.shortcuts-settings").evaluate((section) => {
     const box = (el: Element | null) => el!.getBoundingClientRect();
-    const filter = section.querySelector(".shortcut-filter")!;
-    const range = document.createRange();
-    range.selectNodeContents(filter.firstChild!);
-    const filterText = range.getBoundingClientRect();
-    const input = box(filter.querySelector("input"));
-    const buttons = [...section.querySelector(":scope > .cluster")!.querySelectorAll("button")].map((b) => b.getBoundingClientRect());
-    const group = section.querySelector(".shortcut-group")!;
+    const rows = [...section.querySelectorAll(":scope > .settings-field, :scope > .stack > .settings-field")];
+    const filterRow = rows[0];
+    const buttonRow = rows[1];
+    const resetRow = rows[rows.length - 1];
+    const input = box(filterRow.querySelector("input"));
+    const buttons = [...buttonRow.querySelectorAll("button")].map((b) => b.getBoundingClientRect());
+    const groups = section.querySelectorAll(".shortcut-group");
+    const group = groups[0];
+    const reset = box(resetRow.querySelector("button"));
     return {
-      titleToFilter: box(filter).top - box(section.querySelector("h2")).bottom,
-      filterTextToField: input.top - filterText.bottom,
-      fieldToButtons: buttons[0].top - input.bottom,
+      rows: rows.length,
+      filterToButtons: box(buttonRow).top - box(filterRow).bottom,
       betweenButtons: buttons[1].left - buttons[0].right,
-      buttonsToGroup: box(group).top - buttons[0].bottom,
+      buttonsToGroup: box(group).top - box(buttonRow).bottom,
       headingToList: box(group.querySelector("ul")).top - box(group.querySelector("h3")).bottom,
+      lastGroupToReset: box(resetRow).top - box(groups[groups.length - 1]).bottom,
+      fieldToSave: buttons[0].left - input.left,
+      fieldToReset: reset.left - input.left,
     };
   });
-  const { filterTextToField, ...rest } = gaps;
-  expect(Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, Math.round(v)]))).toEqual({
-    titleToFilter: 16, fieldToButtons: 16, betweenButtons: 12, buttonsToGroup: 16, headingToList: 8,
+  expect(Object.fromEntries(Object.entries(gaps).map(([k, v]) => [k, Math.round(v)]))).toEqual({
+    rows: 3, filterToButtons: 12, betweenButtons: 12, buttonsToGroup: 16, headingToList: 8, lastGroupToReset: 16, fieldToSave: 0, fieldToReset: 0,
   });
-  // The text's own glyph box sits inside its line box by the half-leading, so the 8 px gap reads as 8 to 11 here.
-  expect(filterTextToField, "filter label text to its field").toBeGreaterThanOrEqual(8);
-  expect(filterTextToField, "filter label text to its field").toBeLessThanOrEqual(11);
 });
 
 // At 800 px the field shrinks to about 100 px, and no useful placeholder fits there (see notes MY69, Repair 4).

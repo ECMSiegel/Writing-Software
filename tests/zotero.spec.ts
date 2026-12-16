@@ -1,6 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import * as path from "path";
 import * as fs from "fs";
+import { showTuckedSidebar } from "./helpers/settings";
 
 async function start(page: Page, title: string) {
   await page.goto("/");
@@ -8,6 +9,7 @@ async function start(page: Page, title: string) {
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
   await page.getByRole("button", { name: "Save", exact: true }).click();
+  await showTuckedSidebar(page);
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await expect(page.locator(".research-panel")).toBeVisible();
 }
@@ -31,6 +33,9 @@ test("BibTeX file import displays 'Import sources' and loads sources cleanly", a
 
   // Verify review text shows 5 sources to add
   await expect(page.getByText("5 sources to add")).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Import sources" });
+  await expect(dialog).not.toContainText("Field updates change only the fields you choose");
+  await expect(dialog).toContainText("Review each record before adding. Matches start unchecked.");
 
   // Add all sources
   await page.getByRole("button", { name: "Add sources", exact: true }).click();
@@ -39,6 +44,73 @@ test("BibTeX file import displays 'Import sources' and loads sources cleanly", a
   await expect(page.locator(".source-item")).toHaveCount(5);
   await expect(page.locator(".source-item").filter({ hasText: "The TeXbook" })).toBeVisible();
   await expect(page.locator(".source-item").filter({ hasText: "A Mathematical Theory of Communication" })).toBeVisible();
+});
+
+const bibSizes = [{ width: 2560, height: 1415 }, { width: 1240, height: 840 }, { width: 862, height: 682 }, { width: 850, height: 600 }];
+for (const size of bibSizes) test(`import records at ${size.width} x ${size.height}: checkboxes form one column and every line starts under the title`, async ({ page }, testInfo) => {
+  const longTitle = `A very long title ${"about the shape of wrapped lines ".repeat(6)}`.slice(0, 200);
+  const bib = `@article{long2020,
+  author = {Ada Lovelace and Charles Babbage and Grace Hopper},
+  title = {${longTitle}},
+  journal = {Journal of Tests},
+  year = {2020},
+  doi = {10.1000/long.2020}
+}
+
+@book{short2021,
+  author = {Donald E. Knuth},
+  title = {A short title},
+  year = {2021},
+  publisher = {Addison-Wesley}
+}
+${[3, 4, 5].map((n) => `
+@book{extra${n},
+  author = {Author ${n}},
+  title = {Another source ${n}},
+  year = {${2000 + n}},
+  publisher = {Press}
+}
+`).join("")}`;
+  {
+    await page.setViewportSize(size);
+    await start(page, `Import column ${size.width}`);
+    await page.getByLabel(/Zotero CSL JSON file/).setInputFiles({ name: "long.bib", mimeType: "text/x-bibtex", buffer: Buffer.from(bib) });
+    const dialog = page.getByRole("dialog", { name: "Import sources" });
+    await expect(dialog).toBeVisible();
+    const records = dialog.locator('ol[aria-label="Source preview"] > li');
+    await expect(records).toHaveCount(5);
+    const left = async (locator: Locator) => (await locator.boundingBox())!.x;
+    const boxes = [];
+    for (const i of [0, 1]) {
+      const record = records.nth(i);
+      const box = record.getByRole("checkbox").first();
+      const title = record.locator("label").first();
+      boxes.push(await left(box));
+      const boxEdge = (await box.boundingBox())!;
+      expect(boxEdge.x + boxEdge.width).toBeLessThanOrEqual((await left(title)) + 0.5);
+      const titleLeft = await left(title);
+      for (const line of [record.locator("p").first(), ...(i === 0 ? [record.getByText(/^DOI:/)] : [])])
+        expect(Math.abs((await left(line)) - titleLeft)).toBeLessThanOrEqual(1);
+    }
+    expect(Math.abs(boxes[0] - boxes[1])).toBeLessThanOrEqual(1);
+    // Question: do the checkboxes form one column, and do wrapped title, author and DOI lines start under the title's first letter?
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await dialog.screenshot({ path: testInfo.outputPath(`import-records-${size.width}x${size.height}-${scheme}.png`) });
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+
+    // The keyboard and the title both toggle the record; the count and the result follow.
+    await expect(dialog.getByText("5 sources to add")).toBeVisible();
+    await records.nth(1).getByRole("checkbox").first().focus();
+    await page.keyboard.press("Space");
+    await expect(dialog.getByText("4 sources to add")).toBeVisible();
+    await records.nth(1).locator("label").first().click();
+    await expect(dialog.getByText("5 sources to add")).toBeVisible();
+    await records.nth(1).locator("label").first().click();
+    await dialog.getByRole("button", { name: "Add sources", exact: true }).click();
+    await expect(page.locator(".source-item")).toHaveCount(4);
+  }
 });
 
 test("Zotero refresh in the browser preview says it is desktop-only and never contacts Zotero", async ({ page }) => {

@@ -4,6 +4,7 @@ import { defineSetting } from "../store";
 
 export const backupFolder = defineSetting<string>({
   id: "backup.folder",
+  help: "The folder for dated copies of your projects; without one, none are made. An open project is copied when it has none from the last day, when its tab closes, and on quit.",
   reach: "app",
   default: "",
   parse: (raw) => (typeof raw === "string" ? raw : undefined),
@@ -26,6 +27,7 @@ export type BackupKeep = (typeof keepCounts)[number];
 
 export const backupKeep = defineSetting<BackupKeep>({
   id: "backup.keep",
+  help: "How many backups to keep for each project. When a new one is made, the oldest beyond this number is removed.",
   reach: "app",
   default: 10,
   parse: (raw) => {

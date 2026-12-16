@@ -13,3 +13,9 @@
 .note-peek-number {
   font-variant-numeric: tabular-nums;
 }
+
+/* Read's footnote number is a Tab stop; it takes the app's own focus ring, not the web view's. */
+.manuscript-read sup[role="doc-noteref"]:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}

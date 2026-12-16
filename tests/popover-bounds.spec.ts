@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { showTuckedSidebar } from "./helpers/settings";
 
 async function create(page: any, title: string) {
   await page.goto("/");
@@ -174,6 +175,7 @@ test("toolbar popovers keep their recorded untouched-tree placement", async ({
     );
   // owner decision 2026-12-01 (9): Page view folds into More at 1440; Prose check and Page setup x moved left 37 px (fixture x only). Prose check height 257 -> 113: owner answers 2026-12-01 (2) item 1 moved the prose options to Settings, so the popover is shorter (MY75). Prose check height 113 -> 169: the Checks and Views tab strip (MY53, 56 px; nothing else moved). Page setup height 291 -> 471 (x, y, width unchanged; panel ends at y 584.5 of 900): MY26 four margin fields, Link margins box and presets dropdown.
   // FP24 (2026-12-07): the System interface font changes text widths (Paragraph style width, Page setup x and width) and the Font family list gains the current 'System' row (+32 px).
+  // MN-1 (0.7.0, master default D7): a chosen row is a tick at regular weight, no longer semibold, so the Paragraph style menu (sized to its widest row, the chosen "Normal text") is 4 px narrower: width 158.03 -> 154.
   const baseline = JSON.parse(readFileSync(baselinePath, "utf8")) as Record<
     string,
     { x: number; y: number; width: number; height: number }
@@ -242,6 +244,7 @@ for (const width of [900, 1280, 1600]) {
   test(`a long capped Dropdown opens downward when 320 px fit below it (${width} px)`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
     await create(page, `Popover down ${width}`);
+    await showTuckedSidebar(page);
     await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
     await expect(page.locator(".research-aside")).toBeVisible();
     await page.waitForFunction(() => document.getAnimations().length === 0);

@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Locator } from "@playwright/test";
+import { showTuckedSidebar } from "./helpers/settings";
 
 /** Groups start closed: open every one so any row can be reached. */
 async function openAllGroups(section: Locator) {
@@ -22,6 +23,7 @@ const focusStored = (page: Page) =>
   page.evaluate(() => localStorage.getItem("personal-word.focus-mode"));
 
 async function openShortcuts(page: Page) {
+  await showTuckedSidebar(page);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("tab", { name: "Shortcuts", exact: true }).click();
   const section = page.getByRole("region", { name: "Shortcuts" });
@@ -49,6 +51,7 @@ test("rebinding Focus mode moves the chord, the menu hint and survives reload", 
   await expect(row.locator(".shortcut-chord")).toHaveText("⇧⌘G");
 
   await page.keyboard.press("Escape"); // Settings is a dialog now: close it before using the page
+  await showTuckedSidebar(page);
   await page
     .getByRole("button", { name: "Manuscript", exact: true })
     .first()
@@ -164,7 +167,7 @@ test("a chord with no Command, Control or Option is refused with a reason", asyn
   );
 });
 
-test("Show formatting bar is listed with its default chord and obeys the chord rules", async ({
+test("Go to formatting bar is listed with its default chord and obeys the chord rules", async ({
   page,
 }) => {
   await createProject(page, "Toolbar chord");
@@ -174,11 +177,11 @@ test("Show formatting bar is listed with its default chord and obeys the chord r
   await row.getByRole("button", { name: "Change" }).click();
   await page.keyboard.press("Meta+c");
   await expect(section.getByRole("status")).toHaveText(
-    "Show formatting bar: That shortcut is reserved by macOS.",
+    "Go to formatting bar: That shortcut is reserved by macOS.",
   );
   await page.keyboard.press("Meta+Shift+f");
   await expect(section.getByRole("status")).toHaveText(
-    "Show formatting bar: That shortcut is taken by Focus mode.",
+    "Go to formatting bar: That shortcut is taken by Focus mode.",
   );
   await page.keyboard.press("Meta+Alt+j");
   await expect(row.locator(".shortcut-chord")).toHaveText("⌥⌘J");
