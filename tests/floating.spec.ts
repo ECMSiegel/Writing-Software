@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { create, dense, seedBlocks, setZoom, settle, togglePageView } from "./pages-helpers";
+import { seedSections } from "./helpers/sectionScroll";
 
 // UI wave 5, C3 (docs/agent-work/2026-11-01-ui-wave-5/PLAN.md): with
 // "Floating sidebar and research" on and room in the left margin, the sidebar
@@ -402,6 +403,130 @@ test.describe("floating sidebar", () => {
     await expect.poll(async () => (await rect(page, "aside.sidebar")).top).toBeGreaterThanOrEqual(band - 0.5);
     await expectClear(page, ".writing-surface");
   });
+});
+
+// SC-17: in "Scroll through sections" the floating sidebar is placed from the pane, not from the first sheet
+// (which is a place-holder, or a live Section 1 far above while it holds the caret, once the writer is down
+// the manuscript). Every case makes the layout measure again with the view down (a caret move changes the
+// entry, a window resize re-measures) and compares with the same state at Section 1.
+test.describe("floating sidebar: scrolling view", () => {
+  const HEIGHT = 1415;
+
+  async function openScrolling(page: Page, layout: "pages" | "continuous", count: number, width: number) {
+    await page.setViewportSize({ width, height: HEIGHT });
+    await seedFloating(page, true);
+    await seedSections(page, { count, scroll: true });
+    await page.evaluate((mode) => {
+      const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
+      const proj = JSON.parse(localStorage.getItem(key)!);
+      proj.pageLayout = { paper: "letter", margin: 96, ...(proj.pageLayout ?? {}), zoom: 100, mode };
+      localStorage.setItem(key, JSON.stringify(proj));
+    }, layout);
+    await page.reload();
+    await expect(page.getByRole("textbox", { name: /Writing editor/ }).first()).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator(".section-scroll")).toHaveCount(1);
+    await expect(shell(page)).toHaveClass(/is-floating/);
+    await settle(page);
+  }
+
+  async function scrollToSection(page: Page, n: number) {
+    await page.evaluate((k) => {
+      const s = document.querySelector(".writer-scroll")!;
+      const el = document.querySelectorAll(".section-scroll > .section-slot")[k - 1];
+      s.scrollTop += el.getBoundingClientRect().top - s.getBoundingClientRect().top;
+    }, n);
+    await settle(page);
+  }
+
+  async function caretInto(page: Page, n: number) {
+    await page.getByRole("textbox", { name: `Writing editor, Section ${n}`, exact: true }).click();
+    await settle(page);
+  }
+
+  /** Really down the manuscript: the view has moved and Section n is live and on screen. */
+  async function expectDown(page: Page, n: number) {
+    expect(await page.evaluate(() => document.querySelector(".writer-scroll")!.scrollTop)).toBeGreaterThan(300);
+    await expect(page.getByRole("textbox", { name: `Writing editor, Section ${n}`, exact: true })).toBeInViewport();
+  }
+
+  const barBottom = async (page: Page) => (await rect(page, ".format-bar")).bottom;
+  const edgeShift = (a: Box, b: Box) => Math.max(Math.abs(a.left - b.left), Math.abs(a.right - b.right));
+
+  // The card's case. At 2560 px the margin is far wider than the sidebar, which is drawn at its own width
+  // from the window's edge whatever is measured: only a lost float (or a top over the bar) can show here.
+  for (const layout of ["continuous", "pages"] as const) {
+    test(`2560 px, ${layout} view, 20 sections: after a measure made at Section 15 the sidebar still floats under the format bar, as at Section 1`, async ({ page }) => {
+      await openScrolling(page, layout, 20, 2560);
+      const top0 = await rect(page, "aside.sidebar");
+      expect(top0.top).toBeGreaterThanOrEqual((await barBottom(page)) - 0.5);
+      await scrollToSection(page, 15);
+      await caretInto(page, 15);
+      await expectDown(page, 15);
+      await expect(shell(page)).toHaveClass(/is-floating/);
+      await expect.poll(async () => edgeShift(await rect(page, "aside.sidebar"), top0),
+        { message: "sidebar left and right at Section 15 against Section 1" }).toBeLessThanOrEqual(1);
+      const down = await rect(page, "aside.sidebar");
+      expect(down.top).toBeGreaterThanOrEqual((await barBottom(page)) - 0.5);
+      expect(Math.abs(down.top - top0.top)).toBeLessThanOrEqual(1);
+    });
+  }
+
+  // Widths at which the margin sets the sidebar's width (narrower than its own, wider than SIDEBAR_MIN), so
+  // a measurement that is wrong while the view is down changes the sidebar or docks it.
+  const WIDTH = { pages: 1400, continuous: 1200 } as const;
+  const SIDEBAR_MIN = 190; // src/components/floating.ts: narrower than this, the sidebar docks
+  const cases = [
+    { count: 20, target: 15, caret: 15 },
+    { count: 60, target: 45, caret: 45 },
+    // The card's concern: Section 1 keeps the caret, so it stays live far above the view.
+    { count: 60, target: 45, caret: 1 },
+  ] as const;
+  for (const layout of ["pages", "continuous"] as const) {
+    for (const { count, target, caret } of cases) {
+      const width = WIDTH[layout];
+      const where = caret === 1 ? "caret left in Section 1" : `caret moved to Section ${target}`;
+      test(`${width} px, ${layout} view, ${count} sections, ${where}: at Section ${target} the sidebar's place, and its place in a narrower window, match Section 1's`, async ({ page }) => {
+        await openScrolling(page, layout, count, width);
+        if (caret === 1) await caretInto(page, 1);
+        const top0 = await rect(page, "aside.sidebar");
+        expect(top0.top).toBeGreaterThanOrEqual((await barBottom(page)) - 0.5);
+        expect(top0.right - top0.left, "the margin sets the sidebar's width here").toBeGreaterThan(SIDEBAR_MIN + 1);
+        expect(top0.right - top0.left, "the margin sets the sidebar's width here").toBeLessThan(269);
+        // The same narrower window with Section 1 at the top.
+        await page.setViewportSize({ width: width - 40, height: HEIGHT });
+        await expect.poll(async () => (await rect(page, "aside.sidebar")).right,
+          { message: "the sidebar narrows with the window at Section 1" }).toBeLessThan(top0.right - 1);
+        await settle(page);
+        const narrowTop = await rect(page, "aside.sidebar");
+        await page.setViewportSize({ width, height: HEIGHT });
+        await expect.poll(async () => edgeShift(await rect(page, "aside.sidebar"), top0),
+          { message: "the sidebar is back at Section 1" }).toBeLessThanOrEqual(1);
+
+        await scrollToSection(page, target);
+        if (caret === 1) {
+          await expectDown(page, target);
+          const first = page.locator(".section-scroll > .section-slot").first();
+          await expect(first.locator(".ProseMirror")).toHaveCount(1);
+          expect((await rect(page, ".section-scroll > .section-slot")).bottom).toBeLessThan(0);
+        } else {
+          await caretInto(page, caret);
+          await expectDown(page, target);
+          if (count > 24) await expect(page.locator(".section-scroll > .section-slot").first().locator(".ProseMirror")).toHaveCount(0);
+          await expect(shell(page)).toHaveClass(/is-floating/);
+          await expect.poll(async () => edgeShift(await rect(page, "aside.sidebar"), top0),
+            { message: `sidebar left and right at Section ${target} against Section 1` }).toBeLessThanOrEqual(1);
+        }
+        // The same narrower window with the view down.
+        await page.setViewportSize({ width: width - 40, height: HEIGHT });
+        await expect(shell(page)).toHaveClass(/is-floating/);
+        await expect.poll(async () => edgeShift(await rect(page, "aside.sidebar"), narrowTop),
+          { message: `narrower window: sidebar left and right at Section ${target} against Section 1` }).toBeLessThanOrEqual(1);
+        const down = await rect(page, "aside.sidebar");
+        expect(down.top).toBeGreaterThanOrEqual((await barBottom(page)) - 0.5);
+        expect(Math.abs(down.top - top0.top)).toBeLessThanOrEqual(1);
+      });
+    }
+  }
 });
 
 // Screenshots for the review (light/dark x Plain/Color x page/continuous, and

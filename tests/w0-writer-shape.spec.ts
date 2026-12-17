@@ -374,6 +374,9 @@ async function boldCaretFixture(page: Page, title: string) {
   await page.keyboard.press("ControlOrMeta+b");
   await page.keyboard.type(" tail");
   await expect(editor).toContainText("Second bolded tail");
+  // MAC-1: the editor has read the typed text before the arrow keys: sent sooner, they move the page's caret and the
+  // editor's pending read of the typing puts its caret back at the end (seen 4 of 6 times on the Apple silicon Mac).
+  await editorCaughtUp(editor);
   // " tail" is five characters; two more steps put the caret inside "bolded".
   for (let i = 0; i < 7; i++) await page.keyboard.press("ArrowLeft");
   await editorCaughtUp(editor);

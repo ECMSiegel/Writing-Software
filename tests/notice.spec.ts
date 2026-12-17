@@ -228,6 +228,13 @@ async function enableGoalsInFooter(page: Page, extraItems: string[] = []) {
   await closeSettings(page);
 }
 
+/** MAC-1: Research's opening is over: no motion runs in the panel, and the frame after it has been drawn. */
+async function researchSettled(page: Page) {
+  const aside = page.locator(".research-aside").first();
+  await expect.poll(() => aside.evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length)).toBe(0);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+
 const LONG_SECTION_TITLE = "A second section with a title that is sixty characters long.";
 
 for (const size of [
@@ -270,6 +277,9 @@ for (const size of [
       await showTuckedSidebar(page);
       await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
       await expect(page.locator(".research-aside")).toBeVisible();
+      // MAC-1: Research's opening is over (its motion, and the page fitted beside it) before the cell is placed;
+      // placed sooner, the page is narrowed afterwards and the cell ends on the footer's edge instead of 14 px above it.
+      await researchSettled(page);
 
       await page.evaluate(() => {
         const scroller = document.querySelector<HTMLElement>(".writer-scroll");
@@ -284,6 +294,12 @@ for (const size of [
       });
       await lastCell.click();
       await editorCaughtUp(editor);
+      // The cell is where the case puts it: about 14 px above the footer.
+      const gap = await page.evaluate(() => {
+        const cells = document.querySelectorAll<HTMLElement>(".ProseMirror table td");
+        return document.querySelector<HTMLElement>(".pane-footer")!.getBoundingClientRect().top - cells[cells.length - 1].getBoundingClientRect().bottom;
+      });
+      expect(Math.abs(gap - 14), `the last cell's bottom is ${gap} px above the footer`).toBeLessThanOrEqual(1);
 
       // Observe the notice rect on the exact frame it enters the DOM.
       await page.evaluate(() => {
@@ -590,6 +606,82 @@ for (const size of [
       });
       expect(Math.abs(afterDismiss.scrollTop - whileShowing.scrollTop)).toBeLessThanOrEqual(0.5);
       expect(afterDismiss.papers).toEqual(whileShowing.papers);
+    });
+  }
+}
+
+// MAC-1 (INT-1 fault 1, CS-4): while a menu is open the notice sits in its corner, lower than its raised place over
+// the footer, and goes back up when the menu closes. The press on its Undo closes the menu (the Popover closes on
+// pointerdown): one click must still restore the section, with the mouse (a quick click and a slow press) and the
+// keyboard. More formatting at 850 x 600 and 1240 x 840; at 2560 x 1415 the formatting bar has no More, so the
+// Export popover is the open menu there. Light runs with motion, dark with Reduce Motion.
+for (const [width, height] of [[2560, 1415], [1240, 840], [850, 600]] as const) {
+  for (const scheme of ["light", "dark"] as const) {
+    test(`one click on Undo restores the section while a menu is open (${width}x${height}, ${scheme})`, async ({ page }, testInfo) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: scheme === "dark" ? "reduce" : "no-preference" });
+      await page.goto("/");
+      await page.getByRole("button", { name: "Start new project" }).click();
+      await page.getByRole("button", { name: "Blank", exact: true }).click();
+      await page.getByLabel("Project title").fill("Undo with a menu open");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
+      await showTuckedSidebar(page);
+      await addSection(page, "Temporary section");
+      const temporary = page.locator('.sidebar-groups [data-group="manuscript"] .entry-row').filter({ hasText: "Temporary section" });
+      await expect(temporary).toHaveCount(1);
+      const more = page.getByRole("button", { name: "More formatting", exact: true });
+      const menuName = width === 2560 ? "Export" : "More formatting";
+      const notice = page.locator(".notice");
+      const undo = notice.getByRole("button", { name: "Undo", exact: true });
+
+      for (const how of ["click", "slow press", "keyboard"] as const) {
+        await deleteSidebarSection(page, "Temporary section");
+        await expect(notice).toBeVisible();
+        await expect(temporary).toHaveCount(0);
+        // The shown sidebar is put away (the pointer leaves it, then Escape, as tests/ws-topbar.spec.ts does); the notice stays.
+        const overlay = page.locator(".sidebar-shell.is-overlay.is-revealed");
+        await page.mouse.move(width / 2, height / 3);
+        await expect
+          .poll(async () => {
+            if ((await overlay.count()) > 0) await page.keyboard.press("Escape");
+            return overlay.count();
+          })
+          .toBe(0);
+        await expect(undo).toBeVisible();
+        const raised = (await notice.boundingBox())!;
+        if (width === 2560) {
+          await expect(more).toHaveCount(0);
+          await page.getByRole("button", { name: "Export", exact: true }).click();
+        } else await more.click();
+        const menu = page.locator(".popover:not([data-state='closing'])").first();
+        await expect(menu).toBeVisible();
+        const lowered = (await notice.boundingBox())!;
+        testInfo.annotations.push({ type: `${how}: notice`, description: `raised y ${raised.y}, with ${menuName} open y ${lowered.y}` });
+        const shot = `${menuName === "Export" ? "export" : "more"}-${width}x${height}-${scheme}`;
+        if (how === "click") {
+          // The picture once the menu's opening motion is over (light runs with motion).
+          await expect.poll(() => menu.evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length)).toBe(0);
+          await page.screenshot({ path: testInfo.outputPath(`mac1-undo-open-${shot}.png`) });
+        }
+        if (how === "keyboard") {
+          await undo.focus();
+          await page.keyboard.press("Enter");
+        } else if (how === "click") {
+          await undo.click();
+        } else {
+          const box = (await undo.boundingBox())!;
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          await page.mouse.down();
+          // The press closes the menu: it is gone before the button is released.
+          await expect(page.locator(".popover")).toHaveCount(0);
+          await page.mouse.up();
+        }
+        await expect(temporary, `${how}: one ${how} on Undo restores the section`).toHaveCount(1);
+        await expect(notice).toHaveCount(0);
+        if (how === "click") await page.screenshot({ path: testInfo.outputPath(`mac1-undo-restored-${shot}.png`) });
+      }
     });
   }
 }

@@ -128,13 +128,13 @@ test("Alt+Down moves a row in the footer and toolbar lists", async ({ page }) =>
   const before = await order(f, "data-footer-item");
   await firstFooter.focus();
   await page.keyboard.press("Alt+ArrowDown");
-  const after = await order(f, "data-footer-item");
-  expect(after.slice(0, 2)).toEqual([before[1], before[0]]);
+  await expect.poll(async () => (await order(f, "data-footer-item")).slice(0, 2)).toEqual([before[1], before[0]]);
+  // The list puts the focus back on the moved row a frame later.
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
 
   const t = toolbar(page);
   const tb = await order(t, "data-toolbar-setting-group");
   await t.locator("[data-toolbar-setting-group]").first().focus();
   await page.keyboard.press("Alt+ArrowDown");
-  const ta = await order(t, "data-toolbar-setting-group");
-  expect(ta.slice(0, 2)).toEqual([tb[1], tb[0]]);
+  await expect.poll(async () => (await order(t, "data-toolbar-setting-group")).slice(0, 2)).toEqual([tb[1], tb[0]]);
 });

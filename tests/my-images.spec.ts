@@ -425,6 +425,8 @@ const savedAlt = (page: Page) =>
   });
 
 async function runEditAltText(page: Page) {
+  // Closing the description field gives the editor the focus back on the next frame; pressed before that, the palette loses it.
+  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeFocused();
   await page.keyboard.press("Meta+Shift+p");
   const palette = page.getByRole("dialog", { name: "Command palette" });
   await expect(palette).toBeVisible();

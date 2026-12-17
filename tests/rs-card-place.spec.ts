@@ -32,8 +32,24 @@ async function toPreview(page: Page) {
 }
 
 const corner = async (page: Page) => {
-  // After the card's own entrance animation (it slides in when it first shows).
-  await page.locator(".citation-card").evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+  // After the card's own entrance animation (it slides in when it first shows: 8 px down over about 200 ms). MAC-1: by
+  // polling until no motion runs in it and its top is the same two frames running; awaiting the animations found at
+  // once read the card at the start of its slide when the motion had not begun yet.
+  await expect
+    .poll(() =>
+      page.locator(".citation-card").evaluate(
+        (el) =>
+          new Promise<boolean>((done) => {
+            const top = el.getBoundingClientRect().top;
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() =>
+                done(el.getBoundingClientRect().top === top && el.getAnimations({ subtree: true }).every((a) => a.playState !== "running")),
+              ),
+            );
+          }),
+      ),
+    )
+    .toBe(true);
   const box = (await page.locator(".citation-card").boundingBox())!;
   return { left: box.x, top: box.y };
 };

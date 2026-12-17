@@ -20,16 +20,17 @@ function approved(): Map<string, string> {
   }
   // The draft's own note to the owner is not part of the line.
   rows.set("currentLine", rows.get("currentLine")!.replace(/ \(With .*$/, ""));
-  // RD-10: the two "Section headings" rows sit in the "New in 0.7.0" table; the scroll row there waits for SC-18.
+  // RD-10 and SC-18: the "Section headings" rows and the scroll row sit in the "New in 0.7.0" table.
   for (const line of TIPS.slice(end).split("\n")) {
     const cells = line.slice(1, -1).split(" | ").map((c) => c.trim());
-    if (line.startsWith("|") && (cells[1] === "read.sectionHeadings" || cells[1] === "export.sectionHeadings")) rows.set(cells[1], cells[3]);
+    if (line.startsWith("|") && (cells[1] === "read.sectionHeadings" || cells[1] === "export.sectionHeadings" || cells[1] === SCROLL_ID)) rows.set(cells[1], cells[3]);
   }
   return rows;
 }
 
-// Owned by a later card (SC-18); not required yet. RD-10 moved the two "Section headings" rows into required coverage.
-const LATER = new Set(["writing.scrollThroughSections"]);
+// SC-18: a build with VITE_SC_DISABLED=1 never registers "Scroll through sections", so its approved line has no def to be found on.
+const SCROLL_ID = "writing.scrollThroughSections";
+const WITHDRAWN = import.meta.env.VITE_SC_DISABLED === "1";
 // The owner approved these two lines at three sentences; the wording outranks the count (coordinator ruling, Q066).
 const THREE_SENTENCES = new Set(["page.numberStyle", "pageLayout.lineLength"]);
 const sentences = (text: string) => text.split(/(?<=[.!?])\s+/).length;
@@ -44,6 +45,10 @@ describe("setting explanations", () => {
   it("each def-drawn row carries its approved line word for word", () => {
     for (const [id, line] of lines) {
       if (id.startsWith("appearance.main")) continue;
+      if (id === SCROLL_ID && WITHDRAWN) {
+        expect(defs.has(id), "withdrawn: no def").toBe(false);
+        continue;
+      }
       expect(defs.has(id), `unknown id ${id}`).toBe(true);
       expect(defs.get(id)!.help, id).toBe(line);
     }
@@ -54,13 +59,17 @@ describe("setting explanations", () => {
   it("no def has a line that is not approved, and none is over two sentences or 200 characters", () => {
     for (const def of allSettings()) {
       if (def.help === undefined) continue;
-      if (LATER.has(def.id)) continue;
       expect(lines.has(def.id), `${def.id} has an unapproved help`).toBe(true);
     }
     for (const [id, line] of [...lines, ["palette", PALETTE_HELP] as const]) {
       expect(line.length, id).toBeLessThanOrEqual(200);
       expect(sentences(line), id).toBeLessThanOrEqual(THREE_SENTENCES.has(id) ? 3 : 2);
     }
+  });
+  it("Scroll through sections: its approved line is required word for word, and withdrawn builds hold no def", () => {
+    expect(lines.get(SCROLL_ID)).toMatch(/^Shows every manuscript section one after another in one scroll/);
+    expect(defs.has(SCROLL_ID)).toBe(!WITHDRAWN);
+    if (!WITHDRAWN) expect(defs.get(SCROLL_ID)!.help).toBe(lines.get(SCROLL_ID));
   });
   it("Goal scope, Goal day and the toolbar rows stay without one", () => {
     expect(defs.get("goals.main")?.help).toBeUndefined();

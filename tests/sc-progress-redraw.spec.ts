@@ -46,13 +46,32 @@ async function countAppRenders(page: Page) {
 
 const appRenders = (page: Page) => page.evaluate(() => (window as unknown as { __appRenders: number }).__appRenders);
 
-type Sample = { top: number; expected: number; style: string; fill: number };
+type Sample = { top: number; expected: number; style: string; fill: number; row: string; viewed: string };
+
+/** What the fill should show (computed in the page, apart from the app's code). "scroller": how far the whole scroller
+ *  is scrolled. "section" (SC-11, the scrolling view): how far the top-third line is through the section under it (the
+ *  last section at the very bottom), and that section's id. */
+type Rule = "scroller" | "section";
 
 /** Scrolls `scroller` down `step` px at a time, `steps` times; after each step waits two frames and reads the active
  *  manuscript line: its --spy-progress and its drawn fill (1 - the ::after remainder's scaleX). */
-async function scrollAndSample(page: Page, scroller: string, step: number, steps: number): Promise<Sample[]> {
+async function scrollAndSample(page: Page, scroller: string, step: number, steps: number, rule: Rule = "scroller"): Promise<Sample[]> {
   return page.evaluate(
-    async ({ scroller, step, steps }) => {
+    async ({ scroller, step, steps, rule }) => {
+      const expectedFill = (el: HTMLElement) => {
+        const max = el.scrollHeight - el.clientHeight;
+        if (rule === "scroller") return { expected: max <= 0 ? 1 : Math.min(1, Math.max(0, el.scrollTop / max)), viewed: "" };
+        const slots = Array.from(el.querySelectorAll<HTMLElement>(".section-scroll > .section-slot"));
+        const base = el.getBoundingClientRect().top;
+        const tops = slots.map((s) => s.getBoundingClientRect().top - base);
+        const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 50;
+        let index = 0;
+        if (atBottom) index = tops.length - 1;
+        else tops.forEach((t, k) => { if (t <= el.clientHeight / 3) index = k; });
+        const next = index + 1 < tops.length ? tops[index + 1] : el.scrollHeight - el.scrollTop;
+        const into = (el.clientHeight / 3 - tops[index]) / (next - tops[index]);
+        return { expected: atBottom && index === tops.length - 1 ? 1 : Math.min(1, Math.max(0, into)), viewed: slots[index]?.dataset.entry ?? "" };
+      };
       const el = document.querySelector<HTMLElement>(scroller)!;
       const frame = () => new Promise((r) => requestAnimationFrame(r));
       const out: Sample[] = [];
@@ -62,17 +81,17 @@ async function scrollAndSample(page: Page, scroller: string, step: number, steps
         await frame();
         const line = document.querySelector<HTMLElement>('.sidebar-group[data-group="manuscript"] .spy-line[data-state="active"][data-progress]');
         const m = line ? /matrix\(([^)]+)\)/.exec(getComputedStyle(line, "::after").transform) : null;
-        const max = el.scrollHeight - el.clientHeight;
         out.push({
           top: el.scrollTop,
-          expected: max <= 0 ? 1 : Math.min(1, Math.max(0, el.scrollTop / max)),
+          ...expectedFill(el),
           style: line?.style.getPropertyValue("--spy-progress") ?? "",
           fill: m ? 1 - Number(m[1].split(",")[0]) : Number.NaN,
+          row: line?.dataset.rowId ?? "",
         });
       }
       return out;
     },
-    { scroller, step, steps },
+    { scroller, step, steps, rule },
   ) as Promise<Sample[]>;
 }
 
@@ -167,19 +186,38 @@ test("(b) scrolling view: scrolling 4,000 px inside one section does not redraw 
   const scroller = ".writer-scroll";
   await page.locator(scroller).evaluate((el) => (el.scrollTop = 0));
   await page.mouse.move(1800, 700);
+  // Opening names the caret's section until the reader scrolls (SC-11b, SC-15); the scrolling below is the script's own.
+  await page.mouse.wheel(0, 2);
   // Let the opening fill in before counting.
   await expect(page.locator(".section-slot .ProseMirror")).toHaveCount(4, { timeout: 60_000 });
   await page.waitForTimeout(800);
   await frames2(page);
   const before = await appRenders(page);
-  const samples = await scrollAndSample(page, scroller, 40, 100);
+  const samples = await scrollAndSample(page, scroller, 40, 100, "section");
   const renders = (await appRenders(page)) - before;
   await testInfo.attach("samples-scrolling.json", { body: JSON.stringify({ renders, samples }), contentType: "application/json" });
   console.log(`SC-8c scrolling view: App renders over 4,000 px = ${renders}; fill ${samples[0].fill.toFixed(3)} -> ${samples[samples.length - 1].fill.toFixed(3)}`);
-  // In this view the fill is the whole manuscript's progress: it moves less, but it must still follow.
-  for (const [i, s] of samples.entries()) expect(Math.abs(s.fill - s.expected), `scrolling: step ${i}`).toBeLessThanOrEqual(0.0015);
-  expect(samples[samples.length - 1].fill).toBeGreaterThan(samples[0].fill);
+  // SC-11 (P11): in this view the fill is the progress through the viewed section (the one under the top third), on
+  // that section's own line, frame by frame.
+  for (const [i, s] of samples.entries()) {
+    expect(s.row, `scrolling: step ${i} lights the viewed section's line`).toBe(s.viewed);
+    expect(Math.abs(s.fill - s.expected), `scrolling: step ${i}`).toBeLessThanOrEqual(0.0015);
+  }
+  expect(samples[samples.length - 1].fill - samples[0].fill).toBeGreaterThan(0.05);
   expect(renders, "App renders while scrolling 4,000 px inside Section 1").toBeLessThanOrEqual(MAX_RENDERS);
+
+  // Across the boundary: once Section 2's top passes the top-third line its line is lit and fills from its own start.
+  await page.locator(scroller).evaluate((el) => {
+    const two = el.querySelectorAll<HTMLElement>(".section-scroll > .section-slot")[1];
+    el.scrollTop += two.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientHeight / 3 + 200;
+  });
+  const across = await scrollAndSample(page, scroller, 40, 10, "section");
+  for (const [i, s] of across.entries()) {
+    expect(s.viewed, `across: step ${i}`).toMatch(/000000000002$/);
+    expect(s.row, `across: step ${i} lights Section 2's line`).toBe(s.viewed);
+    expect(Math.abs(s.fill - s.expected), `across: step ${i}`).toBeLessThanOrEqual(0.0015);
+    expect(s.fill, `across: step ${i} starts near Section 2's start`).toBeLessThan(0.2);
+  }
 });
 
 test("(c) split panes: the fill follows the focused pane only", async ({ page }) => {

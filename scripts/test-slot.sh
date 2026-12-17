@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run one command while holding one of two test slots (bash 3.2 compatible).
+# Run one command while holding one of five test slots (bash 3.2 compatible).
 usage() {
   cat <<'USAGE'
 Usage: scripts/test-slot.sh [--slot1] "<label>" -- <command...>
@@ -13,14 +13,16 @@ status (130 after Ctrl-C/INT, 143 after TERM).
           PW_SLOT=1  PLAYWRIGHT_PORT=1420  PW_OUTDIR=dist
   slot 2  lock node_modules/.cache/personal-word-beta/serial-check.lock-2
           PW_SLOT=2  PLAYWRIGHT_PORT=1421  PW_OUTDIR=node_modules/.cache/personal-word-beta/dist-2
+  slots 3, 4 and 5 (N)  lock node_modules/.cache/personal-word-beta/serial-check.lock-N
+          PW_SLOT=N  PLAYWRIGHT_PORT=1419+N  PW_OUTDIR=node_modules/.cache/personal-word-beta/dist-N
 
 Slot 1 is the same lock the old way (mkdir serial-check.lock) uses, so old
-and new callers keep each other out. Callers without --slot1 try slot 2 first,
-then slot 1 (so slot 1 stays free for cargo); waiters poll about every 5
+and new callers keep each other out. Callers without --slot1 try slots 2 to
+5, then slot 1 (so slot 1 stays free for cargo); waiters poll about every 5
 seconds with a little random jitter.
 
 --slot1  wait for slot 1 only. USE IT FOR CARGO TESTS AND DEBUG APP BUILDS:
-         they must never run twice at once, so they never use slot 2.
+         they must never run twice at once, so they never use slots 2 to 5.
 
 Slots are for PREVIEW runs (PLAYWRIGHT_PREVIEW=1). Two dev-mode runs would
 share node_modules/.vite, so do not use a slot for those.
@@ -29,11 +31,11 @@ Build and test like this (one command string; run tsc BEFORE taking a slot,
 it needs no slot and is often red from other agents' work):
   scripts/test-slot.sh "<who/what>" -- bash -c 'npx vite build --outDir "$PW_OUTDIR" && PLAYWRIGHT_PREVIEW=1 npm run test:e2e -- tests/x.spec.ts --trace off --output node_modules/.cache/personal-word-beta/<task>-out'
 playwright.config.ts reads PLAYWRIGHT_PORT and PW_OUTDIR by itself.
-- ALWAYS build first with npx vite build --outDir "$PW_OUTDIR". A slot-2 test
-  with no build serves whatever the last caller left in dist-2.
+- ALWAYS build first with npx vite build --outDir "$PW_OUTDIR". A test in
+  slots 2 to 5 with no build serves whatever the last caller left in its folder.
 - Inside a slot NEVER run `npm run build` or a bare `vite build`: they write
-  dist/, which slot 1 may be serving. (In slot 2 this script refuses
-  `npm run build`.)
+  dist/, which slot 1 may be serving. (In slots 2 to 5 this script
+  refuses `npm run build`.)
 - Every run needs its own --output folder.
 - `npx tsc -b` writes tsconfig.tsbuildinfo; two at once are safe.
 
@@ -47,9 +49,9 @@ If a run is killed with KILL (or a tool kill that skips traps) its slot stays
 held. Recovery: check the run named in owner.txt is really gone
 (pgrep -fl test-slot), then free the slot (never rm -rf):
   rm node_modules/.cache/personal-word-beta/serial-check.lock-2/owner.txt; rmdir node_modules/.cache/personal-word-beta/serial-check.lock-2
-  (slot 1: the same with serial-check.lock)
+  (slot 1: the same with serial-check.lock; slot N: serial-check.lock-N)
 and check for a leftover test server:
-  lsof -nP -iTCP:1420-1421 -sTCP:LISTEN
+  lsof -nP -iTCP:1420-1424 -sTCP:LISTEN
 USAGE
 }
 
@@ -154,8 +156,13 @@ try() { # $1 = folder; held is set only after mkdir succeeded
 
 announced=0
 while [ -z "$held" ]; do
-  if [ "$force1" = 0 ] && try "$base/serial-check.lock-2"; then
-    slot=2
+  if [ "$force1" = 0 ]; then
+    for n in 2 3 4 5; do
+      if try "$base/serial-check.lock-$n"; then slot=$n; break; fi
+    done
+  fi
+  if [ -n "$held" ]; then
+    :
   elif try "$base/serial-check.lock"; then
     slot=1
   else
@@ -174,17 +181,17 @@ echo "$label $(date) pid=$$" > "$held/owner.txt"
 if [ "$slot" = 1 ]; then
   export PLAYWRIGHT_PORT=1420 PW_OUTDIR=dist
 else
-  export PLAYWRIGHT_PORT=1421 PW_OUTDIR=$base/dist-2
+  export PLAYWRIGHT_PORT=$(( 1419 + slot )) PW_OUTDIR=$base/dist-$slot
 fi
 export PW_SLOT=$slot
 before=$(listeners | tr '\n' ' ')
 ready=1
 echo "test-slot: $(date '+%H:%M:%S') got slot $slot ($label) port=$PLAYWRIGHT_PORT outdir=$PW_OUTDIR" >&2
 
-if [ "$slot" = 2 ]; then
+if [ "$slot" != 1 ]; then
   case "$*" in
     *"npm run build"*)
-      echo "test-slot: refusing 'npm run build' in slot 2: it writes dist/, which slot 1 may be serving. Build with: npx vite build --outDir \"\$PW_OUTDIR\"" >&2
+      echo "test-slot: refusing 'npm run build' in slot $slot: it writes dist/, which slot 1 may be serving. Build with: npx vite build --outDir \"\$PW_OUTDIR\"" >&2
       exit 2
       ;;
   esac

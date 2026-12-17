@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it } from "vitest";
 import "../settings/registry";
-import { bindProject, writeSetting } from "../settings/store";
+import { allSettings, bindProject, writeSetting, type SettingDef } from "../settings/store";
 import { drawsRow } from "../settings/SettingRow";
 import { scrollThroughSections } from "../settings/defs/scrollThroughSections";
 import { SCROLL_SETTING_ID, scrollSections, scrollState, scrollWanted, type ScrollState } from "./sectionScroll";
 import type { Entry, Project } from "../model";
 
 // SC-4: the one setting of "Scroll through sections" and its one reader. Only a stored `true` turns it on.
+// The definition itself, so these cases read the same in an ordinary build and in one built with VITE_SC_DISABLED=1.
+const DEFS = [scrollThroughSections as SettingDef<unknown>];
 const project = (settings?: Record<string, unknown>): Project =>
   ({ id: "P", title: "P", entries: [], order: [], ...(settings ? { settings } : {}) }) as unknown as Project;
 
@@ -15,17 +17,20 @@ describe("scrollWanted (SC-4)", () => {
 
   it("is true only for a stored true", () => {
     expect(SCROLL_SETTING_ID).toBe("writing.scrollThroughSections");
-    expect(scrollWanted(project({ [SCROLL_SETTING_ID]: true }))).toBe(true);
+    expect(scrollWanted(project({ [SCROLL_SETTING_ID]: true }), DEFS)).toBe(true);
   });
   it("is false for absent, false, \"true\", 1 and null", () => {
-    expect(scrollWanted(project({}))).toBe(false);
+    expect(scrollWanted(project({}), DEFS)).toBe(false);
     for (const stored of [false, "true", 1, null]) {
-      expect(scrollWanted(project({ [SCROLL_SETTING_ID]: stored }))).toBe(false);
+      expect(scrollWanted(project({ [SCROLL_SETTING_ID]: stored }), DEFS)).toBe(false);
     }
   });
   it("is false for a project with no settings, and for no project", () => {
-    expect(scrollWanted(project())).toBe(false);
-    expect(scrollWanted(null)).toBe(false);
+    expect(scrollWanted(project(), DEFS)).toBe(false);
+    expect(scrollWanted(null, DEFS)).toBe(false);
+  });
+  it("reads the registry: a stored true counts in an ordinary build and never in a withdrawn one (SC-18, SD15)", () => {
+    expect(scrollWanted(project({ [SCROLL_SETTING_ID]: true }))).toBe(import.meta.env.VITE_SC_DISABLED !== "1");
   });
   it("is false when the definition is withdrawn (no def given), even with a stored true", () => {
     expect(scrollWanted(project({ [SCROLL_SETTING_ID]: true }), [])).toBe(false);
@@ -35,13 +40,16 @@ describe("scrollWanted (SC-4)", () => {
     bindProject(current, (change) => { current = change(current); });
     writeSetting(scrollThroughSections, true);
     expect(current.settings).toEqual({ "prose.projectIgnore": ["Ada"], other: { deep: 1 }, [SCROLL_SETTING_ID]: true });
-    expect(scrollWanted(current)).toBe(true);
+    expect(scrollWanted(current, DEFS)).toBe(true);
     writeSetting(scrollThroughSections, false);
     expect(current.settings).toEqual({ "prose.projectIgnore": ["Ada"], other: { deep: 1 }, [SCROLL_SETTING_ID]: false });
-    expect(scrollWanted(current)).toBe(false);
+    expect(scrollWanted(current, DEFS)).toBe(false);
   });
-  it("draws no row until SC-18", () => {
-    expect(drawsRow(scrollThroughSections)).toBe(false);
+  it("draws a toggle row in Writing > Page, and a withdrawn build keeps no definition (SC-18)", () => {
+    expect(drawsRow(scrollThroughSections)).toBe(true);
+    expect(scrollThroughSections.control).toEqual({ kind: "toggle" });
+    expect([scrollThroughSections.tab, scrollThroughSections.group]).toEqual(["writing", "Page"]);
+    expect(allSettings().some((d) => d.id === SCROLL_SETTING_ID)).toBe(import.meta.env.VITE_SC_DISABLED !== "1");
     expect(scrollThroughSections.id).toBe(SCROLL_SETTING_ID);
     expect([scrollThroughSections.reach, scrollThroughSections.default]).toEqual(["project", false]);
   });

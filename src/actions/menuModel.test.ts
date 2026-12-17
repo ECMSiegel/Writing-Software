@@ -6,6 +6,9 @@ import { runAction } from "./core";
 import type { ActionDef } from "./core";
 import type { AppContext } from "./context";
 import { formatChord } from "../shortcuts/chords";
+import { bindProject } from "../settings/store";
+import "../settings/registry";
+import type { Project } from "../model";
 
 const action = (overrides: Partial<ActionDef> = {}): ActionDef => ({
   id: "a",
@@ -385,6 +388,53 @@ describe("The View menu's check marks (MN-10)", () => {
     const item = viewItem(writerCtx(false, false), "focusToolbar");
     expect(item.label).toBe("Go to formatting bar");
     expect(item.accelerator).toBeTruthy();
+  });
+});
+
+// SC-18: the View item "Scroll through sections" (master Decision 4, SCD-9). A build with VITE_SC_DISABLED=1 has no item at all.
+describe("The View menu's Scroll through sections item (SC-18)", () => {
+  const withdrawn = import.meta.env.VITE_SC_DISABLED === "1";
+  const SCROLL_KEY = "writing.scrollThroughSections";
+  const proj = (settings?: Record<string, unknown>) =>
+    ({ id: "P", title: "P", entries: [], order: [], ...(settings ? { settings } : {}) }) as unknown as Project;
+  const viewItem = (c: AppContext) =>
+    buildMenuModel(allActions().filter((a) => a.group === "View"), c).find((group) => group.title === "View")!.items.find((i) => i.id === "view.scrollThroughSections");
+  const withProject = (p: Project | null) => ({ ...ctx, project: p }) as AppContext;
+
+  it("is in the View group, labelled, with no key, ticked only for a stored true (a withdrawn build has no item)", () => {
+    if (withdrawn) return expect(viewItem(withProject(proj({ [SCROLL_KEY]: true })))).toBeUndefined();
+    const item = viewItem(withProject(proj({ [SCROLL_KEY]: true })))!;
+    expect(item.label).toBe("Scroll through sections");
+    expect(item.checked).toBe(true);
+    expect(item.accelerator).toBeUndefined();
+    expect(item.enabled).toBe(true);
+    expect(viewItem(withProject(proj({ [SCROLL_KEY]: false })))!.checked).toBe(false);
+    expect(viewItem(withProject(proj()))!.checked).toBe(false);
+  });
+  it("is dimmed and unticked with no project (a withdrawn build has no item)", () => {
+    if (withdrawn) return expect(viewItem(withProject(null))).toBeUndefined();
+    const item = viewItem(withProject(null))!;
+    expect(item.enabled).toBe(false);
+    expect(item.checked).toBe(false);
+  });
+  it("sits after Page view and before Toggle sidebar, and runs by flipping the project's setting (a withdrawn build has no action)", () => {
+    if (withdrawn) return expect(allActions().some((a) => a.id === "view.scrollThroughSections")).toBe(false);
+    const ids = buildMenuModel(allActions().filter((a) => a.group === "View"), withProject(proj())).find((group) => group.title === "View")!.items.map((i) => i.id);
+    expect(ids.indexOf("view.scrollThroughSections")).toBe(ids.indexOf("view.pageView") + 1);
+    expect(ids.indexOf("toggleSidebar")).toBe(ids.indexOf("view.scrollThroughSections") + 1);
+    let current = proj({ other: 1 });
+    bindProject(current, (change) => { current = change(current); });
+    const refreshed = vi.fn();
+    const fakeDocument = new EventTarget(); // vitest runs in node: there is no document
+    vi.stubGlobal("document", fakeDocument);
+    fakeDocument.addEventListener("personal-word:menu-refresh", refreshed);
+    runAction("view.scrollThroughSections", withProject(current));
+    expect(current.settings).toEqual({ other: 1, [SCROLL_KEY]: true });
+    runAction("view.scrollThroughSections", withProject(current));
+    expect(current.settings).toEqual({ other: 1, [SCROLL_KEY]: false });
+    expect(refreshed).toHaveBeenCalledTimes(2);
+    vi.unstubAllGlobals();
+    bindProject(null, null);
   });
 });
 

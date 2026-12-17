@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { editorCaughtUp } from "./editor-sync";
 import { setPageView } from "./pages-helpers";
 import { showTuckedSidebar as showTuckedSidebarHere } from "./helpers/settings";
 
@@ -44,12 +45,15 @@ test("comment anchors retain the second duplicate, detach on deletion, and reatt
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Echo gap Echo");
   await editor.focus();
+  await editorCaughtUp(editor);
   await editor.press("End");
+  await editorCaughtUp(editor);
   for (let index = 0; index < 4; index += 1)
     await page.keyboard.press("Shift+ArrowLeft");
   await expect
     .poll(() => editor.evaluate(() => window.getSelection()?.toString() ?? ""))
     .toBe("Echo");
+  await editorCaughtUp(editor); // the comment is made from the editor's own selection
   await page.getByRole("button", { name: "Comment on selection" }).click();
   await page.getByLabel("Note", { exact: true }).fill("Keep the second passage");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -92,9 +96,11 @@ test("comment anchors retain the second duplicate, detach on deletion, and reatt
   // Pointer selection is the primary reattachment journey. Keep keyboard-only
   // recent-focus/Home behavior separate from this exact passage check.
   await reopenedEditor.locator("p").first().click();
+  await editorCaughtUp(reopenedEditor); // the click gave focus: the editor's own selection is settled before the keys
   await moveToTextblockStart(reopenedEditor);
   for (let index = 0; index < 4; index += 1)
     await page.keyboard.press("ArrowRight");
+  await editorCaughtUp(reopenedEditor);
   for (let index = 0; index < 4; index += 1)
     await page.keyboard.press("Shift+ArrowRight");
   await expect

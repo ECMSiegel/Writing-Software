@@ -53,6 +53,9 @@ async function assertButtonAir(setup: Locator) {
   await expect(ruler).toBeVisible();
   await expect(sideRuler).toBeVisible();
 
+  // The boxes are read one after another, so the panel must have finished opening first.
+  await setup.page().waitForFunction(() => document.getAnimations().length === 0);
+
   const panel = setup.locator(".toolbar-popover-body.panel");
   const panelBox = (await panel.boundingBox())!;
   const breakBox = (await pageBreak.boundingBox())!;

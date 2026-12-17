@@ -40,6 +40,8 @@ test("Toggle sidebar button reveals only on topbar hover or focus-within", async
   await exportBtn.click();
   await expect(exportBtn).toHaveAttribute("aria-expanded", "true");
   await expect(toggle).toHaveCSS("opacity", "1");
+  // MAC-1: the popover takes the focus one frame after it opens (its keys, Escape too, are handled inside it).
+  await expect(page.getByRole("menu", { name: "Export" }).getByRole("menuitem").first()).toBeFocused();
 
   // 5. After Escape and moving the pointer to the page -> opacity 0.
   await page.keyboard.press("Escape");

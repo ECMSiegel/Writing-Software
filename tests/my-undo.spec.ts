@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { editorCaughtUp } from "./editor-sync";
 
 async function createProject(page: Page) {
   await page.goto("/");
@@ -356,11 +357,14 @@ function sameComments(list: { anchor?: Record<string, unknown> }[]) {
 
 async function commentOnEvidence(page: Page, editor: ReturnType<Page["getByRole"]>) {
   await editor.focus();
+  await editorCaughtUp(editor); // its own selection is settled before the keys, and before the comment is made from it
   await page.keyboard.press("End");
+  await editorCaughtUp(editor);
   for (let index = 0; index < 8; index += 1) await page.keyboard.press("Shift+ArrowLeft");
   await expect
     .poll(() => editor.evaluate(() => window.getSelection()?.toString() ?? ""))
     .toBe("Evidence");
+  await editorCaughtUp(editor);
   await page.getByRole("button", { name: "Comment on selection" }).click();
   await page.getByLabel("Note", { exact: true }).fill("Keep these words");
   await page.getByRole("button", { name: "Save", exact: true }).click();

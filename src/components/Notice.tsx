@@ -102,7 +102,25 @@ export default function Notice({ text, action, style, onDismiss }: NoticeProps) 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    // MAC-1: the notice does not move under a pointer pressed on it. A press on its Undo that closes a menu (the
+    // Popover closes on pointerdown) would raise the notice before the release, and the click would miss the
+    // button. The move waits for the release, and for the frame after it, so the click lands first.
+    let pressed = false;
+    let waiting = false;
+    let frame = 0;
+    const down = (event: PointerEvent) => {
+      if (el.contains(event.target as Node)) pressed = true;
+    };
+    const up = () => {
+      pressed = false;
+      if (waiting) frame = requestAnimationFrame(place);
+      waiting = false;
+    };
     const place = () => {
+      if (pressed) {
+        waiting = true;
+        return;
+      }
       const rawSpace2 = parseFloat(getComputedStyle(el).getPropertyValue("--space-2"))
         || parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--space-2"));
       const space2 = Number.isFinite(rawSpace2) && rawSpace2 > 0 ? rawSpace2 : 8;
@@ -160,6 +178,9 @@ export default function Notice({ text, action, style, onDismiss }: NoticeProps) 
     };
 
     place();
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
     const ro = new ResizeObserver(place);
     document.querySelectorAll<HTMLElement>(".pane-footer").forEach((f) => ro.observe(f));
     window.addEventListener("resize", place);
@@ -180,6 +201,10 @@ export default function Notice({ text, action, style, onDismiss }: NoticeProps) 
       ro.disconnect();
       menus.disconnect();
       window.removeEventListener("resize", place);
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
+      cancelAnimationFrame(frame);
     };
   }, [!!action, text, style?.right]);
 

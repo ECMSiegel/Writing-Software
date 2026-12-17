@@ -314,6 +314,8 @@ test("Settings > Writing has Section headings under Reading and under This docum
   await closeSettings(page);
   await exportButton(page).click();
   await expect(popover(page).getByRole("checkbox", { name: "Section headings" })).not.toBeChecked();
+  // MAC-1: the popover takes the focus one frame after it opens (its keys, Escape too, are handled inside it).
+  await expect(popover(page).getByRole("menuitem").first()).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(popover(page)).toHaveCount(0);
 

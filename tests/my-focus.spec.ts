@@ -164,6 +164,8 @@ test("with Hide the toolbar off, Focus keeps the toolbar usable and the page whe
   await editor.press("ControlOrMeta+a");
   await bar.getByRole("button", { name: /^Bold/ }).click();
   await expect(editor.locator("strong").first()).toBeVisible();
+  // Bold gives the focus back to the editor a frame later.
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   // Escape inside the toolbar leaves focus where it is; it does not jump to the editor.
   await bar.getByRole("button", { name: /^Bold/ }).focus();
   await page.keyboard.press("Escape");

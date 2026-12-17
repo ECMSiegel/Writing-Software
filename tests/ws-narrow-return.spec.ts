@@ -57,8 +57,11 @@ async function openResearchByHeading(page: Page) {
     await expect(page.locator(".sidebar-shell.is-overlay.is-revealed")).toHaveCount(0);
     await expect(page.locator(".research-aside")).toBeVisible();
   }
-  // The panel's entrance motion has finished before anything is measured.
-  await page.locator(".research-aside").evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+  // The panel's entrance motion has finished before anything is measured. MAC-1: by polling for no running motion in
+  // it, not by awaiting each motion's end: the research rail's lines (.spy-line) move by CSS transitions, and one that
+  // a newer position replaces is cancelled, whose end rejects with AbortError ("The user aborted a request").
+  const aside = page.locator(".research-aside");
+  await expect.poll(() => aside.evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length)).toBe(0);
 }
 
 /** Adds `count` sources the way a user would: through the CSL JSON import (as tests/fp-research-rail.spec.ts). */

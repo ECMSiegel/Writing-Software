@@ -1,18 +1,23 @@
 import {
   Editor,
+  Extension,
   useEditor,
   type Extensions,
   type JSONContent,
 } from "@tiptap/react";
-import { TextSelection, type Transaction } from "@tiptap/pm/state";
-import type { EditorProps } from "@tiptap/pm/view";
+import { Plugin, Selection, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { GapCursor } from "@tiptap/pm/gapcursor";
+import type { EditorProps, EditorView } from "@tiptap/pm/view";
 import { CellSelection, cellAround } from "@tiptap/pm/tables";
 import Placeholder from "@tiptap/extension-placeholder";
 import {
+  createContext,
   useCallback,
+  useContext,
   useLayoutEffect,
   useRef,
   useMemo,
+  useState,
   type Dispatch,
   type MutableRefObject,
   type RefObject,
@@ -35,9 +40,15 @@ import type { Entry } from "../model";
 import { onScreenFace } from "./documentFont";
 import { CurrentLine } from "./currentLine";
 import { composeHeld, heldRepair, holdOnMount, isHolding, isMountRepair, releaseHeld } from "./mountRepair";
+import type { SectionHistoryPort } from "./sectionHistory";
+import { edgeMove } from "./sectionEdgeKeys";
+
+export type SectionEdge = "previous" | "next";
+export const SectionEdgeContext = createContext<((id: string, direction: SectionEdge) => void) | undefined>(undefined);
 
 /** What a section's editor reads from the body it is shown in: refs, state setters and callbacks. */
 export type SectionPorts = {
+  onEdge?: (direction: SectionEdge) => void;
   onEdit: (
     content: JSONContent,
     text: string,
@@ -60,6 +71,49 @@ export type SectionPorts = {
   setProseUnavailable: Dispatch<SetStateAction<boolean>>;
   setTick: Dispatch<SetStateAction<number>>;
 };
+
+/** True when the page's caret is not where the editor thinks it is: a key came before the editor read a click or an
+ *  arrow the browser moved. The editor's old caret must not decide that this is the section's edge. */
+function caretNotReadYet(view: EditorView): boolean {
+  const { selection, doc } = view.state;
+  const page = view.dom.ownerDocument.getSelection();
+  if (!(selection instanceof TextSelection) || !page?.focusNode || !view.dom.contains(page.focusNode)) return false;
+  return Selection.near(doc.resolve(view.posAtDOM(page.focusNode, page.focusOffset))).head !== selection.head;
+}
+
+/** Runs after the page, table and gap-cursor keys, which get the first chance to move within a section. */
+function sectionEdgeNavigation(get: () => SectionPorts) {
+  return Extension.create({
+    name: "sectionEdgeNavigation",
+    priority: 1,
+    addProseMirrorPlugins() {
+      return [new Plugin({ props: {
+        handleKeyDown(view, event) {
+          const onEdge = get().onEdge;
+          if (!onEdge || view.composing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return false;
+          const pressed = event.key;
+          if (pressed !== "ArrowUp" && pressed !== "ArrowDown" && pressed !== "ArrowLeft" && pressed !== "ArrowRight") return false;
+          let key: typeof pressed = pressed;
+          const { selection } = view.state;
+          if (!selection.empty || caretNotReadYet(view)) return false;
+          // Direction is a display decoration on the paragraph, not a document attribute.
+          if ((key === "ArrowLeft" || key === "ArrowRight") && selection.$head.depth > 0) {
+            const block = view.nodeDOM(selection.$head.before());
+            if (block instanceof Element && getComputedStyle(block).direction === "rtl")
+              key = key === "ArrowLeft" ? "ArrowRight" : "ArrowLeft";
+          }
+          const vertical = key === "ArrowUp" || key === "ArrowDown";
+          const atEdge = !vertical || selection instanceof GapCursor ||
+            view.endOfTextblock(key === "ArrowUp" ? "up" : "down");
+          const direction = edgeMove(view.state, key, false, atEdge);
+          if (!direction) return false;
+          onEdge(direction);
+          return true;
+        },
+      } })];
+    },
+  });
+}
 
 /**
  * The editor's extensions and props. Each reads the body's refs and setters through `get` when it runs,
@@ -97,6 +151,7 @@ function sectionEditorParts(
     ),
     Placeholder.configure({ placeholder: "" }),
     CurrentLine,
+    ...(get().onEdge ? [sectionEdgeNavigation(get)] : []),
   ];
   const { shortcutsRef, actionCtxRef, writerRootRef, setTableMenuAt, settingsRef, itemRef } = {
     shortcutsRef: { get current() { return get().shortcutsRef.current; } },
@@ -307,5 +362,100 @@ export function createSectionEditor(content: JSONContent, editorLabel: string, g
     ...sectionCallbacks(get, { current: content }),
   });
   editorRef.current = editor;
+  return editor;
+}
+
+/** SC-9: what a kept editor carries from body to body: the body it reports to now and its holder. */
+type Keeping = { get: () => SectionPorts; holder: object | null };
+const keeping = new WeakMap<Editor, Keeping>();
+
+/** Between bodies an editor reaches none: an edit is dropped with a warning, nothing is re-rendered. */
+function parkedPorts(last: SectionPorts): SectionPorts {
+  const none = () => {};
+  return {
+    ...last,
+    onEdit: () => console.warn("An edit from a section editor out of view was dropped"),
+    onSelectionChange: undefined,
+    setTick: none, setTableMenuAt: none, setProseIssues: none, setProsePage: none, setProsePending: none, setProseUnavailable: none,
+  };
+}
+
+/** SC-9: a section editor in the mode, with one owner from its creation (SC-21's route); its repairs on load held (SC-22). */
+function createKeptEditor(content: JSONContent, editorLabel: string, get: () => SectionPorts): Editor {
+  const keep: Keeping = { get, holder: null };
+  const editorRef: { current: Editor | null } = { current: null };
+  const parts = sectionEditorParts(() => keep.get(), editorLabel, editorRef);
+  const editor = new Editor({
+    element: null,
+    extensions: parts.extensions,
+    content,
+    editorProps: parts.editorProps,
+    ...sectionCallbacks(() => keep.get(), { current: content }),
+  });
+  editorRef.current = editor;
+  keeping.set(editor, keep);
+  holdOnMount(editor);
+  return editor;
+}
+
+/** Reads any input the page has not handed to the editor yet, so it is written while the body is still the holder. */
+function completeInput(editor: Editor) {
+  try {
+    (editor.view as unknown as { domObserver?: { flush(): void } }).domObserver?.flush();
+  } catch {
+    // no view (headless): nothing pending
+  }
+}
+
+/** How a kept editor gets and loses its view: on the page, a detached element; headless tests pass their own. */
+export type KeptView = { mount(editor: Editor): void; unmount(editor: Editor): void };
+const PAGE_VIEW: KeptView = { mount: (editor) => editor.mount(document.createElement("div")), unmount: (editor) => editor.unmount() };
+
+/**
+ * SC-9: one attachment of a section's kept editor to the body that shows it. The keeper's editor when it still holds
+ * one for the saved content (exclusive checkout), else a new one; it reads this body through `get` from now on. `detach`
+ * (the body's layout cleanup) does nothing once a later attachment holds the editor; otherwise it completes pending
+ * input, points the editor at no body, removes its view and hands it back (parked, or destroyed once).
+ */
+export function attachKept(history: SectionHistoryPort, item: Entry, editorLabel: string, get: () => SectionPorts,
+  view: KeptView = PAGE_VIEW): { editor: Editor; resumed: boolean; detach: () => void } {
+  const kept = history.resume(item.id, item.content);
+  const resumed = kept && keeping.has(kept) ? kept : null;
+  if (kept && !resumed) kept.destroy(); // not made here: never shown
+  const editor = resumed ?? createKeptEditor(item.content, editorLabel, get);
+  if (!resumed) history.lend(item.id, editor);
+  const keep = keeping.get(editor)!;
+  const mine = {};
+  keep.holder = mine;
+  keep.get = get;
+  view.mount(editor);
+  const detach = () => {
+    if (keep.holder !== mine) return;
+    keep.holder = null;
+    completeInput(editor);
+    const parked = parkedPorts(get());
+    keep.get = () => parked;
+    view.unmount(editor);
+    history.park(item.id, editor);
+  };
+  return { editor, resumed: !!resumed, detach };
+}
+
+/** SC-9: the kept editor of a body in the mode, attached in a layout effect (never in render: checkout is exclusive). */
+export function useKeptSectionEditor(history: SectionHistoryPort, item: Entry, editorLabel: string, ports: SectionPorts,
+  host: RefObject<HTMLElement | null>): Editor | null {
+  const onEdge = useContext(SectionEdgeContext);
+  const latest = useRef(ports);
+  latest.current = { ...ports, onEdge: onEdge ? (direction) => onEdge(item.id, direction) : undefined };
+  const first = useRef({ history, item, editorLabel });
+  const [editor, setEditor] = useState<Editor | null>(null);
+  useLayoutEffect(() => {
+    const { history, item, editorLabel } = first.current;
+    // Mounted straight into the body's element (ProseMirror removes its view from there on unmount).
+    const view: KeptView = { mount: (editor) => editor.mount(host.current!), unmount: (editor) => editor.unmount() };
+    const attached = attachKept(history, item, editorLabel, () => latest.current, view);
+    setEditor(attached.editor);
+    return attached.detach;
+  }, []);
   return editor;
 }

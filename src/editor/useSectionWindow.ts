@@ -1,15 +1,21 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import type { Editor } from "@tiptap/react";
 import type { Entry } from "../model";
 import type { PageLayout, paperGeometry } from "./formatting";
 import { liveSections } from "./sectionWindow";
 import { anchorCorrection, pickAnchor, type ScrollAnchor } from "./scrollAnchor";
+import { pinView, wheelStream } from "../components/sectionView";
 
 /** Sections beyond those in view that may mount in one frame while the live set fills (SC-8 step 7): one, so each
  *  frame holds one short mount instead of a block of three (SC-8 trace). Sections in view never wait for it. */
 const FILL_PER_FRAME = 1;
 /** The fill waits this long after the writer's last key. */
 const TYPING_PAUSE_MS = 400;
+/** SC-23b: a reveal made while the view is still moving (a key's scroll animation, trackpad momentum) undoes the
+ *  scrolls that keep coming until none has come for this long, and never longer than HOLD_MAX_MS after the reveal. */
+const HOLD_QUIET_MS = 200;
+const HOLD_MAX_MS = 3000;
 
 type WindowInput = {
   entries: Entry[];
@@ -38,6 +44,10 @@ function trialLog(): TrialLog | null {
   return (w.__scWindow ??= { commits: [], ready: {}, mounts: [], scrollWrites: 0, force: null });
 }
 
+// SC-10c: the measured heights outlive a window, so the one that replaces it after a reload (App's remountEditors) starts
+// from them. Keyed by the section's content revision and the layout: a text that changed is estimated again.
+const measured = new Map<string, number>();
+
 /**
  * SC-8: which sections have a live editor in "Scroll through sections": every section on screen and the protected ones
  * (the caret's, `keep`, a composition, a drag), then nearby ones up to `LIVE_CAP` (owner, 2026-12-16); the rest show a place-holder at the section's
@@ -54,7 +64,7 @@ export function useSectionWindow(input: WindowInput) {
   const ids = entries.map((e) => e.id);
   const idsKey = ids.join(",");
   const zoom = (layout.zoom / 100) * (layout.mode === "pages" ? fitScale : 1);
-  const heights = useRef(new Map<string, number>());
+  const heights = useRef(measured);
   const keyOf = (e: Entry) => `${e.id}|${e.contentRevision ?? 0}|${layout.mode}|${layout.zoom}|${fitScale}`;
   const keyRef = useRef(keyOf);
   keyRef.current = keyOf;
@@ -78,6 +88,16 @@ export function useSectionWindow(input: WindowInput) {
   const editors = useRef(new Map<string, Editor>());
   const anchor = useRef<ScrollAnchor | null>(null);
   const ownScrollTop = useRef<number | null>(null);
+  // The scroll position at which the anchor's offset was last true. What the view has scrolled since is the reader's,
+  // so a correction puts back only what changed above the anchor and keeps that (SC-23b).
+  const anchorTop = useRef(0);
+  // Each slot's height when the anchor was last put back or picked. A difference is a resize that the ResizeObserver
+  // has not reported yet (a body drawn between frames); nothing else that moves the anchor shows here.
+  const sizes = useRef(new Map<string, number>());
+  // SC-23b: when the view last moved by a scroll that was not the window's own, and the hold of the last reveal
+  // (when it began and when it last undid a scroll; null once the writer acts or the view is quiet).
+  const lastMoved = useRef(-Infinity);
+  const hold = useRef<{ from: number; last: number } | null>(null);
   // No key yet: -Infinity, since performance.now() counts from the page's load and 0 would read as "just typed".
   const lastKey = useRef(-Infinity);
   const frame = useRef(0);
@@ -97,6 +117,10 @@ export function useSectionWindow(input: WindowInput) {
   });
   const liveRef = useRef(live);
   liveRef.current = live;
+  // Where the view stands just before the commit that changes the live set (see the layout effect on `live`).
+  const drawnLive = useRef(live);
+  const beforeCommit = useRef<number | null>(null);
+  if (drawnLive.current !== live) beforeCommit.current = scroller.current?.scrollTop ?? null;
 
   const slotTops = useCallback(() => {
     const el = scroller.current!;
@@ -174,21 +198,112 @@ export function useSectionWindow(input: WindowInput) {
     });
   }, [recompute]);
 
-  // Puts the anchor back once the bodies it depends on have drawn (called from the ResizeObserver only).
+  // Puts the anchor back once the bodies it depends on have drawn (the ResizeObserver), in the commit that adds, removes
+  // or moves a section, and while a reveal is held: the change above it since it was picked, never the reader's own
+  // scrolling.
   const correct = useCallback(() => {
     const el = scroller.current;
+    if (!el) return;
+    sizes.current = new Map(slotTops().map((r) => [r.id, r.bottom - r.top]));
     const a = anchor.current;
-    if (!el || !a) return;
+    if (!a) return;
     const slot = slots.current.get(a.id);
     if (!slot) return;
     const newTop = slot.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
-    const delta = anchorCorrection(a, newTop, el.scrollTop);
+    // Past the end of the range (what is below shrank), the browser's clamp is not the reader's scrolling.
+    const delta = anchorCorrection(a, newTop, Math.min(anchorTop.current, el.scrollHeight - el.clientHeight));
+    anchorTop.current = newTop - a.offset;
     if (Math.abs(delta) <= 0.5) return;
     el.scrollTop += delta;
     ownScrollTop.current = el.scrollTop;
     const log = trialLog();
     if (log) log.scrollWrites += 1;
-  }, [scroller]);
+  }, [scroller, slotTops]);
+
+  /**
+   * SC-23's one scroll: the section's top to the view's top, clamped to the scroll range. The anchor becomes that
+   * section where it landed, so the correction above holds it there while the sections around it mount, until the
+   * reader scrolls (a scroll event the reader makes picks a new anchor). If the view was still moving when it came,
+   * the scrolls that keep coming are undone until the writer acts (SC-23b).
+   */
+  const scrollToTop = useCallback((id: string, pin = true) => {
+    const el = scroller.current;
+    const slot = slots.current.get(id);
+    if (!el || !slot) return;
+    if (pin) pinView(el, id); // SC-11b: the revealed section is the viewed one until the reader scrolls (not an arrow's, SC-12)
+    const before = el.scrollTop;
+    // The first section's top is the manuscript's: the very top, with the space above the paper.
+    el.scrollTop = id === latest.current.entries[0]?.id ? 0 : slot.getBoundingClientRect().top - el.getBoundingClientRect().top + before;
+    anchor.current = { id, offset: slot.getBoundingClientRect().top - el.getBoundingClientRect().top };
+    anchorTop.current = el.scrollTop;
+    const now = performance.now();
+    hold.current = now - lastMoved.current < HOLD_QUIET_MS ? { from: now, last: now } : null;
+    if (el.scrollTop !== before) {
+      ownScrollTop.current = el.scrollTop;
+      const log = trialLog();
+      if (log) log.scrollWrites += 1;
+    }
+    schedule();
+  }, [scroller, schedule]);
+
+  /** SC-12: the window's own scroll by `delta` (an arrow key's caret brought into view). The anchor is picked again where
+   *  the view lands, so neither the correction nor a hold puts it back. */
+  const scrollBy = useCallback((delta: number) => {
+    const el = scroller.current;
+    if (!el) return;
+    const before = el.scrollTop;
+    el.scrollTop = before + delta;
+    if (el.scrollTop === before) return;
+    ownScrollTop.current = el.scrollTop;
+    const rects = slotTops();
+    sizes.current = new Map(rects.map((r) => [r.id, r.bottom - r.top]));
+    anchor.current = pickAnchor(rects, el.scrollTop);
+    anchorTop.current = el.scrollTop;
+    const log = trialLog();
+    if (log) log.scrollWrites += 1;
+    schedule();
+  }, [scroller, slotTops, schedule]);
+
+  /** SC-12: makes `id` live at once (an arrow crossing into a place-holder). Its body, its editor and their
+   *  registration are made before this returns, so the key after the arrow meets them. Called from a key's handler,
+   *  never while React renders. */
+  const mountNow = useCallback((id: string) => {
+    if (liveRef.current.includes(id) || !slots.current.has(id)) return;
+    const next = latest.current.entries.map((e) => e.id).filter((x) => x === id || liveRef.current.includes(x));
+    liveRef.current = next;
+    flushSync(() => setLive(next));
+  }, []);
+
+  // SC-10: the shell itself can remount. Capture the same anchor used by the window's
+  // own corrections, and adopt it in the new window before further corrections run.
+  const captureAnchor = useCallback(() => {
+    const el = scroller.current;
+    return el ? pickAnchor(slotTops(), el.scrollTop) : null;
+  }, [scroller, slotTops]);
+  // SC-10b: the sections drawn in the view and their tops against the view's top, so a remount can keep them live
+  // through its first commit; `text` marks one whose text reaches into the view.
+  const inView = useCallback((): (ScrollAnchor & { text: boolean })[] => {
+    const el = scroller.current;
+    if (!el) return [];
+    const top = el.scrollTop;
+    const viewTop = el.getBoundingClientRect().top;
+    const reaches = (id: string) => [...(slots.current.get(id)?.querySelector(".ProseMirror")?.children ?? [])]
+      .some((b) => { const r = b.getBoundingClientRect(); return r.height > 0 && r.bottom > viewTop + 1; });
+    return slotTops().filter((r) => r.bottom > top && r.top < top + el.clientHeight)
+      .map((r) => ({ id: r.id, offset: r.top - top, text: reaches(r.id) }));
+  }, [scroller, slotTops]);
+  const restoreAnchor = useCallback((a: ScrollAnchor) => {
+    const el = scroller.current;
+    const slot = slots.current.get(a.id);
+    if (!el || !slot) return;
+    const delta = slot.getBoundingClientRect().top - el.getBoundingClientRect().top - a.offset;
+    el.scrollTop += delta;
+    anchor.current = a;
+    anchorTop.current = el.scrollTop;
+    ownScrollTop.current = el.scrollTop;
+    hold.current = null;
+    schedule();
+  }, [scroller, schedule]);
 
   // Made in an effect (and so made again after StrictMode's replay), observing every slot already attached.
   const observer = useRef<ResizeObserver | null>(null);
@@ -206,7 +321,8 @@ export function useSectionWindow(input: WindowInput) {
       schedule();
     });
     observer.current = ro;
-    for (const el of slots.current.values()) ro.observe(el);
+    // Border box: a slot's padding or border is part of the layout above the anchor too.
+    for (const el of slots.current.values()) ro.observe(el, { box: "border-box" });
     // The scroller too: a smaller window shows fewer sections, and the set falls back to the cap at once (SC-8b).
     if (scroller.current) ro.observe(scroller.current);
     return () => {
@@ -221,22 +337,91 @@ export function useSectionWindow(input: WindowInput) {
     const onScroll = () => {
       const own = ownScrollTop.current !== null && Math.abs(el.scrollTop - ownScrollTop.current) < 1;
       ownScrollTop.current = null;
-      if (!own) anchor.current = pickAnchor(slotTops(), el.scrollTop);
+      if (!own) {
+        const now = performance.now();
+        const h = hold.current;
+        if (h && now - h.last < HOLD_QUIET_MS && now - h.from < HOLD_MAX_MS) {
+          // Still the scroll that was moving when a section was revealed: the section goes back where it landed.
+          // The view is still moving, so a reveal made now is held too (the newest click wins).
+          h.last = now;
+          lastMoved.current = now;
+          anchorTop.current = el.scrollTop;
+          correct();
+        } else {
+          hold.current = null;
+          lastMoved.current = now;
+          // A slot's resize above the anchor that the ResizeObserver has not put back yet (a body drawn between
+          // frames) is put back first, so the new anchor does not take it in as if the reader had scrolled it.
+          // Nothing else is: any other change was drawn when it came, and putting it back now would move the view.
+          const rects = slotTops();
+          const at = anchor.current ? rects.findIndex((r) => r.id === anchor.current!.id) : -1;
+          let grew = 0;
+          for (const r of rects.slice(0, Math.max(0, at))) {
+            const was = sizes.current.get(r.id);
+            if (was !== undefined) grew += r.bottom - r.top - was;
+          }
+          if (Math.abs(grew) > 0.5) {
+            el.scrollTop += grew;
+            ownScrollTop.current = el.scrollTop;
+            const log = trialLog();
+            if (log) log.scrollWrites += 1;
+          }
+          sizes.current = new Map(rects.map((r) => [r.id, r.bottom - r.top]));
+          anchor.current = pickAnchor(rects, el.scrollTop);
+          anchorTop.current = el.scrollTop;
+        }
+      }
       schedule();
     };
-    const onKey = () => { lastKey.current = performance.now(); };
+    // The writer's own input ends a hold at once: a key, a press (a scrollbar drag included), a touch, or a wheel that
+    // starts a new stream, after a gap or stronger than the event before (momentum only decays).
+    const release = () => { hold.current = null; };
+    const onKey = () => { lastKey.current = performance.now(); release(); };
+    const continues = wheelStream();
+    const onWheel = (e: WheelEvent) => { if (!continues(e)) release(); };
     el.addEventListener("scroll", onScroll, { passive: true });
     el.addEventListener("keydown", onKey, true);
+    el.addEventListener("wheel", onWheel, { passive: true });
+    el.addEventListener("pointerdown", release, true);
+    el.addEventListener("touchstart", release, { passive: true, capture: true });
     anchor.current = pickAnchor(slotTops(), el.scrollTop);
+    anchorTop.current = el.scrollTop;
     schedule();
     return () => {
       el.removeEventListener("scroll", onScroll);
       el.removeEventListener("keydown", onKey, true);
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("pointerdown", release, true);
+      el.removeEventListener("touchstart", release, true);
       cancelAnimationFrame(frame.current);
       frame.current = 0;
       window.clearTimeout(timer.current);
     };
-  }, [scroller, slotTops, schedule]);
+  }, [scroller, slotTops, schedule, correct]);
+
+  // Bodies mounting together are empty for a moment inside their commit. Where something measures the page then, the
+  // browser clamps the scroll position to the shorter range (WebKit, near the manuscript's end), and the clamp's scroll
+  // event would be taken as the reader's: the view goes back before it is drawn.
+  useLayoutEffect(() => {
+    drawnLive.current = live;
+    const el = scroller.current;
+    const was = beforeCommit.current;
+    beforeCommit.current = null;
+    if (!el || was === null || el.scrollTop >= was - 1) return;
+    el.scrollTop = was;
+    ownScrollTop.current = el.scrollTop;
+  }, [live, scroller]);
+
+  // A section added, removed or moved changes the layout above the anchor without a slot resizing: it is put back in
+  // the commit that makes it, before it is drawn. When the anchor's own section went, the one now at the top is the anchor.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && anchor.current && !slots.current.has(anchor.current.id)) {
+      anchor.current = pickAnchor(slotTops(), el.scrollTop);
+      anchorTop.current = el.scrollTop;
+    }
+    correct();
+  }, [idsKey, scroller, slotTops, correct]);
 
   // A change of the sections, the caret, the protected ids or the zoom: pick the live set again.
   useEffect(() => { schedule(); }, [idsKey, input.caretId, input.keep, zoom, layout.mode, schedule]);
@@ -257,7 +442,7 @@ export function useSectionWindow(input: WindowInput) {
         if (old && old !== el) observer.current?.unobserve(old);
         if (el) {
           slots.current.set(id, el);
-          observer.current?.observe(el);
+          observer.current?.observe(el, { box: "border-box" });
         } else slots.current.delete(id);
       };
       slotRefs.current.set(id, ref);
@@ -275,5 +460,5 @@ export function useSectionWindow(input: WindowInput) {
     }
   }, []);
 
-  return { live: new Set(live), heightOf, slotRef, noteEditor };
+  return { live: new Set(live), heightOf, slotRef, noteEditor, scrollToTop, scrollBy, mountNow, captureAnchor, restoreAnchor, inView };
 }

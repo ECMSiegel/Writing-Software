@@ -29,9 +29,12 @@ import { paragraphRange } from "./paragraphTarget";
 import { TableContextMenu } from "./TableContextMenu";
 // Here, where the old Writer imported writingAids: SectionBody brings it (and its focus-options stylesheet) in at the same place in the CSS order.
 import { SectionBody } from "./SectionBody";
-import { SectionSlots, type ScrollProps, type SlotBase } from "./SectionSlots";
+import { SectionSlots, type ScrollProps as SlotScrollProps, type SlotBase } from "./SectionSlots";
+import { SectionEdgeContext, type SectionEdge } from "./useSectionEditor";
 import type { BodyMap } from "./bodyRegistry";
-export type { ScrollProps, SectionBinding, SectionWrite } from "./SectionSlots";
+export type { ScrollerApi, SectionBinding, SectionWrite } from "./SectionSlots";
+/** SC-12: plain arrow keys may carry the caret into the neighbouring section. */
+export type ScrollProps = SlotScrollProps & { onEdge?: (id: string, direction: SectionEdge) => void };
 import type { ProseIssue } from "./proseCheck";
 import type { ToolbarPanel } from "../toolbar/registry";
 import { useAppContext, type AppContext, type WriterCommands } from "../actions/context";
@@ -54,6 +57,7 @@ import { rulerDragHandlers, type RulerDrag } from "./rulerDrag";
 import { RulerStrip } from "./RulerStrip";
 import { useFocusBarReveal } from "./useFocusBarReveal";
 import { usePaneScale } from "./usePaneScale";
+import { useViewedSection } from "./useViewedSection";
 import { FormatBar } from "./FormatBar";
 import { useRulerPrefs } from "./useRulerPrefs";
 import { toolbarHidden, toolbarOrder as toolbarOrderSetting } from "../settings/defs/toolbar";
@@ -209,7 +213,7 @@ export function WriterShell({
   );
   const [prosePage, setProsePage] = useState(0);
   const pageStatusRef = useRef(onPageStatus);
-  pageStatusRef.current = onPageStatus;
+  pageStatusRef.current = scroll ? undefined : onPageStatus;
   const interfaceFont = useInterfaceFont();
   const editorLook = editorSettings(documentSettings);
   const defaultFont = documentFontStack(editorLook.font, interfaceFont, documentSettings?.screenFont);
@@ -305,6 +309,7 @@ export function WriterShell({
   useEffect(() => {
     document.dispatchEvent(new Event(MENU_REFRESH));
   }, [layout.mode, focusMode]);
+  useViewedSection({ scroller: scrollerRef, scroll, bodies, layout, geometry, fitScale });
   usePaneScale({
     editor, viewport, rulerRef, layout, geometry, fitScale, setFitScale, setCurrentPage, rulerShown, focusMode, currentPage, sheets,
     pageStatusRef, hasPageStatus: Boolean(onPageStatus), liveEditors,
@@ -414,6 +419,7 @@ export function WriterShell({
     actionCtxRef, writerRootRef, setTableMenuAt, setTick,
     // SC-22: every body in the mode holds its repairs on load; off the mode the prop is absent, as before.
     holdMountRepair: scroll ? true : undefined,
+    history: scroll?.history, // SC-9: each section's editor is kept while out of view; absent off the mode
     prose: { dismissed: dismissedIssues, setIssues: setProseIssues, setPending: setProsePending, setUnavailable: setProseUnavailable, setPage: setProsePage },
     ruler: {
       shown: rulerShown, sideShown: sideRulerShown, shownTopGap, startRulerDrag, updateRulerDrag, finishRulerDrag,
@@ -544,7 +550,9 @@ export function WriterShell({
             />
           )}
           {scroll ? (
-            <SectionSlots scroll={scroll} scroller={scrollerRef} setBodies={setBodies} isActive={isActive} onSlot={onSlot} base={bodyBase} />
+            <SectionEdgeContext.Provider value={scroll.onEdge}>
+              <SectionSlots scroll={scroll} scroller={scrollerRef} setBodies={setBodies} isActive={isActive} onSlot={onSlot} base={bodyBase} />
+            </SectionEdgeContext.Provider>
           ) : (
             <SectionBody
               {...bodyBase}

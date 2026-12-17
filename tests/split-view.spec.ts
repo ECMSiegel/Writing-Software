@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { seedSections } from "./helpers/sectionScroll";
 import { setPageView } from "./pages-helpers";
 import { showTuckedSidebar } from "./helpers/settings";
 
@@ -1014,4 +1015,15 @@ test("select all still selects when a click lands before the previous select-all
     .getByRole("option", { name: "Georgia" })
     .click();
   await expect(editor.locator('span[style*="Georgia"]')).toHaveText("Left sample");
+});
+
+test("split view pauses Scroll through sections and renders ordinary single-section panes", async ({ page }) => {
+  await seedSections(page, { count: 3, scroll: true });
+  await expect(page.locator(".section-scroll")).toHaveCount(1);
+  await row(page, "Section 2").click({ modifiers: ["ControlOrMeta"] });
+  await expect(page.locator(".split-pane")).toHaveCount(2);
+  await expect(page.locator(".section-scroll")).toHaveCount(0);
+  await expect(page.locator(".split-pane-title")).toHaveText(["Section 1", "Section 2"]);
+  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toContainText("Section 1 body text.");
+  await expect(page.getByRole("textbox", { name: "Writing editor, right pane", exact: true })).toContainText("Section 2 body text.");
 });

@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode } from "react";
+import { useCallback, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { X } from "lucide-react";
 import type { Entry, Project } from "../model";
 import type { ResearchData, ResearchNote, Source } from "../research/types";
@@ -51,21 +51,34 @@ export function EditorArea({
   splitOn: boolean;
   splitSources: (content: PaneContent) => Source | undefined;
 }) {
+  // Only a change to the reattachment target's live state needs to redraw this area.
+  const live = useRef<ReadonlySet<string>>(new Set());
+  const target = useRef(reattachment?.entryId);
+  target.current = reattachment?.entryId;
+  const [, refreshReattachment] = useState(0);
+  const reportLive = scroll?.onLive;
+  const onLive = useCallback((ids: string[]) => {
+    const wasLive = !!target.current && live.current.has(target.current);
+    live.current = new Set(ids);
+    reportLive?.(ids);
+    if (wasLive !== (!!target.current && live.current.has(target.current))) refreshReattachment((n) => n + 1);
+  }, [reportLive]);
   const panes = splitOn && split ? split.panes : [{ kind: "entry", id: item.id } as PaneContent];
   const paneShares = splitOn && split ? shares(split) : [1];
   const names = paneNames(panes.length);
+  const viewedEntry = scroll ? project.entries.find((e) => e.id === scroll.viewId) : undefined;
   const paneTitles = panes.map((content) =>
     content.kind === "entry"
-      ? project.entries.find((e) => e.id === content.id)?.title ?? ""
+      ? (viewedEntry ?? project.entries.find((e) => e.id === content.id))?.title ?? ""
       : splitSources(content)?.pdf?.name ?? "PDF",
   );
 
   return (
     <div className={"editor-area" + (splitOn ? " is-split" : "")}>
-      {reattachment?.projectId === project.id && reattachment.entryId === item.id && (
+      {reattachment?.projectId === project.id && (scroll ? live.current.has(reattachment.entryId) : reattachment.entryId === item.id) && (
         <div className="reattach-banner" role="region" aria-label="Reattach comment">
           <span>Select the passage to attach this comment.</span>
-          <button disabled={!reattachment.selection} onMouseDown={(event) => event.preventDefault()} onClick={finishReattachment}>
+          <button disabled={!reattachment.selection || (!!scroll && item.id !== reattachment.entryId)} onMouseDown={(event) => event.preventDefault()} onClick={finishReattachment}>
             Attach comment to selection
           </button>
           <button onClick={() => { setReattachment(null); setDestination("comments"); }}>
@@ -125,7 +138,7 @@ export function EditorArea({
                           <span className="split-pane-title-tail">{tail}</span>
                         </span>
                       ) : (
-                        <span className="split-pane-title">{content.kind === "entry" ? entry?.title : pdfSource?.pdf?.name ?? "PDF"}</span>
+                        <span className="split-pane-title">{title}</span>
                       );
                     })()}
                     {!scroll && entry?.origin && (
@@ -151,8 +164,8 @@ export function EditorArea({
               {content.kind === "entry"
                   ? entry && (
                       <>
-                        {scroll ? renderWriter(entry, undefined, scroll) : renderWriter(entry, splitOn ? { index, count: panes.length } : undefined)}
-                        {splitOn && paneFooter(entry, names[index], index === 0)}
+                        {scroll ? renderWriter(entry, undefined, { ...scroll, onLive }) : renderWriter(entry, splitOn ? { index, count: panes.length } : undefined)}
+                        {splitOn && paneFooter(viewedEntry ?? entry, names[index], index === 0)}
                       </>
                     )
                   : pdfSource

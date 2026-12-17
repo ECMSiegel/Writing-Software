@@ -131,6 +131,9 @@ test("names rows in light and dark at three widths: rest, hover and keyboard foc
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: scheme === "dark" ? "reduce" : "no-preference" });
     for (const width of [900, 1280, 1600]) {
       await page.setViewportSize({ width, height: 1000 });
+      // MAC-1: the workspace fit sets the panel's width for the new window a frame later (ResizeObserver, then React),
+      // as tests/helpers/settings.ts showTuckedSidebar waits: measured sooner, the panel still has the last width's size.
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       // WS-17: at 900 px the workspace fit narrows the Research panel to 260 px (WS-1), so the names area is taller
       // than half the window: centre the whole area in the panel's scroller, not only its first row.
       const area = await firstRow.evaluate((row) => {

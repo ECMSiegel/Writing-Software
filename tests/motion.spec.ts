@@ -139,8 +139,10 @@ test("(g) the highlighted item is the active descendant and emphasised with a te
   await sortButton(page).click();
   const listbox = page.getByRole("menu", { name: "Sort projects" });
   await expect(listbox).toBeFocused();
-  // Make the 3-item menu scroll so the highlighted item must follow the keys.
-  await listbox.evaluate((el) => (el.style.maxHeight = "60px"));
+  // Make the 3-item menu scroll so the highlighted item must follow the keys. MAC-1: by the stylesheet, which the
+  // Popover reads as its cap; an inline max-height is the Popover's own and its next measure writes over it.
+  await page.addStyleTag({ content: '.popover[aria-label="Sort projects"] { max-height: 60px !important; }' });
+  await expect.poll(() => listbox.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
   await listbox.press("End");
   await listbox.press("ArrowUp");
   await page.waitForFunction(() => document.getAnimations().length === 0);

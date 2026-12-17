@@ -42,6 +42,30 @@ async function openResearch(page: Page) {
     .toBe(0);
 }
 
+/**
+ * MAC-1: the top bar has settled after the sidebar came back: its controls are where they were two frames ago. The bar
+ * shows its words for a frame and then measures itself and turns Snapshot and Export into icons (WS-7); read sooner, the
+ * section name still has 0 to 8 px.
+ */
+async function barSettled(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise<boolean>((done) => {
+            const shape = () =>
+              JSON.stringify([...document.querySelectorAll("header.topbar *")].map((el) => {
+                const r = el.getBoundingClientRect();
+                return [r.left, r.width];
+              }));
+            const before = shape();
+            requestAnimationFrame(() => requestAnimationFrame(() => done(shape() === before)));
+          }),
+      ),
+    )
+    .toBe(true);
+}
+
 /** The shared tip (WS-4); Research keeps its own hidden lookup tips in the page. */
 const tip = (page: Page) => page.locator(".overflow-tip[role='tooltip']");
 const bar = (page: Page) => page.locator("header.topbar");
@@ -79,6 +103,7 @@ for (const handBack of [false, true]) {
     if (handBack) {
       await bar(page).getByRole("button", { name: "Toggle sidebar" }).click();
       await expect(page.locator(".sidebar-shell.is-revealed .sidebar")).toBeVisible();
+      await barSettled(page);
     }
     const name = await nameState(page);
     test.info().annotations.push({ type: "name", description: JSON.stringify(name) });
@@ -99,6 +124,7 @@ test("(b) under 520 px Snapshot and Export are icons with their names, and each 
   // With Research the bar is about 590 px; with the sidebar brought back beside it, it is under 520.
   await bar(page).getByRole("button", { name: "Toggle sidebar" }).click();
   await expect(page.locator(".sidebar-shell.is-revealed .sidebar")).toBeVisible();
+  await barSettled(page);
   expect((await bar(page).boundingBox())!.width, "the top bar is under 520 px here").toBeLessThan(520);
   for (const [button, steps, word] of [[snapshot(page), 4, "Snapshot"], [exportButton(page), 5, "Export"]] as const) {
     expect((await button.boundingBox())!.width, `${word} shows its icon only`).toBeLessThanOrEqual(32);

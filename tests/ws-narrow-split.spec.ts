@@ -41,7 +41,12 @@ async function openResearch(page: Page, heading: "Research" | "Fragments" = "Res
   // WS-26: the tuck lands a frame after a resize, so the shared helper waits two frames before it looks.
   await showTuckedSidebar(page);
   await page.locator(".group-title").filter({ hasText: new RegExp("^" + heading + "$") }).click();
-  await expect(page.locator(heading === "Research" ? ".research-aside:not(.fragment-aside)" : ".fragment-aside")).toBeVisible();
+  const aside = page.locator(heading === "Research" ? ".research-aside:not(.fragment-aside)" : ".fragment-aside");
+  await expect(aside).toBeVisible();
+  // MAC-1: the panel's opening is over (its motion, and the panes and pages fitted beside it) before anything is
+  // read: read sooner, a pane's sheet has not reached its new size and a sideways scroll has nothing to scroll.
+  await expect.poll(() => aside.evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length)).toBe(0);
+  await frames(page, 2);
 }
 
 /** Fills the open section: a long paragraph, a four-column table, and a footnote at the paragraph's end. */

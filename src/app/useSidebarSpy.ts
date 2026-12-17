@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import type { Entry } from "../model";
 import { easedScrollTo, useReadSpy, useWriteProgress } from "../components/scrollspy";
+import { viewedProgress } from "../components/sectionView";
 
 export function useSidebarSpy({ mode, sections, writing }: { mode: "write" | "read"; sections: Entry[]; writing: boolean }) {
   // Scrollspy lines (R1): in Read mode the sidebar line of the section being read is
@@ -15,7 +16,9 @@ export function useSidebarSpy({ mode, sections, writing }: { mode: "write" | "re
   const writeScroller = () =>
     document.querySelector<HTMLElement>(`.split-pane[data-focused] .writer-scroll`) ??
     document.querySelector<HTMLElement>(".writer-scroll");
-  const writeProgress = useWriteProgress(writing, writeScroller);
+  // SC-11 (P11): in the scrolling view the line fills through the viewed section, not the whole scroller; this stays
+  // the line's only painter in both views.
+  const writeProgress = useWriteProgress(writing, writeScroller, viewedProgress);
   const spyProgress = mode === "read" ? readSpy.progress : writeProgress;
   const cancelReadScroll = useRef<() => void>(() => {});
   const scrollToSection = (id: string, viaKeyboard: boolean) => {

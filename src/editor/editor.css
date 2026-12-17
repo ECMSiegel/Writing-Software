@@ -10,6 +10,11 @@
   opacity: var(--focus-dim, 0.35);
   transition: opacity var(--duration-fast) var(--ease-out);
 }
+/* SC-14: in the scrolling view a section off the caret is dimmed whole, once (its body has no plugin dimming). */
+.writer .section-slot[data-dimmed] .ProseMirror > * {
+  opacity: var(--focus-dim, 0.35);
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
 .writer .prose-repeat,
 .writer .prose-passive,
 .writer .prose-filler,
@@ -111,7 +116,8 @@
   cursor: default;
 }
 @media (prefers-reduced-motion: reduce) {
-  .writer .focus-dim {
+  .writer .focus-dim,
+  .writer .section-slot[data-dimmed] .ProseMirror > * {
     transition: none;
   }
 }

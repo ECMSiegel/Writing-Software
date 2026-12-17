@@ -24,17 +24,18 @@ test("line spacing popover: three equal right-aligned boxes and no pt text", asy
     dialog.getByLabel("Space before, points"),
     dialog.getByLabel("Space after, points"),
   ];
-  const rects = [];
-  for (const b of boxes) {
-    await expect(b).toBeVisible();
-    rects.push((await b.boundingBox())!);
-  }
-  for (const r of rects.slice(1)) {
-    expect(Math.abs(r.width - rects[0].width)).toBeLessThanOrEqual(0.5);
-    expect(
-      Math.abs(r.x + r.width - (rects[0].x + rects[0].width)),
-    ).toBeLessThanOrEqual(0.5);
-  }
+  for (const b of boxes) await expect(b).toBeVisible();
+  // Read again until the popover has finished growing in: the three are read one after another.
+  await expect(async () => {
+    const rects = [];
+    for (const b of boxes) rects.push((await b.boundingBox())!);
+    for (const r of rects.slice(1)) {
+      expect(Math.abs(r.width - rects[0].width)).toBeLessThanOrEqual(0.5);
+      expect(
+        Math.abs(r.x + r.width - (rects[0].x + rects[0].width)),
+      ).toBeLessThanOrEqual(0.5);
+    }
+  }).toPass({ timeout: 5000 });
   const text = await dialog.innerText();
   expect(text).not.toMatch(/(^|\s)pt(\s|$)/);
 });

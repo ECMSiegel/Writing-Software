@@ -2,11 +2,13 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { ModalFrame } from "../app/ProjectDialogs";
 import "./settings-dialog.css";
 
-/** The caret in the writing, if there is one: the dialog's own first focus would replace it. */
+/** The caret in the writing, if there is one: the dialog's own first focus would replace it. The editor is the one
+ *  holding the selection, not the first in the page: in the scrolling view several sections have a live editor (SC-24). */
 function writingSelection(): Range | null {
   const selection = window.getSelection();
-  const root = document.querySelector(".ProseMirror");
-  return selection && selection.rangeCount && root?.contains(selection.anchorNode) ? selection.getRangeAt(0).cloneRange() : null;
+  const anchor = selection?.rangeCount ? selection.anchorNode : null;
+  const root = (anchor instanceof Element ? anchor : anchor?.parentElement)?.closest(".ProseMirror");
+  return selection && root ? selection.getRangeAt(0).cloneRange() : null;
 }
 
 /** Settings, as one wide popover over whatever is on screen (the Projects page or a project). The writing

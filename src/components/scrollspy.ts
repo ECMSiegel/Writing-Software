@@ -166,11 +166,18 @@ function paintProgress(progress: number): void {
  *  SC-8c: scrolling never sets React state (that redrew the whole app every 0.001). Each measure
  *  writes `--spy-progress` straight onto the filled line, as SpyRail would; the value read at
  *  render is the latest one, so a line React draws anew starts right, and a MutationObserver on
- *  the sidebar re-measures when the sidebar alone draws a rail again (a group shown). */
-export function useWriteProgress(enabled: boolean, getScroller: () => HTMLElement | null): number {
+ *  the sidebar re-measures when the sidebar alone draws a rail again (a group shown). `progressOf` (SC-11) gives the
+ *  progress for a scroller that has its own rule (the scrolling view's section); null falls back to scrollProgress. */
+export function useWriteProgress(
+  enabled: boolean,
+  getScroller: () => HTMLElement | null,
+  progressOf?: (scroller: HTMLElement) => number | null,
+): number {
   const progress = useRef(0);
   const latest = useRef(getScroller);
   latest.current = getScroller;
+  const rule = useRef(progressOf);
+  rule.current = progressOf;
   const remeasure = useRef<() => void>(() => {});
   useEffect(() => {
     if (!enabled) return;
@@ -195,7 +202,7 @@ export function useWriteProgress(enabled: boolean, getScroller: () => HTMLElemen
         if (content) ro.observe(content);
         observed = content;
       }
-      progress.current = scrollProgress(el.scrollTop, el.clientHeight, el.scrollHeight);
+      progress.current = rule.current?.(el) ?? scrollProgress(el.scrollTop, el.clientHeight, el.scrollHeight);
       paintProgress(progress.current);
     };
     function schedule() {

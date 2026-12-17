@@ -14,6 +14,7 @@ import {
   type CSSProperties,
   type Dispatch,
   type MutableRefObject,
+  type ReactNode,
   type RefObject,
   type SetStateAction,
 } from "react";
@@ -34,7 +35,8 @@ import type { Entry } from "../model";
 import type { rulerDragHandlers } from "./rulerDrag";
 import { useSectionNotes } from "./useSectionNotes";
 import { SectionNotes } from "./SectionNotes";
-import { useSectionEditor, type SectionPorts } from "./useSectionEditor";
+import { useKeptSectionEditor, useSectionEditor, type SectionPorts } from "./useSectionEditor";
+import type { SectionHistoryPort } from "./sectionHistory";
 
 export type SectionBodyProps = {
   item: Entry;
@@ -92,15 +94,34 @@ export type SectionBodyProps = {
   onSheets: (count: number) => void;
   /** The shell's setOverlong. */
   onOverlongFootnote: (overlong: boolean) => void;
+  /** SC-10c: the body's pages are counted (its first count after the editor exists, and each later one). */
+  onCounted?: () => void;
   /** SC-22: true only in the mode; the section's repairs on load stay in its editor until the first edit. */
   holdMountRepair?: boolean;
+  /** SC-9: only in the mode; the section's editor is kept while it is out of view and comes back with its history. */
+  history?: SectionHistoryPort;
 };
 
 /** One section's editor, its notes and its paper. Hands its editor, sheet count and overlong-note flag up before paint. */
 export function SectionBody(props: SectionBodyProps) {
+  return props.history ? <KeptSectionBody {...props} history={props.history} /> : <PlainSectionBody {...props} />;
+}
+
+/** Today's body: its editor is made by `useEditor` and goes with the body. */
+function PlainSectionBody(props: SectionBodyProps) {
   const ports = useBodyPorts(props);
   const { editor } = useSectionEditor({ item: props.item, editorLabel: props.editorLabel, holdMountRepair: props.holdMountRepair, ...ports });
   return useBodyPaper(props, editor);
+}
+
+/** SC-9, in the mode: the section's editor outlives the body (parked on leaving, resumed on return). */
+function KeptSectionBody(props: SectionBodyProps & { history: SectionHistoryPort }) {
+  const ports = useBodyPorts(props);
+  // The editor's view is mounted straight into this element in the body's first layout effect, so its text is there
+  // in the same commit as a body made by `useEditor` (SC-23's mount-commit height hold relies on that).
+  const host = useRef<HTMLDivElement>(null);
+  const editor = useKeptSectionEditor(props.history, props.item, props.editorLabel, ports, host);
+  return useBodyPaper(props, editor, <div ref={host} />);
 }
 
 /** The refs and setters a section's editor reads from its body (SC-21: shared with the trial's adapter). */
@@ -193,8 +214,10 @@ export function useBodyPaper(
     onEditor,
     onSheets,
     onOverlongFootnote,
+    onCounted,
   }: SectionBodyProps,
   editor: Editor | null,
+  content?: ReactNode,
 ) {
   const [pages, setPages] = useState(1);
   const restartPerSection = documentSettings?.noteNumbering === "per-section";
@@ -262,6 +285,8 @@ export function useBodyPaper(
     // Layout props change the CSS variables the pagination plugin reads (and
     // the margins it caches); measure again once they are painted.
     const frame = requestAnimationFrame(() => {
+      onCounted?.(); // SC-10c: the slot's hold ends with this frame either way
+      if (editor.isDestroyed) return; // SC-9: a kept editor parked before this frame has no view
       paginate(editor.view, true);
       read();
     });
@@ -279,6 +304,7 @@ export function useBodyPaper(
     layout.zoom,
     fitScale,
     onPageCountChange,
+    onCounted,
   ]);
   // A find asked for from the Projects page (src/editor/find.ts requestFind): take it now or when it arrives.
   useEffect(() => {
@@ -299,7 +325,8 @@ export function useBodyPaper(
   useLayoutEffect(() => {
     onOverlongFootnote(hasOverlongFootnote);
   }, [onOverlongFootnote, hasOverlongFootnote]);
-  if (!editor) return null;
+  // A kept body (SC-9) draws its paper before it has its editor: the view is mounted into `content` in that commit.
+  if (!editor && !content) return null;
   return (
     <div
       className="editor-paper"
@@ -362,7 +389,7 @@ export function useBodyPaper(
             onKeyDown={ruler.adjustMarginWithSideKey}
           />
         ))}
-      <EditorContent editor={editor} />
+      {content ?? <EditorContent editor={editor} />}
       <SectionNotes
         mode={layout.mode}
         notes={notes}

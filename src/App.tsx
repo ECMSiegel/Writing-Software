@@ -58,7 +58,8 @@ import { ImportDialogs } from "./app/ImportDialogs";
 import { CitationCardFloat } from "./app/CitationCardFloat";
 import { LibraryHome } from "./app/LibraryHome";
 import { renderPaneWriter } from "./app/paneWriter";
-import { countForTrial, useSectionScroll } from "./app/useSectionScroll";
+import { countForTrial, useSectionScroll, type KeptHistory, type RemovalPlan } from "./app/useSectionScroll";
+import { useSectionJumps, type PendingReveal } from "./app/useSectionJumps";
 import { claimSlot, type MountToken } from "./app/mountRegistry";
 import type { ScrollProps } from "./editor/WriterShell";
 import { WritingGoals } from "./components/WritingGoals";
@@ -160,9 +161,15 @@ export default function App() {
   // Raised in the same tick as a restore; an editor mounted under an older number may not write.
   const editorEpochRef = useRef(0);
   editorEpochRef.current = Math.max(editorEpochRef.current, editorEpoch);
+  // SC-9: the open project's kept section editors (set by useSectionScroll), told of every change made outside them.
+  const keptHistory = useRef<KeptHistory | null>(null);
+  const sectionScrollRef = useRef<ReturnType<typeof useSectionScroll> | null>(null);
+  const structuralSelect = useRef(false); // SC-13: set by a split or merge of the caret's section; `select` reveals
   const remountEditors = () => {
+    sectionScrollRef.current?.preserveAnchor();
     editorEpochRef.current += 1;
     setEditorEpoch(editorEpochRef.current);
+    keptHistory.current?.remounted(editorEpochRef.current);
   };
   const [destination, setDestination] = useState("manuscript");
   const [researchEpoch, setResearchEpoch] = useState(0);
@@ -186,9 +193,10 @@ export default function App() {
   const [readyForLinks, setReadyForLinks] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const editorRef = useRef<Editor | null>(null);
-  const pendingJump = useRef<string | null>(null);
+  const pendingJump = useRef<{ id: string; entryId: string } | null>(null);
+  const pendingReveal = useRef<PendingReveal | null>(null);
   // "Go to" from the Research panel: the marker to select once its entry's editor mounts.
-  const pendingFootnote = useRef<string | null>(null);
+  const pendingFootnote = useRef<{ id: string; entryId: string } | null>(null);
   const pendingContentChange = useRef<{
     projectId: string;
     entryId: string;
@@ -213,15 +221,15 @@ export default function App() {
     const base = p ? sessionBases.current.get(p.id) : undefined;
     return p && base !== undefined ? Math.max(0, p.entries.reduce((n, e) => n + words(e.text), 0) - base) : undefined;
   };
-  const editorReady = useCallback((editor: Editor | null) => {
+  const editorReady = useCallback((editor: Editor | null, entryId: string) => {
     editorRef.current = editor;
-    if (editor && pendingFootnote.current) {
-      const footnoteId = pendingFootnote.current;
+    if (editor && pendingFootnote.current?.entryId === entryId) {
+      const footnoteId = pendingFootnote.current.id;
       pendingFootnote.current = null;
       selectFootnoteMarker(editor, footnoteId);
     }
-    if (editor && pendingJump.current) {
-      const annotation = current.current?.annotations?.find((a) => a.id === pendingJump.current);
+    if (editor && pendingJump.current?.entryId === entryId) {
+      const annotation = current.current?.annotations?.find((a) => a.id === pendingJump.current?.id);
       pendingJump.current = null;
       const entry = current.current?.entries.find((e) => e.id === annotation?.entryId);
       if (!annotation || !entry || !editor.state.doc.eq(editor.schema.nodeFromJSON(entry.content))) return;
@@ -256,12 +264,20 @@ export default function App() {
   const registerEditor = useCallback(
     (id: string, editor: Editor | null, token?: MountToken) => {
       if (!claimSlot(paneEditors.current, paneTokens.current, id, editor, token)) return;
-      if (id === focusedEntry.current) editorReady(editor);
+      if (id === focusedEntry.current) editorReady(editor, id);
       if (editor && pendingUndoFocus.current?.id === id) {
         const { pos } = pendingUndoFocus.current;
         pendingUndoFocus.current = null;
+        // SC-10: in the mode the view stays where the writer was (the scroller's anchor); the caret's section
+        // gets focus and its selection back without being scrolled into view.
+        const keepView = sectionScrollRef.current?.state === "on";
         requestAnimationFrame(() => {
-          if (!editor.isDestroyed) editor.commands.focus(Math.min(pos, editor.state.doc.content.size));
+          if (editor.isDestroyed) return;
+          const at = Math.min(pos, editor.state.doc.content.size);
+          // SC-12: in the mode, focus at once; tiptap's focus command focuses again a frame later in WebKit, which
+          // would pull back a caret an arrow has carried into the next section meanwhile.
+          if (keepView && editor.commands.setTextSelection(at)) editor.view.focus();
+          else editor.commands.focus(at, { scrollIntoView: !keepView });
         });
       }
     },
@@ -430,19 +446,30 @@ export default function App() {
             discrete: undo.discrete,
             group: undo.group,
           });
+        // SC-13: a split or merge that changed the caret's section reveals the section it selects (else the view stays).
+        structuralSelect.current = (undo?.label === "Split section" || undo?.label === "Merge sections") &&
+          next.entries.find((e) => e.id === activeRef.current)?.content !== p.entries.find((e) => e.id === activeRef.current)?.content;
         apply(next);
+        if (edit) keptHistory.current?.edited(edit.entryId);
+        else keptHistory.current?.changed(p, next);
         // A change that does not come from an editor but alters (or removes) a section an editor is
         // showing, such as a split or merge, must reload that editor; otherwise it keeps the old text and
         // can write it back. Changes that leave every shown section's text alone (settings, rulers,
         // renames, comments, footnote text) never remount, so focus and the editor's own undo stay.
         if (!edit) {
           const open = splitRef.current;
-          const shown = open ? open.panes.flatMap((pane) => (pane.kind === "entry" ? [pane.id] : [])) : [activeRef.current];
+          const scroll = sectionScrollRef.current;
+          const panes = open ? open.panes.flatMap((pane) => (pane.kind === "entry" ? [pane.id] : [])) : [activeRef.current];
+          const mode = scroll?.state === "on";
+          const shown = mode && scroll ? scroll.liveIds() : panes;
+          // SC-10b: in the mode a removed section's body simply goes (its writes are dropped: no entry, no mount), so
+          // only the caret's or a split pane's removed section reloads, as before SC-10.
           const stale = shown.some((id) => {
             const before = p.entries.find((e) => e.id === id);
             if (!before) return false;
             const after = next.entries.find((e) => e.id === id);
-            return !after || (after.content !== before.content && JSON.stringify(after.content) !== JSON.stringify(before.content));
+            if (!after) return !mode || id === activeRef.current || panes.includes(id);
+            return after.content !== before.content && JSON.stringify(after.content) !== JSON.stringify(before.content);
           });
           if (stale) remountEditors();
         }
@@ -453,18 +480,20 @@ export default function App() {
   const undoProject = () => {
     const p = current.current;
     if (!p) return false;
+    const structuralUndo = sectionScrollRef.current?.undoesRemoval(p) ?? false;
     const undone = undoLast({
       project: p,
       mutate: (change, opts) => mutate(change, undefined, opts),
     } as AppContext);
     // Open editors (both split panes) may hold content the undo just replaced, for example a
     // footnote marker stripped from the page; remount them from the restored project.
-    if (undone) remountEditors();
+    if (undone && !structuralUndo) remountEditors();
     return undone;
   };
   // Any app-level undo (Cmd+Z, toolbar, palette, menu, notice) that changed a section's text reloads
   // both split panes from the restored project, so neither can save its old text over the restore.
   useEffect(() => onUndone(({ contentChanged }) => {
+    sectionScrollRef.current?.afterUndo(current.current);
     // An undo can remove the section that was open (undoing a split): move to one that still exists.
     setActive((a) => current.current?.entries.some((e) => e.id === a) ? a : (current.current?.order[0] ?? ""));
     if (!contentChanged) return;
@@ -560,6 +589,8 @@ export default function App() {
       setProject(p);
       const location = locations.current[p.id];
       const linkedSection = p.entries.find((e) => e.id === sectionId && e.kind === "section");
+      pendingReveal.current = linkedSection ? { projectId: p.id, entryId: linkedSection.id, caret: "keep" } : null;
+      pendingFootnote.current = null;
       const savedSplit = loadSplit(
         p.id,
         p.entries.map((e) => e.id),
@@ -820,6 +851,7 @@ export default function App() {
             : { ...p, entries: [...p.entries, item] },
         );
         openEntry(item.id);
+        if (kind === "section") sectionScrollRef.current?.afterStructure(item.id, "start"); // shown, the caret in it (SC-13)
         setDestination(kind === "fragment" ? "fragment-editor" : "manuscript");
         setMode("write");
       },
@@ -906,14 +938,15 @@ export default function App() {
   // Sidebar navigation: a plain click opens the entry in the focused pane;
   // Cmd/Ctrl+click or the row's open-beside button opens it in the pane last
   // used when a split is open, otherwise in a new right pane.
-  const selectEntry = (id: string, beside?: boolean) => {
+  const selectEntry = (id: string, beside?: boolean, jump = true) => {
     let next = id;
     if (beside) {
       if (refuseThirdPane({ kind: "entry", id })) return;
       const opened = openBeside(split, active, { kind: "entry", id }, splitRatio);
       if (opened !== split) changeSplit(opened);
       next = opened ? activeOf(opened) : active;
-    } else openEntry(id);
+    } else if (jump) visitSection(id, "start");
+    else openEntry(id); // an action's own selection (a split or merge) is no jump: the view stays (SC-16)
     setPreview(null); // choosing a section leaves a version's pages, as Back does
     setDestination(
       current.current?.entries.find((e) => e.id === next)?.kind === "fragment"
@@ -927,7 +960,8 @@ export default function App() {
   const editorFor = (entryId: string): Editor | null => {
     // Same resolution as the render: a split that does not draw all its panes
     // has only the single Writer.
-    const shown = splitOn && split
+    const shown = sectionScrollRef.current?.state === "on" ? sectionScrollRef.current.liveIds().includes(entryId)
+      : splitOn && split
       ? split.panes.some((pane) => pane.kind === "entry" && pane.id === entryId)
       : active === entryId;
     const editor = shown ? paneEditors.current[entryId] : null;
@@ -938,14 +972,10 @@ export default function App() {
   const goToFootnote = (footnoteId: string) => {
     const where = current.current && footnoteLocations(current.current).get(footnoteId);
     if (!where) return;
-    const shown = editorFor(where.entryId);
-    if (shown) {
-      openEntry(where.entryId);
-      selectFootnoteMarker(shown, footnoteId);
-      return;
-    }
-    pendingFootnote.current = footnoteId;
-    openEntry(where.entryId);
+    pendingJump.current = null;
+    pendingFootnote.current = null;
+    if (!visitSection(where.entryId, "keep", (editor) => selectFootnoteMarker(editor, footnoteId)))
+      pendingFootnote.current = { id: footnoteId, entryId: where.entryId };
     setMode("write");
   };
   // The full pre-delete project is retained so one Undo restores both the marker and its record.
@@ -982,19 +1012,33 @@ export default function App() {
     mode !== "read" &&
     destination !== "comments" &&
     destination !== "bibliography";
-  const rename = (e: Entry) =>
+  const rename = (e: Entry) => {
+    const projectId = current.current?.id;
     setNameDialog({
       title: "Rename " + e.kind,
       label: "Title",
       value: e.title,
-      action: (title) =>
+      action: (title) => {
+        // SC-24: the entry may have gone, or another project opened, while the dialog was open: then nothing is renamed.
+        if (current.current?.id !== projectId || !current.current?.entries.some((x) => x.id === e.id)) return;
         mutate((p) => ({
           ...p,
           entries: p.entries.map((x) =>
             x.id === e.id ? { ...x, title, updatedAt: now() } : x,
           ),
-        })),
+        }));
+      },
     });
+  };
+  // A split showing a deleted entry closes; a surviving pane stays. In the scrolling view its writing pane follows the caret.
+  const settleRemoval = (gone: ReadonlySet<string>, plan: RemovalPlan) => {
+    const p = current.current!, open = plan?.nextCaret && splitRef.current ? select(splitRef.current, plan.nextCaret) : splitRef.current;
+    const pruned = prune(open, p.entries.map((x) => x.id), researchPdfHolderIds(p));
+    splitRef.current = pruned;
+    setSplit(pruned);
+    if (!sectionScrollRef.current?.finishRemoval(plan, p) && gone.has(activeRef.current))
+      setActive(survivingEntry(open, pruned, (id) => gone.has(id)) || p.order[0] || p.entries[0]?.id || "");
+  };
   const remove = (e: Entry) => void run(async () => {
     await queue.flush();
     const starting = current.current;
@@ -1002,20 +1046,14 @@ export default function App() {
     await storage.snapshot(starting.id, `Before deleting “${e.title}”`);
     const before = current.current;
     if (!before || before.id !== starting.id || !before.entries.some((x) => x.id === e.id)) return;
+    const plan = sectionScrollRef.current?.planRemoval(new Set([e.id])) ?? null;
     mutate((p) => ({
       ...p,
       entries: p.entries.filter((x) => x.id !== e.id),
       order: p.order.filter((x) => x !== e.id),
     }), undefined, { label: `Delete ${e.kind}: ${e.title}`, undo: true });
-    const p = current.current!;
-    // A split showing the deleted entry closes; the other pane's entry stays open.
-    const open = splitRef.current;
-    const pruned = prune(open, p.entries.map((x) => x.id), researchPdfHolderIds(p));
-    const survivor = survivingEntry(open, pruned, (id) => id === e.id);
-    splitRef.current = pruned;
-    setSplit(pruned);
-    if (active === e.id) setActive(survivor || p.order[0] || p.entries[0]?.id || "");
-      notifyUndo(`Deleted “${e.title}”`);
+    settleRemoval(new Set([e.id]), plan);
+    notifyUndo(`Deleted “${e.title}”`);
   });
   // Delete a selection of sections: one safety snapshot, one mutation, one Undo.
   const removeMany = (entries: Entry[]) => void run(async () => {
@@ -1033,19 +1071,13 @@ export default function App() {
     if (!gone.length) return;
     if (gone.length === 1) { remove(gone[0]); return; }
     const ids = new Set(gone.map((x) => x.id));
+    const plan = sectionScrollRef.current?.planRemoval(ids) ?? null;
     mutate((p) => ({
       ...p,
       entries: p.entries.filter((x) => !ids.has(x.id)),
       order: p.order.filter((x) => !ids.has(x)),
     }), undefined, { label: `Delete ${ids.size} sections`, undo: true });
-    const p = current.current!;
-    // A split showing a deleted entry closes; a surviving pane stays open.
-    const open = splitRef.current;
-    const pruned = prune(open, p.entries.map((x) => x.id), researchPdfHolderIds(p));
-    const survivor = survivingEntry(open, pruned, (id) => ids.has(id));
-    splitRef.current = pruned;
-    setSplit(pruned);
-    if (ids.has(activeRef.current)) setActive(survivor || p.order[0] || p.entries[0]?.id || "");
+    settleRemoval(ids, plan);
     notifyUndo(`Deleted ${ids.size} sections`);
   });
   // One Trash path: save first, snapshot, set aside with its date, and only then tidy up.
@@ -1131,7 +1163,7 @@ export default function App() {
   };
   // HS9: `to` is the index among the entries of the section's own top-level section
   // (the whole manuscript when there are no custom sections).
-  const reorder = (id: string, to: number) => mutate((p) => reorderInGroup(p, id, to));
+  const reorder = (id: string, to: number) => { sectionScrollRef.current?.holdView(); mutate((p) => reorderInGroup(p, id, to)); };
   const addTopSection = () =>
     setNameDialog({
       title: "New header",
@@ -1392,6 +1424,7 @@ export default function App() {
         revision: current.current.revision + 1,
         updatedAt: now(),
       }));
+      keptHistory.current?.restored();
       // Remount now, before the save: an editor still showing the old text must not write over the
       // restore, and a failed save must not leave that editor mounted.
       remountEditors();
@@ -1611,7 +1644,7 @@ export default function App() {
     if (!p || !entry) return;
     pendingJump.current = null;
     setReattachment({ projectId: p.id, annotationId: annotation.id, entryId: entry.id, entryRevision: entry.contentRevision ?? 0, selection: null });
-    openEntry(entry.id);
+    visitSection(entry.id, "start");
     setMode("write");
     setDestination("manuscript");
   };
@@ -1814,7 +1847,7 @@ export default function App() {
   const paneFooter = (entry: Entry, side: PaneName, first: boolean) => (
     <PaneFooter
       side={side}
-      status={project?.pageLayout?.mode === "pages" ? pageStatus[entry.id] ?? ONE_PAGE : undefined}
+      status={project?.pageLayout?.mode === "pages" ? viewing ? sectionScroll.viewPage : pageStatus[entry.id] ?? ONE_PAGE : undefined}
       words={words(entry.text)}
       characters={entry.text.length}
       goals={first && hasGoals ? goalsNode : undefined}
@@ -1853,7 +1886,7 @@ export default function App() {
   focusedEntry.current = focusedEntryId;
   useEffect(() => {
     const editor = paneEditors.current[focusedEntryId] ?? null;
-    if (editorRef.current !== editor) editorReady(editor);
+    if (editorRef.current !== editor) editorReady(editor, focusedEntryId);
   }, [focusedEntryId, editorReady]);
   const { floatFitRaw, floatFit, cardFits, showCard, setCardLow, noticeClear } = useFloatLayout({
     workspaceRef, mode, writing, versions, project, destination, active, focusMode, split, floating, asideWidth, fullResearch,
@@ -1866,11 +1899,21 @@ export default function App() {
   });
   const panelWidth = workspace.panelWidth ?? asideWidth;
   const pointerInput = usePointerInput();
-  const sectionScroll = useSectionScroll({ project, item, writing, preview: !!preview, split, splitOn, editorEpoch, setActive, setPageStatus,
-    bridge: { current, editorEpochRef, pendingContentChange, pointerInput, mutate, notifyUndo }, registerEditor });
+  const sectionScroll = useSectionScroll({ project, item, writing, preview: !!preview, split, splitOn, editorEpoch, setActive: openEntry, setPageStatus,
+    bridge: { current, editorEpochRef, pendingContentChange, pointerInput, mutate, notifyUndo }, registerEditor, editors: paneEditors, kept: keptHistory });
+  sectionScrollRef.current = sectionScroll;
+  const visitSection = useSectionJumps(project, pendingReveal, sectionScroll, openEntry, editorFor);
   const researchAside = useRef<HTMLElement>(null);
   useResearchAsideEntrance(researchAside, destination === "research" && !showCard, () => pointerInput.current);
   useProjectSwapMotion(!!project, () => pointerInput.current);
+  // SC-11: in the scrolling view the viewed section (not the caret's) is the one the top bar, the lit row and the
+  // footer name; beside a PDF its `pdf:` row stays lit too.
+  const viewing = sectionScroll.state === "on";
+  const viewedItem = viewing ? project?.entries.find((e) => e.id === sectionScroll.viewId) ?? item : item;
+  if (viewing && writing) {
+    for (const id of [...openIds]) if (!id.startsWith("pdf:")) openIds.delete(id);
+    openIds.add(sectionScroll.viewId);
+  }
   // RS-10: `from` is the control that opened the card; a click in WebKit does not focus it, so activeElement is not enough.
   const openCard = (footnoteId?: string, from?: Element) => {
     cardReturn.current = from ?? document.activeElement;
@@ -1965,7 +2008,7 @@ export default function App() {
     get writer() { return paneWriters.current[focusedEntry.current] ?? undefined; },
     onProjects: !project,
     mutate: (change, opts) => mutate(change, undefined, opts),
-    select: (entryId) => selectEntry(entryId),
+    select: (entryId) => { selectEntry(entryId, false, false); if (structuralSelect.current) sectionScroll.afterStructure(entryId, "keep"); structuralSelect.current = false; },
     go: goTo,
     canGo: (id) => id !== "bibliography" || (!!project && showBibliography(project)),
     openSettings: (tab) => {
@@ -2102,7 +2145,7 @@ export default function App() {
               activeDestination={destination} cardOpen={showCard}
               openIds={openIds}
               readActiveId={readActiveId}
-              {...makeSidebarHandlers({ project, preview, setPreview, scrollToSection, setSettingsOpen, openCard: () => openCard(undefined, document.querySelector('.group-title[data-row-id="research"]') ?? undefined), setDestination, setFocusSource, setMode, setFullResearch, setResearchTab, setFocusFootnote, setResearchEpoch, addAnnotation, snapshot, mutate })}
+              {...makeSidebarHandlers({ project, preview, setPreview, scrollToSection, selectEntry, revealSection: sectionScroll.state === "on" ? sectionScroll.revealSection : null, setSettingsOpen, openCard: () => openCard(undefined, document.querySelector('.group-title[data-row-id="research"]') ?? undefined), setDestination, setFocusSource, setMode, setFullResearch, setResearchTab, setFocusFootnote, setResearchEpoch, addAnnotation, snapshot, mutate })}
               spyProgress={spyProgress}
               activeResearchId={destination === "research" ? focusSource : undefined}
               groupOrder={project.sidebarOrder}
@@ -2117,7 +2160,7 @@ export default function App() {
                 })
               }
               collectionItems={sidebarCollections(project)}
-              active={active}
+              active={viewing ? sectionScroll.viewId : active}
               mode={mode}
               query={query}
               onQuery={setQuery}
@@ -2129,7 +2172,6 @@ export default function App() {
               onBringBack={workspace.bringBack}
               onDock={setDock}
               onAdd={add}
-              onSelect={selectEntry}
               onOpenBeside={(target) => {
                 if (target.kind === "entry") selectEntry(target.id, true);
                 else openPdfBeside(target.sourceId);
@@ -2158,7 +2200,7 @@ export default function App() {
             <main className="workspace" aria-busy={busy} ref={workspaceRef}>
               <Topbar
                 writing={writing}
-                item={item}
+                item={viewedItem}
                 rename={rename}
                 remove={remove}
                 destination={destination}
@@ -2221,8 +2263,10 @@ export default function App() {
                 splitSources={splitSources}
                 add={add}
                 onCommentJump={(annotation) => {
-                    pendingJump.current = annotation.id;
-                    openEntry(annotation.entryId);
+                    const jump = { id: annotation.id, entryId: annotation.entryId };
+                    pendingFootnote.current = pendingJump.current = null;
+                    if (!visitSection(jump.entryId, "keep", (editor) => { pendingJump.current = jump; editorReady(editor, jump.entryId); }))
+                      pendingJump.current = jump;
                     setMode("write");
                     setDestination("manuscript");
                     setNotice(annotation.quote ? "Opened commented passage." : "Opened section.");
@@ -2232,11 +2276,11 @@ export default function App() {
               {!(splitOn && item && mode !== "read") && (
                 <PaneFooter
                   side="single"
-                  status={writing && project.pageLayout?.mode === "pages" ? (item && pageStatus[item.id]) || ONE_PAGE : undefined}
+                  status={writing && project.pageLayout?.mode === "pages" ? viewing ? sectionScroll.viewPage : (item && pageStatus[item.id]) || ONE_PAGE : undefined}
                   words={(writing && !preview) || mode === "read"
-                    ? mode === "read" ? sections.reduce((n, e) => n + words(e.text), 0) : words(item?.text ?? "")
+                    ? mode === "read" ? sections.reduce((n, e) => n + words(e.text), 0) : words(viewedItem?.text ?? "")
                     : undefined}
-                  characters={(writing && !preview) || mode === "read" ? item?.text.length ?? 0 : undefined}
+                  characters={(writing && !preview) || mode === "read" ? viewedItem?.text.length ?? 0 : undefined}
                   goals={hasGoals ? goalsNode : undefined}
                   items={footerChoice}
                   sessionWords={sessionWordsOf(project)}

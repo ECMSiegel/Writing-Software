@@ -31,6 +31,9 @@ async function openPalette(page: Page) {
 
 const norm = (list: string[]) => list.map((t) => t.replace(/\s+/g, " ").trim());
 
+// SC-18: a build with VITE_SC_DISABLED=1 never registers the action, so its palette has no such row.
+const expected = (list: string[]) => (process.env.VITE_SC_DISABLED === "1" ? list.filter((t) => t !== "Scroll through sections") : list);
+
 const EXPECTED_FRESH: string[] = [
   "Save⌘S",
   "Take snapshot⌥⌘S",
@@ -45,6 +48,7 @@ const EXPECTED_FRESH: string[] = [
   "Focus mode⇧⌘F",
   "Go to formatting bar⌥⌘T",
   "Page view",
+  "Scroll through sections", // SC-18 (absent from a build with VITE_SC_DISABLED=1)
   "Toggle sidebar⌘\\",
   "Switch light or dark⇧⌘L",
   "Zoom in⌘=",
@@ -117,6 +121,7 @@ const EXPECTED_AFTER_RUN: string[] = [
   "Focus mode⇧⌘F",
   "Go to formatting bar⌥⌘T",
   "Page view",
+  "Scroll through sections", // SC-18 (absent from a build with VITE_SC_DISABLED=1)
   "Toggle sidebar⌘\\",
   "Switch light or dark⇧⌘L",
   "Zoom in⌘=",
@@ -175,7 +180,7 @@ async function build(page: Page) {
 test("the palette lists the same commands in the same order", async ({ page }) => {
   await build(page);
   await openPalette(page);
-  expect(norm(await options(page).allTextContents())).toEqual(EXPECTED_FRESH);
+  expect(norm(await options(page).allTextContents())).toEqual(expected(EXPECTED_FRESH));
 });
 
 test("an action run from the palette moves to the top next time", async ({ page }) => {
@@ -186,7 +191,7 @@ test("an action run from the palette moves to the top next time", async ({ page 
   await expect(palette(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Manuscript", exact: true }).first().click();
   await openPalette(page);
-  expect(norm(await options(page).allTextContents())).toEqual(EXPECTED_AFTER_RUN);
+  expect(norm(await options(page).allTextContents())).toEqual(expected(EXPECTED_AFTER_RUN));
 });
 
 test("MN-11 reach: the palette row \"Insert table\" puts a 3 by 3 table at the caret", async ({ page }) => {

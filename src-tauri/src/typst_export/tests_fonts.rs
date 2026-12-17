@@ -128,7 +128,7 @@ fn arabic_and_hebrew_compile_with_the_fixed_fonts() {
     // faces are asked for by name, and both must be embedded in the file.
     let path = std::env::temp_dir().join(format!("ty4-arabic-hebrew-{}.pdf", std::process::id()));
     std::fs::write(&path, &pdf).expect("write the PDF to the temp folder");
-    let listing = std::process::Command::new("/usr/local/bin/pdffonts")
+    let listing = std::process::Command::new(super::tests_support::find_tool("pdffonts"))
         .arg(&path)
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).to_string())

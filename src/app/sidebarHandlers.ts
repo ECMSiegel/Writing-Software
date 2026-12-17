@@ -2,12 +2,17 @@ import type { ComponentProps, Dispatch, SetStateAction } from "react";
 import type { Transaction } from "@tiptap/pm/state";
 import type { Project } from "../model";
 import type { ProjectSidebar } from "../components/ProjectSidebar";
+import { scrollSections } from "./sectionScroll";
 
 export type SidebarHandlersInput = {
   project: Project;
   preview: Project | null;
   setPreview: Dispatch<SetStateAction<Project | null>>;
   scrollToSection: (id: string, viaKeyboard: boolean) => void;
+  /** A row's plain click opens its entry in the focused pane; with `beside`, in the pane beside. */
+  selectEntry: (id: string, beside?: boolean) => void;
+  /** SC-23: set only while "Scroll through sections" is on; a manuscript section's row brings it into view instead. */
+  revealSection: ((id: string, caret: "start") => void) | null;
   setSettingsOpen: Dispatch<SetStateAction<boolean>>;
   openCard: (footnoteId?: string) => void;
   setDestination: Dispatch<SetStateAction<string>>;
@@ -31,6 +36,8 @@ export function makeSidebarHandlers({
   preview,
   setPreview,
   scrollToSection,
+  selectEntry,
+  revealSection,
   setSettingsOpen,
   openCard,
   setDestination,
@@ -45,9 +52,17 @@ export function makeSidebarHandlers({
   mutate,
 }: SidebarHandlersInput): Pick<
   ComponentProps<typeof ProjectSidebar>,
-  "onScrollToSection" | "onDestination" | "onCollectionSelect" | "onCollectionAdd"
+  "onSelect" | "onScrollToSection" | "onDestination" | "onCollectionSelect" | "onCollectionAdd"
 > {
   return {
+    onSelect: (id, beside) => {
+      if (!revealSection || beside || !scrollSections(project).some((e) => e.id === id)) return selectEntry(id, beside);
+      // As selectEntry, with the reveal in place of switching the pane (SD7).
+      revealSection(id, "start");
+      setPreview(null);
+      setDestination("manuscript");
+      setMode("write");
+    },
     onScrollToSection: (id, viaKeyboard) => {
       if (!preview) return scrollToSection(id, viaKeyboard);
       setPreview(null); // leave the version first; Read is drawn again by the next frame

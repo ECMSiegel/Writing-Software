@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { seedSections } from "./helpers/sectionScroll";
 import { setPageView } from "./pages-helpers";
 
 // MY59: a third pane. Two panes still work as before (tests/split-view.spec.ts); a third opens beside
@@ -496,3 +497,16 @@ for (const scheme of ["light", "dark"] as const)
       await page.keyboard.type("The middle pane has its own.");
       await page.screenshot({ path: `${SHOTS}/three-panes-${width}-${scheme}.png` });
     });
+
+test("three panes with Scroll through sections on pauses the mode and renders ordinary panes", async ({ page }) => {
+  await seedSections(page, { count: 4, scroll: true });
+  await expect(page.locator(".section-scroll")).toHaveCount(1);
+  await beside(page, "Section 2");
+  await expect(page.locator(".split-pane")).toHaveCount(2);
+  await expect(page.locator(".section-scroll")).toHaveCount(0);
+  await beside(page, "Section 3");
+  await expect(page.locator(".split-pane")).toHaveCount(3);
+  await expect(page.locator(".split-pane-title")).toHaveText(["Section 1", "Section 2", "Section 3"]);
+  await expect(editor(page, "middle")).toContainText("Section 2 body text.");
+  await expect(editor(page, "right")).toContainText("Section 3 body text.");
+});

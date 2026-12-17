@@ -437,7 +437,9 @@ export function ProjectSidebar(props: Props) {
       selectionAnchor.current ??= id;
       return;
     }
-    const from = selectionAnchor.current ?? active;
+    // SC-11 step 4: with nothing picked yet a range starts from the lit row (`active`: in the scrolling view the viewed
+    // section, which a scroll moves without a click); once picking has started it keeps its anchor.
+    const from = (selectedIds.length ? selectionAnchor.current : null) ?? active;
     setSelectedIds((current) => selectionRange(current, groupIds, from, id));
     selectionAnchor.current = groupIds.includes(from) ? from : id;
   };

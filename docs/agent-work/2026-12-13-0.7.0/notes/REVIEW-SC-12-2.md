@@ -1,0 +1,36 @@
+# Second review of SC-12 (T1060), repaired and merged in copies/SC-12M -- w2c-rev-h (Opus), 2026-12-17
+
+Verdict: **rejected**, one item. Everything else the first rejection and the coordinator's rulings asked for is closed. Results are CLAIMED: Chromium and WebKit test browsers only, nothing ran in the Mac app.
+
+## What I read
+- The first rejection (`notes/REVIEW-SC-12.md`), the repair notes (`notes/SC-12.md`: "Repair", "For the merge", "Coordinator's addition at the merge").
+- `git diff` in `copies/SC-12M` (the patch `notes/patches/SC-12.patch` is byte-identical to it, checked with `cmp` after the coordinator's addition): `useSectionScroll.ts`, `SectionSlots.tsx`, `WriterShell.tsx`, `useSectionEditor.ts`, `useSectionWindow.ts`, new `sectionCrossing.ts`, `tests/sc-arrows.spec.ts`.
+- The worker's logs in `v7/SC-12M-logs/`: every final log (06:09 to 06:23) is newer than the last product edit before the coordinator's (06:08). The fail-first logs say what the notes quote: `failfirst-backspace4.log` (list, quote and heading unchanged in the mode), `failfirst-final-old2.log` (9 failed, 9 passed; 1020, 242, 1149, 1245, 574, 1178, -7574 px and "Section 2").
+- The coordinator's merged run `v7/MERGE-logs/SC-12-e2e.log` (119 passed, 1 failed: sc-targets:191, the fault the coordinator then fixed with `caretNotReadYet`).
+
+## The first rejection and the rulings
+1. **Backspace and Delete (item 1, ruling 1): closed.** The guard and its Delete twin are gone; the keydown handler now acts only on the four plain arrows and returns false for every other key. `onEdge` is the only way out of a section's editor, and each section is its own document, so Backspace and Delete cannot reach a neighbour (`pageKeys.ts`' page-break handler acts on its own document only). Probes R5 and U2 (both browsers): Backspace at every section start and Delete at every end, with plain paragraphs and with sections ending in a list or a heading, leave the neighbours byte-identical, also after a reload; a list at a section's start lifts as off the mode.
+2. **Evidence (item 2): closed** (above).
+3. **No move when the landing line is on screen; otherwise only as far as the caret needs:** `crossInto` computes ProseMirror's own delta with the editor's margin and threshold and scrolls by the window's `scrollBy`. Probe R3, Page view at 150% and 50% in a 1240 x 840 window, both browsers: the caret's line lands 4 to 5.5 px above the view's bottom (the 5 px margin) and is in view after ArrowUp.
+4. **A crossing sets no pin:** the direct path never calls `scrollToTop`; the reveal path passes `pin = false`. The worker's "far crossing" case shows the title following the top third.
+5. **`scrollBy` beside SC-23b's hold and anchor:** it marks the scroll as the window's own and picks the anchor where the view lands, so neither the correction nor a hold undoes it; a key releases any hold first (the window's capture keydown). R1 (a sidebar jump during momentum, then ArrowUp at once): two frames after the press the caret is 20 px (Chromium) / 39 px (WebKit) above the view's top and the momentum then carries the view on (the key ended the hold, and a direct crossing arms none, as the notes say). The near path does not hold the caret against momentum while the far path does: a visible choice for the coordinator, not a fault here.
+6. **The coordinator's `caretNotReadYet`:** probed at true edges where the page's caret might never equal the editor's (an empty last or first paragraph, a trailing or leading hard break, right-to-left text, a picture last, a long paragraph over a page end), in Page and continuous view, both browsers, with the caret put there by the editor and by a click then End or Home. Every arrow crossed, and at rest the page's caret mapped to the editor's head every time; no page error. The two "stayed" results were right-to-left lines where End and Home do not reach the logical end in a left-to-right paragraph: not an edge. A section opening with a picture: ArrowDown selects it whole and the picture lands fully in view (R4).
+
+## The rejection
+1. **Words in the wrong section: a letter typed straight after an arrow that crosses into a section that is not live goes into the section being left.**
+   - Where: `src/app/useSectionScroll.ts`, `onEdge`'s reveal branch (`revealSection(target.id, caret, false)`). Until the reveal has mounted the neighbour and placed the caret, the old section's editor keeps the focus, so keys typed meanwhile land at the old caret, usually off screen.
+   - Seen: caret at the end of Section 1, 3 or 5, the view scrolled to the bottom of 40 sections (the neighbour a place-holder), ArrowDown, then "K" with no wait. Chromium: "Section 1 body text.K" with the caret in Section 2 (U1), and once more in 24 tries (U1b, continuous, 3->4). WebKit: not seen in 27 tries. With 30, 40, 80 or 150 ms between the keys, never, also with 60-paragraph neighbours (U1c). The window is how long the mount takes: on a busy Mac it is longer than here (inferred, not measured).
+   - Not part of the item (corrected after the verdict was posted): twelve ArrowDowns 5 ms apart moved 8 sections in Chromium and 10 in WebKit (R2), but 33 ms apart, about key-repeat speed, all twelve counted in both browsers (R2b, `probe6-*.log`). The rejection note's "every press counts" is withdrawn.
+   - Done looks like: a letter typed straight after an arrow crossing always lands at the neighbour's caret. For example, the caret section's neighbours are kept live like the caret's own section, so the crossing is always synchronous; or input to the section being left is held while the crossing's reveal is pending and then given to the neighbour. Plus a test, failing first, that presses ArrowDown and types a letter with no wait from an off-screen caret into a neighbour that is not live, repeated enough times to fail reliably on the current code, in Page and continuous view, Chromium and WebKit. Rerun sc-arrows (both browsers), sc-follow, sc-reveal and sc-steady.
+
+## Not checked, for the merge
+- An arrow crossing in the frame where SC-10's restore puts the anchor back after a remount (the notes infer it would be undone): nobody has run it.
+- Undo across a crossing, input-method composition, real right-to-left paragraphs (FX-16 is not wired here). The Mac app.
+
+## What I ran (Node 22; logs in `node_modules/.cache/personal-word-beta/v7/review2-SC-12-logs/`)
+My copy `copies/review2-SC-12` (SC-12M with the coordinator's two files copied in and checked identical). Probe specs `tests/zz-rev2-sc12*.spec.ts` there.
+- `probe-chromium.log`, `probe-webkit.log`: R1 to R5 (5 passed, R4 failed on my own premise: the picture's alt text is in `textContent`).
+- `probe2-*.log`: sc-arrows on the final code in Chromium (passed; part of the 37), R1 sharpened, U1, U2, and a first edge set whose click landed off screen (my premise; redone in probe3).
+- `probe3-*.log`: the edge set by command and by click + End/Home (all crossed except the two right-to-left lines above), U1 (Chromium: K in Section 1), U2 passed.
+- `probe4-*.log`: U1b, gaps 0/30/80/150 ms (Chromium 1 of 24 wrong at 0 ms; WebKit 0 of 24).
+- `probe5-*.log`: U1c, long neighbours, 40 and 80 ms: all right in both browsers.
