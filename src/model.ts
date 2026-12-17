@@ -453,11 +453,14 @@ function sanitiseTextFormats(node: JSONContent): void {
   for (const child of node.content ?? []) sanitiseTextFormats(child);
 }
 
+/** OW-2: the one refusal opening may repair (a table whose cells, spans or widths do not fit); message unchanged. */
+export class TableShapeError extends RangeError {}
+
 /** The Rust rules the editor schema does not state: table geometry (tableIsValid) and image text attributes. */
 function checkRustRules(node: ReturnType<typeof documentSchema.nodeFromJSON>): void {
   node.descendants((n) => {
     if (n.type.name === "table") {
-      if (!tableIsValid(n)) throw new RangeError("Table is not valid: spans, widths or rows are out of range.");
+      if (!tableIsValid(n)) throw new TableShapeError("Table is not valid: spans, widths or rows are out of range.");
       return true;
     }
     if (n.type.name === "image")

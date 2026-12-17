@@ -1,5 +1,5 @@
 import { ColourInput } from "./controls/ColourField";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useNewFragmentRow } from "../research/snipMotion";
 import {
   Book,
@@ -37,9 +37,11 @@ import { useDragReorder } from "./useDragReorder";
 import { bottomRows, groupOf, groupTitle, isManuscriptGroup, manuscriptGroupOrder, topGroupOrder } from "../organization/groups";
 import { prune as pruneSelection, range as selectionRange, reorderSelection, toggle as toggleSelection } from "../organization/selection";
 import { useSpyDock } from "./scrollspy";
+import { useRovingLists } from "./rovingList";
 import { SpyRail, type RailItem } from "./SpyRail";
 import { scrollFadeRef, watchScrollFade } from "./scrollFade";
 import { focusByKey } from "./focusByKey";
+import { OverflowTip } from "./OverflowTip";
 import "./drag-reorder.css";
 import "./scrollspy.css";
 import "./floating.css";
@@ -694,6 +696,22 @@ export function ProjectSidebar(props: Props) {
   // Line rail (wave 6 T7b): one SpyRail per list group, a button per item (named by its title);
   // the row buttons stay as they are. useSpyDock magnifies the lines by pointer proximity.
   useSpyDock(groupsContainer);
+  // Each section (its heading and rows) is one Tab stop; the open row is the way in, else the heading.
+  // Not while the sidebar is hidden: measuring a hidden sidebar would drop keyboard focus out of it (a tuck
+  // that keeps the focused control shown has to reveal it first).
+  const shownRef = useRef(true);
+  const rovingRoot = useMemo(() => ({ get current() { return shownRef.current ? groupsContainer.current : null; } }), []);
+  const bottomRovingRoot = useMemo(() => ({ get current() { return shownRef.current ? bottomGroupsContainer.current : null; } }), []);
+  const sectionKeys = useRovingLists(rovingRoot, {
+    lists: ".sidebar-group",
+    rows: ".group-heading, .entry-row",
+    preferred: (list) => list.querySelector<HTMLElement>(".entry-row[data-open] .entry-main"),
+  });
+  // The bottom rows (Read, Comments, History, Settings): one Tab stop, Up and Down between them.
+  const bottomKeys = useRovingLists(bottomRovingRoot, {
+    lists: ".sidebar-bottom-groups",
+    rows: ".group-heading",
+  });
   const openCollectionItem = (group: string, item: CollectionRow) => {
     if (item.beside) {
       props.onOpenBeside?.(item.beside);
@@ -777,7 +795,7 @@ export function ProjectSidebar(props: Props) {
         onClick={open}
       >
         <CollectionRowIcon group={group} item={item} />
-        <span>{item.title}</span>
+        <OverflowTip label={item.title} rowFocus><span>{item.title}</span></OverflowTip>
       </button>
       {item.beside && props.onOpenBeside && (
         <div className="entry-trail row-trail cluster gap-0 flush-end">
@@ -796,6 +814,7 @@ export function ProjectSidebar(props: Props) {
     );
   };
   const expanded = docked || revealed;
+  shownRef.current = expanded;
   // Floating (wave 5, C3): only when the setting is on and the left margin has
   // room; otherwise the normal pinned panel or overlay below.
   const isFloating = !!(props.floating && props.floatFit?.fits);
@@ -1019,7 +1038,7 @@ export function ProjectSidebar(props: Props) {
                   )}
                 >
                   <FileText size={16} />
-                  <span>{e.title}</span>
+                  <OverflowTip label={e.title} rowFocus><span>{e.title}</span></OverflowTip>
                 </button>
                 {/* The row buttons' own wrapper (kept as .reorder: its hover reveal and specs
                     predate the arrows' removal). HS9: "More" opens the row menu (Rename etc.); it is drawn
@@ -1505,6 +1524,7 @@ export function ProjectSidebar(props: Props) {
         <div
           className="sidebar-groups"
           ref={groupsContainer}
+          {...sectionKeys}
           onContextMenu={(e) => {
             // Empty space below and between the sections (HS9): Add header.
             if (!props.onAddGroup || (e.target instanceof Element && e.target.closest(".sidebar-group, button")))
@@ -1534,6 +1554,7 @@ export function ProjectSidebar(props: Props) {
         <nav
           className="sidebar-bottom-groups"
           ref={bottomGroupsContainer}
+          {...bottomKeys}
           aria-label="Project features"
         >
           {bottomOrder.map((id, index) => group(id, index))}

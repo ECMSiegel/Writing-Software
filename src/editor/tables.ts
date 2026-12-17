@@ -456,7 +456,7 @@ function repairFragment(fragment: Fragment, inCell = false): Fragment {
 }
 
 /** A transaction replacing every table in the document the native save would refuse, or null. */
-function repairTables(state: EditorState): Transaction | null {
+export function repairTables(state: EditorState): Transaction | null {
   const bad: { pos: number; node: PMNode; fixed: PMNode }[] = [];
   state.doc.descendants((node, pos) => {
     if (node.type.name === "table") {

@@ -479,14 +479,14 @@ test("open beside: the row button shows on hover and keyboard focus and opens th
   await expect(page.locator('.split-pane[data-side="right"]')).toHaveAttribute("data-focused", "");
   await expect(page.getByRole("button", { name: "Rename section" })).toHaveText("Two");
 
-  // Keyboard: Tab from the fragment row reaches its open-beside button, which is
-  // then shown; Enter opens the fragment beside the section on the left.
+  // Keyboard: Right, Right from the fragment row reaches its open-beside button (KB-17: a section is one
+  // Tab stop), which is then shown; Enter opens the fragment beside the section on the left.
   await page.mouse.move(900, 450);
   await expect(actions(page, "Beside fragment")).toHaveCSS("opacity", "0");
   await row(page, "Beside fragment").focus();
   // HS9: the row's More button comes first (drawn left of the split icon), then open-beside.
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
   const fragmentButton = page.getByRole("button", { name: "Open Beside fragment beside" });
   await expect(fragmentButton).toBeFocused();
   await expect(actions(page, "Beside fragment")).toHaveCSS("opacity", "1");

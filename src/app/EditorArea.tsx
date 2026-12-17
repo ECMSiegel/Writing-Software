@@ -9,6 +9,7 @@ import { formatDate } from "../dates";
 import { canClose, focusPane, shares, type PaneContent, type Split } from "../split";
 import { paneNames, type PaneName } from "./panes";
 import { paneTitleParts } from "./paneTitle";
+import type { ScrollProps } from "../editor/WriterShell";
 
 export function EditorArea({
   changeSplit,
@@ -21,6 +22,7 @@ export function EditorArea({
   project,
   reattachment,
   renderWriter,
+  scroll,
   resizePanes,
   setDestination,
   setReattachment,
@@ -38,7 +40,9 @@ export function EditorArea({
   paneFooter: (entry: Entry, side: PaneName, first: boolean) => ReactNode;
   project: Project;
   reattachment: { projectId: string; entryId: string; selection: { from: number; to: number } | null } | null;
-  renderWriter: (entry: Entry, pane?: { index: number; count: number }) => ReactNode;
+  renderWriter: (entry: Entry, pane?: { index: number; count: number }, scroll?: ScrollProps) => ReactNode;
+  /** SC-7: set only while the mode is "on"; the one entry pane then shows every section. */
+  scroll?: ScrollProps;
   resizePanes: (index: number, position: number) => void;
   setDestination: (destination: string) => void;
   setReattachment: (value: null) => void;
@@ -99,7 +103,7 @@ export function EditorArea({
           const focusThis = splitOn && split ? () => changeSplit(focusPane(split, index)) : undefined;
           return (
             <section
-              key={content.kind === "entry" ? "e:" + content.id : "p:" + content.sourceId}
+              key={content.kind === "entry" ? (scroll ? "s:" + project.id : "e:" + content.id) : "p:" + content.sourceId}
               className="split-pane"
               data-side={names[index]}
               data-focused={splitOn && split && index === split.focused ? "" : undefined}
@@ -124,7 +128,7 @@ export function EditorArea({
                         <span className="split-pane-title">{content.kind === "entry" ? entry?.title : pdfSource?.pdf?.name ?? "PDF"}</span>
                       );
                     })()}
-                    {entry?.origin && (
+                    {!scroll && entry?.origin && (
                       <span className="split-pane-origin">
                         Kept from “{entry.origin.sectionTitle}” --{" "}
                         {formatDate(new Date(entry.origin.removedAt))}
@@ -147,7 +151,7 @@ export function EditorArea({
               {content.kind === "entry"
                   ? entry && (
                       <>
-                        {renderWriter(entry, splitOn ? { index, count: panes.length } : undefined)}
+                        {scroll ? renderWriter(entry, undefined, scroll) : renderWriter(entry, splitOn ? { index, count: panes.length } : undefined)}
                         {splitOn && paneFooter(entry, names[index], index === 0)}
                       </>
                     )

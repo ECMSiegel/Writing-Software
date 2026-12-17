@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rovingMove } from "./rovingList";
+import { lineMove, rovingMove } from "./rovingList";
 
 describe("rovingMove", () => {
   const stops = [3, 2, 1];
@@ -33,5 +33,38 @@ describe("rovingMove", () => {
     expect(rovingMove("ArrowRight", { row: 2, stop: 0 }, stops)).toBeNull();
     expect(rovingMove("ArrowDown", { row: 0, stop: 0 }, [2])).toBeNull();
     expect(rovingMove("Escape", { row: 0, stop: 0 }, stops)).toBeNull();
+  });
+});
+
+describe("lineMove", () => {
+  it("ArrowRight and ArrowLeft move one stop along the line", () => {
+    expect(lineMove("ArrowRight", 0, 4)).toBe(1);
+    expect(lineMove("ArrowRight", 2, 4)).toBe(3);
+    expect(lineMove("ArrowLeft", 3, 4)).toBe(2);
+    expect(lineMove("ArrowLeft", 1, 4)).toBe(0);
+  });
+
+  it("stops at both ends: no wrap", () => {
+    expect(lineMove("ArrowRight", 3, 4)).toBeNull();
+    expect(lineMove("ArrowLeft", 0, 4)).toBeNull();
+  });
+
+  it("Home and End go to the first and last stop", () => {
+    expect(lineMove("Home", 3, 4)).toBe(0);
+    expect(lineMove("End", 0, 4)).toBe(3);
+  });
+
+  it("a line of one: the arrows do nothing, Home and End stay on it", () => {
+    expect(lineMove("ArrowRight", 0, 1)).toBeNull();
+    expect(lineMove("ArrowLeft", 0, 1)).toBeNull();
+    expect(lineMove("Home", 0, 1)).toBe(0);
+    expect(lineMove("End", 0, 1)).toBe(0);
+  });
+
+  it("Up, Down and any other key are not the line's", () => {
+    expect(lineMove("ArrowDown", 1, 4)).toBeNull();
+    expect(lineMove("ArrowUp", 1, 4)).toBeNull();
+    expect(lineMove("Enter", 1, 4)).toBeNull();
+    expect(lineMove("Tab", 1, 4)).toBeNull();
   });
 });

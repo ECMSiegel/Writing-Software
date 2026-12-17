@@ -6,9 +6,10 @@ test.use({ viewport: { width: 2560, height: 1415 } });
 async function tabFromEditor(page: Page, box: Locator) {
   await page.keyboard.press("Meta+Alt+t");
   await expect(page.locator(".format-bar")).toContainText("Normal text");
+  // KB-21: the bar is one Tab stop; the arrow keys move along it.
   for (let step = 0; step < 12; step++) {
     if (await box.evaluate(el => document.activeElement === el)) break;
-    await page.keyboard.press("Tab");
+    await page.keyboard.press("ArrowRight");
   }
   await expect(box).toBeFocused();
 }

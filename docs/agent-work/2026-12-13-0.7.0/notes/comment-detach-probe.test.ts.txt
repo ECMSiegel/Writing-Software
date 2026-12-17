@@ -1,0 +1,67 @@
+// Reviewer probe (w2-rev-d, SC-7 point c): with the mode OFF (no held repair), does the first edit in a section whose
+// last block is not a paragraph detach a comment? Uses the app's own createSectionEditor and withCommentRevisions.
+import { afterEach, expect, it } from "vitest";
+import type { Editor, JSONContent } from "@tiptap/core";
+import { TextSelection, type Transaction } from "@tiptap/pm/state";
+import type { Node as PMNode } from "@tiptap/pm/model";
+import { createSectionEditor, type SectionPorts } from "/Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/editor/useSectionEditor";
+import { createCommentAnchor, withCommentRevisions } from "/Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/editor/commentAnchors";
+import type { Annotation, Project } from "/Users/ethansiegel/Local Projects/VC Projects/Project 13 - Word Processor/src/model";
+
+const p = (text?: string): JSONContent => (text ? { type: "paragraph", content: [{ type: "text", text }] } : { type: "paragraph" });
+const cell = (t: string): JSONContent => ({ type: "tableCell", content: [p(t)] });
+const row = (...c: JSONContent[]): JSONContent => ({ type: "tableRow", content: c });
+const table: JSONContent = { type: "table", content: [row(cell("a"), cell("b")), row(cell("c"), cell("d"))] };
+const doc = (...b: JSONContent[]): JSONContent => ({ type: "doc", content: b });
+const entryId = "e1";
+const stamp = "2026-12-16T12:00:00.000Z";
+const editors: Editor[] = [];
+afterEach(() => { for (const e of editors.splice(0)) e.destroy(); });
+
+function posOf(d: PMNode, text: string) {
+  let at = -1;
+  d.descendants((n, pos) => { if (at < 0 && n.isText && n.text!.includes(text)) at = pos + n.text!.indexOf(text); });
+  return at;
+}
+function run(content: JSONContent, clickFirst: boolean) {
+  const edits: { content: JSONContent; transaction: Transaction }[] = [];
+  const noop = () => {};
+  const ports = {
+    onEdit: (c: JSONContent, _t: string, transaction: Transaction) => edits.push({ content: c, transaction }),
+    focusModeRef: { current: false }, proseCheckRef: { current: false },
+    itemRef: { current: { id: entryId, kind: "section", title: "One", content, text: "", updatedAt: stamp, origin: null } },
+    analysisRevisionRef: { current: { entryId, revision: 0 } }, dismissedIssuesRef: { current: new Set<string>() },
+    settingsRef: { current: undefined }, shortcutsRef: { current: {} }, actionCtxRef: { current: {} }, writerRootRef: { current: null },
+    setTableMenuAt: noop, setProseIssues: noop, setProsePage: noop, setProsePending: noop, setProseUnavailable: noop, setTick: noop,
+  } as unknown as SectionPorts;
+  const editor = createSectionEditor(content, "Writing editor, One", () => ports);
+  editors.push(editor);
+  editor.view.updateState(editor.state.reconfigure({ plugins: editor.extensionManager.plugins }));
+  const loaded = editor.schema.nodeFromJSON(content);
+  const from = posOf(loaded, "Noted");
+  const anchor = createCommentAnchor(loaded, from, from + 5, 4)!;
+  const ann: Annotation = { id: "c1", entryId, quote: "Noted", text: "Check", resolved: false, createdAt: stamp, kind: "comment", anchor };
+  const previous: Project = {
+    id: "p1", title: "probe", createdAt: stamp, updatedAt: stamp, revision: 1, order: [entryId],
+    entries: [{ id: entryId, kind: "section", title: "One", content, contentRevision: 4, text: "", updatedAt: stamp, origin: null }],
+    annotations: [ann],
+  } as Project;
+  if (clickFirst) editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 1)));
+  editor.view.dispatch(editor.state.tr.insertText("Z", 1));
+  expect(edits.length).toBe(1);
+  const next = { ...previous, entries: [{ ...previous.entries[0], content: edits[0].content }] };
+  return withCommentRevisions(previous, next, { entryId, transaction: edits[0].transaction }).annotations![0].anchor!.status;
+}
+
+const cases: Record<string, JSONContent> = {
+  "ends in a paragraph (control)": doc(p("Intro"), p("Noted words here"), p("end")),
+  "ends in a rule": doc(p("Intro"), p("Noted words here"), { type: "horizontalRule" }),
+  "ends in a table": doc(p("Noted words here"), table),
+  "ends in a bullet list": doc(p("Noted words here"), { type: "bulletList", content: [{ type: "listItem", content: [p("one")] }] }),
+  "ends in a heading": doc(p("Noted words here"), { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "H" }] }),
+};
+for (const [name, content] of Object.entries(cases))
+  for (const click of [true, false])
+    it(`${name}, ${click ? "click then type" : "type at once"}`, () => {
+      console.log(`RESULT ${name} | ${click ? "click" : "type"} -> ${run(content, click)}`);
+    });

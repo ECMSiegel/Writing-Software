@@ -1,7 +1,8 @@
 // The sidebar line rail (UI wave 6, T7b; owner chose Variant B): one short line per item of a
 // group, stacked evenly in the sidebar's right gutter. The open item's line is longer and accent;
 // a click, Enter or Space jumps to the item.
-import type { CSSProperties, MouseEvent } from "react";
+import { useRef, type CSSProperties, type MouseEvent } from "react";
+import { useRovingLists } from "./rovingList";
 
 export type RailItem = {
   id: string;
@@ -13,8 +14,17 @@ export type RailItem = {
 };
 
 export function SpyRail({ items, label }: { items: RailItem[]; label: string }) {
+  const railRef = useRef<HTMLDivElement>(null);
+  // One Tab stop per rail: Up, Down, Home and End move between the lines; the active line is the way in.
+  const roving = useRovingLists(railRef, {
+    lists: ".spy-rail",
+    rows: ".spy-line",
+    preferred: (list) => list.querySelector<HTMLElement>('.spy-line[data-state="active"]'),
+  });
   return (
     <div
+      ref={railRef}
+      {...roving}
       className="spy-rail"
       role="group"
       aria-label={label + " lines"}

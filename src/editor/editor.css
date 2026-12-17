@@ -710,6 +710,11 @@
   padding: 0;
   overflow: visible;
 }
+/* SC-8b (owner, 2026-12-16): in "Scroll through sections" a short section is followed by the ordinary gap, not by
+   the single editor's 43vh of paper (styles.css). Page view gives each section its own sheet as before. */
+.section-scroll .writing-surface {
+  min-height: 0;
+}
 .is-paged .page-spacer {
   display: block;
   margin: 0;

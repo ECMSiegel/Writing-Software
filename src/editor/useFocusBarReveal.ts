@@ -89,7 +89,9 @@ export function useFocusBarReveal({
   }, [hidesBar, reveal, scheduleHide, hideNow]);
   const focusToolbarNow = () => {
     reveal(true);
-    focusByKey(barRef.current?.querySelector<HTMLElement>("button:not(:disabled)"));
+    // KB-21: the bar's one Tab stop (the control last focused in it, else its first).
+    const bar = barRef.current;
+    focusByKey(bar?.querySelector<HTMLElement>('[tabindex="0"]:not(.popover *)') ?? bar?.querySelector<HTMLElement>("button:not(:disabled)"));
   };
   const focusToolbarRef = useRef(focusToolbarNow);
   focusToolbarRef.current = focusToolbarNow;

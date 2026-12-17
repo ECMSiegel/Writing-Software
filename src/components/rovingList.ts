@@ -22,12 +22,32 @@ export function rovingMove(key: string, at: RovingPlace, stopsPerRow: readonly n
   }
 }
 
+/** KB-21: one line of stops (the formatting bar). Right and Left move one stop, Home and End go to the ends; no wrap. */
+export function lineMove(key: string, at: number, count: number): number | null {
+  switch (key) {
+    case "ArrowRight":
+      return at < count - 1 ? at + 1 : null;
+    case "ArrowLeft":
+      return at > 0 ? at - 1 : null;
+    case "Home":
+      return count ? 0 : null;
+    case "End":
+      return count ? count - 1 : null;
+    default:
+      return null;
+  }
+}
+
 const STOP_SELECTOR = "button, a[href], input, select, [tabindex]";
+/** An open panel, popover or menu drawn inside a line (Popover's root): its controls are not stops of the line. */
+const PANEL_SELECTOR = ".popover";
 
 type RovingSpec = {
   lists: string;
   rows: string;
   preferred?: (list: HTMLElement) => HTMLElement | null;
+  /** KB-21: each list is one line of stops with no rows (`rows` is not read). */
+  line?: boolean;
 };
 
 type RovingListProps = {
@@ -58,6 +78,20 @@ function stopsInList(list: HTMLElement, rows: readonly HTMLElement[], rowSelecto
   return rows.flatMap((row) => rowStops(row, rowSelector)).filter((stop) => list.contains(stop));
 }
 
+/** A line's stops: every usable control with a box, leaving out what an open panel inside the line holds.
+ * `all` also keeps greyed and boxless controls, so a remembered stop that greys out gives up its tabindex. */
+function lineStops(list: HTMLElement, all = false): HTMLElement[] {
+  return Array.from(list.querySelectorAll<HTMLElement>(STOP_SELECTOR)).filter((stop) => {
+    if (!all && (!usable(stop) || stop.getClientRects().length === 0)) return false;
+    const panel = stop.closest(PANEL_SELECTOR);
+    return !(panel && list.contains(panel));
+  });
+}
+
+/** A size box (NumberInput with `barNav`) in its navigation state is moved past like a button. */
+const plainStop = (target: HTMLElement) =>
+  target instanceof HTMLInputElement && target.readOnly && target.getAttribute("data-bar-nav") === "true";
+
 export function useRovingLists(root: RefObject<HTMLElement | null>, spec: RovingSpec): RovingListProps {
   const remembered = useRef(new WeakMap<HTMLElement, HTMLElement>());
 
@@ -65,9 +99,8 @@ export function useRovingLists(root: RefObject<HTMLElement | null>, spec: Roving
     const container = root.current;
     if (!container) return;
     for (const list of listElements(container, spec.lists)) {
-      const rows = rowElements(list, spec.rows);
-      const stops = stopsInList(list, rows, spec.rows);
-      for (const stop of stops) stop.tabIndex = -1;
+      const stops = spec.line ? lineStops(list) : stopsInList(list, rowElements(list, spec.rows), spec.rows);
+      for (const stop of spec.line ? lineStops(list, true) : stops) stop.tabIndex = -1;
       const previous = remembered.current.get(list);
       const preferred = spec.preferred?.(list) ?? null;
       const selected = previous && stops.includes(previous)
@@ -85,10 +118,9 @@ export function useRovingLists(root: RefObject<HTMLElement | null>, spec: Roving
     const target = event.target as HTMLElement;
     if (!container || !container.contains(target)) return;
     for (const list of listElements(container, spec.lists)) {
-      const rows = rowElements(list, spec.rows);
-      const stops = stopsInList(list, rows, spec.rows);
+      const stops = spec.line ? lineStops(list) : stopsInList(list, rowElements(list, spec.rows), spec.rows);
       if (!stops.includes(target)) continue;
-      for (const stop of stops) {
+      for (const stop of spec.line ? lineStops(list, true) : stops) {
         if (stop !== target && stop.tabIndex === 0) stop.tabIndex = -1;
       }
       target.tabIndex = 0;
@@ -100,13 +132,35 @@ export function useRovingLists(root: RefObject<HTMLElement | null>, spec: Roving
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
     const target = event.target as HTMLElement;
-    if (
+    const ownKeys =
       target.matches("input, textarea, select, [contenteditable='true']")
       || target.isContentEditable
-      || (target.hasAttribute("aria-haspopup") && target.getAttribute("aria-expanded") === "true")
-    ) return;
+      || (target.hasAttribute("aria-haspopup") && target.getAttribute("aria-expanded") === "true");
+    if (ownKeys && !(spec.line && plainStop(target))) return;
     const container = root.current;
     if (!container || !container.contains(target)) return;
+
+    if (spec.line) {
+      for (const list of listElements(container, spec.lists)) {
+        // An open list or menu drawn inside the line has no Left or Right of its own: unprevented, WebKit moves focus
+        // out of it into the text. The key does nothing there, as in Chromium.
+        const menu = target.closest<HTMLElement>("[role='listbox'], [role='menu']");
+        if (menu && list.contains(menu) && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+          event.preventDefault();
+          return;
+        }
+        const stops = lineStops(list);
+        const at = stops.indexOf(target);
+        if (at < 0) continue;
+        if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+        // Taken at the ends too: unprevented, WebKit moves focus out of the bar (into the text).
+        event.preventDefault();
+        const next = lineMove(event.key, at, stops.length);
+        if (next !== null) focusByKey(stops[next]);
+        return;
+      }
+      return;
+    }
 
     // The target's own row (the innermost, as rowStops counts it), not the first row that contains it.
     const row = target.closest<HTMLElement>(spec.rows);

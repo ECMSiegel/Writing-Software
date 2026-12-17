@@ -65,7 +65,8 @@ function classify(input: SectionWindowInput) {
 }
 
 /**
- * Reports whether the union of protected and intersecting visible sections exceeds `cap`.
+ * Reports whether the union of protected and intersecting visible sections exceeds `cap` (the live set is then
+ * that union, larger than `cap`, with no overscan).
  */
 export function windowOverflow(input: SectionWindowInput): WindowOverflow {
   const c = classify(input);
@@ -79,24 +80,15 @@ export function windowOverflow(input: SectionWindowInput): WindowOverflow {
 }
 
 /**
- * Selects live section ids in document order, never exceeding `cap`:
- * 1) unique protected ids (`caretId` and `keep`),
- * 2) intersecting visible slots,
- * 3) overscan slots by distance from the viewport.
+ * Selects live section ids in document order (owner, 2026-12-16: "Yes, keep them live"):
+ * 1) every protected id (`caretId` and `keep`) and every slot at least partly in view, however many;
+ * 2) only while that is fewer than `cap`, overscan slots by distance from the viewport, up to `cap`.
+ * So the set passes `cap` only by sections on screen or protected, and falls back to `cap` as they leave.
  */
 export function liveSections(input: SectionWindowInput): string[] {
   const { ids } = input;
   const c = classify(input);
-  const chosen = new Set<number>();
-
-  for (const idx of c.protectedIndices) {
-    if (chosen.size >= c.cap) break;
-    chosen.add(idx);
-  }
-  for (const idx of c.visibleIndices) {
-    if (chosen.size >= c.cap) break;
-    chosen.add(idx);
-  }
+  const chosen = new Set<number>([...c.protectedIndices, ...c.visibleIndices]);
   if (chosen.size < c.cap) {
     c.overscanIndices.sort((a, b) => a.dist - b.dist || a.idx - b.idx);
     for (const item of c.overscanIndices) {

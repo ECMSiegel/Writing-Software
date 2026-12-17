@@ -32,6 +32,7 @@ defineToolbarGroup({
           step={1}
           width={38}
           onCommit={setSize}
+          barNav={!t.inMore}
         />
         <button
           type="button"

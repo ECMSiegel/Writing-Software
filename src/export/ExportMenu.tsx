@@ -3,6 +3,7 @@ import { Download } from "lucide-react";
 import { Popover, PopoverItem } from "../components/Popover";
 import { OverflowTip } from "../components/OverflowTip";
 import { Dropdown } from "../components/Dropdown";
+import { focusByKey } from "../components/focusByKey";
 import { useSetting } from "../settings/store";
 import { pdfEngineSetting } from "../settings/defs/pdfEngine";
 import { PdfEngineControl } from "./PdfEngineControl";
@@ -105,7 +106,7 @@ export function ExportMenu({
   // Opening (click, shortcut or palette) puts focus on the first item.
   useEffect(() => {
     if (!open) return;
-    const frame = requestAnimationFrame(() => items()[0]?.focus());
+    const frame = requestAnimationFrame(() => focusByKey(items()[0]));
     return () => cancelAnimationFrame(frame);
   }, [open]);
 
@@ -184,7 +185,7 @@ export function ExportMenu({
       const at = ring.findIndex((el) => el === active || el.contains(active));
       const to = event.shiftKey ? (at <= 0 ? ring.length - 1 : at - 1) : (at + 1) % ring.length;
       event.preventDefault();
-      ring[to]?.focus();
+      focusByKey(ring[to]);
       return;
     }
     if (inControl && event.key !== "Escape") return;
@@ -203,7 +204,7 @@ export function ExportMenu({
     }
     if (next === null) return;
     event.preventDefault();
-    list[next]?.focus();
+    focusByKey(list[next]);
   };
 
   return (

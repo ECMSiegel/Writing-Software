@@ -85,6 +85,10 @@
 .gap-6 {
   --gap: var(--space-6);
 }
+/* A box that keeps a height measured in script (SC-8: a section's place-holder in "Scroll through sections"). */
+.measured-block {
+  block-size: var(--measured-height);
+}
 
 /* Rows */
 .row {

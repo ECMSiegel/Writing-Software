@@ -1,4 +1,4 @@
-import { type Entry, type Project, validateProject } from "./model";
+import { type Entry, type Project, TableShapeError, validateProject } from "./model";
 export type SaveStatus = {
   state: "saved" | "pending" | "saving" | "error";
   message?: string;
@@ -60,18 +60,35 @@ export function discardJournal(storage: Storage, id: string) {
     if (key === journalKey(id) || key.startsWith(prefix))
       storage.removeItem(key);
 }
-/** Rebuilds the project from a journal header, its journaled entries and the saved copy. */
+/** OW-6: given only while the saved copy itself is refused for a table's grid; true when the repair can fix a copy. */
+export type Repairable = (p: Project) => boolean;
+/**
+ * Rebuilds the project from a journal header, its journaled entries and the saved copy. With `tables` (OW-6), a copy
+ * whose only fault is a table's grid that the repair can fix is let through unrepaired, so the journal is compared
+ * with the stored revision first; any other fault (the whole-project kind included) is a damaged journal.
+ */
 function journaled(
   id: string,
   saved: Project | null,
   journal: Journal,
+  tables?: Repairable,
 ): { project: Project; ids: string[] } | null {
   const raw = journal.getItem(journalKey(id));
   if (!raw) return null;
+  const check = (project: Project) => {
+    try {
+      validateProject(project);
+    } catch (e) {
+      if (!(tables && e instanceof TableShapeError && tables(project))) throw e;
+    }
+  };
   try {
     const parsed = JSON.parse(raw) as JournalHeader | Project;
     // Journals written before per-entry journaling hold the whole project.
-    if ("entries" in parsed) return { project: parsed, ids: [] };
+    if ("entries" in parsed) {
+      if (tables) check(parsed);
+      return { project: parsed, ids: [] };
+    }
     const { journaled: ids, entryIds, ...header } = parsed;
     if (!Array.isArray(ids) || !Array.isArray(entryIds))
       throw new Error("Recovery journal is malformed. It has been kept.");
@@ -84,7 +101,7 @@ function journaled(
     if (entries.some((e) => !e))
       throw new Error("Recovery journal is incomplete. It has been kept.");
     const project = { ...header, entries: entries as Entry[] };
-    validateProject(project);
+    check(project);
     if (project.id !== id)
       throw new Error("Recovery journal belongs to another project.");
     return { project, ids };
@@ -128,8 +145,9 @@ export function recover(
   saved: Project | null,
   journal: Journal,
   id = saved?.id ?? "",
+  tables?: Repairable,
 ): Project | null {
-  const found = journaled(id, saved, journal);
+  const found = journaled(id, saved, journal, tables);
   if (!found) return saved;
   const candidate = found.project;
   if (!saved) return candidate;
@@ -175,9 +193,9 @@ export class SaveQueue {
     private journal: Journal,
     private status: (s: SaveStatus) => void,
   ) {}
-  /** Starts a project from its on-disk copy (or null) and returns what to show, journal included. */
-  open(id: string, saved: Project | null): Project | null {
-    const project = recover(saved, this.journal, id);
+  /** Starts a project from its on-disk copy (or null) and returns what to show, journal included. `tables`: see journaled. */
+  open(id: string, saved: Project | null, tables?: Repairable): Project | null {
+    const project = recover(saved, this.journal, id, tables);
     // A late edit of the project being left starts saving now, to its own project.
     if ([...this.pending.keys()].some((k) => k !== id))
       void this.flush().catch(() => {});
@@ -188,7 +206,7 @@ export class SaveQueue {
     this.slots.set(id, {
       saved,
       journaled: saved,
-      dirty: new Set(journaled(id, saved, this.journal)?.ids),
+      dirty: new Set(journaled(id, saved, this.journal, tables)?.ids),
     });
     return project;
   }

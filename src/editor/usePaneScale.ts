@@ -68,6 +68,7 @@ export function usePaneScale({
   sheets,
   pageStatusRef,
   hasPageStatus,
+  liveEditors,
 }: {
   editor: Editor | null;
   viewport: RefObject<HTMLDivElement | null>;
@@ -83,6 +84,8 @@ export function usePaneScale({
   sheets: number;
   pageStatusRef: MutableRefObject<((status: { current: number; total: number }) => void) | undefined>;
   hasPageStatus: boolean;
+  /** SC-6 (thing 6): in the mode, every live body's editor; absent, the one `editor`. */
+  liveEditors?: Editor[];
 }) {
   useEffect(() => {
     // A pane narrower than the page scales the paper down (CSS zoom) instead
@@ -127,26 +130,29 @@ export function usePaneScale({
   // the caret below it: scrollMargin/scrollThreshold top = the ruler's drawn
   // height (measured, since CSS zoom scales it). Off: ProseMirror's defaults.
   useEffect(() => {
-    if (!editor || editor.isDestroyed) return;
+    const targets = liveEditors ?? (editor ? [editor] : []);
+    if (!targets.some((e) => !e.isDestroyed)) return;
     const ruler = rulerShown && !focusMode ? rulerRef.current : null;
     const apply = () => {
-      if (editor.isDestroyed) return;
       // WebKit reports the zoomed ruler's height in its own zoomed space (drawn / zoom).
       const height = ruler
         ? ruler.getBoundingClientRect().height *
           (reportsUnzoomedRects() ? totalZoom(ruler) : 1)
         : 0;
-      editor.view.setProps({
-        scrollMargin: height ? { top: height + 5, right: 5, bottom: 5, left: 5 } : 5,
-        scrollThreshold: height ? { top: height + 5, right: 0, bottom: 0, left: 0 } : 0,
-      });
+      for (const target of targets) {
+        if (target.isDestroyed) continue;
+        target.view.setProps({
+          scrollMargin: height ? { top: height + 5, right: 5, bottom: 5, left: 5 } : 5,
+          scrollThreshold: height ? { top: height + 5, right: 0, bottom: 0, left: 0 } : 0,
+        });
+      }
     };
     apply();
     if (!ruler) return;
     const observer = new ResizeObserver(apply);
     observer.observe(ruler);
     return () => observer.disconnect();
-  }, [editor, rulerShown, focusMode, layout.mode, layout.zoom, fitScale]);
+  }, [editor, liveEditors, rulerShown, focusMode, layout.mode, layout.zoom, fitScale]);
   useEffect(() => {
     // Pages stack vertically and an ancestor scrolls. Listen on the document
     // and use only scrollers that hold this Writer's pages (in split view the

@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Transaction } from "@tiptap/pm/state";
+import { TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { JSONContent } from "@tiptap/react";
 import { entry, newProject, type Project } from "../model";
 import { defaultPageLayout, type PageLayout } from "../editor/formatting";
 import { editorSettings } from "../research/documentSettingsDefaults";
-import { makeWriterHandlers, type WriterBridge } from "./writerBridge";
+import { closeHistory, undoDepth } from "@tiptap/pm/history";
+import { createSectionEditor, type SectionPorts } from "../editor/useSectionEditor";
+import { heldRepair, holdOnMount } from "../editor/mountRepair";
+import { makeWriterHandlers, type WriterBridge, type WriterWho } from "./writerBridge";
+import { bindSection, claimSlot, createMounts, type MountToken } from "./mountRegistry";
 
 // The five editor-to-project writers pinned as they are today (card W0-9a): this file describes the
 // code that was moved out of App.tsx, not what the code ought to do.
@@ -48,7 +52,7 @@ function fixture(options: { epoch?: number; openProject?: Project | null } = {})
   return { project, second, bridge, calls, notices, who };
 }
 
-const handlersFor = (f: ReturnType<typeof fixture>, who = f.who) => makeWriterHandlers(f.bridge, who);
+const handlersFor = (f: ReturnType<typeof fixture>, who: WriterWho = f.who) => makeWriterHandlers(f.bridge, who);
 const edit = (h: ReturnType<typeof handlersFor>) => h.onEdit({ type: "doc", content: [] } as JSONContent, "words", transaction);
 const calls = {
   textChange: (h: ReturnType<typeof handlersFor>) => h.onFootnoteTextChange("typed", "new"),
@@ -415,3 +419,272 @@ describe("onLayoutChange", () => {
     expect(next.documentSettings).toEqual({ marginInches: 0.1, margins: { top: 0.1, right: 0.1, bottom: 0.1, left: 0.1 } });
   });
 });
+
+// SC-7: the stale-write guard. Each handler checks, in order and before anything else: epoch, project, the entry
+// still present, and (in the mode) that its mount is still the live holder. A dropped call logs and writes nothing.
+describe("SC-7 guards on every handler", () => {
+  const quiet = () => vi.spyOn(console, "warn").mockImplementation(() => {});
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each(all)("%s does nothing when its entry is no longer in the open project (c)", (_name, run) => {
+    const warn = quiet();
+    const f = fixture();
+    f.bridge.current.current = { ...f.project, entries: f.project.entries.filter((e) => e.id !== f.who.entryId) };
+    run(handlersFor(f));
+    expect(f.calls).toHaveLength(0);
+    expect(f.notices).toHaveLength(0);
+    expect(f.bridge.pendingContentChange.current).toBeNull();
+    expect(warn).toHaveBeenCalledWith("Stale write dropped", expect.objectContaining({ entryId: f.who.entryId, reason: "entry" }));
+  });
+
+  it.each(all)("%s does nothing when isLive says its mount is retired (d)", (_name, run) => {
+    const warn = quiet();
+    const f = fixture();
+    run(handlersFor(f, { ...f.who, isLive: () => false, mount: 7 }));
+    expect(f.calls).toHaveLength(0);
+    expect(f.notices).toHaveLength(0);
+    expect(f.bridge.pendingContentChange.current).toBeNull();
+    expect(warn).toHaveBeenCalledWith("Stale write dropped", { entryId: f.who.entryId, mountEpoch: 0, mount: 7, reason: "mount" });
+  });
+
+  it.each(all)("%s checks epoch, project and entry before it asks isLive, and logs the first reason", (_name, run) => {
+    const warn = quiet();
+    for (const [reason, setUp] of [
+      ["epoch", (f: ReturnType<typeof fixture>) => { f.bridge.editorEpochRef.current = 9; }],
+      ["project", (f: ReturnType<typeof fixture>) => { f.bridge.current.current = { ...newProject("Other") }; }],
+      ["entry", (f: ReturnType<typeof fixture>) => { f.bridge.current.current = { ...f.project, entries: [] }; }],
+    ] as const) {
+      warn.mockClear();
+      const f = fixture();
+      setUp(f);
+      const isLive = vi.fn(() => false);
+      run(handlersFor(f, { ...f.who, isLive }));
+      expect(isLive).not.toHaveBeenCalled();
+      expect(f.calls).toHaveLength(0);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][1]).toMatchObject({ reason });
+    }
+  });
+
+  it.each(all)("%s acts when isLive says live, exactly as without it", (name, run) => {
+    const f = fixture();
+    run(handlersFor(f, { ...f.who, isLive: () => true }));
+    if (name === "delete") expect(f.bridge.pendingContentChange.current).not.toBeNull();
+    else expect(f.calls).toHaveLength(1);
+  });
+});
+
+describe("SC-7 guard rows: Origin, Lifetime, Membership", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** A project with sections A and B, the mode's mounts, editor slots as App keeps them, and a recorded mutate. */
+  function mode() {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const f = fixture();
+    let project = f.project;
+    const [a, b] = [f.project.entries[0], f.second];
+    const slots: Record<string, unknown> = {};
+    const owners = new Map<string, MountToken>();
+    const editorRef: { current: unknown } = { current: null };
+    const focused = { current: a.id };
+    const status: Record<string, unknown> = {};
+    const carets: string[] = [];
+    f.bridge.mutate = (change, edit, undo) => {
+      f.calls.push({ change, edit, undo });
+      project = change(project);
+      f.bridge.current.current = project;
+    };
+    const mounts = createMounts(() => f.bridge.editorEpochRef.current);
+    const deps = {
+      mounts,
+      bridge: f.bridge,
+      projectId: f.project.id,
+      mountEpoch: 0,
+      registerEditor: (id: string, editor: unknown, token: MountToken) => {
+        if (claimSlot(slots, owners, id, editor, token) && id === focused.current) editorRef.current = editor;
+      },
+      setPageStatus: (id: string, s: unknown) => { status[id] = s; },
+      onCaret: (id: string) => { carets.push(id); },
+    };
+    return { f, a, b, slots, editorRef, focused, status, carets, mounts, deps, project: () => project };
+  }
+  const doc = (text: string) => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] } as JSONContent);
+
+  it("Origin: A's valid edit, delivered while B is the active entry, changes A exactly once and B not at all", () => {
+    const m = mode();
+    const bindA = bindSection(m.deps as never, m.a);
+    const bindB = bindSection(m.deps as never, m.b);
+    bindB.onFocus(); // the caret moves to B: B is the active entry
+    m.focused.current = m.b.id;
+    expect(m.carets).toEqual([m.b.id]);
+    const bBefore = m.project().entries.find((e) => e.id === m.b.id);
+    bindA.write.onEdit(doc("A typed"), "A typed", transaction);
+    expect(m.f.calls).toHaveLength(1);
+    expect(m.f.calls[0].edit?.entryId).toBe(m.a.id);
+    expect(m.project().entries.find((e) => e.id === m.a.id)!.text).toBe("A typed");
+    expect(m.project().entries.find((e) => e.id === m.b.id)).toBe(bBefore);
+  });
+
+  it("Lifetime: mount 1's late events, replayed before and after its cleanup, change nothing; mount 2 stays registered and its text wins", () => {
+    const m = mode();
+    const one = bindSection(m.deps as never, m.a);
+    const ed1 = { name: "editor 1" };
+    one.onEditorReady(ed1 as never);
+    expect(m.slots[m.a.id]).toBe(ed1);
+    // Mount 2 opens (supersedes at once) and registers before mount 1's cleanup has run.
+    const two = bindSection(m.deps as never, m.a);
+    const ed2 = { name: "editor 2" };
+    two.onEditorReady(ed2 as never);
+    expect(m.editorRef.current).toBe(ed2);
+    const replay = () => {
+      one.onEditorReady(ed1 as never);
+      one.onEditorReady(null);
+      one.onFocus();
+      one.onPageStatus({ current: 9, total: 9 });
+      one.write.onFootnoteTextChange!("typed", "stale");
+      one.write.onFootnoteDelete!("empty");
+      one.write.onEdit(doc("stale"), "stale", transaction);
+    };
+    replay(); // before mount 1's cleanup
+    one.revoke();
+    replay(); // after it
+    expect(one.isLive()).toBe(false);
+    expect(m.f.calls).toHaveLength(0);
+    expect(m.f.bridge.pendingContentChange.current).toBeNull();
+    expect(m.carets).toEqual([]);
+    expect(m.status[m.a.id]).toBeUndefined();
+    expect(m.slots[m.a.id]).toBe(ed2);
+    expect(m.editorRef.current).toBe(ed2);
+    // Mount 2's own signals go through.
+    two.onPageStatus({ current: 1, total: 2 });
+    expect(m.status[m.a.id]).toEqual({ current: 1, total: 2 });
+    two.onFocus();
+    expect(m.carets).toEqual([m.a.id]);
+    two.write.onEdit(doc("mount 2"), "mount 2", transaction);
+    expect(m.f.calls).toHaveLength(1);
+    expect(m.project().entries.find((e) => e.id === m.a.id)!.text).toBe("mount 2");
+  });
+
+  it("Lifetime: revoking the replacement first brings no older mount back", () => {
+    const m = mode();
+    const one = bindSection(m.deps as never, m.a);
+    const two = bindSection(m.deps as never, m.a);
+    two.revoke();
+    one.write.onEdit(doc("stale"), "stale", transaction);
+    one.onEditorReady({ name: "editor 1" } as never);
+    expect(one.isLive()).toBe(false);
+    expect(m.mounts.holder(m.a.id)).toBeNull();
+    expect(m.f.calls).toHaveLength(0);
+    expect(m.slots[m.a.id]).toBeUndefined();
+  });
+
+  it("Lifetime with real editors: mount 1's first edit is dropped with its held repair; mount 2 writes its own repair and its edit exactly once", () => {
+    const m = mode();
+    const table: JSONContent = {
+      type: "table",
+      content: [
+        { type: "tableRow", content: [cellOf("a"), cellOf("b"), cellOf("c", { rowspan: 2 })] },
+        { type: "tableRow", content: [cellOf("d")] },
+      ],
+    };
+    const stored: JSONContent = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Intro" }] }, table] };
+    m.f.bridge.current.current = { ...m.project(), entries: m.project().entries.map((e) => e.id === m.a.id ? { ...e, content: stored } : e) };
+    const start = m.f.bridge.current.current!;
+    const sent: Transaction[] = [];
+    const mountBody = (binding: ReturnType<typeof bindSection>) => {
+      const editor = headless(stored, (content, text, tr) => { sent.push(tr); binding.write.onEdit(content, text, tr); });
+      holdOnMount(editor);
+      editor.view.updateState(editor.state.reconfigure({ plugins: editor.extensionManager.plugins }));
+      binding.onEditorReady(editor);
+      return editor;
+    };
+    const one = bindSection(m.deps as never, m.a);
+    const ed1 = mountBody(one);
+    const two = bindSection(m.deps as never, m.a); // supersedes mount 1
+    const ed2 = mountBody(two);
+    expect(heldRepair(ed1)).toBeDefined();
+    expect(heldRepair(ed2)).toBeDefined();
+    // Mount 1's first edit arrives late: dropped, nothing written; its held repair goes with it.
+    typeAt(ed1, 2, "X");
+    expect(sent).toHaveLength(1);
+    expect(m.f.calls).toHaveLength(0);
+    expect(m.f.bridge.current.current).toBe(start);
+    one.revoke();
+    one.onEditorReady(null);
+    expect(m.slots[m.a.id]).toBe(ed2);
+    expect(m.editorRef.current).toBe(ed2);
+    // Mount 2's first edit, typed at its own caret, writes its own repair plus its edit, once.
+    ed2.view.dispatch(ed2.state.tr.setSelection(TextSelection.create(ed2.state.doc, 2)));
+    expect(m.f.calls, "a selection writes nothing").toHaveLength(0);
+    ed2.view.dispatch(closeHistory(ed2.state.tr.insertText("Y")));
+    expect(m.f.calls).toHaveLength(1);
+    const written = m.f.calls[0].edit!.transaction;
+    expect(written.before.eq(ed2.schema.nodeFromJSON(stored)), "mapped from the stored document").toBe(true);
+    expect(written.doc.eq(ed2.state.doc)).toBe(true);
+    const saved = m.project().entries.find((e) => e.id === m.a.id)!;
+    expect(saved.content).toEqual(ed2.getJSON());
+    expect(saved.text).toContain("IYntro");
+    expect(saved.text).not.toContain("X");
+    expect((saved.content.content ?? []).at(-1)?.type, "the trailing paragraph rides with the edit").toBe("paragraph");
+    expect(heldRepair(ed2)).toBeUndefined();
+    expect(undoDepth(ed2.state), "only the typed step is in Undo").toBe(1);
+    expect(ed2.state.selection.from).toBe(3);
+    typeAt(ed2, 3, "Z");
+    expect(m.f.calls).toHaveLength(2);
+    expect(m.f.calls[1].edit!.transaction.before.eq(written.doc), "later edits are ordinary").toBe(true);
+    ed1.destroy();
+    ed2.destroy();
+  });
+
+  it("Membership: after A is deleted, A's pending callbacks recreate, edit and save nothing", () => {
+    const m = mode();
+    const bound = bindSection(m.deps as never, m.a);
+    const h = makeWriterHandlers(m.f.bridge, { ...m.f.who, isLive: bound.isLive });
+    const gone = { ...m.project(), entries: m.project().entries.filter((e) => e.id !== m.a.id), order: m.project().order.filter((id) => id !== m.a.id) };
+    m.f.bridge.current.current = gone;
+    bound.write.onEdit(doc("late"), "late", transaction);
+    bound.write.onFootnoteTextChange!("typed", "late");
+    bound.write.onFootnoteDelete!("empty");
+    h.onDocumentSettingsChange({ pageNumbers: "bottom" } as never);
+    h.onLayoutChange({ ...defaultPageLayout, zoom: 130 });
+    expect(m.f.calls).toHaveLength(0);
+    expect(m.f.bridge.pendingContentChange.current).toBeNull();
+    expect(m.f.bridge.current.current).toBe(gone);
+    expect(gone.entries.some((e) => e.id === m.a.id)).toBe(false);
+  });
+
+  it("Membership: a project opened with the same entry id takes none of A's pending callbacks", () => {
+    const m = mode();
+    const bound = bindSection(m.deps as never, m.a);
+    const twin: Project = { ...m.project(), id: "another-project-with-the-same-entry-ids" };
+    m.f.bridge.current.current = twin;
+    bound.write.onEdit(doc("late"), "late", transaction);
+    bound.write.onFootnoteTextChange!("typed", "late");
+    bound.write.onFootnoteDelete!("empty");
+    expect(m.f.calls).toHaveLength(0);
+    expect(m.f.bridge.current.current).toBe(twin);
+  });
+});
+
+const cellOf = (text: string, attrs: Record<string, unknown> = {}): JSONContent =>
+  ({ type: "tableCell", attrs, content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
+/** A section's editor as the app makes it (SC-22's headless body), sending its edits to `onEdit`. */
+function headless(content: JSONContent, onEdit: (content: JSONContent, text: string, tr: Transaction) => void) {
+  const noop = () => {};
+  const ports = {
+    onEdit,
+    focusModeRef: { current: false },
+    proseCheckRef: { current: false },
+    itemRef: { current: { ...entry("section", "A"), content } },
+    analysisRevisionRef: { current: { entryId: "a", revision: 0 } },
+    dismissedIssuesRef: { current: new Set<string>() },
+    settingsRef: { current: undefined },
+    shortcutsRef: { current: {} },
+    actionCtxRef: { current: {} },
+    writerRootRef: { current: null },
+    setTableMenuAt: noop, setProseIssues: noop, setProsePage: noop, setProsePending: noop, setProseUnavailable: noop, setTick: noop,
+  } as unknown as SectionPorts;
+  return createSectionEditor(content, "Writing editor, A", () => ports);
+}
+const typeAt = (editor: ReturnType<typeof headless>, pos: number, text: string) =>
+  editor.view.dispatch(closeHistory(editor.state.tr.insertText(text, pos)));

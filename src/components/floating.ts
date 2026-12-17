@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
 
 export const FLOAT_GAP = 16;
 export const SIDEBAR_MIN = 190;
@@ -202,9 +203,15 @@ export function useMarginFit(
     // Opening or closing the Find bar changes the scroll area's height (and the sidebar's top).
     const scroller = host.querySelector(".writer-scroll");
     if (scroller) observer.observe(scroller);
+    // WS-10b: the format bar mounts only once the editor exists, after the first measure took the
+    // sheet's top for the sidebar's. Re-measure when it mounts and commit before the next paint,
+    // so the sidebar is never drawn over the bar, not even for a frame.
+    const writer = host.querySelector(".writer");
+    const mounts = new MutationObserver(() => flushSync(measure));
+    if (writer) mounts.observe(writer, { childList: true });
     window.addEventListener("resize", schedule);
     measure();
-    return () => { observer.disconnect(); window.removeEventListener("resize", schedule); if (frame) cancelAnimationFrame(frame); };
+    return () => { observer.disconnect(); mounts.disconnect(); window.removeEventListener("resize", schedule); if (frame) cancelAnimationFrame(frame); };
   }, [root, ctx.mode, ctx.paged, ctx.split, ctx.documentOnScreen, ctx.key, ctx.zoom, enabled, sidebarWidth]);
   return value;
 }

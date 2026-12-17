@@ -319,12 +319,12 @@ test("at the 190 px minimum sidebar width every row stays on one line", async ({
   await heading.locator(".group-title").focus();
   const reached: string[] = [];
   for (let i = 0; i < 3; i += 1) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press("ArrowRight");
     reached.push(
       await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? ""),
     );
   }
-  // Tab order follows the visual order: add, then the rightmost chevron (no view toggle since FP37).
+  // Right follows (KB-17: a section is one Tab stop) the visual order: add, then the rightmost chevron (no view toggle since FP37).
   expect(reached.slice(0, 2)).toEqual(["New section", "Hide Manuscript"]);
   const actions = heading.locator(".group-actions");
   expect(await actions.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");

@@ -58,6 +58,9 @@ import { ImportDialogs } from "./app/ImportDialogs";
 import { CitationCardFloat } from "./app/CitationCardFloat";
 import { LibraryHome } from "./app/LibraryHome";
 import { renderPaneWriter } from "./app/paneWriter";
+import { countForTrial, useSectionScroll } from "./app/useSectionScroll";
+import { claimSlot, type MountToken } from "./app/mountRegistry";
+import type { ScrollProps } from "./editor/WriterShell";
 import { WritingGoals } from "./components/WritingGoals";
 import { createProjectIndex } from "./derived/projectIndex";
 import { footnoteLocations } from "./derived/footnoteLocations";
@@ -147,6 +150,7 @@ import { selectFootnoteMarker } from "./editor/selectFootnoteMarker";
 import { useResearchAsideEntrance } from "./research/asideMotion";
 import { useProjectSwapMotion } from "./research/pageMotion";
 import { turnScissors } from "./research/snipMotion";
+import { repairForRestore } from "./tableRepair";
 
 /** The sidebar's resize clamp (ProjectSidebar.tsx): C3 renders min(prefs.width, floatFit.width). */
 const SIDEBAR_MAX = 520;
@@ -248,9 +252,10 @@ export default function App() {
   const focusedEntry = useRef("");
   // After an undo remounts the editors, the pane the person pressed Cmd+Z in gets focus back.
   const pendingUndoFocus = useRef<{ id: string; pos: number } | null>(null);
+  const paneTokens = useRef(new Map<string, MountToken>()); // SC-7: which mount registered each entry's editor
   const registerEditor = useCallback(
-    (id: string, editor: Editor | null) => {
-      paneEditors.current[id] = editor;
+    (id: string, editor: Editor | null, token?: MountToken) => {
+      if (!claimSlot(paneEditors.current, paneTokens.current, id, editor, token)) return;
       if (id === focusedEntry.current) editorReady(editor);
       if (editor && pendingUndoFocus.current?.id === id) {
         const { pos } = pendingUndoFocus.current;
@@ -392,6 +397,7 @@ export default function App() {
       }
       current.current = p;
       setProject(p);
+      countForTrial("enqueue");
       queue.enqueue(p);
     },
     [queue],
@@ -409,6 +415,7 @@ export default function App() {
         // HS9: every edit keeps project.order grouped by sidebar section order (no-op without custom sections).
         // Worked out before the undo entry is pushed, so a change that throws leaves no entry behind.
         // An undo restore is taken as it is: comments come back exactly as they were (MY11d).
+        countForTrial("mutate");
         const changed = normalized(change(p));
         const next = { ...(undo?.restore ? changed : withCommentRevisions(p, changed, edit)), revision: p.revision + 1, updatedAt: now() };
         if (undo?.undo)
@@ -594,14 +601,26 @@ export default function App() {
         await queue.flush();
         let saved: Project | null = null;
         let failure: unknown;
+        let damaged: unknown; // OW-2/OW-6: stored refused only for a table's grid; repaired once the journal is compared
         try {
-          saved = await storage.load(id);
+          ({ project: saved, refusal: damaged } = await storage.open(id));
         } catch (e) {
           failure = e;
         }
+        // The copy kept beside a damaged stored copy is repaired and saved before the journal goes; false: today's path.
+        const settle = async (w: Project, fromJournal: boolean) => {
+          const fixed = damaged && saved ? await storage.settle(saved, w, damaged, appStorage()) : null;
+          if (!fixed) return false;
+          queue.open(id, fixed.project);
+          enter(fixed.project, false, sectionId);
+          setNotice((fromJournal ? "Recovered pending edits from the local journal. " : "") + fixed.notice);
+          return true;
+        };
+        // OW-7: queue.open cleans unsafe font values in place; `saved` stays exactly as stored for the kept original.
+        const disk = damaged ? structuredClone(saved) : saved;
         let p: Project | null;
         try {
-          p = queue.open(id, saved);
+          p = queue.open(id, disk, damaged ? storage.repairable : undefined);
         } catch (e) {
           if (e instanceof RecoveryConflict) {
             setChoice({
@@ -623,7 +642,8 @@ export default function App() {
                 },
                 {
                   label: "Keep disk copy",
-                  run: () => {
+                  run: async () => {
+                    if (await settle(e.disk, false)) return;
                     discardJournal(appStorage(), id);
                     queue.open(id, e.disk);
                     enter(e.disk, false, sectionId);
@@ -632,18 +652,12 @@ export default function App() {
                 {
                   label: "Keep journal copy",
                   primary: true,
-                  run: () => {
+                  run: async () => {
+                    const kept = { ...e.journal, revision: e.disk.revision + 1, updatedAt: now() };
+                    if (await settle(kept, true)) return;
                     discardJournal(appStorage(), id);
                     queue.open(id, e.disk);
-                    enter(
-                      {
-                        ...e.journal,
-                        revision: e.disk.revision + 1,
-                        updatedAt: now(),
-                      },
-                      true,
-                      sectionId,
-                    );
+                    enter(kept, true, sectionId);
                   },
                 },
               ],
@@ -665,7 +679,8 @@ export default function App() {
                   label: "Discard and open",
                   primary: true,
                   destructive: true,
-                  run: () => {
+                  run: async () => {
+                    if (await settle(disk, false)) return;
                     discardJournal(appStorage(), id);
                     queue.open(id, disk);
                     enter(disk, false, sectionId);
@@ -678,6 +693,7 @@ export default function App() {
           throw saved ? e : failure;
         }
         if (!p) throw failure;
+        if (damaged && (await settle(p, p !== disk))) return;
         enter(p, p !== saved || hasJournal(id), sectionId);
         if (!saved)
           setNotice(
@@ -1349,6 +1365,7 @@ export default function App() {
     void run(async () => {
       if (!target || !current.current) return;
       if (target.id !== current.current.id) throw new Error("This version belongs to another project. Nothing was restored.");
+      const fix = repairForRestore(target, targetName); // OW-5: a table that does not fit comes back repaired
       // The safety snapshot must hold exactly what is about to be replaced: if the project moved on
       // while it was being taken, take it again (never restore over writing the snapshot lacks).
       let settled = false;
@@ -1370,7 +1387,7 @@ export default function App() {
         throw new Error("The project kept changing while the safety snapshot was taken. Nothing was restored.");
       if (target.id !== current.current.id) throw new Error("This version belongs to another project. Nothing was restored.");
       apply(withCommentRevisions(current.current, {
-        ...target,
+        ...(fix?.project ?? target),
         id: current.current.id,
         revision: current.current.revision + 1,
         updatedAt: now(),
@@ -1386,7 +1403,7 @@ export default function App() {
       setVersions(null);
       await queue.flush();
       setNotice(
-        "Version restored. Your previous writing is kept in a safety snapshot.",
+        "Version restored. Your previous writing is kept in a safety snapshot." + (fix ? " " + fix.notice : ""),
       );
     });
   const download = (filename: string, data: string, type: string) => {
@@ -1633,7 +1650,7 @@ export default function App() {
         if (!current.current || signature(current.current) !== original)
           throw new Error("The project changed. Compare it again before restoring.");
       };
-      const restored = (p: Project): Project => {
+      const restoredAsIs = (p: Project): Project => {
         const research = mergeMissingResearch(p.research, historical.research);
         if (patch) return applyRestorePatch({ ...p, research }, patch);
         const live = p.entries.find((e) => e.id === old.id);
@@ -1643,6 +1660,12 @@ export default function App() {
           order: !live && old.kind === "section" ? [...p.order, old.id] : p.order,
           research,
         };
+      };
+      // OW-5: a table that does not fit comes back repaired, as on opening.
+      const fix = repairForRestore(restoredAsIs(before), previewName);
+      const restored = (p: Project) => {
+        const next = restoredAsIs(p);
+        return (fix && repairForRestore(next, previewName)?.project) || next;
       };
       // Invalid/stale patches fail before creating a safety copy or changing prose.
       validateProject(restored(before));
@@ -1668,7 +1691,7 @@ export default function App() {
       setVersions(null);
       setPreview(null);
       await queue.flush();
-      setNotice("Restored with a checked safety snapshot.");
+      setNotice("Restored with a checked safety snapshot." + (fix ? " " + fix.notice : ""));
     });
   const confirmSourceImport = async (selectedSources: CslImportResult["sources"], updates: SourceFieldUpdate[]) => {
     const before = current.current;
@@ -1800,13 +1823,13 @@ export default function App() {
     />
   );
   // `pane` is set for a writer inside the split: its place from the left and how many panes there are.
-  const renderWriter = (entry: Entry, pane?: { index: number; count: number }) =>
+  const renderWriter = (entry: Entry, pane?: { index: number; count: number }, scroll?: ScrollProps) =>
     renderPaneWriter({
       entry, pane, project, current, editorEpoch, editorEpochRef, pendingContentChange, pointerInput, mutate, notifyUndo,
       extract, addAnnotation, callbacksFor, shortcuts, focusMode, proseCheck, setFocusMode, setProseCheck, resolveAsset,
       onInsertImage, footnoteNumbers, inlineCitations, peekNote, writerFootnotes, focusedEntryId, splitOn, splitToolbar, cardFits, openCard,
       setDestination, setFullResearch, setFocusFootnote, setFocusSource, setResearchEpoch, setResearchTab, reattachment,
-      setReattachment, setNameDialog, setPageStatus,
+      setReattachment, setNameDialog, setPageStatus, scroll, paneStatus: sectionScroll.paneStatus,
     });
   // Split view panes, resolved from the split state; a pane whose entry is missing falls back to one pane.
   const splitSources = (content: PaneContent) =>
@@ -1843,6 +1866,8 @@ export default function App() {
   });
   const panelWidth = workspace.panelWidth ?? asideWidth;
   const pointerInput = usePointerInput();
+  const sectionScroll = useSectionScroll({ project, item, writing, preview: !!preview, split, splitOn, editorEpoch, setActive, setPageStatus,
+    bridge: { current, editorEpochRef, pendingContentChange, pointerInput, mutate, notifyUndo }, registerEditor });
   const researchAside = useRef<HTMLElement>(null);
   useResearchAsideEntrance(researchAside, destination === "research" && !showCard, () => pointerInput.current);
   useProjectSwapMotion(!!project, () => pointerInput.current);
@@ -2186,6 +2211,7 @@ export default function App() {
                 paneFooter={paneFooter}
                 reattachment={reattachment}
                 renderWriter={renderWriter}
+                scroll={sectionScroll.scrollProps}
                 resizePanes={resizePanes}
                 setDestination={setDestination}
                 setReattachment={setReattachment}

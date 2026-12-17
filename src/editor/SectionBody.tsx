@@ -34,7 +34,7 @@ import type { Entry } from "../model";
 import type { rulerDragHandlers } from "./rulerDrag";
 import { useSectionNotes } from "./useSectionNotes";
 import { SectionNotes } from "./SectionNotes";
-import { useSectionEditor } from "./useSectionEditor";
+import { useSectionEditor, type SectionPorts } from "./useSectionEditor";
 
 export type SectionBodyProps = {
   item: Entry;
@@ -92,43 +92,32 @@ export type SectionBodyProps = {
   onSheets: (count: number) => void;
   /** The shell's setOverlong. */
   onOverlongFootnote: (overlong: boolean) => void;
+  /** SC-22: true only in the mode; the section's repairs on load stay in its editor until the first edit. */
+  holdMountRepair?: boolean;
 };
 
 /** One section's editor, its notes and its paper. Hands its editor, sheet count and overlong-note flag up before paint. */
-export function SectionBody({
+export function SectionBody(props: SectionBodyProps) {
+  const ports = useBodyPorts(props);
+  const { editor } = useSectionEditor({ item: props.item, editorLabel: props.editorLabel, holdMountRepair: props.holdMountRepair, ...ports });
+  return useBodyPaper(props, editor);
+}
+
+/** The refs and setters a section's editor reads from its body (SC-21: shared with the trial's adapter). */
+export function useBodyPorts({
   item,
-  editorLabel,
-  layout,
-  geometry,
-  paperStyle,
-  fitScale,
   documentSettings,
-  templateId,
-  layoutTraits,
-  footnoteNumbers,
-  inlineCitations,
-  footnotes,
-  onFootnote,
-  onFootnoteTextChange,
-  onFootnoteDelete,
   focusMode,
   proseCheck,
   shortcuts,
   onEdit,
   onSelectionChange,
-  onEditorReady,
-  onPageCountChange,
   actionCtxRef,
   writerRootRef,
-  paperRef,
   setTableMenuAt,
   setTick,
   prose,
-  ruler,
-  onEditor,
-  onSheets,
-  onOverlongFootnote,
-}: SectionBodyProps) {
+}: SectionBodyProps): SectionPorts {
   const settingsRef = useRef(documentSettings);
   settingsRef.current = documentSettings;
   const shortcutsRef = useRef(shortcuts);
@@ -155,10 +144,7 @@ export function SectionBody({
   }
   const dismissedIssuesRef = useRef(prose.dismissed);
   dismissedIssuesRef.current = prose.dismissed;
-  const [pages, setPages] = useState(1);
-  const { editor } = useSectionEditor({
-    item,
-    editorLabel,
+  return {
     onEdit,
     onSelectionChange,
     focusModeRef,
@@ -176,7 +162,41 @@ export function SectionBody({
     setProsePending: prose.setPending,
     setProseUnavailable: prose.setUnavailable,
     setTick,
-  });
+  };
+}
+
+/** Everything a body draws and keeps up around its editor: notes, sheets, labels, rulers and the hand-ups. */
+export function useBodyPaper(
+  {
+    item,
+    editorLabel,
+    layout,
+    geometry,
+    paperStyle,
+    fitScale,
+    documentSettings,
+    templateId,
+    layoutTraits,
+    footnoteNumbers,
+    inlineCitations,
+    footnotes,
+    onFootnote,
+    onFootnoteTextChange,
+    onFootnoteDelete,
+    focusMode,
+    proseCheck,
+    onEditorReady,
+    onPageCountChange,
+    paperRef,
+    prose,
+    ruler,
+    onEditor,
+    onSheets,
+    onOverlongFootnote,
+  }: SectionBodyProps,
+  editor: Editor | null,
+) {
+  const [pages, setPages] = useState(1);
   const restartPerSection = documentSettings?.noteNumbering === "per-section";
   useFootnoteNumbers(editor, footnoteNumbers, restartPerSection, inlineCitations);
   useEffect(() => {

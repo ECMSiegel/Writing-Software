@@ -11,6 +11,7 @@ import {
   useEffect,
   useRef,
   useCallback,
+  useMemo,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -28,6 +29,9 @@ import { paragraphRange } from "./paragraphTarget";
 import { TableContextMenu } from "./TableContextMenu";
 // Here, where the old Writer imported writingAids: SectionBody brings it (and its focus-options stylesheet) in at the same place in the CSS order.
 import { SectionBody } from "./SectionBody";
+import { SectionSlots, type ScrollProps, type SlotBase } from "./SectionSlots";
+import type { BodyMap } from "./bodyRegistry";
+export type { ScrollProps, SectionBinding, SectionWrite } from "./SectionSlots";
 import type { ProseIssue } from "./proseCheck";
 import type { ToolbarPanel } from "../toolbar/registry";
 import { useAppContext, type AppContext, type WriterCommands } from "../actions/context";
@@ -112,6 +116,8 @@ export type WriterProps = {
     height?: number | null;
   } | null>;
   resolveAsset?: (id: string) => Promise<string | null>;
+  /** SC-6: scroll through sections, one body per section; absent, one body exactly as W0-S. */
+  scroll?: ScrollProps;
 };
 
 /** One pane's writer: the formatting bar, Find, rulers, layout and scale, around one `SectionBody`. */
@@ -150,6 +156,7 @@ export function WriterShell({
   showToolbar = true,
   editorLabel = "Writing editor",
   shortcuts = NO_SHORTCUT_OVERRIDES,
+  scroll,
 }: WriterProps) {
   const appContext = useAppContext();
   const [savedToolbarOrder] = useSetting(toolbarOrderSetting);
@@ -160,9 +167,34 @@ export function WriterShell({
   const [selectionColourValue] = useSetting(selectionColour);
   const [currentLineOn] = useSetting(currentLineSetting);
   const actionCtxRef = useRef<AppContext>(appContext);
+  // SC-6: in the mode the shell's editor is the active body's, set at once on focus or press in a slot (thing 8).
+  const [bodies, setBodies] = useState<BodyMap>({});
+  const [, setActiveId] = useState(scroll?.caretId);
+  const activeRef = useRef(scroll?.caretId);
+  const seenCaret = useRef(scroll?.caretId);
+  if (scroll && scroll.caretId !== seenCaret.current) {
+    seenCaret.current = activeRef.current = scroll.caretId;
+    setActiveId(scroll.caretId);
+  }
+  const isActive = useCallback((id: string) => activeRef.current === id, []);
+  const pointerSlot = useRef<string | undefined>(undefined);
+  const scrollRef = useRef(scroll);
+  scrollRef.current = scroll;
+  const onSlot = useCallback((id: string, binding: { isLive(): boolean; onFocus(): void } | null) => {
+    pointerSlot.current = id;
+    if (activeRef.current !== id) {
+      activeRef.current = id;
+      setActiveId(id);
+    }
+    if (!binding?.isLive()) return;
+    binding.onFocus();
+    if (scrollRef.current && scrollRef.current.caretId !== id) scrollRef.current.onCaret(id);
+  }, []);
+  const activeBody = scroll && activeRef.current ? bodies[activeRef.current] : undefined;
+  const shownItem = (scroll && scroll.entries.find((e) => e.id === activeRef.current)) || item;
   const documentFontOptions = useDocumentFontOptions();
   const itemRef = useRef(item);
-  itemRef.current = item;
+  itemRef.current = shownItem;
   const callbacksRef = useRef({
     onToggleFocusMode,
     onToggleProseCheck,
@@ -203,6 +235,7 @@ export function WriterShell({
     y: number;
   } | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
   const rulerRef = useRef<HTMLDivElement>(null);
   const rulerDragRef = useRef<RulerDrag | null>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
@@ -226,12 +259,20 @@ export function WriterShell({
     cancelRulerDrag, adjustMarginWithKey, adjustMarginWithSideKey, adjustTopGapWithKey,
   } = rulerDragHandlers({
     layout, geometry, fitScale, rulerPreview, setRulerPreview, rulerDragRef, rulerRef,
-    paper: () => paperRef.current, setLayout,
+    paper: () => (scroll ? slotPaper(viewport.current, pointerSlot.current) : paperRef.current), setLayout,
   });
   // Handed up by the body (SectionBody) in its layout effects, before the browser paints.
-  const [editor, setEditor] = useState<Editor | null>(null);
-  const [sheets, setSheets] = useState(1);
-  const [overlong, setOverlong] = useState(false);
+  const [soleEditor, setEditor] = useState<Editor | null>(null);
+  const [soleSheets, setSheets] = useState(1);
+  const [soleOverlong, setOverlong] = useState(false);
+  const editor = scroll ? (activeBody?.editor ?? null) : soleEditor;
+  const sheets = scroll ? (activeBody?.sheets ?? 1) : soleSheets;
+  const overlong = scroll ? Object.values(bodies).some((b) => b.overlong) : soleOverlong;
+  // Thing 6: the ruler's scroll margin goes to every live body's view.
+  const liveEditors = useMemo(
+    () => (scroll ? Object.values(bodies).flatMap((b) => (b.editor ? [b.editor] : [])) : undefined),
+    [scroll ? bodies : undefined],
+  );
   // Today's per-transaction re-render: the body's editor bumps it on every selection change and transaction.
   const [, setTick] = useState(0);
   const editorRef = useRef<Editor | null>(null);
@@ -266,7 +307,7 @@ export function WriterShell({
   }, [layout.mode, focusMode]);
   usePaneScale({
     editor, viewport, rulerRef, layout, geometry, fitScale, setFitScale, setCurrentPage, rulerShown, focusMode, currentPage, sheets,
-    pageStatusRef, hasPageStatus: Boolean(onPageStatus),
+    pageStatusRef, hasPageStatus: Boolean(onPageStatus), liveEditors,
   });
   useEffect(() => {
     if (!panel) return;
@@ -366,6 +407,19 @@ export function WriterShell({
     ...pageVars,
     zoom: (layout.zoom / 100) * (layout.mode === "pages" ? fitScale : 1),
   } as CSSProperties;
+  // What every body shares (the one body off the mode, each section's body in it).
+  const bodyBase: SlotBase = {
+    layout, geometry, paperStyle: pageStyle, fitScale, documentSettings, templateId, layoutTraits, footnoteNumbers,
+    inlineCitations, footnotes, onFootnote, focusMode, proseCheck, shortcuts, onSelectionChange, onPageCountChange,
+    actionCtxRef, writerRootRef, setTableMenuAt, setTick,
+    // SC-22: every body in the mode holds its repairs on load; off the mode the prop is absent, as before.
+    holdMountRepair: scroll ? true : undefined,
+    prose: { dismissed: dismissedIssues, setIssues: setProseIssues, setPending: setProsePending, setUnavailable: setProseUnavailable, setPage: setProsePage },
+    ruler: {
+      shown: rulerShown, sideShown: sideRulerShown, shownTopGap, startRulerDrag, updateRulerDrag, finishRulerDrag,
+      cancelRulerDrag, adjustMarginWithSideKey, adjustTopGapWithKey,
+    },
+  };
   return (
     <div
       className="writer"
@@ -377,7 +431,7 @@ export function WriterShell({
           editor={editor}
           editorRef={editorRef}
           actionCtx={actionCtx}
-          item={item}
+          item={shownItem}
           layout={layout}
           fitScale={layout.mode === "pages" ? fitScale : 1}
           setLayout={setLayout}
@@ -421,7 +475,13 @@ export function WriterShell({
         />
       )}
       {editor && <FindBar editor={editor} />}
-      <div className="writer-scroll" style={pageVars}>
+      {/* SC-8: in the mode the window keeps the reader's place itself (SC-2 case b), so the browser's anchoring is off. */}
+      <div className="writer-scroll" ref={scrollerRef} style={scroll ? ({ ...pageVars, overflowAnchor: "none" } as CSSProperties) : pageVars}
+        // SC-8b: in the mode a press on the blank below the last section (the scroller itself) is a blank-page click too.
+        onMouseDown={scroll ? (event) => {
+          const under = event.target === event.currentTarget ? bodyUnder(bodies, event.nativeEvent, event.currentTarget) : null;
+          if (under) blankPageClick(under.view, event.nativeEvent);
+        } : undefined}>
         {header && <div className="writer-slot">{header}</div>}
         {layout.mode === "pages" && overlong && (
           <div className="footnote-overflow" role="status">
@@ -449,7 +509,8 @@ export function WriterShell({
               if (!(event.target as HTMLElement).closest("[role='slider']")) event.preventDefault();
               return;
             }
-            if (editor) blankPageClick(editor.view, event.nativeEvent);
+            const under = scroll ? bodyUnder(bodies, event.nativeEvent, scrollerRef.current) : editor;
+            if (under) blankPageClick(under.view, event.nativeEvent);
           }}
           ref={viewport}
           className={`editor-viewport ${layout.mode === "pages" ? "is-paged" : "is-continuous"}${currentLineOn ? " show-current-line" : ""}${caretBlinks ? "" : " caret-steady"}${selectionColourValue ? " has-selection-colour" : ""}${documentSettings?.hyphenate ? " hyphenate-on" : ""}`}
@@ -482,56 +543,23 @@ export function WriterShell({
               adjustMarginWithKey={adjustMarginWithKey}
             />
           )}
-          <SectionBody
-            item={item}
-            editorLabel={editorLabel}
-            layout={layout}
-            geometry={geometry}
-            paperStyle={pageStyle}
-            fitScale={fitScale}
-            documentSettings={documentSettings}
-            templateId={templateId}
-            layoutTraits={layoutTraits}
-            footnoteNumbers={footnoteNumbers}
-            inlineCitations={inlineCitations}
-            footnotes={footnotes}
-            onFootnote={onFootnote}
-            onFootnoteTextChange={onFootnoteTextChange}
-            onFootnoteDelete={onFootnoteDelete}
-            focusMode={focusMode}
-            proseCheck={proseCheck}
-            shortcuts={shortcuts}
-            onEdit={onEdit}
-            onSelectionChange={onSelectionChange}
-            onEditorReady={onEditorReady}
-            onPageCountChange={onPageCountChange}
-            actionCtxRef={actionCtxRef}
-            writerRootRef={writerRootRef}
-            paperRef={paperRef}
-            setTableMenuAt={setTableMenuAt}
-            setTick={setTick}
-            prose={{
-              dismissed: dismissedIssues,
-              setIssues: setProseIssues,
-              setPending: setProsePending,
-              setUnavailable: setProseUnavailable,
-              setPage: setProsePage,
-            }}
-            ruler={{
-              shown: rulerShown,
-              sideShown: sideRulerShown,
-              shownTopGap,
-              startRulerDrag,
-              updateRulerDrag,
-              finishRulerDrag,
-              cancelRulerDrag,
-              adjustMarginWithSideKey,
-              adjustTopGapWithKey,
-            }}
-            onEditor={setEditor}
-            onSheets={setSheets}
-            onOverlongFootnote={setOverlong}
-          />
+          {scroll ? (
+            <SectionSlots scroll={scroll} scroller={scrollerRef} setBodies={setBodies} isActive={isActive} onSlot={onSlot} base={bodyBase} />
+          ) : (
+            <SectionBody
+              {...bodyBase}
+              item={item}
+              editorLabel={editorLabel}
+              paperRef={paperRef}
+              onEdit={onEdit}
+              onFootnoteTextChange={onFootnoteTextChange}
+              onFootnoteDelete={onFootnoteDelete}
+              onEditorReady={onEditorReady}
+              onEditor={setEditor}
+              onSheets={setSheets}
+              onOverlongFootnote={setOverlong}
+            />
+          )}
         </div>
         {footer && <div className="writer-slot">{footer}</div>}
       </div>
@@ -544,4 +572,22 @@ export function WriterShell({
       )}
     </div>
   );
+}
+
+/** The paper of the slot `id` (the one last pressed or focused): the top-gap drag measures it (thing 1). */
+function slotPaper(viewport: HTMLElement | null, id: string | undefined): HTMLDivElement | null {
+  return id ? viewport?.querySelector<HTMLDivElement>(`.section-slot[data-entry="${CSS.escape(id)}"] .editor-paper`) ?? null : null;
+}
+/**
+ * The editor of the body under a pointer press, for a click on blank paper (thing 2). A press outside every slot (the
+ * gap between two sections, the blank below the last) goes to the section above it (SC-8b).
+ */
+function bodyUnder(bodies: BodyMap, event: MouseEvent, scroller: HTMLElement | null): Editor | null {
+  const target = event.target as Element | null;
+  let id = target?.closest?.<HTMLElement>(".section-slot")?.dataset.entry;
+  if (!id) {
+    const slots = [...(scroller?.querySelectorAll<HTMLElement>(".section-scroll > .section-slot") ?? [])];
+    id = (slots.filter((s) => s.getBoundingClientRect().top <= event.clientY).pop() ?? slots[0])?.dataset.entry;
+  }
+  return (id && bodies[id]?.editor) || null;
 }

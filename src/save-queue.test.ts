@@ -704,3 +704,102 @@ describe("project switch with an edit pending", () => {
     expect(sent[2].baseRevision).toBe(b.revision);
   });
 });
+
+// OW-6 (T1050): a saved copy refused only for a table's grid is compared with its journal by today's rules, at its
+// own (stored) revision, before anything repairs it; only a table fault is tolerated, and only when asked.
+describe("OW-6: a journal beside a saved copy whose table does not fit its grid", () => {
+  const para = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+  const cell = (text: string) => ({ type: "tableCell", attrs: {}, content: [para(text)] });
+  const ragged = { type: "table", content: [{ type: "tableRow", content: [cell("a"), cell("b")] }, { type: "tableRow", content: [cell("c")] }] };
+  const yes = () => true;
+  function damaged(revision = 5): Project {
+    const p = newProject("Tables");
+    p.entries[0].content = { type: "doc", content: [para("Saved words."), ragged] };
+    return { ...p, revision };
+  }
+  /** A per-section journal at `revision` whose first section holds `words` (and the saved copy's ragged table). */
+  function journalAt(p: Project, revision: number, words: string, table: unknown = ragged) {
+    const j = journal();
+    const changed = { ...p.entries[0], content: { type: "doc", content: [para(words), table] } };
+    const { entries, ...rest } = p;
+    j.setItem(journalKey(p.id), JSON.stringify({ ...rest, revision, entryIds: entries.map((e) => e.id), journaled: [changed.id] }));
+    j.setItem(entryKey(p.id, changed.id), JSON.stringify(changed));
+    return j;
+  }
+  it("is refused as damaged unless the table fault is tolerated (today's rule for every other caller)", () => {
+    const p = damaged();
+    expect(() => recover(p, journalAt(p, 6, "Unsaved words."))).toThrow(DamagedJournal);
+    expect(JSON.stringify(recover(p, journalAt(p, 6, "Unsaved words."), p.id, yes))).toContain("Unsaved words.");
+  });
+  it("compares with the stored revision: newer wins, same revision with other writing asks, older or the same writing gives the saved copy", () => {
+    const p = damaged(5);
+    expect(recover(p, journalAt(p, 6, "Unsaved words."), p.id, yes)!.revision).toBe(6);
+    expect(() => recover(p, journalAt(p, 5, "Unsaved words."), p.id, yes)).toThrow(RecoveryConflict);
+    expect(recover(p, journalAt(p, 4, "Unsaved words."), p.id, yes)).toBe(p);
+    expect(recover(p, journalAt(p, 5, "Saved words."), p.id, yes)).toBe(p);
+  });
+  it("the conflict hands over the journal as it was, ragged table and all", () => {
+    const p = damaged(5);
+    let caught: unknown;
+    try {
+      recover(p, journalAt(p, 5, "Unsaved words."), p.id, yes);
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(RecoveryConflict);
+    expect((caught as RecoveryConflict).journal.entries[0].content).toEqual({ type: "doc", content: [para("Unsaved words."), ragged] });
+  });
+  it("any other fault in the journal is still damaged, and the journal is kept", () => {
+    const p = damaged(5);
+    const j = journalAt(p, 6, "Unsaved words.");
+    j.removeItem(entryKey(p.id, p.entries[0].id));
+    const header = JSON.parse(j.getItem(journalKey(p.id))!);
+    j.setItem(journalKey(p.id), JSON.stringify({ ...header, entryIds: [...header.entryIds, "missing"] }));
+    expect(() => recover(p, j, p.id, yes)).toThrow(DamagedJournal);
+    expect(j.getItem(journalKey(p.id))).not.toBeNull();
+  });
+  it("the queue opens the damaged saved copy with its journal without throwing and without writing", () => {
+    const p = damaged(5);
+    const j = journalAt(p, 6, "Unsaved words.");
+    const writes = j.writes.length;
+    const q = new SaveQueue(async () => {}, j, () => {});
+    expect(JSON.stringify(q.open(p.id, p, yes))).toContain("Unsaved words.");
+    expect(j.writes.length).toBe(writes);
+    expect(() => new SaveQueue(async () => {}, j, () => {}).open(p.id, p)).toThrow(DamagedJournal);
+  });
+  it("a table fault the repair cannot fix, or the old whole-project kind with any other fault, is a damaged journal", () => {
+    const p = damaged(5);
+    expect(() => recover(p, journalAt(p, 6, "Unsaved words."), p.id, () => false)).toThrow(DamagedJournal);
+    const j = journal();
+    j.setItem(journalKey(p.id), JSON.stringify({ ...p, revision: 6, title: " " }));
+    expect(recover(p, j)!.revision).toBe(6); // today, unvalidated, when the saved copy is healthy
+    expect(() => recover(p, j, p.id, yes)).toThrow(DamagedJournal);
+    j.setItem(journalKey(p.id), JSON.stringify({ ...p, revision: 6 }));
+    expect(recover(p, j, p.id, yes)!.revision).toBe(6);
+  });
+  it("OW-7: opening cleans unsafe font values in the saved copy it is given, in place (so App gives it a copy)", () => {
+    const p = damaged(5);
+    (p.entries[0].content.content![0] as { content: { marks?: unknown[] }[] }).content[0].marks = [
+      { type: "textFormat", attrs: { fontFamily: "a;b", fontSize: null } },
+    ];
+    const before = JSON.stringify(p);
+    const { entries, ...rest } = p;
+    const j = journal();
+    j.setItem(journalKey(p.id), JSON.stringify({ ...rest, revision: 6, entryIds: entries.map((e) => e.id), journaled: [] }));
+    const copy = structuredClone(p);
+    new SaveQueue(async () => {}, j, () => {}).open(p.id, copy, yes);
+    expect(JSON.stringify(copy)).not.toBe(before);
+    expect(JSON.stringify(p)).toBe(before);
+  });
+  it("a crash after the repaired copy is saved and before the journal is removed: the next opening passes the journal over", () => {
+    // The repaired copy is saved at the winner's revision + 1, so whichever copy won, the leftover journal is older.
+    const complete = { type: "table", content: [{ type: "tableRow", content: [cell("a"), cell("b")] }, { type: "tableRow", content: [cell("c"), cell("d")] }] };
+    for (const [journalRevision, saved] of [[6, 7], [5, 6], [5, 7]] as const) {
+      const p = damaged(5);
+      const repaired = { ...p, revision: saved, entries: p.entries.map((e, i) => (i ? e : { ...e, content: { type: "doc", content: [para("Saved words."), complete] } })) };
+      expect(recover(repaired, journalAt(p, journalRevision, "Unsaved words.", complete), p.id)).toBe(repaired);
+      // A leftover journal that still holds the damaged table is not passed over silently: today's damaged-journal choice keeps it.
+      expect(() => recover(repaired, journalAt(p, journalRevision, "Unsaved words."), p.id)).toThrow(DamagedJournal);
+    }
+  });
+});

@@ -148,11 +148,27 @@ export function useReadSpy(
   return enabled ? active : { id: undefined, progress: 0 };
 }
 
+/** The sidebar lines that draw the write progress (SpyRail: the active line of a list group). */
+const FILLED_LINES = '.sidebar .spy-rail > button.spy-line[data-state="active"][data-progress]';
+
+/** Draws `progress` on the filled lines directly (SpyRail's `--spy-progress`, to three decimals), skipping a line
+ *  that already shows it. */
+function paintProgress(progress: number): void {
+  const value = progress.toFixed(3);
+  for (const line of document.querySelectorAll<HTMLElement>(FILLED_LINES)) {
+    if (line.style.getPropertyValue("--spy-progress") !== value) line.style.setProperty("--spy-progress", value);
+  }
+}
+
 /** Write mode: how far the focused pane's editor is scrolled (scrollProgress). One passive
  *  capture scroll listener, throttled to a frame; content growth (typing, switching entry or
- *  pane) is caught by a ResizeObserver on the scroller's content and a re-measure per render. */
+ *  pane) is caught by a ResizeObserver on the scroller's content and a re-measure per render.
+ *  SC-8c: scrolling never sets React state (that redrew the whole app every 0.001). Each measure
+ *  writes `--spy-progress` straight onto the filled line, as SpyRail would; the value read at
+ *  render is the latest one, so a line React draws anew starts right, and a MutationObserver on
+ *  the sidebar re-measures when the sidebar alone draws a rail again (a group shown). */
 export function useWriteProgress(enabled: boolean, getScroller: () => HTMLElement | null): number {
-  const [progress, setProgress] = useState(0);
+  const progress = useRef(0);
   const latest = useRef(getScroller);
   latest.current = getScroller;
   const remeasure = useRef<() => void>(() => {});
@@ -160,9 +176,17 @@ export function useWriteProgress(enabled: boolean, getScroller: () => HTMLElemen
     if (!enabled) return;
     let frame = 0;
     let observed: Element | null = null;
+    let sidebar: Element | null = null;
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => schedule()) : null;
+    const mo = typeof MutationObserver === "function" ? new MutationObserver(() => schedule()) : null;
     const measure = () => {
       frame = 0;
+      const bar = document.querySelector(".sidebar");
+      if (mo && bar && bar !== sidebar) {
+        mo.disconnect();
+        mo.observe(bar, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-state", "data-progress"] });
+        sidebar = bar;
+      }
       const el = latest.current();
       if (!el) return;
       const content = el.firstElementChild;
@@ -171,8 +195,8 @@ export function useWriteProgress(enabled: boolean, getScroller: () => HTMLElemen
         if (content) ro.observe(content);
         observed = content;
       }
-      const next = scrollProgress(el.scrollTop, el.clientHeight, el.scrollHeight);
-      setProgress((prev) => (Math.abs(prev - next) < 0.001 ? prev : next));
+      progress.current = scrollProgress(el.scrollTop, el.clientHeight, el.scrollHeight);
+      paintProgress(progress.current);
     };
     function schedule() {
       if (!frame) frame = requestAnimationFrame(measure);
@@ -185,11 +209,12 @@ export function useWriteProgress(enabled: boolean, getScroller: () => HTMLElemen
       document.removeEventListener("scroll", schedule, { capture: true });
       if (frame) cancelAnimationFrame(frame);
       ro?.disconnect();
+      mo?.disconnect();
     };
   }, [enabled]);
   // A render may switch the entry or the focused pane: measure again on the next frame.
   useEffect(() => remeasure.current());
-  return enabled ? progress : 0;
+  return enabled ? progress.current : 0;
 }
 
 const LINES = ".spy-rail > button.spy-line";

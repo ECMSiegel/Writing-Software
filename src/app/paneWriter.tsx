@@ -9,6 +9,7 @@ import { projectLayout } from "../layoutTraits";
 import { paneNames } from "./panes";
 import { formatDate } from "../dates";
 import { makeWriterHandlers, type WriterBridge } from "./writerBridge";
+import type { ScrollProps } from "../editor/WriterShell";
 
 type Citations = ReturnType<typeof useCitations>;
 
@@ -63,7 +64,14 @@ export type PaneWriterArgs = {
   setReattachment: Dispatch<SetStateAction<PaneWriterArgs["reattachment"]>>;
   setNameDialog: Dispatch<SetStateAction<{ title: string; label: string; value: string; action: (name: string) => Promise<void> | void } | null>>;
   setPageStatus: Dispatch<SetStateAction<Record<string, { current: number; total: number }>>>;
+  /** SC-7: "Scroll through sections" is on in this pane (`entry` is the caret's section); its bindings carry the section writes. */
+  scroll?: ScrollProps;
+  /** SC-7: in the mode, the pane's page status goes through the caret section's live mount. */
+  paneStatus?: (status: { current: number; total: number }) => void;
 };
+
+/** In the mode the shell's own section writes are unused: each body writes through its mount's binding. */
+const NO_EDIT = () => {};
 
 /**
  * The editor element for one pane. A plain function, not a component: `App` calls it while it
@@ -110,6 +118,8 @@ export function renderPaneWriter({
   setReattachment,
   setNameDialog,
   setPageStatus,
+  scroll,
+  paneStatus,
 }: PaneWriterArgs) {
   const mountEpoch = editorEpoch;
   const handlers = makeWriterHandlers(
@@ -118,7 +128,8 @@ export function renderPaneWriter({
   );
   return project && (
     <Writer
-      key={project.id + ":" + entry.id + ":" + editorEpoch}
+      key={scroll ? project.id + ":scroll:" + editorEpoch : project.id + ":" + entry.id + ":" + editorEpoch}
+      scroll={scroll}
       shortcuts={shortcuts}
       focusMode={focusMode}
       proseCheck={proseCheck}
@@ -134,8 +145,8 @@ export function renderPaneWriter({
       inlineCitations={inlineCitations}
       peekNote={peekNote}
       footnotes={writerFootnotes()}
-      onFootnoteTextChange={handlers.onFootnoteTextChange}
-      onFootnoteDelete={handlers.onFootnoteDelete}
+      onFootnoteTextChange={scroll ? undefined : handlers.onFootnoteTextChange}
+      onFootnoteDelete={scroll ? undefined : handlers.onFootnoteDelete}
       onFootnote={(id) => {
         if (cardFits) {
           openCard(id);
@@ -152,7 +163,7 @@ export function renderPaneWriter({
       layout={project.pageLayout}
       onDocumentSettingsChange={handlers.onDocumentSettingsChange}
       onLayoutChange={handlers.onLayoutChange}
-      onEditorReady={callbacksFor(entry.id).editor}
+      onEditorReady={scroll ? undefined : callbacksFor(entry.id).editor}
       onWriterCommands={callbacksFor(entry.id).writer}
       onSelectionChange={reattachment ? (editor) => {
         const { from, to, empty } = editor.state.selection;
@@ -175,9 +186,9 @@ export function renderPaneWriter({
           },
         })
       }
-      onEdit={handlers.onEdit}
+      onEdit={scroll ? NO_EDIT : handlers.onEdit}
       onComment={() => addAnnotation("comment")}
-      onPageStatus={(s) =>
+      onPageStatus={scroll ? paneStatus : (s) =>
         setPageStatus((prev) =>
           prev[entry.id]?.current === s.current && prev[entry.id]?.total === s.total
             ? prev
@@ -185,7 +196,7 @@ export function renderPaneWriter({
         )
       }
       header={
-        pane ? undefined : entry.origin ? (
+        pane || scroll ? undefined : entry.origin ? (
           <p className="origin">
             Kept from “{entry.origin.sectionTitle}” --{" "}
             {formatDate(new Date(entry.origin.removedAt))}

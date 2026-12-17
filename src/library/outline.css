@@ -233,6 +233,14 @@
 .outline .outline-resize:focus-visible {
   opacity: 1;
 }
+/* Resizing by keys (owner approved 2026-12-16): the one line becomes two, a grip told apart by shape,
+   not colour; same box, so nothing moves. */
+.outline .outline-resize[data-resizing] {
+  opacity: 1;
+  background:
+    linear-gradient(var(--accent), var(--accent)) 1px 0 / 2px 100% no-repeat,
+    linear-gradient(var(--accent), var(--accent)) 5px 0 / 2px 100% no-repeat;
+}
 .outline .outline-property-input {
   width: 100%;
   max-width: 100%;

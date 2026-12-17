@@ -96,6 +96,7 @@ test("property columns edit, sort, filter, resize, reorder and survive reload", 
   const resize = page.getByRole("separator", { name: "Resize Status column" });
   const statusWidth = Number(await resize.getAttribute("aria-valuenow"));
   await resize.focus();
+  await page.keyboard.press("Enter");
   for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
   await expect(resize).toHaveAttribute("aria-valuenow", String(statusWidth + 40));
 
@@ -136,6 +137,7 @@ test("a column header moves with Alt+Arrow and resizes with Arrow keys", async (
   const handle = page.getByRole("separator", { name: "Resize Words column" });
   const w = Number(await handle.getAttribute("aria-valuenow"));
   await handle.focus();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowRight");
   expect(Number(await handle.getAttribute("aria-valuenow"))).toBe(w + 8);
 });
@@ -346,6 +348,7 @@ test("keyboard resize starts from the column's real width", async ({ page }) => 
   const handle = page.getByRole("separator", { name: "Resize Sections column" });
   await expect(handle).toHaveAttribute("aria-valuenow", String(real));
   await handle.focus();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowRight");
   await expect(handle).toHaveAttribute("aria-valuenow", String(real + 8));
   expect(Math.round((await heading.boundingBox())!.width)).toBe(real + 8);

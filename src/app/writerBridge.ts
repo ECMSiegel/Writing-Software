@@ -30,20 +30,39 @@ export type WriterBridge = {
   notifyUndo: (text: string) => void;
 };
 
-/** The editor these handlers belong to: the epoch it was mounted under, its project and its section. */
-export type WriterWho = { mountEpoch: number; projectId: string; entryId: string };
+/**
+ * The editor these handlers belong to: the epoch it was mounted under, its project and its section. In the mode
+ * (SC-7) `isLive` says whether its mount is still the section's live holder and `mount` names it in the log;
+ * the ordinary path passes neither.
+ */
+export type WriterWho = { mountEpoch: number; projectId: string; entryId: string; isLive?: () => boolean; mount?: number };
 
 /**
  * The five Writer props that write the project. Each one first checks that its editor is still the
- * live one (epoch, then project id, in that order) and does nothing otherwise.
+ * live one (epoch, project id, its entry still in the project, then its mount, in that order) and
+ * does nothing otherwise but log the drop (SD11).
  */
 export function makeWriterHandlers(bridge: WriterBridge, who: WriterWho) {
   const { current, editorEpochRef, pendingContentChange, pointerInput, mutate, notifyUndo } = bridge;
   const { mountEpoch } = who;
+  const drop = (reason: "epoch" | "project" | "entry" | "mount") => {
+    console.warn("Stale write dropped", { entryId: who.entryId, mountEpoch, mount: who.mount, reason });
+    return true;
+  };
+  // An editor mounted before the latest restore holds old text; a late change from the editor of a project that is
+  // no longer open must not land in the open one (a duplicate shares its section ids); a deleted section is never
+  // recreated; a retired mount of a section never writes over its replacement.
+  const stale = () => {
+    if (mountEpoch !== editorEpochRef.current) return drop("epoch");
+    const open = current.current;
+    if (open?.id !== who.projectId) return drop("project");
+    if (!open.entries.some((e) => e.id === who.entryId)) return drop("entry");
+    if (who.isLive?.() === false) return drop("mount");
+    return false;
+  };
   return {
     onFootnoteTextChange(id: string, text: string) {
-      if (mountEpoch !== editorEpochRef.current) return;
-      if (current.current?.id !== who.projectId) return; // this editor's project is no longer the open one
+      if (stale()) return;
       mutate((p) => ({
         ...p,
         research: p.research && {
@@ -55,8 +74,7 @@ export function makeWriterHandlers(bridge: WriterBridge, who: WriterWho) {
       }));
     },
     onFootnoteDelete(id: string) {
-      if (mountEpoch !== editorEpochRef.current) return;
-      if (current.current?.id !== who.projectId) return;
+      if (stale()) return;
       // The marker and the empty record must leave in one
       // revision, so the record removal rides on the content
       // change the Writer dispatches right after this call.
@@ -84,8 +102,7 @@ export function makeWriterHandlers(bridge: WriterBridge, who: WriterWho) {
       });
     },
     onDocumentSettingsChange(patch: Partial<DocumentSettings>) {
-      if (mountEpoch !== editorEpochRef.current) return;
-      if (current.current?.id !== who.projectId) return;
+      if (stale()) return;
       // Every caller is a Page setup row (Page numbers, Page header text, Different first page,
       // Position): each is one undo step. Typing in Page header text keeps one label, so the
       // undo stack folds the keystrokes into a single step.
@@ -98,8 +115,7 @@ export function makeWriterHandlers(bridge: WriterBridge, who: WriterWho) {
       }), undefined, { label, undo: true });
     },
     onLayoutChange(pageLayout: PageLayout, exported?: ReturnType<typeof exportMarginsFromScreen>) {
-      if (mountEpoch !== editorEpochRef.current) return;
-      if (current.current?.id !== who.projectId) return;
+      if (stale()) return;
       const before = current.current;
       const previous = before?.pageLayout ?? {
         ...defaultPageLayout,
@@ -139,10 +155,7 @@ export function makeWriterHandlers(bridge: WriterBridge, who: WriterWho) {
       );
     },
     onEdit(content: JSONContent, text: string, transaction: Transaction) {
-      // An editor mounted before the latest restore holds old text: its edit must not overwrite it.
-      if (mountEpoch !== editorEpochRef.current) return;
-      // A late change from the editor of a project that is no longer open must not land in the open one (a duplicate shares its section ids).
-      if (current.current?.id !== who.projectId) return;
+      if (stale()) return;
       const amendment = pendingContentChange.current;
       pendingContentChange.current = null;
       mutate((p) => {

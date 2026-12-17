@@ -15,8 +15,16 @@ applyAppearance(document.documentElement, readAppearance(localStorage));
 migrateInterfaceFont();
 void initFonts();
 installWebMenuGuard(document);
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);
+const root = document.getElementById("root")!;
+// SC-21's diagnostic harness: only a VITE_SC_TRIAL=1 build can reach it (the literal comparison lets an
+// ordinary build drop the import and its chunk), and only when the page set window.__SC_TRIAL__ first.
+const trial = (window as { __SC_TRIAL__?: unknown }).__SC_TRIAL__;
+if (import.meta.env.VITE_SC_TRIAL === "1" && trial) {
+  void import("./editor/sectionTrial").then((m) => m.mountSectionTrial(root, trial as Parameters<typeof m.mountSectionTrial>[1]));
+} else {
+  ReactDOM.createRoot(root).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>,
+  );
+}

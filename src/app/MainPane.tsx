@@ -15,6 +15,7 @@ import { BibliographyPage } from "../research/BibliographyPage";
 import { CommentsPanel } from "../organization/CommentsPanel";
 import { ReadView } from "./ReadView";
 import { EditorArea } from "./EditorArea";
+import type { ScrollProps } from "../editor/WriterShell";
 import { defaultPageLayout } from "../editor/formatting";
 import { exportSettings } from "../research/documentSettingsDefaults";
 import { projectLayout } from "../layoutTraits";
@@ -54,6 +55,7 @@ export function MainPane({
   paneFooter,
   reattachment,
   renderWriter,
+  scroll,
   resizePanes,
   setDestination,
   setReattachment,
@@ -103,7 +105,9 @@ export function MainPane({
     entryRevision: number;
     selection: { from: number; to: number } | null;
   } | null;
-  renderWriter: (entry: Entry, pane?: { index: number; count: number }) => ReactNode;
+  renderWriter: (entry: Entry, pane?: { index: number; count: number }, scroll?: ScrollProps) => ReactNode;
+  /** SC-7: set only while "Scroll through sections" is on in the one writing pane. */
+  scroll?: ScrollProps;
   resizePanes: (index: number, position: number) => void;
   setDestination: Dispatch<SetStateAction<string>>;
   setReattachment: (value: null) => void;
@@ -186,6 +190,7 @@ export function MainPane({
       project={project}
       reattachment={reattachment}
       renderWriter={renderWriter}
+      scroll={scroll}
       resizePanes={resizePanes}
       setDestination={setDestination}
       setReattachment={setReattachment}

@@ -59,7 +59,7 @@ describe("SC-3: sectionWindow", () => {
     expect(windowOverflow(input).overflow).toBe(false);
   });
 
-  it("reports overflow when 21 visible + 4 distant protected exceed cap 24, never exceeding cap", () => {
+  it("reports overflow when 21 visible + 4 distant protected exceed cap 24; all 25 stay live, no overscan", () => {
     const base = uniformSlots(50, 100);
     // View [2000, 4100) -> s20..s40 visible (21 sections).
     // 4 distant protected: caretId = s0, keep = { s1, s2, s49 }.
@@ -71,20 +71,48 @@ describe("SC-3: sectionWindow", () => {
     expect(ov.cap).toBe(24);
 
     const live = liveSections(input);
-    expect(live).toHaveLength(24);
-    // All 4 protected must be kept.
+    // Owner, 2026-12-16: every section on screen and every protected one is live, past the cap.
+    expect(live).toHaveLength(25);
     for (const id of ["s0", "s1", "s2", "s49"]) expect(live).toContain(id);
+    for (let i = 20; i <= 40; i++) expect(live).toContain(`s${i}`);
+    expect(live).not.toContain("s19");
+    expect(live).not.toContain("s41");
   });
 
-  it("caps 300 tiny visible slots at 24 and reports overflow", () => {
+  it("keeps all 300 tiny visible slots live and reports overflow", () => {
     const base = uniformSlots(300, 2);
     const input = { ...base, viewTop: 0, viewHeight: 900, caretId: "s150" };
     const ov = windowOverflow(input);
     expect(ov.overflow).toBe(true);
     expect(ov.visibleCount).toBe(300);
     const live = liveSections(input);
-    expect(live).toHaveLength(24);
-    expect(live).toContain("s150");
+    expect(live).toEqual(base.ids);
+  });
+
+  it("SC-8b: 30 on screen and the caret far away: 31 live, the last on screen included, nothing off screen added", () => {
+    const base = uniformSlots(300, 60);
+    // View [6000, 7800): s100..s129 on screen (30 sections); the caret in s0.
+    const live = liveSections({ ...base, viewTop: 6000, viewHeight: 1800, caretId: "s0" });
+    expect(live).toEqual(["s0", ...Array.from({ length: 30 }, (_, i) => `s${100 + i}`)]);
+  });
+
+  it("SC-8b: the set falls back to 24 at once when the screen holds fewer, the caret still kept", () => {
+    const base = uniformSlots(300, 60);
+    const wide = liveSections({ ...base, viewTop: 6000, viewHeight: 1800, caretId: "s0" });
+    expect(wide).toHaveLength(31);
+    // The same place with a shorter view: s100..s109 on screen; 10 + caret + 13 nearest = 24.
+    const narrow = liveSections({ ...base, viewTop: 6000, viewHeight: 600, caretId: "s0" });
+    expect(narrow).toHaveLength(LIVE_CAP);
+    expect(narrow).toContain("s0");
+    for (let i = 100; i < 110; i++) expect(narrow).toContain(`s${i}`);
+  });
+
+  it("SC-8b: exactly 24 on screen with the caret among them: no overscan; 23 on screen and the caret away: 24, no overscan", () => {
+    const base = uniformSlots(300, 50);
+    const full = liveSections({ ...base, viewTop: 5000, viewHeight: 1200, caretId: "s100" });
+    expect(full).toEqual(Array.from({ length: 24 }, (_, i) => `s${100 + i}`));
+    const away = liveSections({ ...base, viewTop: 5000, viewHeight: 1150, caretId: "s0" });
+    expect(away).toEqual(["s0", ...Array.from({ length: 23 }, (_, i) => `s${100 + i}`)]);
   });
 
   it("works with tall sections and cap 3", () => {

@@ -17,6 +17,8 @@ import { createPortal } from "react-dom";
 import type { PageLayout } from "./formatting";
 import type { ProseIssue } from "./proseCheck";
 import { PanelButton } from "./ToolbarControls";
+import { useRovingLists } from "../components/rovingList";
+import { focusByKey } from "../components/focusByKey";
 import {
   FONT_FACES,
   configuredAlwaysVisible,
@@ -155,6 +157,17 @@ export function FormatBar({
   const [isInsertingImage, setIsInsertingImage] = useState(false);
   const [editingAlt, setEditingAlt] = useState(false);
   const [overflowCount, setOverflowCount] = useState(0);
+  // KB-21 (owner decision 20): the bar is one Tab stop; Left, Right, Home and End move along it.
+  const roving = useRovingLists(barRef, { lists: ".format-bar", rows: ".toolbar-group", line: true });
+  // A focused control whose group folds into More would leave focus on the page: it goes to More formatting.
+  const lastStop = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const gone = lastStop.current;
+    if (!gone || gone.isConnected) return;
+    lastStop.current = null;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    focusByKey(panelTriggers.current.more);
+  });
 
   useEffect(() => {
     if (pendingFile || editingAlt) {
@@ -584,10 +597,17 @@ export function FormatBar({
       data-focus-hidden={hidesBar ? "" : undefined}
       data-toolbar-revealed={hidesBar && revealed ? "" : undefined}
       data-reveal={hidesBar && revealed && revealByKey ? "key" : undefined}
-      onFocus={() => {
+      onFocus={(event) => {
         if (hidesBar) reveal(true);
+        roving.onFocus(event);
+        const target = event.target as HTMLElement;
+        if (!target.closest(".popover")) lastStop.current = target;
       }}
       onBlur={(event) => {
+        // Focus left the bar (from a bar control or from a panel drawn inside it): a later fold moves nothing.
+        // A control removed by the fold itself is no longer connected, and stays remembered for the fold effect.
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null) && (event.target as HTMLElement).isConnected)
+          lastStop.current = null;
         if (
           hidesBar &&
           !event.currentTarget.contains(event.relatedTarget as Node | null)
@@ -595,10 +615,12 @@ export function FormatBar({
           scheduleHide();
       }}
       onKeyDown={(event) => {
-        if (!hidesBar || event.key !== "Escape" || panel) return;
-        event.preventDefault();
-        hideNow();
-        editor?.chain().focus().run();
+        if (hidesBar && event.key === "Escape" && !panel) {
+          event.preventDefault();
+          hideNow();
+          editor?.chain().focus().run();
+        }
+        roving.onKeyDown(event);
       }}
     >
       {TOOLBAR_ORDER.filter((id) =>

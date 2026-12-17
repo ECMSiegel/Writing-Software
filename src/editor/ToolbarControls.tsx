@@ -13,6 +13,7 @@ export function NumberInput({
   width,
   className,
   onCommit,
+  barNav,
 }: {
   label: string;
   value: number;
@@ -22,8 +23,14 @@ export function NumberInput({
   width?: number;
   className?: string;
   onCommit: (n: number) => void;
+  /** KB-21: on the one-stop formatting bar the box is moved past by arrow (navigation state, `readOnly`) until Enter
+   * or a pointer press starts editing; Enter or Escape while editing goes back, focus kept. */
+  barNav?: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const pointerPress = useRef(false);
+  const navState = !!barNav && !editing;
   return (
     <input
       aria-label={label}
@@ -35,15 +42,47 @@ export function NumberInput({
       className={"toolbar-number" + (className ? " " + className : "")}
       style={width !== undefined ? { width } : undefined}
       value={draft ?? String(value)}
+      readOnly={navState || undefined}
+      data-bar-nav={navState ? "true" : undefined}
       onChange={(event) => {
         const text = event.target.value;
         setDraft(text);
         const n = Number(text);
         if (text.trim() !== "" && n >= min && n <= max) onCommit(n);
       }}
-      onBlur={() => setDraft(null)}
+      onBlur={() => {
+        setDraft(null);
+        setEditing(false);
+      }}
+      onPointerDown={(event) => {
+        if (!barNav) return;
+        if (document.activeElement !== event.currentTarget) pointerPress.current = true;
+        setEditing(true);
+      }}
+      onFocus={() => {
+        if (!barNav) return;
+        // A pointer press edits at once; any other arrival (Tab, an arrow, script) starts in the navigation state.
+        if (!pointerPress.current) setEditing(false);
+        pointerPress.current = false;
+      }}
       onKeyDown={(event) => {
-        if (event.key === "Enter") event.currentTarget.blur();
+        if (!barNav) {
+          if (event.key === "Enter") event.currentTarget.blur();
+          return;
+        }
+        if (!editing) {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          setEditing(true);
+          event.currentTarget.select();
+          return;
+        }
+        if (event.key !== "Enter" && event.key !== "Escape") return;
+        // Back to moving along the bar; an applied size stays, a draft is dropped. Escape stops here, not at the bar.
+        event.preventDefault();
+        event.stopPropagation();
+        setDraft(null);
+        setEditing(false);
       }}
     />
   );

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { getSchema, type JSONContent } from "@tiptap/core";
+import { afterEach, describe, expect, it } from "vitest";
+import { Editor, getSchema, type JSONContent } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { Annotation, Project } from "../model";
@@ -566,6 +566,211 @@ describe("persistent comment anchors", () => {
       expect(transaction.doc.textBetween(
         resolveCommentAnchor(byId["c-unicode"], transaction.doc)!.from,
         resolveCommentAnchor(byId["c-unicode"], transaction.doc)!.to, "\n")).toBe(attached[2].quote);
+    });
+  });
+});
+
+// OW-1: in the normal view the editor adds an empty last paragraph (TrailingNode) to a section whose last block is
+// not a paragraph, on its first transaction, and saves it only with the first real edit. That edit keeps comments.
+describe("OW-1: the first edit in a section ending in a table, list, heading or rule", () => {
+  const para = (text: string): JSONContent => ({ type: "paragraph", content: [{ type: "text", text }] });
+  const cellOf = (text: string): JSONContent => ({ type: "tableCell", content: [para(text)] });
+  const LAST: Record<string, { block: JSONContent; words?: string }> = {
+    table: { block: { type: "table", content: [{ type: "tableRow", content: [cellOf("alpha"), cellOf("beta")] }, { type: "tableRow", content: [cellOf("gamma"), cellOf("delta")] }] }, words: "delta" },
+    "bullet list": { block: { type: "bulletList", content: [{ type: "listItem", content: [para("last item")] }] }, words: "item" },
+    heading: { block: { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Last heading" }] }, words: "heading" },
+    rule: { block: { type: "horizontalRule" } },
+  };
+  const editors: Editor[] = [];
+  afterEach(() => { for (const e of editors.splice(0)) e.destroy(); });
+
+  function posIn(doc: ProseMirrorNode, words: string) {
+    let at = -1;
+    doc.descendants((n, pos) => { if (at < 0 && n.isText && n.text!.includes(words)) at = pos + n.text!.indexOf(words); });
+    return at;
+  }
+  /** A section saved as `content`, its comments, and an editor with the app's document plugins (TrailingNode included). */
+  function open(content: JSONContent, quotes: string[], madeInEditor = false) {
+    const editor = new Editor({ element: null, extensions: documentExtensions({ smart: true }), content });
+    editors.push(editor);
+    editor.view.updateState(editor.state.reconfigure({ plugins: editor.extensionManager.plugins }));
+    const edits: Transaction[] = [];
+    // As useSectionEditor's onUpdate outside the mode: only a root transaction that changed the document is handed on.
+    editor.on("update", ({ transaction }) => { if (transaction.docChanged) edits.push(transaction); });
+    const comments = () => {
+      // A comment made in the app takes its anchor from the editor's document (after its first transaction).
+      const source = madeInEditor ? editor.state.doc : editor.schema.nodeFromJSON(content);
+      return quotes.map((quote, i): Annotation => {
+        const from = posIn(source, quote);
+        return { id: `c${i}`, entryId, quote, text: "Check", resolved: false, createdAt: stamp, kind: "comment",
+          anchor: createCommentAnchor(source, from, from + quote.length, 4)! };
+      });
+    };
+    const previous = (annotations: Annotation[]): Project => ({
+      id: "p1", title: "OW-1", createdAt: stamp, updatedAt: stamp, revision: 1, order: [entryId],
+      entries: [{ id: entryId, kind: "section", title: "One", content, contentRevision: 4, text: "", updatedAt: stamp, origin: null }],
+      annotations,
+    } as Project);
+    /** The edit as the app hands it on: the editor's JSON after it, with the update's root transaction. */
+    const save = (prior: Project) => {
+      expect(edits.length).toBe(1);
+      const next = { ...prior, entries: [{ ...prior.entries[0], content: editor.getJSON() }] };
+      const result = withCommentRevisions(prior, next, { entryId, transaction: edits[0] });
+      return { result, anchors: result.annotations!.map((a) => ({ status: a.anchor!.status, text: editor.state.doc.textBetween(a.anchor!.from, a.anchor!.to, "\n") })) };
+    };
+    return { editor, edits, comments, previous, save };
+  }
+  const click = (editor: Editor) => editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 1)));
+
+  for (const [kind, { block, words }] of Object.entries(LAST)) {
+    const content: JSONContent = { type: "doc", content: [para("Intro one."), para("After this comes the note."), block] };
+    const quotes = words ? ["note", words] : ["note"];
+    const kept = quotes.map((text) => ({ status: "attached", text }));
+
+    it(`${kind}: click then type keeps every comment, on its words`, () => {
+      const s = open(content, quotes);
+      const prior = s.previous(s.comments());
+      click(s.editor);
+      expect(s.edits.length, "a click hands nothing on").toBe(0);
+      expect(s.editor.state.doc.lastChild!.type.name).toBe("paragraph");
+      s.editor.view.dispatch(s.editor.state.tr.insertText("Z", 1));
+      const { result, anchors } = s.save(prior);
+      expect(anchors).toEqual(kept);
+      expect(result.entries[0].contentRevision).toBe(5);
+      expect(result.annotations!.every((a) => a.anchor!.entryRevision === 5)).toBe(true);
+    });
+
+    it(`${kind}: type at once (the paragraph comes with the edit) keeps every comment`, () => {
+      const s = open(content, quotes);
+      const prior = s.previous(s.comments());
+      s.editor.view.dispatch(s.editor.state.tr.insertText("Z", 1));
+      expect(s.edits[0].doc.eq(s.editor.state.doc), "the root transaction ends before the paragraph").toBe(false);
+      expect(s.save(prior).anchors).toEqual(kept);
+    });
+
+    it(`${kind}: a comment made in the editor (its context taken with the paragraph) is kept`, () => {
+      const s = open(content, quotes, true);
+      click(s.editor);
+      const prior = s.previous(s.comments());
+      s.editor.view.dispatch(s.editor.state.tr.insertText("Z", 1));
+      expect(s.save(prior).anchors).toEqual(kept);
+    });
+
+    it(`${kind}: a comment whose own words are typed over still detaches; the others stay`, () => {
+      const s = open(content, quotes);
+      const prior = s.previous(s.comments());
+      click(s.editor);
+      const at = posIn(s.editor.state.doc, "note");
+      s.editor.view.dispatch(s.editor.state.tr.insertText("word", at, at + 4));
+      const { anchors } = s.save(prior);
+      expect(anchors[0].status).toBe("detached");
+      expect(anchors.slice(1)).toEqual(kept.slice(1));
+    });
+  }
+
+  it("an edit that starts from anything but the saved document and its empty last paragraph still detaches", () => {
+    const content: JSONContent = { type: "doc", content: [para("Intro one."), para("After this comes the note."), LAST.table.block] };
+    const s = open(content, ["note"]);
+    const prior = s.previous(s.comments());
+    click(s.editor);
+    s.editor.view.dispatch(s.editor.state.tr.insertText("Z", 1));
+    // The saved document was changed elsewhere meanwhile (a word added): the edit no longer starts from it.
+    const changed = JSON.parse(JSON.stringify(content).replace("Intro one.", "Intro one, more."));
+    const elsewhere = { ...prior, entries: [{ ...prior.entries[0], content: changed }] };
+    expect(s.save(elsewhere).anchors[0].status).toBe("detached");
+  });
+
+  it("OW-4: a section saved ending in a paragraph keeps its comments when the edit turns its last paragraph into a heading", () => {
+    const content: JSONContent = { type: "doc", content: [para("Intro one."), para("After this comes the note."), para("The very end.")] };
+    const s = open(content, ["note"]);
+    const prior = s.previous(s.comments());
+    click(s.editor);
+    const last = s.editor.state.doc.content.size - 2;
+    s.editor.view.dispatch(s.editor.state.tr.setBlockType(last, last, s.editor.schema.nodes.heading, { level: 2 }));
+    expect(s.editor.state.doc.lastChild!.type.name, "TrailingNode added its paragraph to the edit").toBe("paragraph");
+    expect(s.save(prior).anchors[0]).toEqual({ status: "attached", text: "note" });
+  });
+
+  it("a section ending in a paragraph takes today's exact path (the paragraph is never added)", () => {
+    const content: JSONContent = { type: "doc", content: [para("Intro one."), para("After this comes the note."), para("The very end.")] };
+    const s = open(content, ["note", "end"]);
+    const prior = s.previous(s.comments());
+    click(s.editor);
+    s.editor.view.dispatch(s.editor.state.tr.insertText("Z", 1));
+    expect(s.edits[0].before.eq(s.editor.schema.nodeFromJSON(content))).toBe(true);
+    expect(s.edits[0].doc.eq(s.editor.state.doc)).toBe(true);
+    expect(s.save(prior).anchors).toEqual([{ status: "attached", text: "note" }, { status: "attached", text: "end" }]);
+  });
+  describe("OW-4: an edit that turns the last paragraph into a heading, list or quote", () => {
+    const content: JSONContent = { type: "doc", content: [para("Intro one."), para("After this comes the note."), para("The very end.")] };
+    const quotes = ["note", "very end"];
+    type Chain = ReturnType<Editor["chain"]>;
+    const ROUTES: Record<string, { run: (c: Chain) => Chain; block: string }> = {
+      heading: { run: (c) => c.toggleHeading({ level: 2 }), block: "heading" },
+      "bullet list": { run: (c) => c.toggleBulletList(), block: "bulletList" },
+      "numbered list": { run: (c) => c.toggleOrderedList(), block: "orderedList" },
+      quote: { run: (c) => c.toggleBlockquote(), block: "blockquote" },
+    };
+    /** Hands on the latest edit as the app does and returns the next saved project. */
+    function hand(s: ReturnType<typeof open>, prior: Project): Project {
+      const next = { ...prior, entries: [{ ...prior.entries[0], content: s.editor.getJSON() }] };
+      return withCommentRevisions(prior, next, { entryId, transaction: s.edits.at(-1)! });
+    }
+    /** Each comment: its status, its stored quote, and the words its anchor covers in the editor now. */
+    const read = (s: ReturnType<typeof open>, project: Project) =>
+      project.annotations!.map((a) => ({ status: a.anchor!.status, quote: a.quote,
+        text: s.editor.state.doc.textBetween(a.anchor!.from, a.anchor!.to, "\\n") }));
+    const kept = quotes.map((q) => ({ status: "attached", quote: q, text: q }));
+
+    for (const [name, route] of Object.entries(ROUTES)) {
+      it(`${name}: comments stay on their own words through the change, its Undo and its Redo`, () => {
+        const s = open(content, quotes);
+        let project = s.previous(s.comments());
+        s.editor.commands.setTextSelection(posIn(s.editor.state.doc, "very"));
+        expect(route.run(s.editor.chain()).run()).toBe(true);
+        const types = s.editor.state.doc.content.content.map((n) => n.type.name);
+        expect(types.slice(-2), "the last block changed and TrailingNode added its paragraph to the same edit").toEqual([route.block, "paragraph"]);
+        expect(s.edits.length).toBe(1);
+        expect(s.edits[0].doc.eq(s.editor.state.doc), "the root transaction ends before the paragraph").toBe(false);
+        project = hand(s, project);
+        expect(read(s, project), "after the change").toEqual(kept);
+        expect(project.entries[0].contentRevision).toBe(5);
+        expect(s.editor.commands.undo()).toBe(true);
+        expect(s.edits.length).toBe(2);
+        project = hand(s, project);
+        expect(read(s, project), "after Undo").toEqual(kept);
+        expect(s.editor.commands.redo()).toBe(true);
+        expect(s.edits.length).toBe(3);
+        project = hand(s, project);
+        expect(read(s, project), "after Redo").toEqual(kept);
+        s.editor.view.dispatch(s.editor.state.tr.insertText("Z", 1));
+        project = hand(s, project);
+        expect(read(s, project), "through the next typed edit").toEqual(kept);
+      });
+
+      it(`${name}: a comment whose own words go in the same edit still detaches; the other stays`, () => {
+        const s = open(content, quotes);
+        const prior = s.previous(s.comments());
+        const at = posIn(s.editor.state.doc, "very end");
+        s.editor.commands.setTextSelection({ from: at, to: at + "very end".length });
+        expect(route.run(s.editor.chain().deleteSelection()).run()).toBe(true);
+        expect(s.editor.state.doc.content.content.map((n) => n.type.name).slice(-2)).toEqual([route.block, "paragraph"]);
+        const project = hand(s, prior);
+        const [note, end] = project.annotations!;
+        expect(note.anchor!.status).toBe("attached");
+        expect(s.editor.state.doc.textBetween(note.anchor!.from, note.anchor!.to)).toBe("note");
+        expect(end.anchor!.status).toBe("detached");
+      });
+    }
+
+    it("deleting the empty last line after a table changes nothing that is saved, and the comments stay", () => {
+      const tableEnding: JSONContent = { type: "doc", content: [para("After this comes the note."), LAST.table.block, { type: "paragraph" }] };
+      const s = open(tableEnding, ["note", "delta"]);
+      const size = s.editor.state.doc.content.size;
+      s.editor.view.dispatch(s.editor.state.tr.delete(size - 2, size));
+      // TrailingNode puts the line straight back in the same batch: the document is unchanged, so no edit is handed on.
+      expect(s.edits.length).toBe(0);
+      expect(s.editor.state.doc.eq(s.editor.schema.nodeFromJSON(tableEnding))).toBe(true);
     });
   });
 });

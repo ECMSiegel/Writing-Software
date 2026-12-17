@@ -106,8 +106,9 @@ test("pictures: the open row with its Open beside button dimmed, Plain and Color
 
         await page.mouse.move(Math.floor(size.width * 0.75), Math.floor(size.height * 0.5));
         await page.getByRole("button", { name: "New section", exact: true }).focus();
+        // KB-17: a section is one Tab stop, so Down (not Tab) goes from the heading's button to the row.
         for (let step = 0; step < 20; step++) {
-          await page.keyboard.press("Tab");
+          await page.keyboard.press("ArrowDown");
           const onIntro = await introRow.evaluate((el) => el === document.activeElement);
           if (onIntro) break;
         }

@@ -3,9 +3,11 @@ import {
   type Project,
   type Summary,
   type Version,
+  TableShapeError,
   validateProject,
 } from "./model";
-import { type Change, headerOf } from "./save-queue";
+import { repairProjectTables, sameProject, tableRepairNotice, TABLE_REPAIR_SNAPSHOT } from "./tableRepair";
+import { type Change, discardJournal, headerOf } from "./save-queue";
 import { projectCounts } from "./projectCounts";
 import { type AssetMeta, type PendingAsset } from "./assets/types";
 import {
@@ -106,6 +108,88 @@ export const storage = {
       : read<Project | null>("project." + id, null);
     validateProject(p);
     return p;
+  },
+  /**
+   * OW-2, OW-6. Reads a project for App's open and writes nothing (every other reader uses load and still refuses).
+   * A stored copy refused only because a table's grid does not fit, and that the repair can fix, comes back as it is
+   * stored with `refusal` set: App's open compares it with the recovery journal first (today's rules, at the stored
+   * revision) and then hands the copy that won to `settle`. Any other refusal is thrown as today.
+   */
+  async open(id: string): Promise<{ project: Project; refusal?: unknown }> {
+    const stored = desktop
+      ? await invoke<Project>("load_project", { id })
+      : read<Project | null>("project." + id, null);
+    const original = structuredClone(stored);
+    try {
+      validateProject(stored);
+      return { project: stored };
+    } catch (refusal) {
+      if (!(refusal instanceof TableShapeError) || !original || !repairProjectTables(original)) throw refusal;
+      return { project: original, refusal };
+    }
+  },
+  /** OW-6: true when the table repair can fix this copy (the journal test while the stored copy is damaged). */
+  repairable: (p: Project): boolean => !!repairProjectTables(p),
+  /**
+   * OW-6. `winner` is the copy that won (or that the writer kept) beside a `stored` copy `open` found damaged. Null when
+   * it opens as it is: App then takes today's path. Otherwise it is repaired, the untouched stored copy is kept as
+   * "Before repairing a table" (one an earlier opening kept is used again), read back and compared, the repaired copy
+   * is saved as the winner's revision + 1 (so a journal left behind by a crash is older and passed over), and only then
+   * is the recovery journal in `journal` removed. If any step fails, nothing more is written, the journal stays and
+   * `refusal` (today's message) is thrown.
+   */
+  async settle(
+    stored: Project,
+    winner: Project,
+    refusal: unknown,
+    journal: Storage,
+  ): Promise<{ project: Project; notice: string } | null> {
+    try {
+      validateProject(structuredClone(winner));
+      return null;
+    } catch {
+      // repaired below, or refused
+    }
+    const repair = repairProjectTables(winner);
+    if (!repair) throw refusal;
+    const id = stored.id;
+    try {
+      // A snapshot an earlier opening kept of this same original is used again (its save may have failed).
+      let kept: Project | undefined;
+      for (const v of await this.versions(id, false)) {
+        if (v.name !== TABLE_REPAIR_SNAPSHOT) continue;
+        const candidate = await this.version(id, v.id, false);
+        if (sameProject(candidate, stored)) {
+          kept = candidate;
+          break;
+        }
+        // OW-5: one kept of this same revision reads back differently; another would too, so keep no more.
+        if (candidate.revision === stored.revision) throw refusal;
+      }
+      if (!kept) {
+        let key: string = crypto.randomUUID();
+        if (desktop) key = await invoke<string>("create_snapshot", { id, name: TABLE_REPAIR_SNAPSHOT });
+        else
+          write("snapshots." + id, [
+            { id: key, name: TABLE_REPAIR_SNAPSHOT, createdAt: new Date().toISOString(), project: stored },
+            ...read<(Version & { project: Project })[]>("snapshots." + id, []),
+          ]);
+        kept = await this.version(id, key, false);
+      }
+      if (!sameProject(kept, stored)) throw refusal;
+      const unchanged = new Map(stored.entries.map((e) => [e.id, JSON.stringify(e)]));
+      const change: Change = {
+        header: headerOf(repair.project),
+        entries: repair.project.entries.filter((e) => unchanged.get(e.id) !== JSON.stringify(e)),
+        baseRevision: stored.revision,
+      };
+      if (desktop) await invoke("save_changes", { change });
+      else await this.save(change);
+    } catch {
+      throw refusal;
+    }
+    discardJournal(journal, id);
+    return { project: repair.project, notice: tableRepairNotice(repair.sections, repair.tables) };
   },
   async save(change: Change): Promise<void> {
     if (desktop) return invoke("save_changes", { change });

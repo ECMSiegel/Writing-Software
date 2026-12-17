@@ -291,6 +291,23 @@ impl Store {
     }
     /// Rebuilds the project from the header row and the entries table.
     pub fn read(&self, id: &str) -> Result<Project> {
+        let p = self.read_stored(id)?;
+        validate(&p)?;
+        Ok(p)
+    }
+    /// OW-2: as `read`, but a project whose only faults are table grids (spans, widths, ragged rows) is returned, so
+    /// the front end can keep it in a snapshot and repair it on opening. Any other fault refuses with today's message.
+    /// The flag is true when a table fault was let through.
+    fn read_tolerating_tables(&self, id: &str) -> Result<(Project, bool)> {
+        let p = self.read_stored(id)?;
+        match validate(&p) {
+            Ok(()) => Ok((p, false)),
+            Err(refusal) if validate_with(&p, true).is_err() => Err(refusal),
+            Err(_) => Ok((p, true)),
+        }
+    }
+    /// The stored project, unchecked: callers validate it.
+    fn read_stored(&self, id: &str) -> Result<Project> {
         let db = self.connect(id, false)?;
         // One read transaction, so a concurrent save can't mix two revisions.
         let db = db.unchecked_transaction().map_err(err)?;
@@ -304,9 +321,7 @@ impl Store {
                 Ok((id, serde_json::from_str(&data).map_err(err)?))
             })
             .collect::<Result<_>>()?;
-        let p = Project::assemble(header, entries)?;
-        validate(&p)?;
-        Ok(p)
+        Project::assemble(header, entries)
     }
     #[cfg(feature = "native-smoke")]
     pub fn sqlite_sync_settings(&self, id: &str) -> Result<Value> {
@@ -343,7 +358,7 @@ impl Store {
         }
     }
     pub fn load(&mut self, id: &str) -> Result<Project> {
-        let p = self.read(id)?;
+        let (p, tolerated) = self.read_tolerating_tables(id)?;
         let db = self.connect(id, false)?;
         let integrity: String = db
             .query_row("PRAGMA quick_check", [], |r| r.get(0))
@@ -352,6 +367,11 @@ impl Store {
             return Err(format!(
                 "Database check failed: {integrity}. Previous backup was preserved."
             ));
+        }
+        // OW-2: a project with a table fault is not open yet (the front end keeps it in a snapshot, then repairs and
+        // saves it, or refuses it): the last good session's backup stays, and the strict mirror pass is not queued.
+        if tolerated {
+            return Ok(p);
         }
         let backup = self.dir(id)?.join("previous-session.sqlite3");
         db.backup(rusqlite::DatabaseName::Main, &backup, None)
@@ -653,7 +673,7 @@ impl Store {
         {
             return Ok(Uuid::new_v4().to_string());
         }
-        let p = self.read(id)?;
+        let (p, _) = self.read_tolerating_tables(id)?;
         let db = self.connect(id, false)?;
         let key = Uuid::new_v4().to_string();
         let data = serde_json::to_string(&p).map_err(err)?;
@@ -1160,10 +1180,14 @@ fn write_mirrors(dir: &Path, p: &Project, closing: bool) -> Result<()> {
     Ok(())
 }
 pub fn validate(p: &Project) -> Result<()> {
+    validate_with(p, false)
+}
+/// `tolerate_tables` (OW-2, opening and snapshots only) skips the table cell span, width and grid rules.
+fn validate_with(p: &Project, tolerate_tables: bool) -> Result<()> {
     validate_header(&p.header())?;
     let mut sections = HashSet::new();
     for e in &p.entries {
-        validate_entry(e)?;
+        validate_entry_with(e, tolerate_tables)?;
         if e.kind == "section" {
             sections.insert(&e.id);
         }
@@ -1189,6 +1213,9 @@ fn validate_header(h: &Header) -> Result<()> {
     Ok(())
 }
 fn validate_entry(e: &Entry) -> Result<()> {
+    validate_entry_with(e, false)
+}
+fn validate_entry_with(e: &Entry, tolerate_tables: bool) -> Result<()> {
     Uuid::parse_str(&e.id).map_err(err)?;
     if !["section", "fragment"].contains(&e.kind.as_str())
         || e.title.trim().is_empty()
@@ -1197,12 +1224,13 @@ fn validate_entry(e: &Entry) -> Result<()> {
     {
         return Err("Invalid entry; nothing was saved".into());
     }
-    validate_node(&e.content, 0)
+    validate_node_in_context(&e.content, 0, false, tolerate_tables)
 }
+#[cfg(test)]
 fn validate_node(node: &Value, depth: usize) -> Result<()> {
-    validate_node_in_context(node, depth, false)
+    validate_node_in_context(node, depth, false, false)
 }
-fn validate_node_in_context(node: &Value, depth: usize, inside_table: bool) -> Result<()> {
+fn validate_node_in_context(node: &Value, depth: usize, inside_table: bool, tolerate_tables: bool) -> Result<()> {
     if depth > 100 {
         return Err("Rich text nesting is too deep".into());
     }
@@ -1272,7 +1300,7 @@ fn validate_node_in_context(node: &Value, depth: usize, inside_table: bool) -> R
             return Err("Invalid image".into());
         }
     }
-    if ["tableCell", "tableHeader"].contains(&kind) {
+    if ["tableCell", "tableHeader"].contains(&kind) && !tolerate_tables {
         let span = |key: &str| match node.pointer(&format!("/attrs/{key}")) {
             None | Some(Value::Null) => Some(1),
             Some(v) => v.as_i64().filter(|n| (1..=50).contains(n)),
@@ -1289,7 +1317,7 @@ fn validate_node_in_context(node: &Value, depth: usize, inside_table: bool) -> R
             return Err("Invalid table column width".into());
         }
     }
-    if kind == "table" {
+    if kind == "table" && !tolerate_tables {
         // Lay the cells on a grid the way the editor does: a merged cell fills every square it covers,
         // and the finished grid must be a full rectangle.
         let ragged = || Err("Table rows must all have the same number of cells".to_string());
@@ -1345,7 +1373,7 @@ fn validate_node_in_context(node: &Value, depth: usize, inside_table: bool) -> R
         if !allowed {
             return Err("Invalid rich text structure".into());
         }
-        validate_node_in_context(child, depth + 1, inside_table || kind == "table")?;
+        validate_node_in_context(child, depth + 1, inside_table || kind == "table", tolerate_tables)?;
     }
     Ok(())
 }
@@ -2189,6 +2217,76 @@ mod tests {
         let db = store.connect(&p.id, false).unwrap();
         db.pragma_update(None, "user_version", 99).unwrap();
         assert!(store.load(&p.id).unwrap_err().contains("newer version"));
+    }
+    /// OW-2: a stored table whose grid does not fit opens and can be kept in a snapshot, so the front end can repair
+    /// it; every other fault still refuses with today's message, and saving such a table still refuses.
+    #[test]
+    fn a_malformed_table_opens_and_snapshots_but_nothing_else_is_relaxed() {
+        let cell = |text: &str| serde_json::json!({"type":"tableCell","content":[{"type":"paragraph","content":[{"type":"text","text":text}]}]});
+        let wide = serde_json::json!({"type":"tableCell","attrs":{"colspan":0,"colwidth":[-3]},"content":[{"type":"paragraph"}]});
+        let doc = |blocks: Vec<Value>| serde_json::json!({"type":"doc","content":blocks});
+        let table = |rows: Vec<Value>| serde_json::json!({"type":"table","content":rows});
+        let row = |cells: Vec<Value>| serde_json::json!({"type":"tableRow","content":cells});
+        let ragged = table(vec![row(vec![cell("a"), cell("b")]), row(vec![cell("c")])]);
+        let plant = |store: &Store, id: &str, entry: &Entry, content: &Value| {
+            let mut e = entry.clone();
+            e.content = content.clone();
+            let db = store.connect(id, false).unwrap();
+            db.execute("UPDATE entries SET data=?1 WHERE id=?2", params![serde_json::to_string(&e).unwrap(), e.id]).unwrap();
+        };
+        let t = tempfile::tempdir().unwrap();
+        let mut store = Store::new(t.path().into()).unwrap();
+        let p = project();
+        store.save(&p).unwrap();
+        // A good opening leaves the previous-session backup; a tolerated one must not overwrite it.
+        store.load(&p.id).unwrap();
+        let backup = store.dir(&p.id).unwrap().join("previous-session.sqlite3");
+        let good_backup = fs::read(&backup).unwrap();
+        for bad in [doc(vec![ragged.clone()]), doc(vec![table(vec![row(vec![wide.clone(), cell("x")])])])] {
+            plant(&store, &p.id, &p.entries[0], &bad);
+            // The strict read (mirrors, search) is unchanged.
+            assert!(store.read(&p.id).is_err());
+            store.dirty.clear();
+            let opened = store.load(&p.id).unwrap();
+            assert_eq!(opened.entries[0].content, bad);
+            assert!(store.dirty.is_empty(), "the strict mirror pass is not queued for a project that is not open");
+            assert_eq!(fs::read(&backup).unwrap(), good_backup, "the last good session's backup is kept");
+            let key = store.snapshot(&p.id, "Before repairing a table").unwrap();
+            let kept = store.version(&p.id, &key, false).unwrap();
+            assert_eq!(serde_json::to_value(&kept).unwrap(), serde_json::to_value(&opened).unwrap());
+            // Saving it back as it is still refuses.
+            let mut again = opened.clone();
+            again.revision += 1;
+            assert!(store.save(&again).is_err());
+        }
+        // Any other fault, alone or beside a bad table, refuses load and snapshot with today's message.
+        let today = |content: Value| {
+            plant(&store, &p.id, &p.entries[0], &content);
+            let strict = store.read(&p.id).unwrap_err();
+            assert_eq!(store.reader().load(&p.id).unwrap_err(), strict);
+            assert_eq!(store.snapshot(&p.id, "Mine").unwrap_err(), strict);
+            strict
+        };
+        assert!(today(doc(vec![ragged.clone(), serde_json::json!({"type":"video"})])).contains("same number"));
+        assert!(today(doc(vec![serde_json::json!({"type":"video"})])).contains("Invalid rich text structure"));
+        // A row with no cells: the grid rule speaks first today, and the row is still refused when tables are tolerated.
+        assert!(today(doc(vec![table(vec![row(vec![]), row(vec![cell("a")])])])).contains("same number"));
+        assert!(today(doc(vec![table(vec![])])).contains("Empty structural node"));
+        let nested = serde_json::json!({"type":"tableCell","content":[{"type":"blockquote","content":[ragged.clone()]}]});
+        assert!(today(doc(vec![table(vec![row(vec![nested])])])).contains("nested"));
+        // A repaired table saves as the next revision; the original revision stays in Recovery history.
+        plant(&store, &p.id, &p.entries[0], &doc(vec![ragged.clone()]));
+        let mut fixed = store.load(&p.id).unwrap();
+        fixed.revision += 1;
+        fixed.entries[0].content = doc(vec![table(vec![row(vec![cell("a"), cell("b")]), row(vec![cell("c"), serde_json::json!({"type":"tableCell","content":[{"type":"paragraph"}]})])])]);
+        // As storage.open sends it: the next revision, only the repaired section, based on the stored revision.
+        store
+            .save_changes(&Change { header: fixed.header(), entries: vec![fixed.entries[0].clone()], base_revision: Some(p.revision) })
+            .unwrap();
+        assert!(store.dirty.contains(&p.id), "the repaired project's portable copy is queued");
+        assert!(store.read(&p.id).is_ok());
+        let kept = store.version(&p.id, &p.revision.to_string(), true).unwrap();
+        assert_eq!(kept.entries[0].content, doc(vec![ragged]));
     }
     #[test]
     fn extended_project_metadata_survives_save_and_restart() {

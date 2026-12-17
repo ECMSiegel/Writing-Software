@@ -1,5 +1,5 @@
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import type { Transaction } from "@tiptap/pm/state";
+import { EditorState, type Transaction } from "@tiptap/pm/state";
 import { getSchema, type JSONContent } from "@tiptap/core";
 import type { Annotation, CommentAnchor, Entry, Project } from "../model";
 import { documentExtensions } from "./extensions";
@@ -217,6 +217,9 @@ export function mapCommentAnchors(
   entryId: string,
   transaction: Transaction,
   nextEntryRevision: number,
+  // OW-1: the editor's document before the edit, when the mapping starts from the saved one instead (a comment made
+  // in the editor took its context there).
+  madeIn?: ProseMirrorNode,
 ): Annotation[] {
   if (!transaction.docChanged) return annotations;
   return annotations.map((annotation) => {
@@ -227,7 +230,7 @@ export function mapCommentAnchors(
       anchor.version !== 1 ||
       anchor.entryRevision !== nextEntryRevision - 1 ||
       !isValidRange(transaction.before, anchor.from, anchor.to) ||
-      !hasCurrentContext(anchor, transaction.before) ||
+      !(hasCurrentContext(anchor, transaction.before) || (madeIn && hasCurrentContext(anchor, madeIn))) ||
       transaction.before.textBetween(anchor.from, anchor.to, "\n") !== annotation.quote
     ) {
       return {
@@ -335,6 +338,25 @@ function withEntryRevision(entry: Entry, revision: number) {
 }
 
 /**
+ * OW-1: the editor adds an empty last paragraph to a document whose last block is not a paragraph (TrailingNode), on
+ * its first transaction of any kind, and it is saved only with the next edit (OW-4: it also comes with an edit that
+ * itself leaves a last block that is not a paragraph, such as a heading, list or quote made of the last paragraph).
+ * When the edit's own transaction differs from the saved documents by exactly that paragraph, at its start, its end
+ * or both, one transaction from `priorDoc` to `nextDoc` that adds it around the edit's own steps; otherwise undefined.
+ */
+function withTrailingParagraph(transaction: Transaction, priorDoc: ProseMirrorNode, nextDoc: ProseMirrorNode) {
+  const paragraph = priorDoc.type.schema.nodes.paragraph;
+  const tr = EditorState.create({ doc: priorDoc }).tr;
+  const reach = (target: ProseMirrorNode) => {
+    if (!tr.doc.eq(target) && tr.doc.lastChild?.type !== paragraph) tr.insert(tr.doc.content.size, paragraph.create());
+    return tr.doc.eq(target);
+  };
+  if (!reach(transaction.before)) return undefined;
+  for (const step of transaction.steps) if (tr.maybeStep(step).failed) return undefined;
+  return tr.doc.eq(transaction.doc) && reach(nextDoc) ? tr : undefined;
+}
+
+/**
  * Reconcile content revisions and anchors at the immutable project mutation
  * boundary. Only an exact transaction from the prior entry document to the
  * next entry document is trusted to map positions; all other content changes
@@ -368,9 +390,14 @@ export function withCommentRevisions(
       nextDoc &&
       transaction.before.eq(priorDoc) &&
       transaction.doc.eq(nextDoc);
+    const mapping = exactTransaction
+      ? transaction
+      : transaction?.docChanged && priorDoc && nextDoc && !priorDoc.eq(nextDoc)
+        ? withTrailingParagraph(transaction, priorDoc, nextDoc)
+        : undefined;
     if (
       prior.content === candidate.content &&
-      !(exactTransaction && transaction?.docChanged)
+      !mapping?.docChanged
     ) {
       return withEntryRevision(candidate, priorRevision);
     }
@@ -378,7 +405,7 @@ export function withCommentRevisions(
       priorDoc &&
       nextDoc &&
       priorDoc.eq(nextDoc) &&
-      !(exactTransaction && transaction?.docChanged)
+      !mapping?.docChanged
     )
       return withEntryRevision(candidate, priorRevision);
 
@@ -387,7 +414,7 @@ export function withCommentRevisions(
     if (!annotations?.length) return versioned;
 
     let updated: Annotation[];
-    if (exactTransaction && transaction && priorDoc) {
+    if (mapping && priorDoc) {
       const prepared = annotations.map((annotation) =>
         annotation.entryId === candidate.id &&
         annotation.quote &&
@@ -398,8 +425,9 @@ export function withCommentRevisions(
       updated = mapCommentAnchors(
         prepared,
         candidate.id,
-        transaction,
+        mapping,
         nextRevision,
+        mapping === transaction ? undefined : transaction!.before,
       );
     } else {
       updated = annotations.map((annotation) =>

@@ -158,17 +158,18 @@ test("(c) hover or keyboard focus on a row expands its line; the keyboard change
   await expect.poll(() => scaleY(line(page, "Gamma part"))).toBeCloseTo(2, 2);
   await page.mouse.move(900, 500);
   await expect.poll(() => scaleX(line(page, "Gamma part"))).toBeCloseTo(0.375, 2);
-  // Keyboard: Tab from the row before reaches Gamma's row button (the accessible path).
+  // Keyboard: Down from the row before reaches Gamma's row button (the accessible path).
   await row(page, "Beta part").locator(".entry-main").focus();
   for (let i = 0; i < 6; i++) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press("ArrowDown");
     if (await row(page, "Gamma part").locator(".entry-main").evaluate((el) => el === document.activeElement)) break;
   }
   await expect(row(page, "Gamma part").locator(".entry-main")).toBeFocused();
   await expect(line(page, "Gamma part")).toHaveCSS("transition-duration", "0s");
   expect(await scaleX(line(page, "Gamma part"))).toBeCloseTo(1, 2);
-  // T7b: the line is a real button named by the item title (a Tab stop, not hidden).
-  await expect(line(page, "Gamma part")).not.toHaveAttribute("tabindex", "-1");
+  // T7b: the line is a real button named by the item title (not hidden). KB-15: the rail is one Tab stop,
+  // so only one of its lines has tabindex 0 (the others are reached with Up and Down).
+  expect(await page.locator('.sidebar-group[data-group="manuscript"] .spy-line[tabindex="0"]').count()).toBe(1);
   await expect(line(page, "Gamma part")).not.toHaveAttribute("aria-hidden", "true");
   await expect(page.getByRole("button", { name: "Go to Gamma part", exact: true })).toBeVisible();
   // Enter on the focused row opens the section; its line becomes active.
@@ -424,7 +425,7 @@ test("(j) lines grow toward the pointer with a cosine falloff; keyboard focus ma
   // Keyboard: Tab onto Beta's row -> 1 on Beta, 0.5 on its neighbours, 0.2 two rows away, all instant.
   await row(page, "Alpha part").locator(".entry-main").focus();
   for (let i = 0; i < 6; i++) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press("ArrowDown");
     if (await row(page, "Beta part").locator(".entry-main").evaluate((el) => el === document.activeElement)) break;
   }
   await expect(row(page, "Beta part").locator(".entry-main")).toBeFocused();

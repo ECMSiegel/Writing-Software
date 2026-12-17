@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { ChevronDown, ChevronRight, Folder as FolderIcon, Pin, Trash2 } from "lucide-react";
 import { formatCount as count, formatDate as date, type OutlineRow } from "./outline";
 import { keyboardMove } from "../components/dragReorder";
+import { useRovingLists } from "../components/rovingList";
 import type { LibraryColumn, LibrarySort } from "../libraryPreferences";
 import { PropertyCell } from "./PropertyCell";
 import type { PropertyDef, PropertyValue } from "./properties";
@@ -147,6 +148,35 @@ export function Outline({
   // The real width of each header cell, for the resize handle (a column with no saved width is
   // sized by the grid, not by a number we know).
   const headerRef = useRef<HTMLDivElement>(null);
+  // The rows (the pinned band and the main list) are one Tab stop each; arrows move between rows and cells.
+  const ownRoot = useRef<HTMLDivElement | null>(null);
+  const roving = useRovingLists(ownRoot, { lists: ".outline-body", rows: ".outline-row" });
+  const setRoot = useCallback((el: HTMLDivElement | null) => {
+    ownRoot.current = el;
+    if (typeof rootRef === "function") rootRef(el);
+    else if (rootRef) (rootRef as { current: HTMLDivElement | null }).current = el;
+  }, [rootRef]);
+  // OW-3: the header row is one Tab stop (sort buttons and resize handles in DOM order).
+  const headerRoving = useRovingLists(headerRef, { lists: ".outline-header", rows: ".outline-header", line: true });
+  const helpId = useId();
+  // Keyboard resizing (Enter or Space on a handle starts it), one run at a time: the width it began at and,
+  // once an arrow is pressed, the width being tried. The tried width is shown at once and saved only when it
+  // is kept (Enter, leaving the handle, or a mouse press on any handle), so Escape leaves the saved widths as they were.
+  const [keyRun, setKeyRun] = useState<{ column: string; start: number; width?: number } | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const announceFrame = useRef(0);
+  // Clear, then write on the next frame, so the same text twice is read again (as ProjectLibrary does).
+  const announce = (text: string) => {
+    cancelAnimationFrame(announceFrame.current);
+    setAnnouncement("");
+    announceFrame.current = requestAnimationFrame(() => setAnnouncement(text));
+  };
+  useEffect(() => () => cancelAnimationFrame(announceFrame.current), []);
+  const endKeyResize = (keep: boolean) => {
+    setKeyRun(null);
+    if (keep && keyRun?.width !== undefined && keyRun.width !== keyRun.start)
+      onResizeColumn?.(keyRun.column as LibraryColumn, keyRun.width);
+  };
   const resized = useRef(false);
   const [measured, setMeasured] = useState<Record<string, number>>({});
   const measure = useCallback(() => {
@@ -173,7 +203,7 @@ export function Outline({
       ? `[prop-${i}] var(--col-prop-${i}, var(--col-prop))`
       : `[${c}] var(--col-${c})`).join(" ")} [trash] var(--slot) [end]`;
   const widthVars = Object.fromEntries(columns.flatMap((column, i) => {
-    const width = columnWidths[column];
+    const width = keyRun?.column === column && keyRun.width !== undefined ? keyRun.width : columnWidths[column];
     return width ? [[`--col-${column.startsWith("prop:") ? `prop-${i}` : column}`, `${width}px`]] : [];
   }));
   const style = {
@@ -278,7 +308,12 @@ export function Outline({
           aria-orientation="vertical"
           aria-label={`Resize ${label} column`}
           aria-valuenow={width}
+          aria-describedby={`${helpId}-${column}`}
+          data-resizing={keyRun?.column === column || undefined}
+          onBlur={() => { if (keyRun?.column === column) endKeyResize(true); }}
           onClick={(event) => {
+            // Enter and Space belong to keyboard resizing, not to sorting.
+            if (event.detail === 0) return;
             // A click that did not drag is a click on the header it landed in: the edge is 4 px
             // inside this header and 4 px into the next one.
             if (resized.current) return;
@@ -288,6 +323,8 @@ export function Outline({
           }}
           onPointerDown={(event) => {
             if (event.button !== 0) return;
+            // A press on any handle keeps an open keyboard run first, so the drag starts from what is shown and wins.
+            endKeyResize(true);
             resized.current = false;
             event.currentTarget.dataset.startX = String(event.clientX);
             event.currentTarget.dataset.startWidth = String(event.currentTarget.parentElement?.getBoundingClientRect().width ?? width);
@@ -304,13 +341,39 @@ export function Outline({
             delete event.currentTarget.dataset.startWidth;
           }}
           onKeyDown={(event) => {
+            if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+            const run = keyRun?.column === column ? keyRun : null;
+            if (!run) {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                setKeyRun({ column, start: width });
+                announce(`Resizing ${label} column. Arrow keys change the width, Enter keeps it, Escape puts the old width back.`);
+              }
+              return;
+            }
             if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
               event.preventDefault();
-              const direction = event.key === "ArrowRight" ? 1 : -1;
-              onResizeColumn(column as LibraryColumn, Math.max(64, Math.min(600, width + direction * 8)));
+              const next = Math.max(64, Math.min(600, (run.width ?? run.start) + (event.key === "ArrowRight" ? 8 : -8)));
+              setKeyRun({ ...run, width: next });
+            } else if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              endKeyResize(true);
+              announce(`${label} column width kept.`);
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              endKeyResize(false);
+              announce(`${label} column width put back.`);
             }
           }}
         />}
+        {column !== "name" && onResizeColumn && (
+          <span id={`${helpId}-${column}`} className="visually-hidden" aria-hidden="true">
+            {keyRun?.column === column
+              ? "Resizing. Left and Right change the width, Enter keeps it, Escape puts the old width back."
+              : "Press Enter or Space to resize with the arrow keys."}
+          </span>
+        )}
       </div>
     );
   };
@@ -405,7 +468,8 @@ export function Outline({
   };
 
   return (
-    <div {...rootAttrs} ref={rootRef} className="outline library-tree" style={style}>
+    <div {...rootAttrs} {...roving} ref={setRoot} className="outline library-tree" style={style}>
+      <div role="status" className="visually-hidden">{announcement}</div>
       {all.length > 0 && filterLabels.length > 0 && (
         <div className="outline-filter-note cluster gap-2" role="status">
           <span>Filtered by {filterLabels.join(", ")}</span>
@@ -417,6 +481,7 @@ export function Outline({
           ref={headerRef}
           className="outline-header row"
           role="row"
+          {...headerRoving}
           onContextMenu={(e) => {
             e.preventDefault();
             onHeaderMenu({ x: e.clientX, y: e.clientY, viaKeyboard: false }, "name");
