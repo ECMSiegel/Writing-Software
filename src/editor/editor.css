@@ -278,7 +278,7 @@
   flex-direction: column;
   align-items: stretch;
   gap: var(--space-1);
-  min-width: 220px;
+  min-width: var(--more-min-width, 220px);
   max-width: min(420px, 90vw);
   padding: var(--space-1);
 }
@@ -320,6 +320,10 @@
 .writer .toolbar-popover.is-more :is(.dropdown, .toolbar-number):not(.panel *) {
   align-self: flex-start;
   margin: var(--space-1) var(--space-2);
+}
+/* Allow the running header label and field to share one line in More. */
+.writer .toolbar-popover.is-more:has(.page-setup-panel) {
+  --more-min-width: min(288px, 90vw);
 }
 /* Popover bodies are .panel and their lines .row (src/components/layout.css). */
 .writer .toolbar-field-title {

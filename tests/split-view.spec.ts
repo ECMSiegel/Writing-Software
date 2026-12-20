@@ -1027,3 +1027,20 @@ test("split view pauses Scroll through sections and renders ordinary single-sect
   await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toContainText("Section 1 body text.");
   await expect(page.getByRole("textbox", { name: "Writing editor, right pane", exact: true })).toContainText("Section 2 body text.");
 });
+
+test("split view: toolbar undoes typing before and after closing the other pane", async ({ page }) => {
+  await page.goto("/");
+  await createProject(page, "Split toolbar history");
+  await addSection(page, "Two");
+  await row(page, "Opening").click();
+  await row(page, "Two").hover();
+  await page.getByRole("button", { name: "Open Two beside" }).click();
+  await leftEditor(page).click();
+  await page.keyboard.type("left");
+  const undo = page.locator('button[aria-label="Undo"]:visible').first();
+  await expect(undo).toBeEnabled();
+  await page.getByRole("button", { name: "Close right pane" }).click();
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expect(leftEditor(page)).toHaveText("");
+});

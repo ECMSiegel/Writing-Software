@@ -227,10 +227,12 @@ for (const palette of ["Plain", "Color"] as const) {
           await sidebarRow.click();
           await page.mouse.move(600, 600);
           await shoot("references", "rest", width, scheme, reduced);
+          await showTuckedSidebar(page); // T1079: at 900 the sidebar goes when the pointer leaves it
           await sidebarRow.hover();
           await shoot("references", "hover-row", width, scheme, reduced);
           await page.mouse.move(600, 600);
-          await page.keyboard.press("Shift");
+          await showTuckedSidebar(page);
+          await page.keyboard.press("Shift"); // last, so the focus ring is drawn: the line above may click
           await sidebarRow.focus();
           await shoot("references", "focus-row", width, scheme, reduced);
           await read(page).click();
@@ -239,6 +241,7 @@ for (const palette of ["Plain", "Color"] as const) {
           await page.getByRole("checkbox", { name: "Page view" }).uncheck();
           await shoot("read-continuous", "rest", width, scheme, reduced);
           await page.getByRole("checkbox", { name: "Page view" }).check();
+          await showTuckedSidebar(page);
           await page.getByRole("button", { name: "Introduction", exact: true }).first().click();
         }
       }

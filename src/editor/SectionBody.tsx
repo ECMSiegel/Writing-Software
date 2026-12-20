@@ -261,7 +261,7 @@ export function useBodyPaper(
     onFootnoteDelete,
     pages,
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     onEditorReady?.(editor);
     return () => onEditorReady?.(null);
   }, [editor, onEditorReady]);

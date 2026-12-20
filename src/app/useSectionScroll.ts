@@ -6,6 +6,8 @@ import type { Entry, Project } from "../model";
 import type { Split } from "../split";
 import type { ScrollerApi, ScrollProps, SectionBinding } from "../editor/WriterShell";
 import { createReveal, type RevealCaret } from "../editor/reveal";
+import { drawnSpan } from "../caretScroll";
+import { reportsUnzoomedRects, totalZoom } from "../components/floating";
 import { caretIntoView, crossInto } from "../editor/sectionCrossing";
 import { scrollSections, scrollState, scrollWanted, type ScrollState } from "./sectionScroll";
 import { bindSection, createMounts, type MountToken } from "./mountRegistry";
@@ -18,6 +20,7 @@ type PageStatus = { current: number; total: number };
 export type SectionScrollInput = {
   project: Project | null;
   item: Entry | undefined;
+  settingsOpen: boolean;
   writing: boolean;
   preview: boolean;
   split: Split | null;
@@ -113,34 +116,74 @@ function placeCaret(editor: Editor, caret: RevealCaret, focus: boolean) {
 }
 
 /** T1078: where the caret was when the setting switched the mode on or off, read from the editor that was drawn. */
-type Carry = { projectId: string; id: string; from: number; to: number; focus: boolean; editor: Editor };
+type Carry = { projectId: string; id: string; from: number; to: number; focus: boolean; previousHost: HTMLElement; lineOffset?: number };
 /** Gives `editor` the carried selection (clamped to its document) and, if the old editor had it, the focus. */
 function applyCarry(editor: Editor, c: Carry) {
   const size = editor.state.doc.content.size;
   editor.commands.setTextSelection({ from: Math.min(c.from, size), to: Math.min(c.to, size) });
-  if (c.focus) editor.view.focus();
+  if (c.focus) focusMounted(editor);
 }
 
-/** T1078: keeps the caret's line in view while the ordinary writer lays out its pages (its height grows over a few
- *  frames), until the height has held for two frames. ProseMirror's own scroll needs the page's selection in the editor,
- *  which an editor without focus does not have. Stops at once if the writer moves the selection or the view. */
-function followCaret(editor: Editor, schedule: (step: () => void) => void) {
+// WebKit can drop focus to the body when React finishes mounting the
+// editor. Restore it before the next key, unless focus has moved elsewhere.
+function focusMounted(editor: Editor) {
+  editor.view.focus();
+  queueMicrotask(() => {
+    if (!editor.isDestroyed && drawnIn(editor) && document.activeElement === document.body)
+      editor.view.focus();
+  });
+}
+
+export function showPassage(editor: Editor, range: { from: number; to: number }) {
+  editor.commands.setTextSelection(range);
+  focusMounted(editor);
+  // The footer reports the page at the middle of the scroller.
+  followCaret(editor, { lineOffset: 0.5 });
+}
+
+function relativeLine(editor: Editor, scroller: HTMLElement) {
+  const rect = editor.view.coordsAtPos(editor.state.selection.from);
+  const line = drawnSpan({ start: rect.top, end: rect.bottom }, totalZoom(editor.view.dom), reportsUnzoomedRects());
+  const bounds = scroller.getBoundingClientRect();
+  return ((line.start + line.end) / 2 - bounds.top) / bounds.height;
+}
+
+function visibleLine(editor: Editor) {
+  const scroller = editor.view.dom.closest<HTMLElement>(".writer-scroll");
+  const offset = scroller && relativeLine(editor, scroller);
+  return offset != null && offset > 0 && offset < 1 ? offset : 0.5;
+}
+
+/** Follow a restored selection through WebKit focus scrolling, resize and
+ * pagination. Stop on user input, even if the selection itself stays put. */
+function followCaret(editor: Editor, { lineOffset, schedule = requestAnimationFrame }: {
+  lineOffset?: number;
+  schedule?: (step: () => void) => void;
+} = {}) {
   const scroller = editor.view.dom.closest<HTMLElement>(".writer-scroll");
   if (!scroller) return;
   const selection = editor.state.selection;
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  for (const event of ["wheel", "pointerdown", "keydown", "touchstart"]) {
+    scroller.addEventListener(event, stop, { signal: controller.signal, passive: true, capture: true });
+  }
   let height = -1;
   let still = 0;
-  let last = scroller.scrollTop;
   let frames = 0;
   const step = () => {
-    if (editor.isDestroyed || !editor.state.selection.eq(selection) || scroller.scrollTop !== last) return;
+    if (controller.signal.aborted || editor.isDestroyed || !drawnIn(editor) || !editor.state.selection.eq(selection)) return stop();
+    if (lineOffset !== undefined && scroller.clientHeight > 0) {
+      scroller.scrollTop += (relativeLine(editor, scroller) - lineOffset) * scroller.clientHeight;
+    }
     caretIntoView(editor, (delta) => { scroller.scrollTop += delta; });
-    last = scroller.scrollTop;
     still = scroller.scrollHeight === height ? still + 1 : 0;
     height = scroller.scrollHeight;
-    if (still < 2 && ++frames < 60) schedule(step);
+    if (++frames < 60 && (frames < 8 || still < 3)) schedule(step);
+    else stop();
   };
   step();
+  return stop;
 }
 
 /**
@@ -214,6 +257,24 @@ export function useSectionScroll(input: SectionScrollInput) {
       ? prev : { projectId, id, page });
   }, [projectId]);
   const caretId = item?.id ?? "";
+  const { settingsOpen } = input;
+  // A mode switch replaces the editor behind Settings. The dialog cannot
+  // restore its old DOM range, so focus the editor holding the carried selection.
+  const settingsMode = useRef<ScrollState | null>(null);
+  useLayoutEffect(() => {
+    if (settingsOpen) {
+      settingsMode.current ??= state;
+      return;
+    }
+    const previous = settingsMode.current;
+    settingsMode.current = null;
+    const editor = input.editors.current[caretId];
+    if (previous && previous !== state && editor && !editor.isDestroyed && editor.view.dom.isConnected) {
+      editor.view.focus();
+      followCaret(editor);
+    }
+  }, [settingsOpen, state, caretId, input.editors]);
+
   const shownView = state === "on" && view?.projectId === projectId && sections.some((e) => e.id === view.id) ? view : null;
   const viewId = shownView?.id ?? caretId;
   const viewPage = shownView?.page ?? { current: 1, total: 1 };
@@ -439,33 +500,57 @@ export function useSectionScroll(input: SectionScrollInput) {
   // T1078: the setting switched the mode on or off (Settings, the View menu, the palette, a key). In this render the old
   // editor of the caret's section is still drawn: its selection, and whether it had the focus, go to the new one.
   const carry = useRef<Carry | null>(null);
+  // The same editor can mount in a new host. Keep its undo stack only for
+  // the section leaving scroll mode, until this ordinary writer closes.
+  const retained = useRef<{ projectId: string; id: string; epoch: typeof editorEpoch } | null>(null);
+  if (state !== "off" || !input.writing || input.preview || input.splitOn ||
+      retained.current?.projectId !== projectId || retained.current.id !== caretId || retained.current.epoch !== editorEpoch)
+    retained.current = null;
   const wanted = scrollWanted(project);
   const lastSwitch = useRef({ projectId, wanted, on: state === "on" });
   if (lastSwitch.current.projectId === projectId && lastSwitch.current.wanted !== wanted && lastSwitch.current.on !== (state === "on")) {
     const old = input.editors.current[caretId];
     carry.current = old && !old.isDestroyed && drawnIn(old)
-      ? { projectId, id: caretId, from: old.state.selection.from, to: old.state.selection.to, focus: old.view.hasFocus(), editor: old } : null;
+      ? { projectId, id: caretId, from: old.state.selection.from, to: old.state.selection.to, focus: old.view.hasFocus(), previousHost: old.view.dom,
+          lineOffset: wanted ? undefined : visibleLine(old) } : null;
   }
+  if (!wanted && carry.current && !input.splitOn && input.writing && !input.preview)
+    retained.current = { projectId, id: caretId, epoch: editorEpoch };
   lastSwitch.current = { projectId, wanted, on: state === "on" };
   // Leaving: the ordinary writer's editor of that section, once App has it, takes the selection, in view.
   const editors = input.editors;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const c = carry.current;
     if (state === "on" || c?.projectId !== projectId) return;
     carry.current = null;
     let frame = 0;
     let tries = 0;
-    const handOn = () => {
+    let stop: (() => void) | undefined;
+    let done = false;
+    // A key pressed before the next frame would reach the page, not the writer: hand on first, then let it through.
+    const early = new AbortController();
+    const ready = () => {
       const e = editors.current[c.id];
-      if (!e || e === c.editor || e.isDestroyed || !drawnIn(e)) {
+      return e && !e.isDestroyed && drawnIn(e) && e.view.dom !== c.previousHost ? e : null;
+    };
+    const handOn = () => {
+      if (done) return;
+      const e = ready();
+      if (!e) {
         if (++tries < 60) frame = requestAnimationFrame(handOn);
+        else early.abort();
         return;
       }
+      done = true;
+      early.abort();
+      cancelAnimationFrame(frame);
       applyCarry(e, c);
-      followCaret(e, (step) => { frame = requestAnimationFrame(step); });
+      stop = followCaret(e, { lineOffset: c.lineOffset, schedule: (step) => { frame = requestAnimationFrame(step); } });
     };
+    if (c.focus) window.addEventListener("keydown", () => { if (document.activeElement === document.body) handOn(); },
+      { capture: true, signal: early.signal });
     handOn();
-    return () => cancelAnimationFrame(frame);
+    return () => { early.abort(); stop?.(); cancelAnimationFrame(frame); };
   }, [state, projectId, editors]);
   useEffect(() => {
     const on = state === "on";
@@ -566,7 +651,7 @@ export function useSectionScroll(input: SectionScrollInput) {
     removal.current = null;
     afterStructure(r.id, r.place);
   };
-  return { state, viewId, viewPage, scrollProps, paneStatus, liveIds, revealSection, preserveAnchor, afterStructure, planRemoval,
+  return { state, viewId, viewPage, scrollProps, pausedHistory: state === "paused" || retained.current ? history : undefined, paneStatus, liveIds, revealSection, preserveAnchor, afterStructure, planRemoval,
     finishRemoval, undoesRemoval, afterUndo, holdView };
 }
 

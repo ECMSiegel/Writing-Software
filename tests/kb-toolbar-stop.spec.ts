@@ -58,6 +58,26 @@ const ringShown = (page: Page) =>
     return a instanceof HTMLInputElement ? style.borderBottomStyle === "solid" : style.outlineStyle !== "none";
   });
 
+/** A new window size, then a wait until the bar has refitted to it: the resize event, the ResizeObserver and the redraw
+ * each come a frame or more later, so a control read or a key pressed at once still meets the old bar. */
+async function resizeAndFit(page: Page, size: Size) {
+  await page.setViewportSize(size);
+  await page.waitForFunction((width) => window.innerWidth === width, size.width);
+  await page.evaluate(async (selector) => {
+    const shape = () => {
+      const root = document.querySelector(selector);
+      return root ? `${root.clientWidth}|${Array.from(root.querySelectorAll("button, input, select")).filter((el) => !el.closest(".popover")).map((el) => el.getAttribute("aria-label") ?? el.textContent).join("|")}` : "";
+    };
+    let last = shape();
+    for (let still = 0; still < 6; ) {
+      await new Promise((r) => requestAnimationFrame(r));
+      const now = shape();
+      still = now === last ? still + 1 : 0;
+      last = now;
+    }
+  }, BAR);
+}
+
 async function addSection(page: Page, title: string) {
   await showTuckedSidebar(page);
   await page.getByRole("button", { name: "New section", exact: true }).click();
@@ -486,7 +506,7 @@ test("(n3) for every bar button that opens a panel or menu: leaving the bar from
   expect(triggers.length, "the bar has panel and menu buttons").toBeGreaterThan(3);
   const folded: string[] = [];
   for (const name of triggers) {
-    await page.setViewportSize(WIDE);
+    await resizeAndFit(page, WIDE);
     await writing(page).click();
     await enterBar(page);
     await arrowTo(page, name);
@@ -504,7 +524,7 @@ test("(n3) for every bar button that opens a panel or menu: leaving the bar from
     let width = WIDE.width;
     while ((await present()) && width > 500) {
       width -= 80;
-      await page.setViewportSize({ width, height: WIDE.height });
+      await resizeAndFit(page, { width, height: WIDE.height });
     }
     if (await present()) continue;
     folded.push(name);
@@ -512,7 +532,7 @@ test("(n3) for every bar button that opens a panel or menu: leaving the bar from
     await expect.soft(inBar(page), `after leaving ${name}'s panel and its fold, focus stays on the page`).toHaveCount(0);
     if (name === "Insert image") {
       // The chosen picture waits in its dialog: cancel it so the next walk starts from a closed bar.
-      await page.setViewportSize(WIDE);
+      await resizeAndFit(page, WIDE);
       await bar(page).getByRole("button", { name: "Cancel", exact: true }).click();
     }
   }

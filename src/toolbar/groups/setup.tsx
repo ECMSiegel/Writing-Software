@@ -75,7 +75,7 @@ defineToolbarGroup({
     const { editor, panel: panelButton, setPanel, layout, setLayout, documentSettings, onDocumentSettingsChange, rulerShown, sideRulerShown, toggleRuler } = t;
     return (
       panelButton("setup", "Page setup", Settings2,
-        <div className="toolbar-popover-body panel">
+        <div className="toolbar-popover-body panel page-setup-panel">
           <div className="row">
             <span className="row-label">Paper</span>
             <span className="row-trail">

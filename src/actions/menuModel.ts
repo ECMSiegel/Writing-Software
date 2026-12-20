@@ -160,7 +160,7 @@ export function buildMenuModel(
   // Redirected items go at the end of their new group, after its own actions.
   const moved: [ActionGroup, MenuItem][] = [];
   for (const action of actions) {
-    // Edit roles are supplied by AppKit/Tauri so they continue to work in native text fields.
+    // History commands are pinned at the top of Edit and routed by MenuBridge.
     if (["edit.undo", "redo", "openSettings"].includes(action.id)) continue;
     // The find bar's own buttons stay off the menu bar (owner, 2026-12-02, decision 33).
     if (FIND_BAR_ONLY.includes(action.id)) continue;
@@ -251,13 +251,11 @@ export function buildMenuModel(
   groups
     .find((group) => group.title === "Edit")!
     .items.unshift(
-      { id: "system.undo", label: "Undo", accelerator: "Cmd+Z", enabled: true },
-      {
-        id: "system.redo",
-        label: "Redo",
-        accelerator: "Cmd+Shift+Z",
-        enabled: true,
-      },
+      ...["edit.undo", "redo"].flatMap((id) => {
+        const action = actions.find((candidate) => candidate.id === id);
+        // Input fields have their own history even when no writer is open.
+        return action ? [{ ...item(action, ctx), enabled: true }] : [];
+      }),
       { id: "separator.edit", label: "", enabled: true, separator: true },
       { id: "system.cut", label: "Cut", accelerator: "Cmd+X", enabled: true },
       { id: "system.copy", label: "Copy", accelerator: "Cmd+C", enabled: true },

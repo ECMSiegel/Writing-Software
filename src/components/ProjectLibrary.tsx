@@ -954,6 +954,7 @@ export function ProjectLibrary({
         >
           <button
             ref={createButton}
+            tabIndex={0}
             type="button"
             className="primary"
             aria-expanded={creating}
@@ -1021,6 +1022,7 @@ export function ProjectLibrary({
             <div className="library-search-field">
               <OverflowTip label="Search projects" always={!searching}>
                 <button
+                  tabIndex={0}
                   ref={searchButton}
                   type="button"
                   className="icon-grow"
@@ -1030,7 +1032,7 @@ export function ProjectLibrary({
                   onClick={() => {
                     if (searching && !query) return closeSearch(false);
                     setSearching(true);
-                    requestAnimationFrame(() => searchInput.current?.focus());
+                    searchInput.current?.focus();
                   }}
                 >
                   <Search size={16} />
@@ -1205,7 +1207,7 @@ export function ProjectLibrary({
       )}
       {trashCount !== null && trashCount > 0 && (
         <div className="library-trash-row row">
-          <button type="button" className="text-action" onClick={() => { if (appContext) runAction("projects.showTrash", appContext); }}>
+          <button type="button" tabIndex={0} className="text-action" onClick={() => { if (appContext) runAction("projects.showTrash", appContext); }}>
             Recently deleted ({trashCount})
           </button>
         </div>

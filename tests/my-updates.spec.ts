@@ -7,6 +7,10 @@ const VERSION = (JSON.parse(readFileSync("package.json", "utf8")) as { version: 
 const [MAJOR, MINOR] = VERSION.split(".").map(Number);
 // A release one minor version above the app, so the mocked GitHub release is always newer.
 const NEWER = `${MAJOR}.${MINOR + 1}.0`;
+// The bundled changelog's own lines for this version: the first Highlight, and the last line of the whole section.
+const LINES = readFileSync("docs/changelog.md", "utf8").split(`\n## ${VERSION}\n`)[1].split("\n## ")[0].split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
+const FIRST_LINE = LINES[0];
+const LAST_LINE = LINES[LINES.length - 1];
 
 const RELEASE_API =
   "https://api.github.com/repos/ECMSiegel/Writing-Software/releases/latest";
@@ -41,7 +45,7 @@ test("shows this version's bundled changelog once for an existing install, but n
     name: `What's new in Writing Software ${VERSION}`,
   });
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("A project can use APA 7 instead of Chicago");
+  await expect(dialog).toContainText(FIRST_LINE);
   // The notes scroll inside the dialog: the title and Close stay on screen.
   const box = await dialog.boundingBox();
   expect(box!.y).toBeGreaterThanOrEqual(0);
@@ -137,7 +141,7 @@ test("What's new shows the highlights, flush left with dashes, and a change-log 
   const dialog = page.getByRole("dialog", { name: `What's new in Writing Software ${VERSION}` });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("listitem")).toHaveText(["Stand-in highlight one", "Stand-in highlight two"]);
-  await expect(dialog).not.toContainText("The APA work changes nothing in a Chicago project's exports");
+  await expect(dialog).not.toContainText(LAST_LINE);
   // Owner, 2026-12-07: the points start at the title's left edge, each after a dash, and "here" links the change log.
   const title = (await dialog.getByRole("heading").boundingBox())!;
   for (const item of await dialog.getByRole("listitem").all()) {
@@ -164,7 +168,7 @@ test("What's new keeps the whole section, and still offers the link, when it has
   await page.evaluate(() => localStorage.removeItem("personal-word.lastSeenVersion"));
   await page.reload();
   const dialog = page.getByRole("dialog", { name: `What's new in Writing Software ${VERSION}` });
-  await expect(dialog).toContainText("The APA work changes nothing in a Chicago project's exports");
+  await expect(dialog).toContainText(LAST_LINE);
   await expect(dialog.getByRole("listitem")).toHaveCount(0);
   await expect(dialog.getByRole("link", { name: "here", exact: true })).toBeVisible();
 });

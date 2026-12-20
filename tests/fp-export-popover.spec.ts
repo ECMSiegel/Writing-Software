@@ -242,6 +242,8 @@ test("Font size can be typed one digit at a time; a value out of range is clampe
   await createProject(page, "Export typed size");
   await exportButton(page).click();
   const size = popover(page).getByLabel("Font size");
+  // Opening puts the focus on the first item a frame later; typed before that, the box loses it after one digit.
+  await expect(popover(page).locator("[data-popover-item]:focus")).toHaveCount(1);
   await size.selectText();
   await page.keyboard.type("13");
   await expect(size).toHaveValue("13");

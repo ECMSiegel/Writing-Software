@@ -17,7 +17,9 @@ Built with AI, not for AI.
 - **Sections, not one long file.** The manuscript is a list of sections in the sidebar; open one, drag to reorder.
 - **Headers.** Manuscript, Fragments and Research come built in, and you can add your own beside Manuscript (say, "Part two"). Read and every export follow the sidebar order.
 - **Fragments.** A passage you cut goes to Fragments instead of disappearing.
+- **Scroll through sections (optional, off by default).** Turn it on in Settings > Writing > Page, from the View menu or the command palette to see every section one after another in one scroll; each section is still edited on its own, and it steps aside while two writing panes are open.
 - **Up to three panes.** Open two or three sections side by side, a fragment next to the section it came from, or a source's PDF beside the draft. Each pane keeps its own footer, undo and scroll.
+- **Room to write.** On a narrow window the sidebar tucks away and the Research panel narrows so the page stays readable; on a wide one the bars sit in one column over the page. Lists in the sidebar and the Projects page are one Tab stop, moved with the arrow keys.
 - **Pages when you want them.** Page view lays a section out as pages, with rulers, paper size, margins and footnotes. Page breaks in the editor and in exports come from different layout engines, so they can differ.
 
 ### Research beside the writing
@@ -54,7 +56,7 @@ One outline list with folders, sortable columns, search, and up to three pinned 
 
 **You need a Mac running macOS 15 or later.**
 
-**Download it.** Get the `.dmg` from the [latest release](https://github.com/ECMSiegel/Writing-Software/releases/latest), open it, and drag **Writing Software** into Applications. The download is built for Intel; on Apple silicon it needs Rosetta, and I haven't tested that yet. The app isn't signed by Apple yet, so macOS blocks it the first time: try to open it, then go to **System Settings > Privacy & Security** and choose **Open Anyway**.
+**Download it.** Get the `.dmg` from the [latest release](https://github.com/ECMSiegel/Writing-Software/releases/latest), open it, and drag **Writing Software** into Applications. The releases so far were built for Intel; on Apple silicon they need Rosetta, which I haven't tested. An Apple silicon app can be built from source (below), and no release holds one yet. The app isn't signed by Apple yet, so macOS blocks it the first time: try to open it, then go to **System Settings > Privacy & Security** and choose **Open Anyway**.
 
 **Or build it from source:**
 

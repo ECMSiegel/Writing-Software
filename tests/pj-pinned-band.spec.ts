@@ -83,7 +83,16 @@ for (const size of [{ width: 860, height: 800 }, { width: 1240, height: 840 }]) 
 
     // (d) unpin it: the band is gone and the project is in the second body.
     await row(band).locator(".project-name").first().click({ button: "right" });
-    await page.getByRole("menu").getByRole("menuitem", { name: "Unpin", exact: true }).click();
+    const unpin = page.getByRole("menu").getByRole("menuitem", { name: "Unpin", exact: true });
+    // WebKit can dismiss the menu during locator.click's automatic scroll.
+    // Check the item is already on screen and click it where the user sees it.
+    await expect(unpin).toBeInViewport({ ratio: 1 });
+    await unpin.evaluate(async (item) => {
+      const menu = item.closest('[role="menu"]')!;
+      await Promise.all(menu.getAnimations().map((animation) => animation.finished));
+    });
+    const box = (await unpin.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect(band).toHaveCount(0);
     await expect(row(page.locator(".outline-body"))).toHaveCount(1);
     await expect(row(page.locator(".outline-body:not(.outline-band)"))).toHaveCount(1);

@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { useEffect, useRef } from "react";
 import type { Editor } from "@tiptap/core";
 import { allActions, runAction } from "../../actions/registry";
@@ -80,7 +81,21 @@ function MenuBridge({ ctx }: { ctx: AppContext }) {
     let stop: (() => void) | undefined;
     let cancelled = false;
     void onMenuClick((id) => {
-      runAction(id, currentContext.current);
+      // AppKit's webview-wide history can replay a different section's DOM edits.
+      // Only ordinary form fields should ask WebKit to manage their own input.
+      const ctx = currentContext.current;
+      const focus = document.activeElement;
+      if (id === "edit.undo" || id === "redo") {
+        if (focus?.matches("input, textarea") || (focus instanceof HTMLElement && focus.isContentEditable && !focus.closest(".writing-surface"))) {
+          document.execCommand(id === "redo" ? "redo" : "undo");
+          return;
+        }
+        if (focus?.closest(".writing-surface") && !ctx.editor?.view.dom.contains(focus)) return;
+        if (focus?.closest('[role="dialog"]') && !focus.closest(".writing-surface")) return;
+      }
+      // Finish the editor hand-off before WebKit delivers the next keystroke.
+      if (id === "view.scrollThroughSections") flushSync(() => runAction(id, ctx));
+      else runAction(id, ctx);
       // A menu item that changes what the menu shows (a check mark) is drawn again at once.
       requestRefresh.current();
     }).then(

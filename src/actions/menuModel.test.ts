@@ -104,11 +104,16 @@ describe("buildMenuModel", () => {
   it("includes standard edit roles and the required app destinations", () => {
     const model = buildMenuModel(
       [
+        ...allActions().filter(({ id }) => id === "edit.undo" || id === "redo"),
         action({ id: "findInProject", label: "Find in project", group: "Go" }),
         action({ id: "openSettings", label: "Go to Settings", group: "Go" }),
       ],
       ctx,
     );
+    expect(model.find(group => group.title === "Edit")?.items.slice(0, 2)).toMatchObject([
+      { id: "edit.undo", accelerator: "Cmd+Z" },
+      { id: "redo", accelerator: "Shift+Cmd+Z" },
+    ]);
     expect(model[0].items.map((item) => item.id)).toEqual(
       expect.arrayContaining(["about", "openSettings", "quit"]),
     );
@@ -118,7 +123,8 @@ describe("buildMenuModel", () => {
         ?.items.map((item) => item.id),
     ).toEqual(
       expect.arrayContaining([
-        "system.undo",
+        "edit.undo",
+        "redo",
         "system.cut",
         "system.copy",
         "system.paste",

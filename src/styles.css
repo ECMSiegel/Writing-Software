@@ -8,6 +8,7 @@
   --text: #242428;
   --muted: #6c6c74;
   --accent-plain: #0069d9;
+  --project-start-fill: #0069d9;
   --accent: var(--accent-plain);
   --selection: #dceaff;
   /* The writing page and the desk behind it: a look may set them apart from --paper and --surface. */
@@ -88,6 +89,7 @@
     --text: #ededf0;
     --muted: #a5a5af;
     --accent-plain: #64a8ff;
+    --project-start-fill: #0069d9;
     --selection: #263e5d;
     --danger-plain: #ff958d;
     --prose-repeat: #ff8178;
@@ -106,6 +108,7 @@
   --text: #ededf0;
   --muted: #a5a5af;
   --accent-plain: #64a8ff;
+  --project-start-fill: #0069d9;
   --selection: #263e5d;
   --danger-plain: #ff958d;
   --prose-repeat: #ff8178;
@@ -1705,6 +1708,9 @@ button[aria-pressed="true"],
   padding: var(--space-3) var(--space-4);
   font-size: var(--type-small);
   font-weight: 500;
+}
+:root[data-look="default"]:not([data-palette="color"]) .create-project > .primary {
+  background: var(--project-start-fill);
 }
 :root:not([data-palette="color"]):is([data-look="night"], [data-look="high-contrast"])[data-look-night] .primary {
   color: var(--paper);

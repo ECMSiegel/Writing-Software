@@ -34,7 +34,7 @@ export function ProjectTabs({
   }, [tabs]);
   return (
     <nav ref={navRef} className="project-tabs bar bar-compact" aria-label="Open projects" data-drag-axis="x">
-      <button onClick={onLibrary} className="tabs-library">
+      <button tabIndex={0} onClick={onLibrary} className="tabs-library">
         Projects
       </button>
       {tabs.map((tab, i) => {
@@ -53,6 +53,7 @@ export function ProjectTabs({
           >
             <OverflowTip label={tab.title}>
               <button
+                tabIndex={0}
                 aria-current={tab.id === activeId ? "page" : undefined}
                 onClick={() => onSelect(tab.id)}
                 onKeyDown={(e) => {
@@ -69,6 +70,7 @@ export function ProjectTabs({
               </button>
             </OverflowTip>
             <button
+              tabIndex={0}
               aria-label={"Close " + tab.title}
               onClick={() => onClose(tab.id)}
             >

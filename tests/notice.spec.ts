@@ -238,6 +238,8 @@ async function researchSettled(page: Page) {
 const LONG_SECTION_TITLE = "A second section with a title that is sixty characters long.";
 
 for (const size of [
+  { width: 2560, height: 1415 },
+  { width: 1240, height: 840 },
   { width: 1440, height: 900 },
   { width: 1024, height: 700 },
 ]) {
@@ -423,9 +425,7 @@ for (const size of [
         expect(Math.abs(whileShowing.papers[i].top + scrollDelta - before.papers[i].top)).toBeLessThanOrEqual(1);
       }
 
-      if (size.width === 1024) {
-        await page.screenshot({ path: testInfo.outputPath(`ws9-table-1024x700-${scheme}.png`) });
-      }
+      await page.screenshot({ path: testInfo.outputPath(`ws9-table-${size.width}x${size.height}-${scheme}.png`) });
 
       // (e) Dismissing never scrolls back or moves papers.
       await notice.getByRole("button", { name: "Dismiss notification" }).click();

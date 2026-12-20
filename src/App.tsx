@@ -58,7 +58,7 @@ import { ImportDialogs } from "./app/ImportDialogs";
 import { CitationCardFloat } from "./app/CitationCardFloat";
 import { LibraryHome } from "./app/LibraryHome";
 import { renderPaneWriter } from "./app/paneWriter";
-import { countForTrial, useSectionScroll, type KeptHistory, type RemovalPlan } from "./app/useSectionScroll";
+import { countForTrial, showPassage, useSectionScroll, type KeptHistory, type RemovalPlan } from "./app/useSectionScroll";
 import { useSectionJumps, type PendingReveal } from "./app/useSectionJumps";
 import { claimSlot, type MountToken } from "./app/mountRegistry";
 import type { ScrollProps } from "./editor/WriterShell";
@@ -246,7 +246,7 @@ export default function App() {
       }
       if (migrated !== annotation)
         mutate((p) => ({ ...p, annotations: p.annotations?.map((a) => a.id === annotation.id ? migrated : a) }));
-      editor.chain().focus().setTextSelection(range).scrollIntoView().run();
+      showPassage(editor, range);
     }
   }, []);
   // Split view: up to three Writers register here, by the entry each shows (a pane keeps its
@@ -1862,7 +1862,7 @@ export default function App() {
       extract, addAnnotation, callbacksFor, shortcuts, focusMode, proseCheck, setFocusMode, setProseCheck, resolveAsset,
       onInsertImage, footnoteNumbers, inlineCitations, peekNote, writerFootnotes, focusedEntryId, splitOn, splitToolbar, cardFits, openCard,
       setDestination, setFullResearch, setFocusFootnote, setFocusSource, setResearchEpoch, setResearchTab, reattachment,
-      setReattachment, setNameDialog, setPageStatus, scroll, paneStatus: sectionScroll.paneStatus,
+      setReattachment, setNameDialog, setPageStatus, scroll, pausedHistory: sectionScroll.pausedHistory, paneStatus: sectionScroll.paneStatus,
     });
   // Split view panes, resolved from the split state; a pane whose entry is missing falls back to one pane.
   const splitSources = (content: PaneContent) =>
@@ -1899,7 +1899,7 @@ export default function App() {
   });
   const panelWidth = workspace.panelWidth ?? asideWidth;
   const pointerInput = usePointerInput();
-  const sectionScroll = useSectionScroll({ project, item, writing, preview: !!preview, split, splitOn, editorEpoch, setActive: openEntry, setPageStatus,
+  const sectionScroll = useSectionScroll({ project, item, settingsOpen, writing, preview: !!preview, split, splitOn, editorEpoch, setActive: openEntry, setPageStatus,
     bridge: { current, editorEpochRef, pendingContentChange, pointerInput, mutate, notifyUndo }, registerEditor, editors: paneEditors, kept: keptHistory });
   sectionScrollRef.current = sectionScroll;
   const visitSection = useSectionJumps(project, pendingReveal, sectionScroll, openEntry, editorFor);

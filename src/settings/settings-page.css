@@ -68,6 +68,7 @@
 /* Colour rows (ColourField): the dropdown keeps the 300 px column width and the Custom swatch sits beside it. */
 .project-settings .settings-field > span.row:has(> .dropdown) {
   flex: 0 1 auto;
+  min-width: 300px;
 }
 .project-settings .settings-field > span.row > .dropdown {
   flex: 0 0 300px;

@@ -175,6 +175,7 @@ export function HealthPopover({
       ))}
       <button
         type="button"
+        tabIndex={0}
         className="row"
         style={{ flexShrink: 0 }}
         disabled={!root}

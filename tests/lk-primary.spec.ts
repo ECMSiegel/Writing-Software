@@ -114,11 +114,10 @@ for (const scene of scenes) {
 
       const resting = await primaryContrast(page, ".library .primary");
       console.log(`LK-2 main-button ${scene.look}/${scene.scheme}/${scene.palette}/${size.width}: ${JSON.stringify(resting)}`);
-      if (scene.look === "night" && scene.scheme === "dark" || scene.look === "high-contrast" && scene.scheme === "dark")
-        expect(resting.ratio, `${scene.look} ${scene.scheme}: ${JSON.stringify(resting)}`).toBeGreaterThanOrEqual(4.5);
+      expect(resting.ratio, `${scene.look} ${scene.scheme}: ${JSON.stringify(resting)}`).toBeGreaterThanOrEqual(4.5);
       if (defaultDark) {
         expect(resting.text).toBe("rgb(255, 255, 255)");
-        expect(resting.background).toBe("rgb(100, 168, 255)");
+        expect(resting.background).toBe("rgb(0, 105, 217)");
       }
       if (scene.palette === "plain" && (scene.look === "night" || scene.look === "high-contrast") && scene.scheme === "light")
         expect(resting.text).toBe("rgb(255, 255, 255)");
@@ -130,12 +129,12 @@ for (const scene of scenes) {
 
       await button.hover();
       const hovered = await primaryContrast(page, ".library .primary");
-      if (!defaultDark) expect(hovered.ratio).toBeGreaterThanOrEqual(4.5);
+      expect(hovered.ratio).toBeGreaterThanOrEqual(4.5);
       await picture(page, info, scene, sizeIndex, "hover");
 
       await button.focus();
       const focused = await primaryContrast(page, ".library .primary");
-      if (!defaultDark) expect(focused.ratio).toBeGreaterThanOrEqual(4.5);
+      expect(focused.ratio).toBeGreaterThanOrEqual(4.5);
       await picture(page, info, scene, sizeIndex, "focus");
 
       const rows = page.locator(".project-row");

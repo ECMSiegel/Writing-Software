@@ -2,11 +2,14 @@
 
 Writing Software has a local packaging-preparation path. A signed, notarized,
 license-reviewed download is not ready. There is no paid Apple Developer
-account available for this preparation, and only an Intel test machine is
-currently available. No download link should be published until the binary,
-license, signing, and install gates are complete.
+account available for this preparation. Since 2026-12-17 the development Mac
+is Apple silicon and builds an Apple silicon (arm64) app (an ad-hoc-signed
+trial and a build of commit d500a12b, `docs/agent-work/2026-12-13-0.7.0/notes/T250.md`;
+neither has been launched, and the 0.7.0 version number is not set yet). Nothing
+for 0.7.0 is released or downloadable. No download link should be published
+until the binary, license, signing, and install gates are complete.
 
-On 2026-11-03 the owner chose to publish v0.2.0 as an unsigned, ad-hoc-signed Intel `.dmg` on GitHub Releases. The blockers below still apply to a signed general-user release.
+On 2026-11-03 the owner chose to publish v0.2.0 as an unsigned, ad-hoc-signed Intel `.dmg` on GitHub Releases (that older release was built on an Intel Mac; it is not a 0.7.0 download). The blockers below still apply to a signed general-user release.
 
 The owner removed signing and downloadable distribution from beta scope on 2026-10-23. The preparation below is retained for possible future use; it is not active beta delivery work. Pushing source changes does not publish an app download.
 
@@ -39,11 +42,11 @@ The source tools require Python 3.11 or newer:
 ```sh
 python3 scripts/package-source.py --revision <full-commit-sha> --out <new-output-directory>
 npm run tauri build -- --config src-tauri/tauri.release.conf.json
-python3 scripts/verify-release.py --app '<candidate.app>' --arch x86_64 --version 0.1.1 --source-manifest '<new-output-directory>/source-manifest.json'
+python3 scripts/verify-release.py --app '<candidate.app>' --arch <x86_64 or arm64> --version <the version> --source-manifest '<new-output-directory>/source-manifest.json'
 ```
 
 Run these from the clean, reviewed revision in that order so the manifest is
-captured before the candidate build. The local build uses the host architecture;
+captured before the candidate build. On an Apple silicon Mac, build with `APPLE_SIGNING_IDENTITY=- npm run tauri build -- --target aarch64-apple-darwin --bundles app --config src-tauri/tauri.release.conf.json` (without `APPLE_SIGNING_IDENTITY=-` the bundle is only linker-signed and fails `codesign --verify`); the app lands in `src-tauri/target/aarch64-apple-darwin/release/bundle/macos`. The local build uses the host architecture;
 the preparation workflow builds each architecture on its matching runner.
 
 The candidate check reports unresolved distribution blockers. A successful
@@ -58,7 +61,7 @@ SHA-256, the exact source-manifest SHA-256, the reported `source_revision`, and 
 there is no command-line waiver for unresolved findings.
 
 ```sh
-python3 scripts/verify-release.py --app '<candidate.app>' --arch x86_64 --version 0.1.1 --source-manifest '<new-output-directory>/source-manifest.json' --require-notarized
+python3 scripts/verify-release.py --app '<candidate.app>' --arch <x86_64 or arm64> --version <the version> --source-manifest '<new-output-directory>/source-manifest.json' --require-notarized
 ```
 
 The source packager's `source-manifest.json` maps safe tracked Git blobs from
@@ -97,8 +100,12 @@ machine-specific source paths are recorded.
 - No clean offline source reconstruction has been demonstrated.
 - The source archives have not yet been retained and independently reviewed; the
   preparation workflow uploads metadata only and does not publish source archives.
-- Intel-only availability leaves Apple silicon install and runtime
-  qualification incomplete.
+- Apple silicon install and runtime qualification is incomplete: an arm64 app
+  builds on the development Mac (arm64 binary, ad-hoc signed with the hardened
+  runtime, `codesign --verify --deep --strict` passes), but it has not been
+  launched or installed on a clean Mac, and `verify-release.py` has not been run
+  on it (it needs a clean checkout of a committed revision). The verifier still
+  prints this item as a blocker.
 - No Developer ID signature, notarization ticket, or quarantined clean-machine
   install has been produced or checked.
 

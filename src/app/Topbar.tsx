@@ -123,6 +123,7 @@ export function Topbar({
         </div>
         <div className="cluster gap-4">
           <button
+            tabIndex={0}
             ref={savedRef}
             type="button"
             className={"save-status " + status.state}
@@ -156,7 +157,7 @@ export function Topbar({
             />
           )}
           <OverflowTip label="Snapshot" always={compact}>
-            <button className="snapshot-button" aria-label="Snapshot" onClick={snapshot}>
+            <button tabIndex={0} className="snapshot-button" aria-label="Snapshot" onClick={snapshot}>
               <History size={16} /> {compact ? <span className="visually-hidden">Snapshot</span> : "Snapshot"}
             </button>
           </OverflowTip>

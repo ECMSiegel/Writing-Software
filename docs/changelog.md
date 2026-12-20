@@ -2,6 +2,46 @@
 
 Dated history, newest first, built from `git log --date=short` and [app history](app-history.md). [app-history.md](app-history.md) already gives a fuller narrative for 2026-10-14 to 2026-10-18 (including what each pass did and did not verify), so this file links to it rather than repeating it. Fixed issues are listed with dates in [limitations](limitations.md). Verification details are in the [validation record](validation.md).
 
+## 0.7.0
+
+### Highlights
+
+- Scroll through sections: an optional view with every section of the manuscript in one scroll, each still edited on its own. It is off until you turn it on in Settings > Writing > Page or the View menu.
+- More room to write in a small window: the sidebar tucks away by itself and comes back when there is space.
+- In a wide window the bars and the footer sit in one band over the page.
+- Arrow keys move through the lists in the sidebar and on the Projects page, and Tab takes you out of them.
+- Most settings explain themselves when you rest on their name.
+- The Projects page grows with the window, and search marks the words it found.
+- A project with a damaged table opens repaired, and the original is kept as a snapshot.
+
+### Everything in 0.7.0
+
+Plan [PLAN.md](agent-work/2026-12-13-0.7.0/PLAN.md) and its notes in `agent-work/2026-12-13-0.7.0/notes/`. CLAIMED: checked in the browser preview, by unit tests and by cargo; nothing here is confirmed in real use yet. The [user guide](user-guide.md) describes each change under "New in 0.7.0".
+
+- Scroll through sections (per project, off by default; Settings > Writing > Page, the View menu or the command palette): every manuscript section one after another, empty ones included. The saved text, the sidebar and the exports stay as they were.
+- In that view arrow keys carry the cursor from one section to the next, each section keeps its own Undo, and the title, the sidebar and the footer follow the section you are reading. It works beside a PDF, and it pauses while two writing panes are open. It uses a little more memory (see the limitations).
+- The sidebar tucks away when the page would be drawn below about 85% of its size; a Research or Fragments panel narrows, but not under 260 px. The zoom control reads "Fit 78%" (for example) when the page is drawn smaller than your zoom.
+- In a wide window the top bar, the formatting bar, Find and the footer sit in one band centred over the page.
+- Split view: the active pane's title is bold, and two titles that start the same each show the word that tells them apart.
+- Resting on a name that is cut short shows the whole name.
+- An Undo notice holds still while the mouse button is down, so one click always lands.
+- Keyboard: each sidebar section, each rail, the bottom rows, the Projects rows, their header row and the formatting bar are one Tab stop each, with arrow keys inside. Column widths on the Projects page can be changed by keyboard. Escape on a row's menu goes back to that row.
+- Menus draw no ring: the row the keyboard is on is bold, and a chosen row has a tick.
+- Each paragraph and heading reads in the direction of its own first letter (Hebrew and Arabic from the right). This is the editor only; exports are unchanged.
+- Insert > Edit alt text... and Insert table are in the menu, and the first line of a new Screenplay is already in the Scene style.
+- Section headings can be shown or hidden in Read, and separately in exports.
+- Read and Bibliography each have one row of controls. Read has its own rail, offers more fonts, and opens with the title page when the project has one.
+- When Typst or Print cannot make a PDF, the notice says which part failed. A Word file with no headings left to list has no contents page.
+- The Research panel's title, tabs and close button stay in place while it scrolls, and it opens again at the source where you left it.
+- The citation card says which section a citation went into.
+- The PDF pane's toolbar wraps in whole groups. A damaged PDF says that its text tools are off.
+- Settings: explanations for most rows, the group's name stays in view while it scrolls, and clearing the search returns to the row you used last. In Shortcuts a refused key is explained under its own row.
+- Comments, Snapshots & history and Fragments are tidier: a comment shows its section and the words it belongs to, and a version's name, Back and Restore stay in view.
+- The Projects page is wider in a wide window, search shows matches in the text apart from matches in names, and the toolbar counts the rows you picked.
+- A project with a damaged table opens repaired, with the stored original kept as a snapshot.
+- View shows check marks for Page view, Focus mode and Scroll through sections. In the Format menu, Text colour and Highlight are submenus.
+- Dates read "Dec 12, 2026", and the interface uses British spelling.
+
 ## 0.6.0
 
 ### Highlights

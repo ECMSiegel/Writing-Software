@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { setPageView, setZoom } from "./pages-helpers";
 import { editorCaughtUp } from "./editor-sync";
 
 const words = (prefix: string, count: number) =>
@@ -425,3 +426,34 @@ test.describe("FP39 screenshots", () => {
     }
   }
 });
+
+for (const paged of [true, false]) {
+  test(`fragment origin wraps within the paper at both zooms, paged=${paged}`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 2560, height: 1415 });
+    await page.goto("/");
+    await create(page, "Fragment origin");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.getByRole("button", { name: "New section", exact: true }).click();
+    await page.getByLabel("Title", { exact: true }).fill("A long section title ".repeat(5).trim());
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await keepAsFragment(page, "Three short words.");
+    await page.locator("aside.sidebar").getByText("Three short words.").first().click();
+    const origin = page.locator(".origin");
+    await expect(origin).toContainText("Kept from");
+    await setPageView(page, paged);
+    for (const zoom of [75, 125]) {
+      await setZoom(page, zoom);
+      for (const size of [{ width: 2560, height: 1415 }, { width: 850, height: 600 }]) {
+        await page.setViewportSize(size);
+        await page.mouse.move(size.width - 20, size.height / 2);
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        for (const scheme of ["light", "dark"] as const) {
+          await page.emulateMedia({ colorScheme: scheme });
+          await expect.poll(() => origin.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+          await expect(origin).toBeInViewport();
+          await page.screenshot({ path: info.outputPath(`origin-${size.width}-${zoom}-${scheme}.png`) });
+        }
+      }
+    }
+  });
+}

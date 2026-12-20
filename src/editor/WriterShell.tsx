@@ -122,6 +122,7 @@ export type WriterProps = {
   resolveAsset?: (id: string) => Promise<string | null>;
   /** SC-6: scroll through sections, one body per section; absent, one body exactly as W0-S. */
   scroll?: ScrollProps;
+  pausedHistory?: ScrollProps["history"];
 };
 
 /** One pane's writer: the formatting bar, Find, rulers, layout and scale, around one `SectionBody`. */
@@ -161,6 +162,7 @@ export function WriterShell({
   editorLabel = "Writing editor",
   shortcuts = NO_SHORTCUT_OVERRIDES,
   scroll,
+  pausedHistory,
 }: WriterProps) {
   const appContext = useAppContext();
   const [savedToolbarOrder] = useSetting(toolbarOrderSetting);
@@ -419,7 +421,7 @@ export function WriterShell({
     actionCtxRef, writerRootRef, setTableMenuAt, setTick,
     // SC-22: every body in the mode holds its repairs on load; off the mode the prop is absent, as before.
     holdMountRepair: scroll ? true : undefined,
-    history: scroll?.history, // SC-9: each section's editor is kept while out of view; absent off the mode
+    history: scroll?.history ?? pausedHistory, // Split panes borrow the same editors until scrolling resumes.
     prose: { dismissed: dismissedIssues, setIssues: setProseIssues, setPending: setProsePending, setUnavailable: setProseUnavailable, setPage: setProsePage },
     ruler: {
       shown: rulerShown, sideShown: sideRulerShown, shownTopGap, startRulerDrag, updateRulerDrag, finishRulerDrag,

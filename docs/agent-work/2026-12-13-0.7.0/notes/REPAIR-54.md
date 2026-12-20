@@ -1,0 +1,7 @@
+# 54 and 127 -- selection after pagination
+
+CLAIMED, 2026-12-19. WebKit could drop focus to the body during mounting. Repagination could also change scrollTop before layout settled. The writer now restores focus after mounting, follows the selection while pages settle, and stops on user input. A jump centers its target. Leaving Scroll through sections carries the visible line's position. Closing Settings after a switch focuses the replacement editor.
+
+In HT Long copy, append x after the table, undo it and visit both comments from Comments. The first repair selected the words at the edge while the footer still read page 4. The stronger WebKit test failed by 324 px. After centering, the paragraph and pasted table cell appeared on page 5 with the right text selected. In HT Long, select 95 on paragraph 95 and toggle View > Scroll through sections on and off. The line remained in view on page 3. See FIN-5/shots/repairs/final-cell.png, final-para.png and p95-{select,on,off}.png under the v7 cache. These captures are from fb7ebbe5 before the final Page setup width adjustment.
+
+Repeated both cases in the eb5a5168 build. The temporary x was visible before synthetic Cmd+Z and absent afterward. The Mac reported Section page 5 of 5 for each comment. Paragraph 95 stayed visible on page 3 through View > Scroll through sections on and off. See release-cell.png, release-para.png and release95-{start,on,off}.png.

@@ -151,7 +151,10 @@ test("Move to folder works on the first mouse try when the row is partly below t
   const gamma = row(page, "Gamma");
   const shortBy = async () => (await box(gamma)).y + (await box(gamma)).height - (await box(lib)).y - (await box(lib)).height;
   const h = page.viewportSize()!.height;
+  // The resize event comes a frame after the new size, and a resize closes any open menu: wait until it has passed.
+  await page.evaluate(() => window.addEventListener("resize", () => requestAnimationFrame(() => ((window as unknown as { __resized: boolean }).__resized = true)), { once: true }));
   await page.setViewportSize({ width: 1280, height: Math.round(h - 6 + (await shortBy())) });
+  await page.waitForFunction(() => (window as unknown as { __resized?: boolean }).__resized);
   expect(await shortBy()).toBeGreaterThan(0);
   expect(await lib.evaluate((el) => el.scrollTop)).toBe(0);
   const g = await box(gamma.locator(".row-label"));

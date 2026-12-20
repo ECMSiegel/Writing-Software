@@ -25,6 +25,7 @@ import {
 } from "react";
 import { handleCaretScroll, KeyCaretInView } from "../caretScroll";
 import { screenplayStyles, screenplayAttributes } from "./formatting";
+import { ParagraphDirection } from "./paragraphDirection";
 import { documentExtensions } from "./extensions";
 import { Find } from "./find";
 import { Pagination, menuPositionInCell } from "./pagination";
@@ -126,6 +127,7 @@ function sectionEditorParts(
 ): { extensions: Extensions; editorProps: EditorProps } {
   const extensions = [
     ...documentExtensions({ smart: true }),
+    ParagraphDirection,
     KeyCaretInView,
     Pagination,
     Find,

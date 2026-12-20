@@ -120,6 +120,7 @@ for (const width of [900, 1280, 1600]) {
     await pages.getByRole("button", { name: "Restore this version" }).click();
     await expect(editor).toContainText("First wording");
     await expect(pages).toHaveCount(0);
+    await showTuckedSidebar(page); // T1079: at 900 the sidebar goes when the pointer leaves it
     await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
     await expect(page.locator(".versions").getByRole("button", { name: /Before restoring Keep first/ })).toBeVisible();
   });

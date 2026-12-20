@@ -828,6 +828,17 @@ export function ProjectSidebar(props: Props) {
     [isFloating],
   );
   const shell = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (docked || isFloating || !revealed) return;
+    // The pointer may already be over the page after a keyboard reveal. Let the press through.
+    const dismiss = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element) || shell.current?.contains(target) || target.closest('[role="menu"], [role="dialog"]')) return;
+      setRevealed(false);
+    };
+    document.addEventListener("pointerdown", dismiss, true);
+    return () => document.removeEventListener("pointerdown", dismiss, true);
+  }, [docked, isFloating, revealed]);
   const floatTop = props.floatFit?.top ?? 0;
   // floatFit is in viewport px; the shell is placed inside .app, which sits
   // below the project tabs, so convert to the parent's box. The parent also gets
@@ -1330,9 +1341,12 @@ export function ProjectSidebar(props: Props) {
           "--float-width": floatWidth + "px",
         } as React.CSSProperties
       }
-      onMouseLeave={() => {
-        if (!aside.current?.contains(document.activeElement))
-          setRevealed(false);
+      onMouseLeave={(event) => {
+        const active = document.activeElement;
+        // A mouse click can leave focus on a row. Only keyboard use or editing needs it kept in view.
+        if (!docked && !isFloating && (menu || event.buttons)) return;
+        if (active && aside.current?.contains(active) && (docked || isFloating || active.matches(":focus-visible, input, textarea"))) return;
+        setRevealed(false);
       }}
     >
       {!docked && (

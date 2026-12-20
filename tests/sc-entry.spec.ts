@@ -133,8 +133,8 @@ for (const [w, h] of [[2560, 1415], [1240, 840]] as const) {
 
 // T1078 (coordinator's ruling on findings 2 to 4): turning the mode on or off, from Settings, the View menu, the palette
 // or an assigned key, keeps the caret where it is: the same section, the same position or selection, in view. Where the
-// editor had the focus before the menu or the palette, the next letter typed lands there; from Settings the focus comes
-// back as for any other setting, so that route checks the place and gives the editor focus itself. Both directions, in
+// editor had the focus before the menu or the palette, the next letter typed lands there; Settings returns focus
+// to the replacement editor on close. Both directions, in
 // pages and continuous, each with typing just before the switch that has not been saved yet.
 type Route = "Settings" | "menu" | "palette" | "key";
 type Layout = "pages" | "continuous";
@@ -230,9 +230,8 @@ async function toggle(page: Page, route: Route) {
   }
 }
 
-/** The editor that should hold the caret now has it (with focus, except after Settings, where the test gives it). */
-async function focusAfter(editor: Locator, route: Route) {
-  if (route === "Settings") await editor.evaluate((el: any) => el.editor.view.focus());
+/** The editor that should hold the caret now has focus after Settings closes. */
+async function focusAfter(editor: Locator) {
   await expect(editor, "the writing editor has the focus").toBeFocused();
 }
 
@@ -255,7 +254,7 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
         await expect(page.locator(".section-scroll")).toHaveCount(1);
         await expect.poll(() => selectionOf(body(page, 25)), { message: "the caret is where the ordinary writer had it" })
           .toEqual({ before: expect.stringMatching(/ t5w80a1$/), selected: "" });
-        await focusAfter(body(page, 25), route);
+        await focusAfter(body(page, 25));
       }
       await page.keyboard.type("b2");
       await expect(page.locator(".section-scroll")).toHaveCount(1);
@@ -271,7 +270,7 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
         await expect(page.locator(".section-scroll")).toHaveCount(0);
         await expect.poll(() => selectionOf(ordinary(page)), { message: "the ordinary writer has the same selection" })
           .toEqual({ before: expect.stringMatching(/ t6w29 $/), selected: "t6w30" });
-        await focusAfter(ordinary(page), route);
+        await focusAfter(ordinary(page));
       }
       await page.keyboard.type("d4");
       await expect(page.locator(".section-scroll")).toHaveCount(0);
@@ -287,7 +286,7 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
   }
 }
 
-test("T1078: what Cmd+Z does right after a switch, either way (recorded for the notes; no text is lost)", async ({ page }) => {
+test("Cmd+Z undoes typing across both scrolling switches without losing surrounding text", async ({ page }) => {
   test.setTimeout(120_000);
   await seedSections(page, { count: 30, blocks: longBlocks });
   await rowOf(page, 25).click();
@@ -298,16 +297,58 @@ test("T1078: what Cmd+Z does right after a switch, either way (recorded for the 
   await expect(page.locator(".section-scroll")).toHaveCount(1);
   await expect(body(page, 25)).toBeFocused();
   await page.keyboard.press("Meta+z");
-  await page.waitForTimeout(300);
-  const onText = await body(page, 25).innerText();
-  console.log(`T1078 Cmd+Z right after turning on: ${onText.includes("t5w80x9") ? "the typing before the switch stays" : "the typing before the switch is undone"}`);
+  await expect(body(page, 25)).not.toContainText("x9");
   await page.keyboard.type("y8");
+  await expect(body(page, 25)).toContainText("y8");
   await toggle(page, "menu");
   await expect(page.locator(".section-scroll")).toHaveCount(0);
   await expect(ordinary(page)).toBeFocused();
   await page.keyboard.press("Meta+z");
-  await page.waitForTimeout(300);
+  await expect(ordinary(page)).not.toContainText("y8");
   const offText = await ordinary(page).innerText();
-  console.log(`T1078 Cmd+Z right after turning off: ${offText.includes("y8") ? "the typing before the switch stays" : "the typing before the switch is undone"}`);
+  await page.keyboard.press("Shift+Meta+z");
+  await expect(ordinary(page)).toContainText("y8");
   for (let k = 0; k < 8; k++) for (const w of [0, 60, 119]) expect(offText, "every word of the section is still there").toContain(`t${k}w${w}`);
+});
+
+test("paused scroll keeps left typing history when the right pane closes", async ({ page }) => {
+  await seedSections(page, { count: 4, scroll: true });
+  const section = page.getByRole("textbox", { name: "Writing editor, Section 2", exact: true });
+  await section.click();
+  await editorCaughtUp(section);
+  await page.locator(".sidebar .entry-main").filter({ hasText: /^Section 4$/ }).click({ modifiers: ["ControlOrMeta"] });
+  await expect(page.locator(".split-pane")).toHaveCount(2);
+  const left = page.locator(".split-pane .writing-surface").first();
+  const before = await left.innerText();
+  await left.click();
+  await page.keyboard.type("typed");
+  const undo = page.locator('button[aria-label="Undo"]:visible').first();
+  await expect(undo).toBeEnabled();
+  await page.getByRole("button", { name: "Close right pane" }).click();
+  await expect(section).toContainText("typed");
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expect(section).toHaveText(before);
+});
+
+test("Edit menu undo and redo stay with the focused scrolling section", async ({ page }) => {
+  await seedSections(page, { count: 4, scroll: true });
+  const first = body(page, 1);
+  const second = body(page, 2);
+  const before = await first.innerText();
+  await first.click();
+  await page.keyboard.type("alpha");
+  const edited = await first.innerText();
+  await second.click();
+  await page.keyboard.type("beta");
+  const other = await second.innerText();
+  await first.click();
+  const menu = (id: string) => page.evaluate(detail =>
+    window.dispatchEvent(new CustomEvent("personal-word:preview-menu-click", { detail })), id);
+  await menu("edit.undo");
+  await expect(first).toHaveText(before);
+  await expect(second).toHaveText(other);
+  await menu("redo");
+  await expect(first).toHaveText(edited);
+  await expect(second).toHaveText(other);
 });

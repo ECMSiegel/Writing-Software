@@ -66,6 +66,7 @@ export type PaneWriterArgs = {
   setPageStatus: Dispatch<SetStateAction<Record<string, { current: number; total: number }>>>;
   /** SC-7: "Scroll through sections" is on in this pane (`entry` is the caret's section); its bindings carry the section writes. */
   scroll?: ScrollProps;
+  pausedHistory?: ScrollProps["history"];
   /** SC-7: in the mode, the pane's page status goes through the caret section's live mount. */
   paneStatus?: (status: { current: number; total: number }) => void;
 };
@@ -119,6 +120,7 @@ export function renderPaneWriter({
   setNameDialog,
   setPageStatus,
   scroll,
+  pausedHistory,
   paneStatus,
 }: PaneWriterArgs) {
   const mountEpoch = editorEpoch;
@@ -130,6 +132,7 @@ export function renderPaneWriter({
     <Writer
       key={scroll ? project.id + ":scroll:" + editorEpoch : project.id + ":" + entry.id + ":" + editorEpoch}
       scroll={scroll}
+      pausedHistory={pausedHistory}
       shortcuts={shortcuts}
       focusMode={focusMode}
       proseCheck={proseCheck}
