@@ -3,6 +3,7 @@ import { deflateSync } from "node:zlib";
 import { openProjectWithEntry } from "./layout-helpers";
 import { SURFACES, settle } from "./helpers/galleryStates";
 import { setPageView } from "./pages-helpers";
+import { editorCaughtUp } from "./editor-sync";
 import { openSettings, closeSettings, showTuckedSidebar } from "./helpers/settings";
 
 // Writing Software 0.7.0, card W0-C: the before-pictures of the combined scenes CS-1 to CS-8 (master FIN-3).
@@ -472,7 +473,9 @@ async function readScene(page: Page, withTitlePage: boolean): Promise<Taken> {
     await manualSource(page, "Coastal Methods", "Tunde Okafor", "Harbor Press", "2019");
     await page.getByRole("button", { name: "Cite here", exact: true }).click();
     await editorBox(page).focus();
+    await editorCaughtUp(editorBox(page));
     await page.keyboard.press("ControlOrMeta+End");
+    await editorCaughtUp(editorBox(page)); // else the footnote can land where the caret was before End
     await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
     await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
     await expect(editorBox(page).locator("[data-footnote-id]:not(.cite-inline)").first()).toBeVisible();
