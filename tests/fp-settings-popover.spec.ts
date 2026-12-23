@@ -40,7 +40,7 @@ test("the dialog is the same width over the Projects page and over a project, at
   for (const width of [1280, 900]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/");
-    await page.evaluate(() => localStorage.clear());
+    await page.evaluate(() => { const kept = localStorage.getItem("folio.workspace.settings"); localStorage.clear(); if (kept) localStorage.setItem("folio.workspace.settings", kept); });
     await page.reload();
     await openSettings(page);
     const onProjects = (await dialogOf(page).boundingBox())!.width;
@@ -87,7 +87,7 @@ test("the X stays in view while the settings scroll, and search still jumps to a
 
 test("pictures: Settings over the Projects page and over a project, light and dark, at three widths", async ({ page }, testInfo) => {
   await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
+  await page.evaluate(() => { const kept = localStorage.getItem("folio.workspace.settings"); localStorage.clear(); if (kept) localStorage.setItem("folio.workspace.settings", kept); });
   await page.reload();
   const shoot = async (where: string) => {
     for (const width of [900, 1280, 1600]) {

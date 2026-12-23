@@ -9,7 +9,7 @@ async function openProject(page: Page) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Chicago", exact: true }).click();
   await page.getByLabel("Project title").fill("HS4 align");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await page.getByRole("textbox", { name: "Writing editor" }).waitFor();
 }
 

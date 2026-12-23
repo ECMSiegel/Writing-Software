@@ -15,5 +15,7 @@
       </array>
     </dict>
   </array>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>Writing Software keeps dated copies of your projects in Documents, in a folder called Writing Software Backups.</string>
 </dict>
 </plist>

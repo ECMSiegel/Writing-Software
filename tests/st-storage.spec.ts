@@ -5,7 +5,7 @@ const LONG_FOLDER = `/${"backup-folder-".repeat(14)}`;
 
 async function openStorage(page: Page, folder: string) {
   await page.addInitScript((value) => {
-    localStorage.setItem("folio.workspace.settings", JSON.stringify({ "backup.folder": value, "backup.keep": 5 }));
+    localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "backup.folder": value, "backup.keep": 5 }) }));
   }, folder);
   await openProjectWithEntry(page, "Storage layout");
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();

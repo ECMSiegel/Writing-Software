@@ -8,7 +8,7 @@ async function openProjectSettings(page: Page) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("HS3 checkbox");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.locator(".project-settings .settings-nav")).toBeVisible();
 }
@@ -84,7 +84,7 @@ test("checkboxes in the prose check panel are 14px squares", async ({ page }) =>
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("HS3 prose");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   const focus = page.getByRole("button", { name: "Focus mode", exact: true });
   if (!(await focus.isVisible().catch(() => false))) {
     const more = page.getByRole("button", { name: "More formatting", exact: true });

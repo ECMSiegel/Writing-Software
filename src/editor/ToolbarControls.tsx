@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import type { LucideIcon } from "lucide-react";
+import { keepKeyFromText } from "../components/keepKeyFromText";
 import { Popover } from "../components/Popover";
 import { visibleLabel } from "../actions/registry";
 
@@ -177,7 +178,7 @@ export function PanelButton({
         ref={popover}
         onKeyDown={(event) => {
           if (isMore && moveInMore(event)) return;
-          if (event.key !== "Escape") return;
+          if (event.key !== "Escape") return keepKeyFromText(event);
           event.preventDefault();
           event.stopPropagation();
           onEscape();

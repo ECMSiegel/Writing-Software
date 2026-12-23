@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
+import { insertAction } from "./helpers/toolbarMenus";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -7,7 +8,7 @@ async function createProject(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.locator(".save-status")).toHaveText("Saved");
 }
 
@@ -25,7 +26,7 @@ async function toolbarButton(page: Page, name: string) {
 }
 
 async function insertTable(page: Page) {
-  await (await toolbarButton(page, "Insert table")).click();
+  await insertAction(page, "Insert table");
 }
 
 test("table insertion creates a 3x3 table with header row and places focus in the first cell", async ({
@@ -408,7 +409,7 @@ test("image toolbar action inserts image with alt text and displays image figure
   const buffer = Buffer.from(pngBase64, "base64");
 
   const fileChooserPromise = page.waitForEvent("filechooser");
-  await (await toolbarButton(page, "Insert image")).click();
+  await insertAction(page, "Insert image");
   const fileChooser = await fileChooserPromise;
   await fileChooser.setFiles({
     name: "test.png",
@@ -433,7 +434,7 @@ test("stored image displays after leaving, reopening, and reloading its project"
   await createProject(page, "Reopened Image Test");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   const chooser = page.waitForEvent("filechooser");
-  await (await toolbarButton(page, "Insert image")).click();
+  await insertAction(page, "Insert image");
   const imageBytes = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;

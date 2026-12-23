@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
+import { insertAction, toolbarControl } from "./helpers/toolbarMenus";
 
 // HS11: choosing from a toolbar dropdown must hand the keyboard back to the editor at once.
 // Tiptap's focus() waits one frame, and until then keys landed on the dropdown button and were lost
@@ -14,7 +15,7 @@ for (const [control, option] of [
     await page.getByRole("button", { name: "Start new project" }).click();
     await page.getByRole("button", { name: "Blank", exact: true }).click();
     await page.getByLabel("Project title").fill("Focus handoff");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
     await page.getByRole("textbox", { name: "Writing editor" }).click();
     await page.getByRole("button", { name: control }).click();
     const focused = await page.getByRole("option", { name: option, exact: true }).first().evaluate((el) => {
@@ -30,19 +31,20 @@ for (const [control, option] of [
 // HS12: the toolbar icon buttons and the font size +/- must also hand the keyboard back at once -- for POINTER
 // clicks only. Keyboard activation (Space/Enter, click detail 0) must leave things as they were.
 type Pg = import("@playwright/test").Page;
+type Locator = import("@playwright/test").Locator;
 async function openBlankEditor(page: Pg) {
   await page.goto("/");
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Focus handoff");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.click();
   return editor;
 }
 // A pointer click: the button takes focus on mousedown, then a click with detail 1; read focus in the same task.
-const pointerClick = (page: Pg, name: string) =>
-  page.getByRole("button", { name, exact: true }).evaluate((el) => {
+const pointerClick = (target: Locator) =>
+  target.evaluate((el) => {
     (el as HTMLElement).focus();
     el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     return document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName;
@@ -63,7 +65,8 @@ for (const name of ["Bold (⌘B)", "Bullet list", "Increase font size", "Decreas
   test(`pointer click on "${name}" focuses the editor immediately`, async ({ page }) => {
     const editor = await openBlankEditor(page);
     await page.keyboard.type("Hello");
-    expect(await pointerClick(page, name)).toBe("Writing editor");
+    const control = name === "Bullet list" ? await toolbarControl(page, name) : page.getByRole("button", { name, exact: true });
+    expect(await pointerClick(control)).toBe("Writing editor");
     await page.keyboard.type(" there");
     await expect(editor).toContainText("Hello there");
   });
@@ -75,7 +78,7 @@ test("pointer click on Undo focuses the editor immediately and undoes the typing
   await page.waitForTimeout(700); // its own undo step
   await page.keyboard.type(" more");
   await expect(editor).toHaveText("Hello more");
-  expect(await pointerClick(page, "Undo")).toBe("Writing editor");
+  expect(await pointerClick(page.getByRole("button", { name: "Undo", exact: true }))).toBe("Writing editor");
   await expect(editor).toHaveText("Hello");
 });
 
@@ -90,7 +93,7 @@ test("pointer click on font size + changes the selection's size and keeps the se
   await editorCaughtUp(editor);
   expect(await editor.evaluate((el: any) => el.editor.state.doc.textBetween(el.editor.state.selection.from, el.editor.state.selection.to))).toBe("Beta");
   const before = parseFloat(await sizeBox(page).inputValue());
-  expect(await pointerClick(page, "Increase font size")).toBe("Writing editor");
+  expect(await pointerClick(page.getByRole("button", { name: "Increase font size", exact: true }))).toBe("Writing editor");
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("Beta");
   expect(parseFloat(await sizeBox(page).inputValue())).toBe(before + 1);
   await expect(editor).toHaveText("Alpha Beta");
@@ -100,7 +103,7 @@ test("font size + sets the size of the next typed text", async ({ page }) => {
   const editor = await openBlankEditor(page);
   await page.keyboard.type("Alpha ");
   const before = parseFloat(await sizeBox(page).inputValue());
-  expect(await pointerClick(page, "Increase font size")).toBe("Writing editor");
+  expect(await pointerClick(page.getByRole("button", { name: "Increase font size", exact: true }))).toBe("Writing editor");
   await page.keyboard.type("Big");
   await expect(editor).toHaveText("Alpha Big");
   expect(parseFloat(await sizeBox(page).inputValue())).toBe(before + 1);
@@ -132,7 +135,7 @@ test("Space on a focused Bold button toggles it and types nothing", async ({ pag
 test("Enter on a focused Bullet list button toggles the list and does not split it", async ({ page }) => {
   const editor = await openBlankEditor(page);
   await page.keyboard.type("Hello");
-  await page.getByRole("button", { name: "Bullet list", exact: true }).focus();
+  await (await toolbarControl(page, "Bullet list")).focus();
   await page.keyboard.press("Enter");
   await expect(editor.locator("ul")).toHaveCount(1);
   await page.waitForTimeout(200);
@@ -143,15 +146,14 @@ test("Enter on a focused Bullet list button toggles the list and does not split 
 
 test("pointer click on Delete table returns focus to the editor at once", async ({ page }) => {
   const editor = await openBlankEditor(page);
-  await (await toolbarButton(page, "Insert table")).click();
+  await insertAction(page, "Insert table");
   await editor.locator("table td").first().click();
   await (await toolbarButton(page, "Table controls")).click();
-  expect(await pointerClick(page, "Delete table")).toBe("Writing editor");
+  expect(await pointerClick(page.getByRole("button", { name: "Delete table", exact: true }))).toBe("Writing editor");
 });
 
 test("pointer click on Insert page break returns focus to the editor at once", async ({ page }) => {
   await openBlankEditor(page);
   await page.keyboard.type("Hello");
-  await (await toolbarButton(page, "Page setup")).click();
-  expect(await pointerClick(page, "Insert page break")).toBe("Writing editor");
+  expect(await pointerClick(await toolbarControl(page, "Insert page break"))).toBe("Writing editor");
 });

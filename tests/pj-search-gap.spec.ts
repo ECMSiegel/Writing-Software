@@ -13,7 +13,7 @@ for (const size of [{ width: 2560, height: 1415 }, { width: 1240, height: 840 }]
     await page.getByRole("button", { name: "Start new project" }).click();
     await page.getByRole("button", { name: "Blank", exact: true }).click();
     await page.getByLabel("Project title").fill("Other work");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
     await expect(page.getByText("Saved", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Projects", exact: true }).click();
     await page.locator(".project-row").filter({ has: page.getByRole("button", { name: "Other work", exact: true }) }).click({ button: "right" });

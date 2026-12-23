@@ -32,7 +32,7 @@ const COMPACT_LOOKS: LookCase[] = [
 async function applyLookAndPalette(page: Page, c: LookCase) {
   await page.emulateMedia({ colorScheme: c.scheme });
   await page.addInitScript(({ look, palette }) => {
-    localStorage.setItem("folio.workspace.settings", JSON.stringify({ "look.id": look }));
+    localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "look.id": look }) }));
     if (palette === "color") {
       localStorage.setItem("folio.workspace.appearance", JSON.stringify({
         theme: "system",

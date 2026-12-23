@@ -6,10 +6,14 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc -b && vite build",
+    "build:web": "tsc -b && vite build --mode web && node web/build/finish.mjs",
     "preview": "vite preview --host 127.0.0.1",
+    "preview:web": "node web/build/serve.mjs",
+    "dev:web": "vite --host 127.0.0.1 --mode web --port 1430 --strictPort",
     "tauri": "tauri",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:web": "playwright test -c playwright.web.config.ts",
     "bench": "sh scripts/bench-save.sh",
     "render:export-fixtures": "node scripts/render-export-fixtures.mjs"
   },

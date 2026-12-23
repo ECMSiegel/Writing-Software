@@ -142,7 +142,7 @@ for (const [name, scheme, settings] of [
   ["keep the page white in dark mode", "dark", { "page.whiteInDark": true }],
 ] as const) {
   test(`page text stays readable: ${name}`, async ({ page }, testInfo) => {
-    await page.addInitScript((map) => localStorage.setItem("folio.workspace.settings", JSON.stringify(map)), settings);
+    await page.addInitScript((map) => localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...(map) })), settings);
     await page.emulateMedia({ colorScheme: scheme });
     await create(page, "MY17 page text");
     await page.getByText("Opening", { exact: true }).first().click();

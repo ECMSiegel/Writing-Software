@@ -17,7 +17,7 @@ const SIZES = [[2560, 1415], [1240, 840]] as const;
 
 async function chooseLook(page: Page, id: string) {
   await page.addInitScript((value) => {
-    if (value !== "default") localStorage.setItem("folio.workspace.settings", JSON.stringify({ "look.id": value }));
+    if (value !== "default") localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "look.id": value }) }));
     localStorage.setItem("folio.workspace.ruler", "false");
     localStorage.setItem("folio.workspace.side-ruler", "false");
   }, id);

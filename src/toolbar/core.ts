@@ -20,6 +20,18 @@ export type IconButtonSpec = {
   run: () => void;
 };
 
+/** One row of a toolbar menu (ToolbarMenu). A row that sets `checked` makes the whole menu a choice. */
+export type ToolbarMenuRow = {
+  id: string;
+  label: string;
+  /** The row's accessible name, when it should say more than the label. */
+  ariaLabel?: string;
+  icon?: LucideIcon;
+  checked?: boolean;
+  disabled?: boolean;
+  run(): void;
+};
+
 /** What a group needs to draw itself: the editor, the app context, and the writer's toolbar state. */
 export type ToolbarContext = {
   editor: Editor;

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { insertAction } from "./helpers/toolbarMenus";
 
 const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
 
@@ -14,9 +15,7 @@ test("duplicates an entry from its row menu and preserves its writing", async ({
   await page.getByLabel("Footnote text", { exact: true }).fill("A note copied with the section.");
   await page.getByRole("button", { name: "Close research", exact: true }).click();
   const chooser = page.waitForEvent("filechooser");
-  const imageButton = page.getByRole("button", { name: "Insert image", exact: true });
-  if (!(await imageButton.count())) await page.getByRole("button", { name: "More formatting" }).click();
-  await imageButton.click();
+  await insertAction(page, "Insert image");
   await (await chooser).setFiles({
     name: "figure.png",
     mimeType: "image/png",

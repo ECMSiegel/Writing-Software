@@ -3,6 +3,7 @@ import { deflateSync } from "node:zlib";
 import { mkdirSync } from "node:fs";
 import { dense, seedBlocks, setZoom, settle } from "./pages-helpers";
 import { editorCaughtUp } from "./editor-sync";
+import { insertAction } from "./helpers/toolbarMenus";
 
 // MY29: a selected image shows corner handles that set its width (never wider than the text
 // column), and an optional caption sits under it and is edited in place.
@@ -51,17 +52,15 @@ async function create(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
 }
 
 async function insertImage(page: Page) {
   const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
   await editor.click();
   await page.keyboard.type("Before the picture.");
-  const button = page.getByRole("button", { name: "Insert image", exact: true });
-  if (!(await button.count())) await page.getByRole("button", { name: "More formatting" }).click();
   const chooser = page.waitForEvent("filechooser");
-  await button.click();
+  await insertAction(page, "Insert image");
   await (await chooser).setFiles({ name: "figure.png", mimeType: "image/png", buffer: png() });
   const alt = page.locator('input[aria-label="Image alternative text"]');
   await expect(alt).toBeVisible();
@@ -355,10 +354,8 @@ for (const size of [
       await editor.locator("p").nth(1).click();
       await editorCaughtUp(editor);
 
-      const button = page.getByRole("button", { name: "Insert image", exact: true });
-      if (!(await button.count())) await page.getByRole("button", { name: "More formatting" }).click();
       const chooser = page.waitForEvent("filechooser");
-      await button.click();
+      await insertAction(page, "Insert image");
       await (await chooser).setFiles({ name: LONG_IMAGE_NAME, mimeType: "image/png", buffer: png() });
       await expect(page.getByRole("textbox", { name: "Image alternative text" })).toBeVisible();
       await settle(page);
@@ -388,10 +385,8 @@ async function selectedBlueJpeg(page: Page, title: string) {
   const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
   await editor.click();
   await page.keyboard.type("Before the picture.");
-  const button = page.getByRole("button", { name: "Insert image", exact: true });
-  if (!(await button.count())) await page.getByRole("button", { name: "More formatting" }).click();
   const chooser = page.waitForEvent("filechooser");
-  await button.click();
+  await insertAction(page, "Insert image");
   await (await chooser).setFiles({ name: "blue.jpg", mimeType: "image/jpeg", buffer: await blueJpeg(page) });
   const alt = page.getByRole("textbox", { name: "Image alternative text" });
   await alt.fill("Old");
@@ -489,7 +484,7 @@ test("Edit alt text... with Insert folded into More (850 x 600): the popover sho
   const more = page.getByRole("dialog", { name: "More formatting" });
   // The point of this case: Insert is not on the bar, it is folded into More.
   await expect(more).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Insert image", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Insert( image)?$/ })).toHaveCount(0);
 
   await runEditAltText(page);
   await expect(alt).toBeVisible();
@@ -561,10 +556,8 @@ test("Edit alt text... stays on the picture it was opened for: a click on a seco
   await page.keyboard.press("End");
   await page.keyboard.press("Enter");
   await page.keyboard.type("Between the pictures.");
-  const button = page.getByRole("button", { name: "Insert image", exact: true });
-  if (!(await button.count())) await page.getByRole("button", { name: "More formatting" }).click();
   const chooser = page.waitForEvent("filechooser");
-  await button.click();
+  await insertAction(page, "Insert image");
   await (await chooser).setFiles({ name: "blue2.jpg", mimeType: "image/jpeg", buffer: await blueJpeg(page) });
   await alt.fill("Second");
   await alt.press("Enter");

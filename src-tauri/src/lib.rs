@@ -10,12 +10,14 @@ mod sysfonts;
 // MY06 native seams: one file per later feature.
 mod appicon;
 mod backup;
+mod clipboard;
 mod dock;
 mod health;
 mod menu;
 mod peek;
 mod print_pdf;
 mod quit;
+mod recovery_copy;
 mod search;
 mod shell;
 mod sources;
@@ -70,6 +72,7 @@ fn finish_quit(
     state: tauri::State<State>,
     allowed: tauri::State<ExitAllowed>,
 ) -> Result<(), String> {
+    backup::wait_for_backups();
     #[cfg(feature = "native-smoke")]
     let mirror_result = sync_mirrors_for_close(&state);
     #[cfg(not(feature = "native-smoke"))]
@@ -221,6 +224,7 @@ pub fn run() {
             let root = std::env::var("FOLIO_SMOKE_DIR")
                 .map(|dir| std::path::PathBuf::from(dir).join("projects"))
                 .unwrap_or(root);
+            backup::inside_rehearsal(std::env::var_os("WRITING_SOFTWARE_REHEARSAL_ROOT").as_deref(), &root)?;
             std::fs::create_dir_all(&root)?;
             let lock_path = root.join(".personal-word-instance.lock");
             let lock = std::fs::OpenOptions::new()
@@ -308,6 +312,8 @@ pub fn run() {
         trash::trash_now,
         trash::sweep_trash,
         backup::backup_now,
+        backup::default_backup_folder,
+        recovery_copy::keep_recovery_copy,
         backup::list_backups,
         backup::read_backup,
         backup::read_backup_file,
@@ -321,6 +327,7 @@ pub fn run() {
         print_pdf::print_pdf,
         menu::set_app_menu,
         appicon::set_dock_icon,
+        clipboard::clipboard_action,
         dock::set_dock_recent,
         smoke::smoke_report,
         smoke::diagnostic_profile_identity,
@@ -373,6 +380,8 @@ pub fn run() {
         trash::trash_now,
         trash::sweep_trash,
         backup::backup_now,
+        backup::default_backup_folder,
+        recovery_copy::keep_recovery_copy,
         backup::list_backups,
         backup::read_backup,
         backup::read_backup_file,
@@ -386,6 +395,7 @@ pub fn run() {
         print_pdf::print_pdf,
         menu::set_app_menu,
         appicon::set_dock_icon,
+        clipboard::clipboard_action,
         dock::set_dock_recent,
     ]);
     // The one window-event handler for both builds: remember the latest drop's

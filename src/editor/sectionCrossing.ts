@@ -4,17 +4,17 @@
 // scroll so that its anchor and SC-23b's hold keep it.
 import type { Editor } from "@tiptap/react";
 import { Selection } from "@tiptap/pm/state";
-import { drawnSpan, scrollDelta } from "../caretScroll";
-import { reportsUnzoomedRects, totalZoom } from "../components/floating";
+import { scrollDelta } from "../caretScroll";
+import { lineSpan } from "./restorePlace";
 
 const side = (v: unknown, name: "top" | "bottom", fallback: number) =>
   typeof v === "number" ? v : v && typeof v === "object" ? ((v as Record<string, number>)[name] ?? fallback) : fallback;
 
-/** How far `scroller` must scroll (drawn px, positive = down) to show the line at `pos`; 0 when it is on screen. */
+/** How far `scroller` must scroll (drawn px, positive = down) to show the line at `pos`; 0 when it is on screen or not drawn at all. */
 function lineDelta(editor: Editor, pos: number, scroller: HTMLElement): number {
   const { view } = editor;
-  const c = view.coordsAtPos(pos, 1);
-  const line = drawnSpan({ start: c.top, end: c.bottom }, totalZoom(view.dom), reportsUnzoomedRects());
+  const line = lineSpan(editor, pos);
+  if (!line) return 0;
   const b = scroller.getBoundingClientRect();
   const margin = view.someProp("scrollMargin");
   const threshold = view.someProp("scrollThreshold");

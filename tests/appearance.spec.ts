@@ -23,7 +23,7 @@ test("system appearance changes live and the writing area scrolls on its own", a
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Appearance check");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.locator(".workspace")).toHaveCSS(
     "background-color",
     "rgb(32, 32, 35)",
@@ -68,7 +68,7 @@ test("controls show hover, focus, pressed, disabled and selected states", async 
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("States check");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   const snapshot = page.getByRole("button", { name: "Snapshot", exact: true });
   await snapshot.hover();
   // No grey box: hover keeps the fill clear and only the colour changes.
@@ -110,7 +110,7 @@ async function openSettings(page: import("@playwright/test").Page, title: string
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
   await page.getByRole("tab", { name: tab, exact: true }).click();
 }
@@ -230,7 +230,7 @@ async function openProject(page: import("@playwright/test").Page, title: string)
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
 }
 
 async function choosePalette(page: import("@playwright/test").Page, name: "Plain" | "Color") {
@@ -244,7 +244,7 @@ test("Plain palette keeps today's blue primary button", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
-  const save = page.getByRole("button", { name: "Save", exact: true });
+  const save = page.getByRole("button", { name: /^(Save|Create)$/ });
   await expect(page.locator("html")).not.toHaveAttribute("data-palette", /.*/);
   await expect(save).toHaveCSS("background-color", "rgb(0, 105, 217)");
   await expect(save).toHaveCSS("color", "rgb(255, 255, 255)");
@@ -341,7 +341,7 @@ test("Color palette fills primary buttons blue; Move to Recently deleted has no 
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Fill check");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await choosePalette(page, "Color");
   // Danger stays red: the Settings reset confirm's destructive button (the delete-project confirm it
   // used to be checked on no longer exists, MY77). Cancel resets nothing.
@@ -358,7 +358,7 @@ test("Color palette fills primary buttons blue; Move to Recently deleted has no 
   await page.getByRole("button", { name: "Projects", exact: true }).first().click();
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
-  const save = page.getByRole("button", { name: "Save", exact: true });
+  const save = page.getByRole("button", { name: /^(Save|Create)$/ });
   await expect(save).toHaveCSS("background-color", "rgb(0, 114, 239)");
   await expect(save).toHaveCSS("color", "rgb(255, 255, 255)");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -387,7 +387,7 @@ test("Color palette in dark uses the dark tints", async ({ page }) => {
   await page.getByRole("button", { name: "Projects", exact: true }).first().click();
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCSS(
+  await expect(page.getByRole("button", { name: /^(Save|Create)$/ })).toHaveCSS(
     "background-color",
     "rgb(0, 116, 232)",
   );
@@ -417,7 +417,7 @@ test("a selected entry is regular and its section title is bold in the text colo
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Doubling check");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
 
   const entry = page.locator('.sidebar-group[data-group="manuscript"] .entry-row .entry-main').first();
   await entry.click();
@@ -490,7 +490,7 @@ for (const scheme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Start new project" }).click();
     await page.getByRole("button", { name: "Blank", exact: true }).click();
     await page.getByLabel("Project title").fill("Icon colours");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
     const text = await tokenColor(page, "--text");
     const muted = await tokenColor(page, "--muted");
     const accent = await tokenColor(page, "--accent");

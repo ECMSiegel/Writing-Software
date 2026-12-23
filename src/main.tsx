@@ -2,6 +2,9 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./styles.css";
+import "./components/sidebar.css";
+import "./app/topbar.css";
+import "./settings/settings-rows.css";
 import "./components/layout.css";
 import "./components/icon-magnify.css";
 import "./components/prose-issues.css";
@@ -11,6 +14,8 @@ import { applyAppearance, readAppearance } from "./appearance";
 import { initFonts } from "./fonts/registry";
 import { migrateInterfaceFont } from "./fonts/migrateInterfaceFont";
 import { installWebMenuGuard } from "./native/webMenu";
+// Loaded for its preview hook until a menu uses it (K6, D6).
+import "./native/clipboard";
 applyAppearance(document.documentElement, readAppearance(localStorage));
 migrateInterfaceFont();
 void initFonts();

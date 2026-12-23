@@ -1,14 +1,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { ANIMATABLE, EASING as MOTION_EASING, MOTION_MS, checkKeyframes, play, presence, slideHighlight, staggerIn } from "./motion";
+import { ANIMATABLE, EASING as MOTION_EASING, MOTION_MS, checkKeyframes, insetFromBox, play, presence, slideFrom, spacePx, staggerIn } from "./motion";
 
 type Decl = { selector: string; prop: string; value: string };
 
+// Every file under `dir`, however deep. A folder that does not exist yet has none.
+function filesUnder(dir: string): string[] {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { recursive: true, encoding: "utf8" }).map((f) => path.join(dir, f)).sort();
+}
+
 function stylesheets(): string[] {
   const files = ["src/styles.css", "src/editor/editor.css", "src/research/research.css", "src/research/citation-card.css"];
-  for (const dir of ["src/components", "src/organization"]) {
-    for (const f of fs.readdirSync(dir).sort()) if (f.endsWith(".css")) files.push(path.join(dir, f));
+  for (const name of ["components", "organization", "app", "library", "comments", "setup", "settings", "export"]) {
+    files.push(...filesUnder(`src/${name}`).filter((f) => f.endsWith(".css")));
   }
   return files;
 }
@@ -263,21 +269,112 @@ describe("motion module", () => {
       for (const frame of a.frames) expect(Object.keys(frame)).toEqual(["transform"]);
     }
   });
-  it("slideHighlight places the box inside the container's border and scroll", () => {
-    vi.stubGlobal("getComputedStyle", () => ({ transform: "none", opacity: "1" }));
-    const container = {
-      getBoundingClientRect: () => ({ left: 100, top: 50, width: 200, height: 300 }),
-      clientLeft: 1,
-      clientTop: 1,
-      scrollLeft: 0,
-      scrollTop: 20,
-    } as unknown as HTMLElement;
-    const target = {
-      getBoundingClientRect: () => ({ left: 101, top: 81, width: 198, height: 28 }),
-    } as unknown as HTMLElement;
-    const highlight = { style: {} as CSSStyleDeclaration } as HTMLElement;
-    slideHighlight(highlight, target, container);
-    // 101 - 100 - 1 + 0 = 0; 81 - 50 - 1 + 20 = 50
-    expect(highlight.style.transform).toBe("translate(0px, 50px) scale(198, 28)");
+
+  // A fake element that has already moved: its settled box is at `left`, `top`.
+  function movedElement(left: number, top: number, onRead: () => void = () => {}) {
+    const fake = fakeElement();
+    Object.assign(fake.el, {
+      getBoundingClientRect: () => {
+        onRead();
+        return { left, top };
+      },
+    });
+    return fake;
+  }
+  const at = (left: number, top: number) => ({ left, top }) as DOMRect;
+
+  it("slideFrom moves from the old place to none, adding to the element's own transform", () => {
+    const { el, made } = movedElement(10, 20);
+    expect(slideFrom(el, at(30, 5))).toBe(made[0]);
+    expect(made[0].frames).toEqual([{ transform: "translate(20px, -15px)" }, { transform: "none" }]);
+    expect(made[0].opts).toMatchObject({ duration: 120, easing: MOTION_EASING.out, composite: "add" });
+    slideFrom(el, at(10, 60), { speed: "base" });
+    expect(made[1].opts).toMatchObject({ duration: 180 });
   });
+
+  it("slideFrom skips a move under 1 px", () => {
+    const { el, animate } = movedElement(10, 20);
+    expect(slideFrom(el, at(10.9, 19.1))).toBeNull();
+    expect(animate).not.toHaveBeenCalled();
+    expect(slideFrom(el, at(11, 20))).not.toBeNull();
+  });
+
+  it("slideFrom does nothing under reduced motion", () => {
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: true }) });
+    const { el, animate } = movedElement(10, 20);
+    expect(slideFrom(el, at(30, 50))).toBeNull();
+    expect(animate).not.toHaveBeenCalled();
+  });
+
+  it("slideFrom cancels the element's earlier slide before reading where it now is", () => {
+    const cancelledAtRead: number[] = [];
+    const { el, made } = movedElement(10, 20, () => {
+      if (made[0]) cancelledAtRead.push(made[0].cancel.mock.calls.length);
+    });
+    slideFrom(el, at(30, 50));
+    slideFrom(el, at(40, 60));
+    expect(cancelledAtRead).toEqual([1]);
+    expect(made[1].cancel).not.toHaveBeenCalled();
+    // A move too small to slide still ends the slide that was running.
+    slideFrom(el, at(10, 20));
+    expect(made[1].cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("spacePx without a document matches the six --space tokens", () => {
+    for (const n of [1, 2, 3, 4, 5, 6] as const) {
+      expect(`${spacePx(n)}px`, `--space-${n}`).toBe(tokenValue(`--space-${n}`));
+    }
+  });
+
+  it("spacePx reads the token on the element or the root, and falls back when it is empty", () => {
+    const root = {} as Element;
+    const scoped = {} as Element;
+    vi.stubGlobal("document", { documentElement: root });
+    vi.stubGlobal("getComputedStyle", (el: Element) => ({
+      getPropertyValue: (name: string) => (name !== "--space-3" ? "" : el === scoped ? " 20px" : " 10px"),
+    }));
+    expect(spacePx(3)).toBe(10);
+    expect(spacePx(3, scoped)).toBe(20);
+    expect(spacePx(4)).toBe(16);
+  });
+
+  it("insetFromBox equals the old string", () => {
+    expect(insetFromBox({ x: 3, y: 5, w: 100, h: 30 })).toBe("inset(5px calc(100% - 103px) calc(100% - 35px) 3px)");
+  });
+});
+
+// Motion belongs to src/motion.ts. These read every source file that is not a test.
+describe("script motion", () => {
+  const sources = filesUnder("src")
+    .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f))
+    .map((file) => ({ file, text: fs.readFileSync(file, "utf8") }));
+
+  const GUARDS = {
+    animate: { pattern: /\.animate\(/g, only: "src/motion.ts" },
+    smooth: { pattern: /"smooth"/g, only: "src/research/useResearchRail.ts" },
+    styleTransition: { pattern: /style\.transition/g, only: null },
+    translatePx: { pattern: /translate[XY]?\(\s*-?\d+px/g, only: null },
+  };
+
+  // Found when the guards were written; each goes with the card that rewrites its file.
+  const KNOWN: { file: string; guard: keyof typeof GUARDS }[] = [
+    { file: "src/app/ReadSectionNav.tsx", guard: "smooth" }, // goes with the Read page (I7)
+    { file: "src/research/pageMotion.ts", guard: "translatePx" }, // no card named yet
+  ];
+
+  function offences(guard: keyof typeof GUARDS): string[] {
+    const { pattern, only } = GUARDS[guard];
+    return sources
+      .filter(({ file }) => file !== only && !KNOWN.some((k) => k.file === file && k.guard === guard))
+      .flatMap(({ file, text }) => [...text.matchAll(pattern)].map((m) => `${file}:${text.slice(0, m.index).split("\n").length}`));
+  }
+
+  it("reads the source files", () => {
+    expect(sources.map((s) => s.file)).toContain("src/motion.ts");
+    expect(sources.length).toBeGreaterThan(100);
+  });
+  it("(a) calls .animate( only in motion.ts", () => expect(offences("animate")).toEqual([]));
+  it('(b) says "smooth" only in useResearchRail.ts', () => expect(offences("smooth")).toEqual([]));
+  it("(c) sets no style.transition", () => expect(offences("styleTransition")).toEqual([]));
+  it("(d) types no translate distance in px", () => expect(offences("translatePx")).toEqual([]));
 });

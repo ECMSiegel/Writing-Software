@@ -17,6 +17,14 @@
   /* Text on the sheet: controls.ts sets these for a custom page colour; by default the interface's. */
   --page-text: var(--text);
   --page-muted: var(--muted);
+  /* The two large dialogs (layout.css): their distance from the window's edge, height cap and widths. */
+  --dialog-edge: 80px;
+  --dialog-cap: min(800px, calc(100vh - var(--dialog-edge)));
+  --dialog-grand: clamp(920px, calc(50vw - 100px), 1180px);
+  --dialog-preview: min(1500px, calc(100vw - 120px));
+  /* Comment highlights, under the words. */
+  --comment-hl: #ffd60a38;
+  --comment-hl-selected: #ffd60a8c;
   /* Looks (src/looks): 1 is today's size; a look may scale type and row heights. */
   --type-scale: 1;
   --density: 1;
@@ -97,6 +105,8 @@
     --prose-filler: #65c8eb;
     --prose-long: #c0a0ff;
     --shadow: #00000055;
+    --comment-hl: #ffd60a30;
+    --comment-hl-selected: #ffd60a58;
   }
 }
 :root[data-theme="dark"] {
@@ -116,6 +126,8 @@
   --prose-filler: #65c8eb;
   --prose-long: #c0a0ff;
   --shadow: #00000055;
+  --comment-hl: #ffd60a30;
+  --comment-hl-selected: #ffd60a58;
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -543,16 +555,13 @@ input[type="checkbox"]:checked::after {
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
-input:not([type="checkbox"]):hover:not(:disabled),
-textarea:hover:not(:disabled) {
-  border-color: var(--muted);
-}
 button[aria-pressed="true"] {
   background: transparent;
   color: var(--accent);
   font-weight: 600;
 }
-input {
+input,
+textarea:where(.text-box) {
   border: 1px solid var(--line);
   border-radius: 0;
   background: var(--paper);
@@ -598,25 +607,6 @@ p {
   .writing-goals .goal-total::before {
     content: none;
   }
-}
-.sidebar {
-  width: 254px;
-  flex-shrink: 0;
-  background: var(--surface);
-  border-right: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  -webkit-user-select: none;
-  user-select: none;
-}
-.sidebar input,
-.sidebar textarea,
-.sidebar [contenteditable="true"],
-.sidebar [contenteditable="true"] *,
-.sidebar [contenteditable="plaintext-only"],
-.sidebar [contenteditable="plaintext-only"] * {
-  -webkit-user-select: text;
-  user-select: text;
 }
 .brand {
   display: flex;
@@ -671,76 +661,17 @@ p {
   opacity: 1;
   visibility: visible;
 }
-/* Headings are .row (layout.css): label and icon at --edge, actions in
-   .row-trail > .cluster.gap-0.flush-end of .slot buttons. */
-.group-heading {
-  font-size: var(--type-small);
-  letter-spacing: 0;
-  color: var(--text);
-  font-weight: 600;
-  margin-bottom: var(--space-1);
-}
-.entry-list {
-  overflow: auto;
-  max-height: 35vh;
-}
-.entry-row {
-  display: flex;
-  align-items: center;
-  position: relative;
-}
-/* Rows are .row (layout.css). A PDF child of a source sits one --space-4 deeper. */
-.entry-row[data-depth="1"] .entry-main {
-  padding-inline-start: calc(var(--edge) + var(--space-4));
-}
-/* The row's action slots (.entry-trail) sit over the row's end, under the heading's
-   [view][+] columns; while they show, the label leaves room for two slots. */
-.entry-list .entry-row.has-beside .entry-main,
-.entry-list .entry-row:has(.reorder):is(:hover, :focus-within) .entry-main {
-  padding-inline-end: calc(2 * var(--slot));
-}
-.entry-trail {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-}
 .collection-open-beside {
   opacity: 0;
 }
-.entry-row:hover .collection-open-beside,
-.entry-row:focus-within .collection-open-beside {
-  opacity: 1;
-}
 .collection-open-beside:focus-visible {
   opacity: 1;
-}
-.entry-main {
-  width: 100%;
-  justify-content: flex-start;
-  text-align: left;
-  font-size: var(--type-small);
-  min-width: 0;
-}
-.entry-main span {
-  flex: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: var(--type-body);
-}
-.entry-main svg {
-  color: var(--muted);
 }
 .selected {
   color: var(--text);
 }
 .reorder {
   opacity: 0;
-}
-.entry-row:hover .reorder,
-.entry-row:focus-within .reorder {
-  opacity: 1;
 }
 .read-button {
   font-size: var(--type-small);
@@ -768,80 +699,6 @@ p {
   overflow: clip;
   /* Read's controls row measures the pane with 100cqi (organization.css, RD-5). */
   container-type: inline-size;
-}
-.topbar {
-  flex-shrink: 0;
-  border-bottom: 1px solid var(--line);
-  justify-content: space-between;
-}
-/* Height, side inset and gap come from .bar.bar-main. Only the title group gives way; the
-   status, Snapshot and export cluster keeps its size. */
-.topbar > div:first-child {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-.breadcrumb {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font-size: var(--type-small);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--muted);
-}
-.topbar .breadcrumb button {
-  padding: 2px var(--space-1);
-}
-.breadcrumb .delete-entry {
-  padding: 2px;
-  opacity: 0;
-}
-.breadcrumb:hover .delete-entry,
-.breadcrumb:focus-within .delete-entry {
-  opacity: 1;
-}
-.breadcrumb ol {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
-}
-.breadcrumb li {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  overflow: hidden;
-}
-.save-status {
-  font-size: var(--type-small);
-  color: var(--muted);
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  white-space: nowrap;
-  /* The Saved mark is a button now: no border, fill or font of its own, so it lays out like the old text. */
-  border: 0;
-  background: none;
-  font-family: inherit;
-  padding: 0;
-}
-.save-status.error {
-  color: var(--danger);
-}
-.save-dot {
-  width: 5px;
-  height: 5px;
-  background: var(--muted);
-  border-radius: 50%;
-}
-.snapshot-button {
-  font-size: var(--type-small);
-  padding: 0;
 }
 .editor-area {
   flex: 1;
@@ -1056,9 +913,6 @@ p {
   padding: var(--space-2);
   color: var(--text);
 }
-.focus .sidebar {
-  display: none;
-}
 .library {
   --library-column: clamp(800px, calc(100vw - 440px), 1100px);
   padding: 44px max(40px, calc((100vw - var(--library-column)) / 2)) 60px;
@@ -1184,12 +1038,12 @@ p {
   font-size: var(--type-small);
   color: var(--text);
 }
-.dialog input:not([type="checkbox"], [type="file"]) {
+.dialog input:not([type="checkbox"], [type="file"], :where(.pdf-page-input, .pdf-find-input)) {
   display: block;
   width: 100%;
   font-size: var(--type-large);
 }
-.dialog input:not([type="checkbox"], [type="file"]),
+.dialog input:not([type="checkbox"], [type="file"], :where(.pdf-page-input, .pdf-find-input)),
 .dialog :is(select, textarea),
 .dialog .property-editor-type .dropdown-button {
   padding: var(--space-3);
@@ -1360,11 +1214,7 @@ p {
     var(--type-display) Futura,
     sans-serif;
 }
-@media (max-width: 1000px) {
-  .sidebar {
-    width: 220px;
-  }
-  .breadcrumb {
+@media (max-width: 1000px) {  .breadcrumb {
     max-width: 190px;
   }
   .versions {
@@ -1479,70 +1329,6 @@ button[aria-pressed="true"],
 .tabs-library {
   border-right: 1px solid var(--line);
 }
-.sidebar-shell {
-  flex: 0 0 var(--sidebar-width);
-  min-width: 0;
-  position: relative;
-  z-index: 4;
-}
-.sidebar-shell.is-overlay {
-  flex-basis: 0;
-  z-index: var(--layer-overlay);
-}
-.sidebar-shell .sidebar {
-  width: var(--sidebar-width);
-  height: 100%;
-  padding-top: var(--space-4);
-  position: relative;
-  background: var(--surface);
-  container-type: inline-size;
-}
-.sidebar-shell.is-overlay .sidebar {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  transform: translateX(-100%);
-  visibility: hidden;
-  background: var(--surface);
-  border-right: 1px solid var(--line);
-  box-shadow: 5px 0 15px var(--shadow);
-  transition:
-    transform var(--duration-base) var(--ease-out),
-    visibility var(--duration-base);
-}
-/* WS-27: revealing leaves visibility out of the transition, so the sidebar is focusable at once (Show sidebar
-   by keyboard focuses the pin; a visibility transition still at its start reads hidden and focus() did nothing);
-   hiding keeps it visible until the slide ends. As the floating overlay does (floating.css). */
-.sidebar-shell.is-overlay.is-revealed .sidebar {
-  transform: translateX(0);
-  visibility: visible;
-  transition: transform var(--duration-base) var(--ease-out);
-}
-.sidebar-edge {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 8px;
-  z-index: 5;
-  padding: 0;
-  background: transparent;
-}
-.sidebar-edge:hover {
-  background: transparent;
-}
-.sidebar-edge:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: calc(var(--focus-offset) * -1);
-}
-/* Title row and search row are .bar (layout.css), docked and floating alike: the title
-   text and the search icon start at --edge. */
-.sidebar .project-switch {
-  flex: 1;
-  align-self: stretch;
-  min-width: 0;
-}
 .project-title-input {
   border: 0;
   border-bottom: 1px solid var(--line);
@@ -1550,136 +1336,6 @@ button[aria-pressed="true"],
   color: var(--text);
   font-size: var(--type-large);
   font-weight: 600;
-}
-.sidebar .search {
-  margin-bottom: var(--space-3);
-}
-/* HS4: docked sidebar only. The title row fills the same 40 px band as .topbar and the
-   search row the same 40 px band as the format bar, content centred, no new border lines.
-   Floating and overlay sidebars keep their top padding. */
-.sidebar-shell:not(.is-floating):not(.is-overlay) .sidebar {
-  padding-top: 0;
-}
-.sidebar-groups {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-}
-.sidebar-bottom-groups {
-  position: relative;
-}
-.sidebar-group {
-  position: relative;
-  margin-bottom: var(--space-4);
-}
-.group-title {
-  padding: var(--space-1) 0;
-  justify-content: flex-start;
-  text-align: left;
-  font-weight: 500;
-  min-width: 0;
-}
-.sidebar-groups .group-title {
-  font-size: var(--type-body);
-  color: var(--text);
-}
-/* The label truncates at every width (wave 6 T6): room is reserved for the
-   heading's in-flow action buttons, so a long label ellipsizes before the
-   chevron, the buttons or the entries' word counts move or wrap. */
-.group-label {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-}
-.group-title.selected {
-  background: transparent;
-  color: var(--accent);
-  font-weight: 600;
-}
-.sidebar .selected,
-.sidebar .group-title.selected {
-  color: var(--text);
-  font-weight: 600;
-}
-/* W7: primary headings carry hierarchy through weight, never tint. Rows stay
-   regular-weight and dim until hovered, focused, or open. */
-.sidebar-groups .group-title.selected,
-.sidebar-groups .sidebar-group[data-open] > .group-heading .group-title {
-  font-weight: 700;
-  color: var(--text);
-}
-.sidebar-groups .entry-row.selected {
-  font-weight: 400;
-}
-.sidebar-groups .entry-main {
-  font-size: var(--type-body);
-  font-weight: 400;
-  color: var(--muted);
-}
-.sidebar-groups .entry-row:is(:hover, :has(:focus-visible), [data-open]) .entry-main {
-  color: var(--text);
-}
-.group-actions {
-  opacity: 0;
-}
-.sidebar-group:hover > .group-heading .group-actions,
-.sidebar-group:focus-within > .group-heading .group-actions {
-  opacity: 1;
-}
-/* HS9 (owner approved): the "+" on Manuscript and custom top-level sections is always shown. */
-.sidebar-group[data-group-kind="manuscript"] > .group-heading .group-actions {
-  opacity: 1;
-}
-.entry-list {
-  max-height: none;
-  padding: 0;
-  overflow: visible;
-}
-.entry-row {
-  margin: 1px 0;
-}
-/* Research reorders in two lists (sources, notes) that must not change the
-   layout: the list wrappers vanish from the box tree, and a source's unit
-   (source row + its PDF row) is one draggable block. */
-.entry-sublist {
-  display: contents;
-}
-.entry-main {
-  padding-block: 0;
-  font-size: var(--type-small);
-}
-/* List rows end at the rail gutter (scrollspy.css), so their trail sits under the heading's
-   [view][+] slots; the gutter, not the row, holds the right --edge. */
-.list-view .entry-list .entry-main {
-  padding-inline-end: 0;
-}
-.entry-row.selected::before {
-  content: none;
-}
-.sidebar-resize {
-  position: absolute;
-  width: 7px;
-  right: -3px;
-  top: 0;
-  bottom: 0;
-  cursor: col-resize;
-  touch-action: none;
-  z-index: 6;
-}
-.sidebar-resize:hover,
-.sidebar-resize:active {
-  background: transparent;
-}
-.sidebar-resize:focus-visible {
-  background: transparent;
-  outline: var(--focus-ring);
-  outline-offset: calc(var(--focus-offset) * -1);
-}
-.focus .sidebar-shell {
-  display: none;
 }
 .library-toolbar,
 .library-display {
@@ -1691,13 +1347,6 @@ button[aria-pressed="true"],
 }
 .library-display {
   font-size: var(--type-small);
-}
-/* Header rows share one control height; their gaps come from the bar and cluster. */
-.topbar > div > button:not(.slot),
-.library-toolbar > button,
-.library-toolbar > .create-project > button,
-.library-display > label {
-  min-height: var(--control-height);
 }
 .create-project {
   position: relative;
@@ -1824,13 +1473,6 @@ button[aria-pressed="true"],
 .editor-settings {
   font-size: var(--type-small);
 }
-.sidebar-pin {
-  opacity: 0;
-}
-.sidebar-title-row:hover .sidebar-pin,
-.sidebar-title-row:focus-within .sidebar-pin {
-  opacity: 1;
-}
 
 .library-toolbar {
   margin-top: 48px;
@@ -1839,44 +1481,10 @@ button[aria-pressed="true"],
 .library-display {
   margin-left: auto;
 }
-.topbar > div:first-child > button {
-  opacity: 0;
-}
-.topbar:hover > div:first-child > button,
-.topbar:focus-within > div:first-child > button {
-  opacity: 1;
-}
-
-/* Flat hover: no grey boxes and no underlines. Sidebar rows thicken instead. */
-/* The sidebar clips overflow, so its focus ring sits inside the control. */
-.sidebar button:focus-visible {
-  outline-offset: calc(var(--focus-offset) * -2);
-}
-/* The heading title has no inline padding, so its ring sits outside the glyphs. */
-.sidebar-groups .group-title:focus-visible {
-  outline-offset: calc(var(--focus-offset) * 2);
-}
-.sidebar .group-title:hover,
-.sidebar .entry-main:hover,
-.sidebar .project-switch:hover {
-  text-decoration: none;
-}
 .sidebar .group-title:active:not(:disabled),
 .sidebar .entry-main:active:not(:disabled),
 .project-row > button:first-child:active:not(:disabled) {
   color: var(--accent);
-}
-:root .sidebar-groups .group-title:active:not(:disabled),
-:root .sidebar-groups .entry-main:active:not(:disabled) {
-  color: var(--text);
-}
-:root:not([data-palette="color"]) .sidebar .group-title.selected:active:not(:disabled),
-.sidebar .entry-row[data-open] .entry-main:active:not(:disabled) {
-  color: var(--text);
-}
-/* Primary sidebar selection stays normal-colour while pressed in either palette. */
-.sidebar .sidebar-group[data-open] > .group-heading .group-title:active:not(:disabled) {
-  color: var(--text);
 }
 .delete-entry:hover,
 .delete-entry:focus-visible {
@@ -1911,72 +1519,6 @@ button[aria-pressed="true"],
   outline-offset: calc(var(--focus-offset) * -1);
 }
 
-/* Group titles carry a collapse chevron for list groups. */
-.group-title {
-  align-items: center;
-  gap: var(--space-2);
-  line-height: var(--icon-size);
-}
-.group-title svg {
-  flex-shrink: 0;
-}
-/* The chevron is the header's last item (after the view and add buttons), so every
-   section's chevron shares one right edge. Its box is always rendered, so toggles that
-   reveal on hover never move it. */
-.group-chevron {
-  color: var(--muted);
-  transition: transform var(--duration-fast) var(--ease-out);
-}
-.group-chevron[data-collapsed="true"] {
-  transform: rotate(-90deg);
-}
-.sidebar-bottom-groups .group-chevron,
-.group-chevron {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-.sidebar-bottom-groups {
-  margin-top: auto;
-}
-.sidebar-bottom-groups .sidebar-group + .sidebar-group,
-.sidebar-bottom-groups .sidebar-group:first-child:not(:last-child) {
-  border-top: 1px solid var(--line);
-}
-/* Bottom rows: every heading is one control tall with its label centred, the same as the
-   Settings row below, so the gap above a divider equals the gap below it at every line.
-   On the heading, not the group: a group's own list (comments, snapshots) stacks below it. */
-.sidebar-bottom-groups .sidebar-group {
-  margin-bottom: 0;
-}
-.sidebar-bottom-groups .group-heading {
-  box-sizing: border-box;
-  margin-bottom: 0;
-}
-/* Read, Comments and History: their dividers and labels both start at --edge. */
-.sidebar-bottom-groups .sidebar-group:not(:last-child) {
-  margin-inline: var(--edge);
-}
-.sidebar-bottom-groups .sidebar-group:not(:last-child) > .group-heading {
-  padding-inline: 0;
-}
-/* The last row (Settings) is the sidebar half of the bottom band: it runs to the
-   window edge and matches .pane-footer (1px rule on top, --control-height in all),
-   so its separator is level with the footer's rule (and runs edge to edge, so
-   the rule reads as continuous) and the two texts share a centre line. The sidebar's own bottom padding is dropped below for this. */
-.sidebar-bottom-groups .sidebar-group:last-child {
-  box-sizing: border-box;
-  min-height: var(--control-height);
-  display: flex;
-  align-items: center;
-}
-.sidebar-bottom-groups .sidebar-group:last-child > .group-heading {
-  flex: 1;
-  min-height: 0;
-  margin: 0;
-}
-
 .import-preview-text { max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; padding: var(--space-3); border: 1px solid var(--line); }
 .import-warnings { padding-left: var(--space-5); font-size: var(--type-body); }
 .dialog { max-height: calc(100vh - 40px); overflow-y: auto; }
@@ -1994,32 +1536,4 @@ button[aria-pressed="true"],
 }
 :root[data-palette="color"] .import-warnings {
   color: var(--warning);
-}
-:root[data-palette="color"] .sidebar-group {
-  --tint: var(--accent);
-}
-:root[data-palette="color"] .sidebar-group:is([data-group="manuscript"], [data-group-kind="manuscript"]) {
-  --tint: var(--tint-manuscript);
-}
-:root[data-palette="color"] .sidebar-group[data-group="fragments"] {
-  --tint: var(--tint-fragments);
-}
-:root[data-palette="color"] .sidebar-group[data-group="research"] {
-  --tint: var(--tint-research);
-}
-/* T9: a custom header's own colour (Project.groups[].colour), same swatches as Settings. */
-:root[data-palette="color"] .sidebar-group[data-tint="red"] { --tint: var(--swatch-red); }
-:root[data-palette="color"] .sidebar-group[data-tint="orange"] { --tint: var(--swatch-orange); }
-:root[data-palette="color"] .sidebar-group[data-tint="yellow"] { --tint: var(--swatch-yellow); }
-:root[data-palette="color"] .sidebar-group[data-tint="green"] { --tint: var(--swatch-green); }
-:root[data-palette="color"] .sidebar-group[data-tint="teal"] { --tint: var(--swatch-teal); }
-:root[data-palette="color"] .sidebar-group[data-tint="blue"] { --tint: var(--swatch-blue); }
-:root[data-palette="color"] .sidebar-group[data-tint="indigo"] { --tint: var(--swatch-indigo); }
-:root[data-palette="color"] .sidebar-group[data-tint="purple"] { --tint: var(--swatch-purple); }
-/* Bottom rows keep their own look (accent in Color); the three sections' headings stay text colour. */
-:root[data-palette="color"] .sidebar-bottom-groups .sidebar-group[data-group] .group-title.selected {
-  color: var(--tint);
-}
-:root[data-palette="color"] .sidebar-group:is([data-group="manuscript"], [data-group-kind="manuscript"], [data-group="fragments"], [data-group="research"]) :is(.group-title svg, .entry-main svg) {
-  color: var(--tint);
 }

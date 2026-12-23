@@ -26,7 +26,7 @@ test("rebind Bold, persist the new key, and save/load a key set", async ({
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Rebind Bold");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.click();
   const section = await openShortcuts(page);
@@ -105,7 +105,7 @@ test("a conflicting per-action reset is refused and its key set reloads", async 
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Conflicting reset");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
 
   const section = await openShortcuts(page);
   const save = section.locator('[data-shortcut="save"]');
@@ -158,7 +158,7 @@ test("a new shortcut cannot take a formatting action's default key", async ({
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Protect formatting keys");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
 
   const section = await openShortcuts(page);
   const focusMode = section.locator('[data-shortcut="focusMode"]');
@@ -197,7 +197,7 @@ test("a formatting default held by an old saved key shows no key; target actions
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Old key");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await page.getByRole("textbox", { name: "Writing editor" }).click();
   await page.keyboard.type("text");
   await page.keyboard.press("Meta+Shift+8");

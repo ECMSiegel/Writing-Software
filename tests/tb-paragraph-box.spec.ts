@@ -41,7 +41,7 @@ test("Screenplay follows both Tabs, cancels a highlighted style and applies a ch
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Screenplay", exact: true }).click();
   await page.getByLabel("Project title").fill("Dawn");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   const line = editor.locator("p").first();

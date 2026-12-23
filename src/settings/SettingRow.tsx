@@ -1,6 +1,6 @@
-import { useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { Dropdown } from "../components/Dropdown";
+import { commitNumber, NumberField } from "../components/controls/NumberField";
 import { RangeField } from "../components/controls/RangeField";
 import { OverflowTip } from "../components/OverflowTip";
 import { resetSetting, useSetting, type SettingDef } from "./store";
@@ -11,45 +11,9 @@ export function drawsRow(def: SettingDef<any>): boolean {
   return def.control.render({ value: def.default, set: () => {} }) != null;
 }
 
+export { commitNumber, NumberField };
+
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
-/** What a typed number becomes when it is committed: rounded to the step (counted from min), clamped
- *  into range, or null when nothing usable was typed. */
-export function commitNumber(text: string, min: number, max: number, step: number): number | null {
-  if (text.trim() === "") return null;
-  const n = Number(text);
-  if (!Number.isFinite(n)) return null;
-  const places = (String(step).split(".")[1] ?? "").length;
-  const stepped = Number((min + Math.round((n - min) / step) * step).toFixed(places));
-  return Math.min(max, Math.max(min, stepped));
-}
-
-/** A number box that keeps what is typed while editing; the value is clamped and saved on blur or Enter. */
-function NumberField({ label, value, min, max, step, set }: { label: string; value: unknown; min: number; max: number; step: number; set: (v: number) => void }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const commit = () => {
-    if (draft === null) return;
-    const n = commitNumber(draft, min, max, step);
-    if (n !== null) set(n);
-    setDraft(null);
-  };
-  return (
-    <input
-      type="number"
-      aria-label={label}
-      min={min}
-      max={max}
-      step={step}
-      value={draft ?? (typeof value === "number" && Number.isFinite(value) ? value : "")}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") commit();
-        else if (e.key === "Escape") setDraft(null);
-      }}
-    />
-  );
-}
 
 /** A row's name, with its explanation as a tip when it has one. */
 export function tipped(help: string | undefined, rowFocus: boolean, name: ReactElement<any>): ReactElement {

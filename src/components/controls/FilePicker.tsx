@@ -5,10 +5,12 @@ import { useRef, type ReactNode, type Ref } from "react";
  * calls `open()`. The input is emptied after every pick so the same file can be chosen twice,
  * and nothing is called when the chooser is cancelled.
  */
-export function FilePicker({ label, accept, multiple, onFiles, children, id, className, inputRef }: {
+export function FilePicker({ label, accept, multiple, directory, onFiles, children, id, className, inputRef }: {
   label: string;
   accept?: string;
   multiple?: boolean;
+  /** Pick a whole folder: every file in it is handed over. */
+  directory?: boolean;
   onFiles: (files: File[]) => void;
   children: (open: () => void) => ReactNode;
   id?: string;
@@ -33,6 +35,8 @@ export function FilePicker({ label, accept, multiple, onFiles, children, id, cla
         tabIndex={-1}
         accept={accept}
         multiple={multiple}
+        // Not in React's attribute types.
+        {...(directory ? { webkitdirectory: "" } : {})}
         aria-label={label}
         onChange={(event) => {
           const files = Array.from(event.currentTarget.files ?? []);

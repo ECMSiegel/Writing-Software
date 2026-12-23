@@ -17,7 +17,7 @@ test("focused active and inactive project tabs keep the full ring inside the tab
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Second tab");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
 
   const tabs = page.locator(".project-tabs");
   await expect(tabs.locator(".project-tab")).toHaveCount(2);
@@ -54,7 +54,7 @@ async function twoTabs(page: Page) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Second tab");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.locator(".project-tabs .project-tab")).toHaveCount(2);
 }
 
@@ -67,7 +67,7 @@ const pictureRuns = [
 for (const { look, palette } of pictureRuns) {
   test(`pictures: focused tab ring in ${look}${palette === "color" ? " (Color)" : ""}`, async ({ page }, testInfo) => {
     await page.addInitScript((value) => {
-      localStorage.setItem("folio.workspace.settings", JSON.stringify({ "look.id": value }));
+      localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "look.id": value }) }));
     }, look);
     await page.goto("/");
     await twoTabs(page);

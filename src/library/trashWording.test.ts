@@ -12,6 +12,7 @@ const files = [
   "src/settings/defs/trash.ts",
   "src/app/overlays/TrashSweep.tsx",
   "src/native/trash.ts",
+  "src/storeHomes/previewHome.ts",
   "src/actions/trashOrder.ts",
 ];
 

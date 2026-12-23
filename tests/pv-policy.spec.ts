@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
 import { editorCaughtUp } from "./editor-sync";
+import { insertAction } from "./helpers/toolbarMenus";
 
 // PV-16: the reader's three modes (worker, main-thread, none) and the app's content security policy, in Chromium.
 // PDFs are made here with pdf-lib. Nothing is written under docs/.
@@ -18,7 +19,7 @@ async function create(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
 }
 
 /** A project with one source that has the PDF attached; returns the source's "Open beside" button. */
@@ -200,10 +201,8 @@ test("(e) under the policy of tauri.conf.json a picture in the editor and in Rea
       "base64",
     );
   const insert = async (name: string, mimeType: string, buffer: Buffer, alt: string) => {
-    const button = page.getByRole("button", { name: "Insert image", exact: true });
-    if (!(await button.isVisible())) await page.getByRole("button", { name: "More formatting", exact: true }).click();
     const chooser = page.waitForEvent("filechooser");
-    await button.click();
+    await insertAction(page, "Insert image");
     await (await chooser).setFiles({ name, mimeType, buffer });
     const altBox = page.getByRole("textbox", { name: "Image alternative text" });
     await altBox.fill(alt);

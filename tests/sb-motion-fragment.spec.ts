@@ -14,7 +14,7 @@ async function setup(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await expect(editor).toBeVisible();
   await editor.fill("alpha beta gamma delta");

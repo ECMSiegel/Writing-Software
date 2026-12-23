@@ -1139,6 +1139,17 @@ fn pdf_ids(extra: &serde_json::Map<String, Value>) -> HashSet<String> {
         .chain(listed("pdfs", "/assetId"))
         .collect()
 }
+/// Every file a project names: each picture, and each source PDF, saved page and loose PDF. It is what a copy of
+/// the project must carry, never what may be deleted (history can still use a file this does not name). The
+/// TypeScript twin is `projectAssetRefs` in src/assets/refs.ts.
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn used_assets(p: &Project) -> HashSet<String> {
+    let mut used = pdf_ids(&p.extra);
+    for e in &p.entries {
+        image_ids(&e.content, &mut used);
+    }
+    used
+}
 /// The revision recorded in a project's portable project.json, if it is readable.
 fn mirror_revision(dir: &Path) -> Option<i64> {
     #[derive(Deserialize)]
@@ -1876,6 +1887,17 @@ mod tests {
         mirrored.unwrap();
         let file = t.path().join(&p.id).join("attachments").join(format!("{}.png", image.id));
         assert_eq!(fs::read(file).unwrap(), bytes);
+    }
+    #[test]
+    fn used_assets_names_every_file_of_the_project_and_its_versions() {
+        let fixture: Value = serde_json::from_str(include_str!("../../tests/fixtures/asset-refs.json")).unwrap();
+        let read = |v: &Value| serde_json::from_value::<Project>(v.clone()).unwrap();
+        let mut used = used_assets(&read(&fixture["project"]));
+        for version in fixture["versions"].as_array().unwrap() {
+            used.extend(used_assets(&read(version)));
+        }
+        let expected: HashSet<String> = serde_json::from_value(fixture["expected"]["all"].clone()).unwrap();
+        assert_eq!(used, expected);
     }
     #[test]
     fn source_pdfs_reach_the_attachments_mirror() {
@@ -2774,8 +2796,15 @@ mod tests {
         println!("BENCH read (rebuild from entries): {read:.2} ms");
     }
     /// MY06: fields Rust does not know by name must survive every path a project takes.
-    fn owner_fields() -> serde_json::Map<String, Value> {
+    fn owner_fields(entry_id: &str) -> serde_json::Map<String, Value> {
         let v = serde_json::json!({
+            "originId": "origin-1",
+            "annotations": [{
+                "id": "comment-1", "entryId": entry_id, "quote": "this", "text": "Resolve later",
+                "resolved": false, "createdAt": "2026-10-20T12:00:00.000Z", "kind": "comment",
+                "anchor": {"version": 1, "from": 6, "to": 6, "entryRevision": 8,
+                    "prefix": "Keep ", "suffix": ".", "status": "detached", "lost": true}
+            }],
             "settings": {"theme.accent": "#336699", "goal.words": 500, "nested": {"a": [1, 2, {"b": null}]}},
             "bottomOrder": ["history", "read", "comments", "settings"],
             "documentSettings": {
@@ -2793,19 +2822,19 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let mut s = Store::new(t.path().into()).unwrap();
         let mut p = project();
-        p.extra = owner_fields();
+        p.extra = owner_fields(&p.order[0]);
         s.save(&p).unwrap();
-        assert_eq!(s.read(&p.id).unwrap().extra, owner_fields());
+        assert_eq!(s.read(&p.id).unwrap().extra, owner_fields(&p.order[0]));
         assert_eq!(s.load(&p.id).unwrap(), p);
         let key = s.snapshot(&p.id, "Before").unwrap();
-        assert_eq!(s.version(&p.id, &key, false).unwrap().extra, owner_fields());
+        assert_eq!(s.version(&p.id, &key, false).unwrap().extra, owner_fields(&p.order[0]));
         p.revision += 1;
         p.entries[0].text = "Changed".into();
         s.save(&p).unwrap();
         let history = s.versions(&p.id, true).unwrap();
         assert!(!history.is_empty());
         for v in &history {
-            assert_eq!(s.version(&p.id, &v.id, true).unwrap().extra, owner_fields());
+            assert_eq!(s.version(&p.id, &v.id, true).unwrap().extra, owner_fields(&p.order[0]));
         }
         let (_, done) = mirror(s, &p.id);
         done.unwrap();
@@ -2823,10 +2852,11 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let mut s = Store::new(t.path().into()).unwrap();
         let mut p = project();
-        p.extra = owner_fields();
+        p.extra = owner_fields(&p.order[0]);
         s.save(&p).unwrap();
         let mut next = p.clone();
         next.revision += 1;
+        next.extra.insert("originId".into(), serde_json::json!("origin-2"));
         next.extra
             .insert("bottomOrder".into(), serde_json::json!(["settings", "history"]));
         next.entries.push(section("More"));
@@ -2842,8 +2872,18 @@ mod tests {
         let loaded = again.load(&p.id).unwrap();
         assert_eq!(loaded.extra["bottomOrder"], serde_json::json!(["settings", "history"]));
         assert_eq!(loaded.extra["pageLayout"]["paper"], "legal");
-        assert_eq!(loaded.extra["documentSettings"], owner_fields()["documentSettings"]);
-        assert_eq!(loaded.extra["settings"], owner_fields()["settings"]);
+        assert_eq!(loaded.extra["documentSettings"], owner_fields(&p.order[0])["documentSettings"]);
+        assert_eq!(loaded.extra["settings"], owner_fields(&p.order[0])["settings"]);
+        assert_eq!(loaded.extra["originId"], "origin-2");
+        assert_eq!(
+            loaded.extra["annotations"][0]["anchor"],
+            serde_json::json!({
+                "version": 1, "from": 6, "to": 6, "entryRevision": 8,
+                "prefix": "Keep ", "suffix": ".", "status": "detached", "lost": true
+            })
+        );
+        assert_eq!(loaded.extra, next.extra);
+        assert_eq!(serde_json::to_value(&loaded).unwrap()["originId"], "origin-2");
     }
     /// PV-6: `research.highlights` (two PDF highlight records) rides in the header's flattened `extra`
     /// map, so it must come back unchanged from every native save path.

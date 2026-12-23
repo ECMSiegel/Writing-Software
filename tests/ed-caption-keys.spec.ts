@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { deflateSync } from "node:zlib";
 import { editorCaughtUp } from "./editor-sync";
+import { insertAction } from "./helpers/toolbarMenus";
 
 // ED-14: Enter on a selected picture moves the cursor into its caption box; Escape comes back with the picture still selected.
 
@@ -40,7 +41,7 @@ async function create(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
 }
 
 test.beforeEach(async ({ page }) => {
@@ -54,10 +55,8 @@ test("Enter on a selected picture focuses its caption; Escape returns with the p
   const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
   await editor.click();
   await page.keyboard.type("Before the picture.");
-  const button = page.getByRole("button", { name: "Insert image", exact: true });
-  if (!(await button.count())) await page.getByRole("button", { name: "More formatting" }).click();
   const chooser = page.waitForEvent("filechooser");
-  await button.click();
+  await insertAction(page, "Insert image");
   await (await chooser).setFiles({ name: "figure.png", mimeType: "image/png", buffer: png() });
   const alt = page.locator('input[aria-label="Image alternative text"]');
   await expect(alt).toBeVisible();
@@ -107,10 +106,8 @@ test("Escape on a selected picture puts the caret right after it; Return still o
   const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
   await editor.click();
   await page.keyboard.type("Before the picture.");
-  const button = page.getByRole("button", { name: "Insert image", exact: true });
-  if (!(await button.count())) await page.getByRole("button", { name: "More formatting" }).click();
   const chooser = page.waitForEvent("filechooser");
-  await button.click();
+  await insertAction(page, "Insert image");
   await (await chooser).setFiles({ name: "figure.png", mimeType: "image/png", buffer: png() });
   const alt = page.locator('input[aria-label="Image alternative text"]');
   await expect(alt).toBeVisible();

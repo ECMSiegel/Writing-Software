@@ -15,6 +15,7 @@ export function FragmentAside({
   item,
   mode,
   mutate,
+  onClose,
   openEntry,
   project,
   remove,
@@ -32,6 +33,7 @@ export function FragmentAside({
   item: Entry | undefined;
   mode: "write" | "read";
   mutate: (change: (p: Project) => Project) => void;
+  onClose: () => void;
   openEntry: (id: string) => void;
   project: Project;
   remove: (e: Entry) => void;
@@ -53,7 +55,7 @@ export function FragmentAside({
         <strong className="panel-title">Fragment library</strong>
         <button
           aria-label="Close fragment library"
-          onClick={() => setDestination("manuscript")}
+          onClick={onClose}
         >
           <X size={16} />
         </button>

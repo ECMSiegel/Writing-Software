@@ -8,7 +8,7 @@ test("Toggle sidebar button reveals only on topbar hover or focus-within", async
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Topbar toggle");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
 
   const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
   await expect(editor).toBeVisible();

@@ -83,7 +83,7 @@ export async function seedSections(page: Page, input: SeedSectionsInput): Promis
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Scroll trial");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 
   // A function cannot cross into the page: build each section's blocks here.

@@ -7,7 +7,7 @@ test("Export menu rows paint above the format bar", async ({ page }) => {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Export menu stack");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
   await page.locator(".export-menu-button").click();
   const menu = page.getByRole("menu", { name: "Export" });

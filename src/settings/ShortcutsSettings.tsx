@@ -1,3 +1,4 @@
+import { saveFile } from "../native/saveFile";
 import { FilePicker } from "../components/controls/FilePicker";
 import "./shortcuts-settings.css";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -130,25 +131,9 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
     const filename = "Writing Software Key Set.pwkeys";
     const data = exportKeySet();
     try {
-      if ("__TAURI_INTERNALS__" in window) {
-        const { save } = await import("@tauri-apps/plugin-dialog");
-        const { invoke } = await import("@tauri-apps/api/core");
-        const path = await save({ defaultPath: filename });
-        if (path) {
-          await invoke("export_file", { path, data });
-          setMessage("Key set saved.");
-          setMessageIsError(false);
-          setMessageAction(null);
-        }
-      } else {
-        const url = URL.createObjectURL(
-          new Blob([data], { type: "application/json" }),
-        );
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = filename;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const result = await saveFile({ name: filename, data, type: "application/json" });
+      if (result.outcome === "failed") throw result.message;
+      if (result.outcome !== "cancelled") {
         setMessage("Key set saved.");
         setMessageIsError(false);
         setMessageAction(null);

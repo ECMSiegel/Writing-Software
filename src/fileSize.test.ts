@@ -10,7 +10,13 @@ import { join } from "node:path";
 
 const ROOT = process.cwd();
 const BUDGET_FILE = "src/fileSizeBudget.json";
-const START: Record<string, number> = { "src/App.tsx": 3717, "src/Writer.tsx": 1678 };
+const START: Record<string, number> = {
+  "src/App.tsx": 3717,
+  "src/Writer.tsx": 1678,
+  "src/components/ProjectSidebar.tsx": 741,
+  "src/research/ResearchPanel.tsx": 148,
+  "src/editor/FormatBar.tsx": 636,
+};
 
 function lineCount(text: string): number {
   let n = 0;

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { insertAction } from "./helpers/toolbarMenus";
 
 // W0-8: the picture resolver and its caches in src/App.tsx (later src/app/useProjectAssets.ts).
 // A picture put into one project must still load after another project has been open and the
@@ -11,17 +12,8 @@ async function createProject(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.locator(".save-status")).toHaveText("Saved");
-}
-
-async function toolbarButton(page: Page, name: string) {
-  const button = page.getByRole("button", { name, exact: true });
-  if (!(await button.isVisible())) {
-    await page.getByRole("button", { name: "More formatting", exact: true }).click();
-  }
-  await expect(button).toBeVisible();
-  return button;
 }
 
 // True when the blob address can still be read, false when the browser refuses it.
@@ -46,7 +38,7 @@ test("a stored picture loads again after another project was open, and blob addr
   await page.keyboard.type("Before the picture.");
 
   const chooser = page.waitForEvent("filechooser");
-  await (await toolbarButton(page, "Insert image")).click();
+  await insertAction(page, "Insert image");
   const imageBytes = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;
@@ -92,7 +84,7 @@ test("a stored picture loads again after another project was open, and blob addr
 
   // A picture inserted into A after the round trip still works (the insert path and its cache).
   const chooser2 = page.waitForEvent("filechooser");
-  await (await toolbarButton(page, "Insert image")).click();
+  await insertAction(page, "Insert image");
   await (await chooser2).setFiles({
     name: "assets-a2.png",
     mimeType: "image/png",

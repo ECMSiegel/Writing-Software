@@ -227,7 +227,7 @@ async function newProject(page: Page, title: string, text: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(editor(page)).toBeVisible();
   await write(page, [text]);
   await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 10_000 });
@@ -340,7 +340,7 @@ test.describe("README gallery", () => {
     await page.getByRole("button", { name: "Start new project" }).click();
     await page.getByRole("button", { name: "Blank", exact: true }).click();
     await page.getByLabel("Project title").fill(TITLE);
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
     await expect(editor(page)).toBeVisible();
 
     await page.getByRole("button", { name: "Rename section" }).click();

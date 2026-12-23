@@ -10,7 +10,7 @@ async function createProject(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
 }
 
@@ -371,7 +371,7 @@ test("a built-in header's colour is per project, follows the tab and falls back 
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Colour B");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(editor(page)).toBeVisible();
   await expect(fragments.locator(".group-title svg").first()).toHaveCSS("color", teal);
   const tabs = page.locator(".project-tabs");

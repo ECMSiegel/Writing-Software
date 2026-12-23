@@ -8,7 +8,7 @@ async function create(page: Page) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Sidebar button");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
   await expect(page.locator(".sidebar-shell.is-pinned")).toHaveCount(1);
 }

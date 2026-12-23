@@ -11,7 +11,7 @@ for (const scheme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Start new project" }).click();
     await page.getByRole("button", { name: "Blank", exact: true }).click();
     await page.getByLabel("Project title").fill("Snapshot words");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
     await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
 
     await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();

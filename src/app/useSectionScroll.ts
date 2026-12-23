@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { Editor } from "@tiptap/react";
-import { NodeSelection, Selection } from "@tiptap/pm/state";
+import { NodeSelection } from "@tiptap/pm/state";
 import type { ScrollAnchor } from "../editor/scrollAnchor";
 import type { Entry, Project } from "../model";
 import type { Split } from "../split";
 import type { ScrollerApi, ScrollProps, SectionBinding } from "../editor/WriterShell";
 import { createReveal, type RevealCaret } from "../editor/reveal";
-import { drawnSpan } from "../caretScroll";
-import { reportsUnzoomedRects, totalZoom } from "../components/floating";
 import { caretIntoView, crossInto } from "../editor/sectionCrossing";
+import { drawnIn, focusMounted, followCaret, placeCaret, visibleLine } from "../editor/restorePlace";
 import { scrollSections, scrollState, scrollWanted, type ScrollState } from "./sectionScroll";
 import { bindSection, createMounts, type MountToken } from "./mountRegistry";
 import type { WriterBridge } from "./writerBridge";
@@ -77,15 +76,6 @@ export function paneScrollState(input: {
   return state === "on" && !sections.some((e) => e.id === item?.id) ? "inactive" : state;
 }
 
-/** Whether the editor has a view attached to the page (tiptap's `view` throws while an editor has none). */
-function drawnIn(editor: Editor): boolean {
-  try {
-    return editor.view.dom.isConnected;
-  } catch {
-    return false;
-  }
-}
-
 /** Runs a jump's action (it selects a passage) and keeps that passage visible in the same turn as its section reveal.
  *  The editor's own scroll to it is taken back and made by the window's own `scrollBy` (SC-12), so the window's
  *  anchor, and SC-23b's hold while the view is still moving, keep the passage where it lands. */
@@ -108,13 +98,6 @@ function showJumpSelection(editor: Editor, run: () => void, scrollBy: ((delta: n
 /** SC-13: what a deletion does to the caret's section and the viewed one; null outside the mode. */
 export type RemovalPlan = { caret: string; view: string; caretRemoved: boolean; viewRemoved: boolean; nextCaret: string | null; nextView: string | null } | null;
 
-/** SC-23: the caret at the section's start, end or kept selection, and focus (unless told not to), with no scroll of its own. */
-function placeCaret(editor: Editor, caret: RevealCaret, focus: boolean) {
-  const { state, view } = editor;
-  if (caret !== "keep") view.dispatch(state.tr.setSelection(caret === "start" ? Selection.atStart(state.doc) : Selection.atEnd(state.doc)));
-  if (focus) view.focus(); // ProseMirror focuses with preventScroll
-}
-
 /** T1078: where the caret was when the setting switched the mode on or off, read from the editor that was drawn. */
 type Carry = { projectId: string; id: string; from: number; to: number; focus: boolean; previousHost: HTMLElement; lineOffset?: number };
 /** Gives `editor` the carried selection (clamped to its document) and, if the old editor had it, the focus. */
@@ -124,66 +107,11 @@ function applyCarry(editor: Editor, c: Carry) {
   if (c.focus) focusMounted(editor);
 }
 
-// WebKit can drop focus to the body when React finishes mounting the
-// editor. Restore it before the next key, unless focus has moved elsewhere.
-function focusMounted(editor: Editor) {
-  editor.view.focus();
-  queueMicrotask(() => {
-    if (!editor.isDestroyed && drawnIn(editor) && document.activeElement === document.body)
-      editor.view.focus();
-  });
-}
-
 export function showPassage(editor: Editor, range: { from: number; to: number }) {
   editor.commands.setTextSelection(range);
   focusMounted(editor);
   // The footer reports the page at the middle of the scroller.
   followCaret(editor, { lineOffset: 0.5 });
-}
-
-function relativeLine(editor: Editor, scroller: HTMLElement) {
-  const rect = editor.view.coordsAtPos(editor.state.selection.from);
-  const line = drawnSpan({ start: rect.top, end: rect.bottom }, totalZoom(editor.view.dom), reportsUnzoomedRects());
-  const bounds = scroller.getBoundingClientRect();
-  return ((line.start + line.end) / 2 - bounds.top) / bounds.height;
-}
-
-function visibleLine(editor: Editor) {
-  const scroller = editor.view.dom.closest<HTMLElement>(".writer-scroll");
-  const offset = scroller && relativeLine(editor, scroller);
-  return offset != null && offset > 0 && offset < 1 ? offset : 0.5;
-}
-
-/** Follow a restored selection through WebKit focus scrolling, resize and
- * pagination. Stop on user input, even if the selection itself stays put. */
-function followCaret(editor: Editor, { lineOffset, schedule = requestAnimationFrame }: {
-  lineOffset?: number;
-  schedule?: (step: () => void) => void;
-} = {}) {
-  const scroller = editor.view.dom.closest<HTMLElement>(".writer-scroll");
-  if (!scroller) return;
-  const selection = editor.state.selection;
-  const controller = new AbortController();
-  const stop = () => controller.abort();
-  for (const event of ["wheel", "pointerdown", "keydown", "touchstart"]) {
-    scroller.addEventListener(event, stop, { signal: controller.signal, passive: true, capture: true });
-  }
-  let height = -1;
-  let still = 0;
-  let frames = 0;
-  const step = () => {
-    if (controller.signal.aborted || editor.isDestroyed || !drawnIn(editor) || !editor.state.selection.eq(selection)) return stop();
-    if (lineOffset !== undefined && scroller.clientHeight > 0) {
-      scroller.scrollTop += (relativeLine(editor, scroller) - lineOffset) * scroller.clientHeight;
-    }
-    caretIntoView(editor, (delta) => { scroller.scrollTop += delta; });
-    still = scroller.scrollHeight === height ? still + 1 : 0;
-    height = scroller.scrollHeight;
-    if (++frames < 60 && (frames < 8 || still < 3)) schedule(step);
-    else stop();
-  };
-  step();
-  return stop;
 }
 
 /**

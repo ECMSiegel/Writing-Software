@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { insertAction } from "./helpers/toolbarMenus";
 const editorOf = (page: import("@playwright/test").Page) =>
   page.getByRole("textbox", { name: "Writing editor" });
 async function createProject(
@@ -12,7 +13,7 @@ async function createProject(
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 }
 test("rename project, delete a section and a fragment with safety snapshots, delete the project", async ({
@@ -176,7 +177,7 @@ test("links are added through the name dialog, not window.prompt", async ({
   const editor = editorOf(page);
   await editor.fill("Visit the site");
   await editor.press("ControlOrMeta+a");
-  await page.getByRole("button", { name: "Add link" }).click();
+  await insertAction(page, "Add link");
   await page.getByLabel("Link address").fill("not a url");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("http://");

@@ -16,7 +16,7 @@ async function create(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
 }
 
 /** Set up at 1440 x 900 (the sidebar is out there), open the PDF beside the text, then go to the size asked for. */

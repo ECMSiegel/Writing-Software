@@ -35,7 +35,7 @@ test("caret colour, selection colour, current line and blink follow their settin
   await page.addInitScript(() => {
     localStorage.setItem(
       "folio.workspace.settings",
-      JSON.stringify({ "caret.colour": "#ff0000", "selection.colour": "#00ff00", currentLine: true, "caret.blink": false }),
+      JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "caret.colour": "#ff0000", "selection.colour": "#00ff00", currentLine: true, "caret.blink": false }) }),
     );
   });
   const editor = await start(page, "Surface set");
@@ -303,7 +303,7 @@ for (const scheme of ["light", "dark"] as const) {
     await page.addInitScript(() => {
       localStorage.setItem(
         "folio.workspace.settings",
-        JSON.stringify({ "caret.colour": "#e0457b", "selection.colour": "#ffd54f", currentLine: true }),
+        JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "caret.colour": "#e0457b", "selection.colour": "#ffd54f", currentLine: true }) }),
       );
     });
     const editor = await start(page, `Surface shots ${scheme}`);

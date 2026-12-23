@@ -7,21 +7,25 @@ import { join } from "node:path";
 // padding/margin/gap in the two swept files is a --space-* token, and no UI
 // text anywhere is smaller than 12 px.
 
-const SWEPT = [
-  "src/styles.css",
-  "src/components/dropdown.css",
-  "src/research/research.css",
-  "src/research/citation-card.css",
-  "src/components/command-palette.css",
-  "src/components/scroll-fade.css",
-  "src/components/context-menu.css",
-];
-const ALL = [
-  ...SWEPT,
+function walk(dir: string, ending: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(join(process.cwd(), dir), { withFileTypes: true })) {
+    const path = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) out.push(...walk(path, ending));
+    else if (entry.name.endsWith(ending)) out.push(path);
+  }
+  return out;
+}
+
+const ALL = walk("src", ".css");
+// The four that were never swept onto the spacing and type tokens.
+const NEVER_SWEPT = [
   "src/editor/editor.css",
-  "src/organization/organization.css",
+  "src/editor/toolbar-motion.css",
   "src/organization/fragments.css",
+  "src/organization/organization.css",
 ];
+const SWEPT = ALL.filter((file) => !NEVER_SWEPT.includes(file));
 
 // Document and reading-view typography: never swept onto UI tokens.
 const DOCUMENT_SELECTORS = [
@@ -174,17 +178,8 @@ describe("design tokens", () => {
     // Hover, focus and selection show by colour or weight, never by a fill.
     // Accent-coloured thin handles and the primary button are not boxes.
     const GREY = /--(surface|pressed|sidebar|line|paper|elevation|selection)|color-mix|rgba?\(|#[0-9a-f]{3,8}/i;
-    const files: string[] = [];
-    const walk = (dir: string) => {
-      for (const entry of readdirSync(join(process.cwd(), dir), { withFileTypes: true })) {
-        const path = `${dir}/${entry.name}`;
-        if (entry.isDirectory()) walk(path);
-        else if (entry.name.endsWith(".css")) files.push(path);
-      }
-    };
-    walk("src");
     const violations: string[] = [];
-    for (const file of files) {
+    for (const file of ALL) {
       for (const rule of cssRules(read(file))) {
         const selectors = rule.selector.replace(/\s+/g, " ").split(/,(?![^(]*\))/).map((s) => s.trim());
         const live = selectors.filter((s) => /:(hover|active|focus-visible)|\[data-highlighted/.test(s));
@@ -228,7 +223,7 @@ describe("design tokens", () => {
       body
         .split(";")
         .map((part) => part.split(":")[0].trim())
-        .filter((prop) => prop.startsWith("--") && !/^--(type|space|ease|duration|focus|pressed|disabled|elevation|shadow-raised|control|header|icon|emph|bar-height|row-height|slot|edge|layer|tip-width$|page$|desk$|page-text$|page-muted$|density$)/.test(prop))
+        .filter((prop) => prop.startsWith("--") && !/^--(type|space|ease|duration|focus|pressed|disabled|elevation|shadow-raised|control|header|icon|emph|dialog|bar-height|row-height|slot|edge|layer|tip-width$|page$|desk$|page-text$|page-muted$|density$)/.test(prop))
         .sort();
     const lightNames = names(find(":root")!.body);
     const darkNames = names(find(':root[data-theme="dark"]')!.body);
@@ -356,20 +351,9 @@ describe("design tokens", () => {
   });
 
   it("sizes every icon at 16 px (chevrons 14 px) with one stroke", () => {
-    const files: string[] = [];
-    const walk = (dir: string) => {
-      for (const entry of readdirSync(join(process.cwd(), dir), {
-        withFileTypes: true,
-      })) {
-        const path = `${dir}/${entry.name}`;
-        if (entry.isDirectory()) walk(path);
-        else if (entry.name.endsWith(".tsx")) files.push(path);
-      }
-    };
-    walk("src");
     const wrong: string[] = [];
     const stroked: string[] = [];
-    for (const file of files) {
+    for (const file of walk("src", ".tsx")) {
       const text = read(file);
       for (const match of text.matchAll(
         /<([A-Z][A-Za-z0-9]*)([^<>]*?)size=\{(\d+)\}/g,

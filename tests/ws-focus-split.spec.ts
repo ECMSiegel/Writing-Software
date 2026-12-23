@@ -37,7 +37,7 @@ async function start(page: Page, title: string, panes: 1 | 2, size = { width: 18
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(editor(page)).toBeVisible();
   await editor(page).click();
   await page.keyboard.insertText("The first paragraph of the opening section, long enough to wrap a little on the page.");

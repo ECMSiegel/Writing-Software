@@ -2,14 +2,20 @@
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
 use std::{
+    ffi::OsStr,
     fs::{self, File, OpenOptions},
     io::{Read, Write},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
+    sync::RwLock,
 };
+use tauri::Manager;
 use uuid::Uuid;
 
 type Result<T> = std::result::Result<T, String>;
 const MARKER: &str = ".personal-word-backup.json";
+const DEFAULT_FOLDER: &str = "Writing Software Backups";
+/// Read-locked while a backup is being written, so that quitting can wait for it.
+static WRITING: RwLock<()> = RwLock::new(());
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -25,25 +31,103 @@ struct Marker {
     made_at: String,
 }
 
+/// Runs on a blocking worker, so the window never waits for the copy.
 #[tauri::command]
-pub fn backup_now(
+pub async fn backup_now(
+    app: tauri::AppHandle,
     id: String,
     folder: String,
     keep: usize,
-    state: tauri::State<'_, crate::State>,
 ) -> Result<String> {
-    let parsed = Uuid::parse_str(&id).map_err(|_| "Invalid project identity.".to_string())?;
-    if ![5, 10, 30].contains(&keep) {
-        return Err("Choose to keep 5, 10 or 30 backups.".into());
-    }
-    let id = parsed.to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _writing = WRITING.read().map_err(err)?;
+        let state = app.state::<crate::State>();
+        let parsed = Uuid::parse_str(&id).map_err(|_| "Invalid project identity.".to_string())?;
+        if ![5, 10, 30].contains(&keep) {
+            return Err("Choose to keep 5, 10 or 30 backups.".into());
+        }
+        let id = parsed.to_string();
 
-    // A backup cannot start until SQLite's latest saved state has reached the readable mirrors.
-    crate::sync_mirrors(&state, Some(&id))?;
-    let root = state.0.lock().map_err(|e| e.to_string())?.root.clone();
-    let made = backup_at(&root, &id, Path::new(&folder), keep, Utc::now())?;
-    crate::shell::allow_backup_folder(PathBuf::from(&folder).canonicalize().map_err(err)?);
-    Ok(made.display().to_string())
+        // A backup cannot start until SQLite's latest saved state has reached the readable mirrors.
+        crate::sync_mirrors(&state, Some(&id))?;
+        let root = state.0.lock().map_err(|e| e.to_string())?.root.clone();
+        let made = backup_at(&root, &id, Path::new(&folder), keep, Utc::now())?;
+        crate::shell::allow_backup_folder(PathBuf::from(&folder).canonicalize().map_err(err)?);
+        Ok(made.display().to_string())
+    })
+    .await
+    .map_err(err)?
+}
+
+/// Returns once no backup is being written. Quitting asks this, so it cannot cut one off.
+pub fn wait_for_backups() {
+    drop(WRITING.write());
+}
+
+/// While a rehearsal names its folder, refuses a `path` whose real place is outside it. It is asked
+/// before a folder is made, so it judges the nearest part that exists. It only ever refuses.
+pub fn inside_rehearsal(root: Option<&OsStr>, path: &Path) -> Result<()> {
+    let Some(root) = root else { return Ok(()) };
+    let inside = !path.components().any(|part| part == Component::ParentDir)
+        && Path::new(root).canonicalize().is_ok_and(|root| {
+            path.ancestors()
+                .find(|part| fs::symlink_metadata(part).is_ok())
+                .and_then(|part| part.canonicalize().ok())
+                .is_some_and(|real| real.starts_with(&root))
+        });
+    if inside {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} is not inside the rehearsal folder, so nothing was made there.",
+            path.display()
+        ))
+    }
+}
+
+/// The folder backups go to until the writer chooses one, made if it is not there yet.
+#[tauri::command(async)]
+pub fn default_backup_folder(app: tauri::AppHandle) -> Result<String> {
+    let root = app.state::<crate::State>().0.lock().map_err(err)?.root.clone();
+    // Automated runs get a folder of their own and never touch the real Documents.
+    let smoke = cfg!(feature = "native-smoke")
+        .then(|| std::env::var_os("FOLIO_SMOKE_DIR"))
+        .flatten();
+    let rehearsal = std::env::var_os("WRITING_SOFTWARE_REHEARSAL_ROOT");
+    let folder = default_folder_for(
+        &root,
+        app.path().document_dir().ok(),
+        smoke.as_deref(),
+        rehearsal.as_deref(),
+    )?;
+    Ok(folder.display().to_string())
+}
+
+fn default_folder_for(
+    root: &Path,
+    documents: Option<PathBuf>,
+    smoke: Option<&OsStr>,
+    rehearsal: Option<&OsStr>,
+) -> Result<PathBuf> {
+    match smoke {
+        Some(dir) => made_folder(root, &Path::new(dir).join("backups"), rehearsal),
+        None => {
+            let documents = documents
+                .ok_or("No Documents folder was found, so no backup folder was made.")?;
+            default_folder_in(root, &documents, rehearsal)
+        }
+    }
+}
+
+fn default_folder_in(root: &Path, documents: &Path, rehearsal: Option<&OsStr>) -> Result<PathBuf> {
+    made_folder(root, &documents.join(DEFAULT_FOLDER), rehearsal)
+}
+
+fn made_folder(root: &Path, folder: &Path, rehearsal: Option<&OsStr>) -> Result<PathBuf> {
+    inside_rehearsal(rehearsal, folder)?;
+    fs::create_dir_all(folder)
+        .map_err(|error| format!("The backup folder could not be made: {error}"))?;
+    checked_folder(root, folder)
 }
 
 #[tauri::command]
@@ -980,6 +1064,158 @@ mod tests {
 
         let made = result.expect("the backup exists, so it must be reported as made");
         assert!(made.join("project.json").is_file());
+    }
+
+    /// Every name under `dir` with its size and time, without following links.
+    fn tree(dir: &Path) -> Vec<(PathBuf, u64, std::time::SystemTime)> {
+        let mut all = Vec::new();
+        let mut stack = vec![dir.to_path_buf()];
+        while let Some(path) = stack.pop() {
+            let meta = fs::symlink_metadata(&path).unwrap();
+            if meta.is_dir() {
+                stack.extend(fs::read_dir(&path).unwrap().map(|entry| entry.unwrap().path()));
+            }
+            all.push((path, meta.len(), meta.modified().unwrap()));
+        }
+        all.sort();
+        all
+    }
+
+    #[test]
+    fn the_default_folder_is_made_inside_documents_and_stays_the_same() {
+        let storage = tempdir().unwrap();
+        let documents = tempdir().unwrap();
+        let expected = documents.path().canonicalize().unwrap().join("Writing Software Backups");
+
+        let first = default_folder_in(storage.path(), documents.path(), None).unwrap();
+
+        assert_eq!(first, expected);
+        assert!(first.is_dir());
+        let again = default_folder_in(storage.path(), documents.path(), None).unwrap();
+        assert_eq!(again, first);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_rehearsal_refuses_documents_outside_it_and_makes_nothing() {
+        let storage = tempdir().unwrap();
+        let rehearsal = tempdir().unwrap();
+        let outside = tempdir().unwrap();
+        let documents = outside.path().join("Documents");
+        fs::create_dir(&documents).unwrap();
+        fs::write(documents.join("keep.txt"), "not ours").unwrap();
+        let link = rehearsal.path().join("Documents");
+        std::os::unix::fs::symlink(&documents, &link).unwrap();
+        let root = Some(rehearsal.path().as_os_str());
+        let before = tree(outside.path());
+
+        for led_out in [&documents, &link] {
+            assert!(default_folder_in(storage.path(), led_out, root)
+                .unwrap_err()
+                .contains("rehearsal"));
+        }
+
+        assert_eq!(tree(outside.path()), before);
+    }
+
+    #[test]
+    fn a_rehearsal_allows_only_what_is_inside_it() {
+        let storage = tempdir().unwrap();
+        let rehearsal = tempdir().unwrap();
+        let outside = tempdir().unwrap();
+        let root = Some(rehearsal.path().as_os_str());
+        let documents = rehearsal.path().join("home").join("Documents");
+
+        assert!(default_folder_in(storage.path(), &documents, root).unwrap().is_dir());
+        assert!(default_folder_in(storage.path(), outside.path(), None).unwrap().is_dir());
+
+        // The projects folder is asked about the same way at start-up, before it exists.
+        let projects = Path::new("Library").join("com.folio.writing").join("projects");
+        assert_eq!(inside_rehearsal(root, &rehearsal.path().join(&projects)), Ok(()));
+        assert!(inside_rehearsal(root, &outside.path().join(&projects)).is_err());
+        assert_eq!(inside_rehearsal(None, &outside.path().join(&projects)), Ok(()));
+        assert!(!outside.path().join("Library").exists());
+        // A part that steps back up, and a rehearsal folder that is not there, allow nothing.
+        assert!(inside_rehearsal(root, &rehearsal.path().join("missing/../../x")).is_err());
+        let gone = rehearsal.path().join("gone");
+        assert!(inside_rehearsal(Some(gone.as_os_str()), &documents).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_place_of_the_default_folder_is_refused() {
+        let storage = tempdir().unwrap();
+        let target = tempdir().unwrap();
+        fs::write(target.path().join("keep.txt"), "not ours").unwrap();
+        let before = tree(target.path());
+        let nowhere = target.path().join("nowhere");
+
+        for leads_to in [target.path(), nowhere.as_path()] {
+            let documents = tempdir().unwrap();
+            let link = documents.path().join("Writing Software Backups");
+            std::os::unix::fs::symlink(leads_to, &link).unwrap();
+            assert!(default_folder_in(storage.path(), documents.path(), None).is_err());
+        }
+
+        assert_eq!(tree(target.path()), before);
+        assert!(!nowhere.exists());
+    }
+
+    #[test]
+    fn a_smoke_run_gets_its_own_folder_instead_of_documents() {
+        let storage = tempdir().unwrap();
+        let documents = tempdir().unwrap();
+        let smoke = tempdir().unwrap();
+
+        let made = default_folder_for(
+            storage.path(),
+            Some(documents.path().to_path_buf()),
+            Some(smoke.path().as_os_str()),
+            None,
+        )
+        .unwrap();
+
+        assert_eq!(made, smoke.path().canonicalize().unwrap().join("backups"));
+        assert!(fs::read_dir(documents.path()).unwrap().next().is_none());
+        assert!(default_folder_for(storage.path(), None, None, None)
+            .unwrap_err()
+            .contains("Documents"));
+    }
+
+    #[test]
+    fn a_backup_or_a_listing_never_makes_the_folder_it_is_given() {
+        let storage = tempdir().unwrap();
+        let destination = tempdir().unwrap();
+        let id = Uuid::new_v4().to_string();
+        project(storage.path(), &id, "Project");
+        let missing = destination.path().join("Writing Software Backups");
+
+        assert!(backup_at(storage.path(), &id, &missing, 10, at(1)).is_err());
+        assert!(list_backups_at(storage.path(), &id, &missing).is_err());
+
+        assert!(!missing.exists());
+    }
+
+    #[test]
+    fn quitting_waits_for_a_backup_that_is_being_written() {
+        use std::sync::{
+            atomic::{AtomicBool, Ordering},
+            mpsc,
+        };
+        static DONE: AtomicBool = AtomicBool::new(false);
+        let (started, wait_for_start) = mpsc::channel();
+        let writer = std::thread::spawn(move || {
+            let _writing = WRITING.read().unwrap();
+            started.send(()).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            DONE.store(true, Ordering::SeqCst);
+        });
+        wait_for_start.recv().unwrap();
+
+        wait_for_backups();
+
+        assert!(DONE.load(Ordering::SeqCst));
+        writer.join().unwrap();
     }
 
     #[test]

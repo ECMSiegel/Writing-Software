@@ -26,7 +26,7 @@ async function setLayout(page: Page, layout: Layout) {
 async function open(page: Page, layout: Layout, unit: Unit, dim: number) {
   await page.addInitScript(({ unit, dim }) => {
     localStorage.setItem("personal-word.focus-mode", "true");
-    localStorage.setItem("folio.workspace.settings", JSON.stringify({ "focus.unit": unit, "focus.dim": dim }));
+    localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "focus.unit": unit, "focus.dim": dim }) }));
   }, { unit, dim });
   await page.setViewportSize({ width: 1440, height: 1000 });
   const ids = await seedSections(page, {

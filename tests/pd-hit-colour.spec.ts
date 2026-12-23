@@ -18,7 +18,7 @@ async function create(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
 }
 
 async function projectWithPdf(page: Page, title: string, fileName: string, bytes: Uint8Array): Promise<Locator> {
@@ -150,7 +150,7 @@ for (const look of ["paper", "sepia", "night", "high-contrast"] as const) {
   test(`PD-8 screenshot look ${look}`, async ({ page }, testInfo) => {
     await page.emulateMedia({ colorScheme: look === "night" ? "dark" : "light" });
     await page.addInitScript((value) => {
-      localStorage.setItem("folio.workspace.settings", JSON.stringify({ "look.id": value }));
+      localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "look.id": value }) }));
     }, look);
     await page.setViewportSize({ width: 1240, height: 840 });
     await openWithHighlightAndHits(page, `Look ${look}`);

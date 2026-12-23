@@ -6,12 +6,12 @@ const SHOT_DIR = path.resolve("node_modules/.cache/personal-word-beta/v7/RD-12-s
 
 async function createFromTemplate(page: Page, templateName: "Blank" | "Chicago" | "APA 7 student paper", title: string) {
   await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
+  await page.evaluate(() => { const kept = localStorage.getItem("folio.workspace.settings"); localStorage.clear(); if (kept) localStorage.setItem("folio.workspace.settings", kept); });
   await page.goto("/");
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: templateName, exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 }
 

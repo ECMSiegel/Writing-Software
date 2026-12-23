@@ -1,6 +1,7 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { seedSections, watchWrites, writeKind, writesSince } from "./helpers/sectionScroll";
 import { showTuckedSidebar } from "./helpers/settings";
+import { listAction } from "./helpers/toolbarMenus";
 
 // OW-1: in the normal view (scrolling mode off), a section whose last block is not a paragraph gets an empty last
 // paragraph from the editor (TrailingNode) on its first transaction, and that paragraph is saved only with the first
@@ -260,11 +261,11 @@ const OW4: Record<string, { block: string; toolbar: (page: Page) => Promise<void
     },
   },
   "bullet list": { block: "bulletList", shortcut: "ControlOrMeta+Shift+8", typed: "- ",
-    toolbar: (page) => page.getByRole("button", { name: "Bullet list", exact: true }).click() },
+    toolbar: (page) => listAction(page, "Bullet list") },
   "numbered list": { block: "orderedList", shortcut: "ControlOrMeta+Shift+7", typed: "1. ",
-    toolbar: (page) => page.getByRole("button", { name: "Numbered list", exact: true }).click() },
+    toolbar: (page) => listAction(page, "Numbered list") },
   quote: { block: "blockquote", shortcut: "ControlOrMeta+Shift+b", typed: "> ",
-    toolbar: (page) => page.getByRole("button", { name: "Block quote", exact: true }).click() },
+    toolbar: (page) => listAction(page, "Block quote") },
 };
 
 test.describe("OW-4: the last paragraph becomes a heading, list or quote", () => {

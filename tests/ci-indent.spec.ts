@@ -9,7 +9,7 @@ async function createProject(page: any, title: string, template: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: template, exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   // These specs were written for continuous view; new projects now open paged, so state the view.
   await setPageView(page, template === "Chicago");

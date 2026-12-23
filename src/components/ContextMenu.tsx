@@ -1,8 +1,9 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Check } from "lucide-react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent } from "react";
+import { Check, type LucideIcon } from "lucide-react";
 import { actionsFor, runAction, type ActionTarget } from "../actions/registry";
 import { useOptionalAppContext } from "../actions/context";
 import { focusByKey } from "./focusByKey";
+import { keepKeyFromText } from "./keepKeyFromText";
 import { OverflowTip } from "./OverflowTip";
 import "./popover.css";
 import "./dropdown.css";
@@ -21,8 +22,25 @@ export type ContextMenuItem =
       checked?: boolean;
       /** Draw a rule above this row (the first row of the list's own actions). */
       ruleBefore?: boolean;
+      icon?: LucideIcon;
+      /** The row's key or a short note, at its end. */
+      hint?: string;
     }
-  | ContextMenuSwatches;
+  | ContextMenuSwatches
+  | ContextMenuIconRow;
+
+/**
+ * A row of icon buttons (bold, italic and the like). One stop in the Up/Down order, with the same
+ * Left/Right, Home/End and Enter/Space as the swatches row; picking closes the menu.
+ */
+export type ContextMenuIconRow = {
+  kind: "icons";
+  label: string;
+  /** `active`: the button is a toggle and this is its state. */
+  options: { id: string; label: string; icon: LucideIcon; active?: boolean }[];
+  onPick: (id: string) => void;
+  disabled?: undefined;
+};
 
 /**
  * A custom row (T12): a rule, then one row of square colour swatches. The row is one stop in the
@@ -41,6 +59,107 @@ export type ContextMenuSwatches = {
   onCustom?: () => void;
   disabled?: undefined;
 };
+
+/** Left/Right (wrapping), Home and End inside a row of buttons; null for any other key. */
+export function stripMove(key: string, at: number, count: number): number | null {
+  if (!count) return null;
+  if (key === "ArrowRight") return (at + 1) % count;
+  if (key === "ArrowLeft") return (at - 1 + count) % count;
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  return null;
+}
+
+/** One plain row. With `iconColumn` the places are icon, label, key or hint, tick, and the icon box and
+ *  the tick are kept empty when unused (K16.16); without it the tick comes first and only a row with an
+ *  icon draws one. */
+export function ContextMenuRow({
+  item,
+  checkColumn,
+  iconColumn,
+  highlighted,
+  ...rest
+}: HTMLAttributes<HTMLDivElement> & {
+  item: Extract<ContextMenuItem, { kind?: undefined }>;
+  checkColumn?: boolean;
+  iconColumn?: boolean;
+  highlighted?: boolean;
+}) {
+  const tick = checkColumn && (
+    <span className="dropdown-check" aria-hidden="true">
+      {item.checked && <Check size={16} />}
+    </span>
+  );
+  const label = <span className="row-label">{item.label}</span>;
+  const hint = item.hint && (
+    <span className="popover-shortcut row-trail" aria-hidden="true">
+      {item.hint}
+    </span>
+  );
+  return (
+    <div
+      {...rest}
+      role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+      aria-checked={item.checked}
+      aria-disabled={item.disabled || undefined}
+      data-highlighted={highlighted ? "" : undefined}
+      data-danger={item.danger ? "" : undefined}
+      className="dropdown-option context-menu-item row"
+    >
+      {iconColumn ? (
+        <>
+          <span className="context-menu-icon" aria-hidden="true">
+            {item.icon && <item.icon size={16} />}
+          </span>
+          {label}
+          {hint}
+          {tick}
+        </>
+      ) : (
+        <>
+          {tick}
+          {item.icon && <item.icon size={16} aria-hidden="true" />}
+          {label}
+          {hint}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The icons row. `at` is the one button in the Tab order. */
+export function ContextMenuIcons({
+  item,
+  at = 0,
+  buttonRef,
+  onChoose,
+}: {
+  item: ContextMenuIconRow;
+  at?: number;
+  buttonRef?: (n: number, el: HTMLButtonElement | null) => void;
+  onChoose?: (n: number) => void;
+}) {
+  return (
+    <div role="group" aria-label={item.label} className="row" onPointerDown={(e) => e.preventDefault()}>
+      <div className="cluster gap-1 flush-start">
+        {item.options.map((o, n) => (
+          <button
+            key={o.id}
+            ref={(el) => buttonRef?.(n, el)}
+            type="button"
+            aria-label={o.label}
+            aria-pressed={o.active}
+            tabIndex={n === at ? 0 : -1}
+            className="icon-button slot icon-grow"
+            onClick={() => onChoose?.(n)}
+          >
+            <o.icon size={16} aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 /** Window margin the menu keeps on every side. */
 const MARGIN = 8;
@@ -61,6 +180,7 @@ export function ContextMenu({
   items: given,
   target,
   viaKeyboard,
+  iconColumn,
   onClose,
 }: {
   x: number;
@@ -70,6 +190,8 @@ export function ContextMenu({
   /** The row this menu is for: the actions list adds its own entries for this kind after `items`. */
   target?: { kind: ActionTarget; id: string };
   viaKeyboard: boolean;
+  /** Every plain row keeps a 16 px icon column, and ticks move to the end (K16.16). */
+  iconColumn?: boolean;
   /** `restore`: focus goes back to the row (Escape, or an item ran). */
   onClose: (restore: boolean) => void;
 }) {
@@ -96,7 +218,8 @@ export function ContextMenu({
   const enabled = items.map((it, i) => (it.disabled ? -1 : i)).filter((i) => i >= 0);
   const [highlight, setHighlight] = useState(viaKeyboard ? (enabled[0] ?? -1) : -1);
   const [shown, setShown] = useState(viaKeyboard);
-  // The active swatch of each swatch row (roving tabindex), starting on its current value.
+  // The active swatch of each swatch row (roving tabindex), starting on its current value. An icons
+  // row uses the same place and buttons below, starting on its first.
   const [swatchAt, setSwatchAt] = useState<Record<number, number>>(() =>
     Object.fromEntries(
       items.flatMap((it, i) =>
@@ -110,7 +233,7 @@ export function ContextMenu({
   const highlightAt = (index: number, swatch = swatchAt[index]) => {
     setHighlight(index);
     if (items[index]?.kind === "swatches" && swatch === items[index].options.length) focusByKey(customColourButtons.current[index], { preventScroll: true });
-    else if (items[index]?.kind === "swatches") focusByKey(swatchButtons.current[`${index}:${swatch}`], { preventScroll: true });
+    else if (items[index]?.kind) focusByKey(swatchButtons.current[`${index}:${swatch ?? 0}`], { preventScroll: true });
     else if (menu.current && menu.current !== document.activeElement) menu.current.focus({ preventScroll: true });
     reveal(index);
   };
@@ -119,7 +242,7 @@ export function ContextMenu({
   const reveal = (index: number) => {
     const el = menu.current;
     const row =
-      items[index]?.kind === "swatches"
+      items[index]?.kind
         ? swatchButtons.current[`${index}:0`]?.closest<HTMLElement>('[role="group"]')
         : document.getElementById(`${id}-${index}`);
     if (!el || !row) return;
@@ -169,7 +292,11 @@ export function ContextMenu({
     if (top + h > vh - MARGIN) el.style.maxHeight = vh - MARGIN - top + "px";
     el.style.left = left - origin.left + "px";
     el.style.top = top - origin.top + "px";
-    el.focus({ preventScroll: true });
+    // A keyboard open whose first row is the icons row starts on its button: the menu itself would
+    // show no highlight there, and Enter would press a button nobody can see is chosen.
+    const first = items[highlight]?.kind === "icons" ? swatchButtons.current[`${highlight}:${swatchAt[highlight] ?? 0}`] : null;
+    if (first) focusByKey(first, { preventScroll: true });
+    else el.focus({ preventScroll: true });
   }, [x, y]);
 
   // Pointer open: show on the next frame so the opacity/transform transition runs.
@@ -215,6 +342,9 @@ export function ContextMenu({
       }
       const option = it.options[swatch];
       if (option) { onClose(true); it.onPick(option.id); }
+    } else if (it.kind === "icons") {
+      const option = it.options[swatch ?? 0];
+      if (option) { onClose(true); it.onPick(option.id); }
     } else { onClose(true); it.run(); }
   };
   const step = (delta: 1 | -1) => {
@@ -228,14 +358,11 @@ export function ContextMenu({
         : enabled[Math.max(0, Math.min(enabled.length - 1, at + delta))];
     highlightAt(next);
   };
-  const onKeyDown = (e: KeyboardEvent) => {
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const row = items[highlight];
-    const count = row?.kind === "swatches" ? row.options.length + (row.onCustom ? 1 : 0) : 0;
-    const at = swatchAt[highlight] ?? 0;
-    if (count && e.key === "ArrowRight") moveSwatch(highlight, (at + 1) % count);
-    else if (count && e.key === "ArrowLeft") moveSwatch(highlight, (at - 1 + count) % count);
-    else if (count && e.key === "Home") moveSwatch(highlight, 0);
-    else if (count && e.key === "End") moveSwatch(highlight, count - 1);
+    const count = row?.kind ? row.options.length + (row.kind === "swatches" && row.onCustom ? 1 : 0) : 0;
+    const to = stripMove(e.key, swatchAt[highlight] ?? 0, count);
+    if (to !== null) moveSwatch(highlight, to);
     else if (e.key === "ArrowDown") step(1);
     else if (e.key === "ArrowUp") step(-1);
     else if (e.key === "Home") highlightAt(enabled[0] ?? -1);
@@ -245,7 +372,10 @@ export function ContextMenu({
     else if (e.key === "Tab") {
       onClose(false);
       return;
-    } else return;
+    } else {
+      keepKeyFromText(e);
+      return;
+    }
     // Handled here: the sidebar's own Escape (hide an unpinned sidebar) and
     // the row's chord handler must not see it.
     e.preventDefault();
@@ -259,7 +389,7 @@ export function ContextMenu({
       role="menu"
       aria-label={label}
       tabIndex={-1}
-      aria-activedescendant={highlight >= 0 && items[highlight]?.kind !== "swatches" ? `${id}-${highlight}` : undefined}
+      aria-activedescendant={highlight >= 0 && !items[highlight]?.kind ? `${id}-${highlight}` : undefined}
       data-animate={viaKeyboard || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? undefined : ""}
       data-shown={shown ? "" : undefined}
       onKeyDown={onKeyDown}
@@ -318,28 +448,29 @@ export function ContextMenu({
               </div>
             </div>
           </Fragment>
+        ) : it.kind === "icons" ? (
+          <ContextMenuIcons
+            key={it.label}
+            item={it}
+            at={swatchAt[index]}
+            buttonRef={(n, el) => {
+              swatchButtons.current[`${index}:${n}`] = el;
+            }}
+            onChoose={(n) => choose(index, n)}
+          />
         ) : (
         <Fragment key={it.label}>
         {it.ruleBefore && <div className="menu-rule" role="separator" />}
-        <div
+        <ContextMenuRow
+          item={it}
+          checkColumn={checkColumn}
+          iconColumn={iconColumn}
+          highlighted={index === highlight}
           id={`${id}-${index}`}
-          role={it.checked === undefined ? "menuitem" : "menuitemcheckbox"}
-          aria-checked={it.checked}
-          aria-disabled={it.disabled || undefined}
-          data-highlighted={index === highlight ? "" : undefined}
-          data-danger={it.danger ? "" : undefined}
-          className="dropdown-option context-menu-item row"
           onPointerEnter={() => !it.disabled && setHighlight(index)}
           onPointerDown={(e) => e.preventDefault()}
           onClick={() => choose(index)}
-        >
-          {checkColumn && (
-            <span className="dropdown-check" aria-hidden="true">
-              {it.checked && <Check size={16} />}
-            </span>
-          )}
-          <span className="row-label">{it.label}</span>
-        </div>
+        />
         </Fragment>
         ),
       )}

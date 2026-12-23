@@ -8,7 +8,7 @@ import { create } from "./pages-helpers";
 
 async function setUp(page: Page, title: string) {
   await page.addInitScript(() => {
-    localStorage.setItem("folio.workspace.settings", JSON.stringify({ "backup.folder": "/Backups", "backup.keep": 5 }));
+    localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "backup.folder": "/Backups", "backup.keep": 5 }) }));
     (window as unknown as { __madeBackups: number }).__madeBackups = 0;
     window.addEventListener("personal-word:backup-made", () => { (window as unknown as { __madeBackups: number }).__madeBackups += 1; });
   });
@@ -60,7 +60,7 @@ test("a tab never opened, trashed and brought back with Undo, is still backed up
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Opened last");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.locator(".project-tab")).toHaveCount(2);

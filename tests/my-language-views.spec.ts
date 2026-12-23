@@ -15,7 +15,7 @@ async function openViews(page: Page, text = TEXT, prepare?: (page: Page) => Prom
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Language views");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await page.getByRole("textbox", { name: "Writing editor" }).fill(text);
   if (prepare) await prepare(page);
   const focus = page.getByRole("button", { name: "Focus mode", exact: true });

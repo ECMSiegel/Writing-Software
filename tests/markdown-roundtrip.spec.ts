@@ -4,6 +4,7 @@ import fs from "fs";
 import path from "path";
 import { createHash } from "crypto";
 import JSZip from "jszip";
+import { insertAction } from "./helpers/toolbarMenus";
 
 // T010 / WP7 production-preview acceptance for the Markdown bundle.
 //
@@ -65,21 +66,12 @@ async function createBlankProject(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.locator(".save-status")).toHaveText("Saved");
 }
 
-async function toolbarButton(page: Page, name: string) {
-  const button = page.getByRole("button", { name, exact: true });
-  if (!(await button.isVisible())) {
-    await page.getByRole("button", { name: "More formatting", exact: true }).click();
-  }
-  await expect(button).toBeVisible();
-  return button;
-}
-
 async function insertTable(page: Page) {
-  await (await toolbarButton(page, "Insert table")).click();
+  await insertAction(page, "Insert table");
 }
 
 // Real UI: import SOURCE_MD through the writing-import input, confirm the
@@ -123,7 +115,7 @@ async function buildRichProject(page: Page) {
   await editor.getByText("Closing paragraph with second note").click({ position: { x: 2, y: 4 } });
   await page.keyboard.press("End");
   const chooser = page.waitForEvent("filechooser");
-  await (await toolbarButton(page, "Insert image")).click();
+  await insertAction(page, "Insert image");
   await (await chooser).setFiles({ name: "figure.png", mimeType: "image/png", buffer: PNG });
   const alt = page.locator('input[aria-label="Image alternative text"]');
   await expect(alt).toBeVisible();

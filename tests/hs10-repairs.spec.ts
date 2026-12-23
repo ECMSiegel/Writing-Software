@@ -15,7 +15,7 @@ test("Page setup page numbers on a project without document settings keep the ed
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("HS10 old project");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   const bar = page.getByRole("toolbar", { name: "Formatting" });
   await expect(bar).toBeVisible();
   await page.evaluate(() => {
@@ -91,7 +91,7 @@ test("Document typeface option says what sans really is", async ({ page }) => {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("HS10 label");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
   const settings = await openSettings(page, "Writing");
   await settings.getByRole("button", { name: "Document typeface", exact: true }).click();
@@ -111,7 +111,7 @@ test("Font box shows System, not -apple-system, when the interface font is Syste
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("HS10 font box");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   const bar = page.getByRole("toolbar", { name: "Formatting" });
   await expect(bar).toBeVisible();
   const box = bar.getByRole("button", { name: "Font family" });

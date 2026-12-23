@@ -1,0 +1,168 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { extname, join, relative, resolve } from "node:path";
+
+const root = process.cwd();
+const outDir = resolve(root, process.argv[2] || process.env.WEB_OUTDIR || "dist-web");
+const MAX_BYTES = 25 * 1024 * 1024;
+const problems = [];
+
+function walk(dir) {
+  const out = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walk(full));
+    else out.push(full);
+  }
+  return out.sort();
+}
+
+function parseTopRule(css, selector) {
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`(?:^|\\}|;)\\s*${escaped}\\s*\\{([^{}]*)\\}`, "gm");
+  const bodies = [];
+  let match;
+  while ((match = re.exec(clean))) {
+    bodies.push(match[1]);
+  }
+  return bodies.length ? bodies.join(";\n") : null;
+}
+
+function parseDarkRoot(css) {
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const mediaMatch = /@media\s*\(\s*prefers-color-scheme:\s*dark\s*\)\s*\{([\s\S]*?)\n\}/.exec(clean);
+  if (!mediaMatch) return null;
+  return parseTopRule(mediaMatch[1], ':root:not([data-theme="light"])');
+}
+
+function propValue(body, prop) {
+  if (!body) return null;
+  const escaped = prop.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = new RegExp(`(?:^|;)\\s*${escaped}\\s*:\\s*([^;]+)`).exec(body);
+  return match ? match[1].trim().replace(/\s+/g, " ") : null;
+}
+
+function evalTypeBodyPx(stylesRootBody) {
+  const scaleRaw = propValue(stylesRootBody, "--type-scale");
+  const bodyRaw = propValue(stylesRootBody, "--type-body");
+  if (!scaleRaw || !bodyRaw) return null;
+  const scale = Number(scaleRaw);
+  if (!Number.isFinite(scale)) return null;
+  const resolved = bodyRaw
+    .replaceAll("var(--type-scale)", String(scale))
+    .replace(/(\d+(?:\.\d+)?)px/g, "$1")
+    .replace(/\bcalc\(/g, "(")
+    .replace(/\bmax\(/g, "Math.max(")
+    .replace(/\bmin\(/g, "Math.min(");
+  if (!/^[0-9+\-*/().,\sMath.maxmin]+$/.test(resolved)) return null;
+  const px = Function(`"use strict"; return (${resolved});`)();
+  return Number.isFinite(px) ? `${px}px` : null;
+}
+
+if (!existsSync(outDir)) {
+  problems.push(`output directory does not exist: ${outDir}`);
+} else {
+  const files = walk(outDir);
+  for (const full of files) {
+    const rel = relative(outDir, full).split("\\").join("/");
+    const size = statSync(full).size;
+    if (size > MAX_BYTES) {
+      problems.push(`file over 25 MiB: ${rel} (${size} bytes)`);
+    }
+    const ext = extname(full);
+    if (rel === "_headers" || ext === ".js" || ext === ".mjs" || ext === ".html" || ext === ".css") {
+      const text = readFileSync(full, "utf8");
+      if (/unsafe-eval/i.test(text)) {
+        problems.push(`unsafe-eval found in ${rel}`);
+      }
+      if (/ipc\.localhost/i.test(text)) {
+        problems.push(`ipc.localhost found in ${rel}`);
+      }
+    }
+  }
+
+  const headersPath = join(outDir, "_headers");
+  if (!existsSync(headersPath) || !readFileSync(headersPath, "utf8").includes("Content-Security-Policy")) {
+    problems.push("_headers is missing or lacks Content-Security-Policy");
+  }
+
+  const indexPath = join(outDir, "index.html");
+  if (!existsSync(indexPath)) {
+    problems.push("index.html is missing");
+  } else {
+    const html = readFileSync(indexPath, "utf8");
+    if (!/<noscript[\s>]/i.test(html)) problems.push("index.html has no <noscript>");
+    if (!/href=["']\/boot\.css["']/.test(html)) problems.push("index.html does not link /boot.css");
+    if (!/src=["']\/boot\.js["']/.test(html)) problems.push("index.html does not load /boot.js");
+    for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+      if (!/\bsrc\s*=/.test(m[1]) || m[2].trim()) {
+        problems.push("index.html contains an inline <script>");
+      }
+    }
+  }
+
+  const stylesPath = join(root, "src/styles.css");
+  const bootCssPath = join(outDir, "boot.css");
+  if (!existsSync(bootCssPath)) {
+    problems.push("boot.css is missing");
+  } else {
+    const stylesCss = readFileSync(stylesPath, "utf8");
+    const bootCss = readFileSync(bootCssPath, "utf8");
+    const sRoot = parseTopRule(stylesCss, ":root");
+    const sDark = parseDarkRoot(stylesCss);
+    const bRoot = parseTopRule(bootCss, ":root");
+    const bDark = parseDarkRoot(bootCss);
+    const bBody = parseTopRule(bootCss, "body");
+
+    for (const token of ["--paper", "--text", "--ui-font"]) {
+      const want = propValue(sRoot, token);
+      const got = propValue(bRoot, token);
+      if (!want || got !== want) {
+        problems.push(`boot.css light ${token} (${got}) differs from src/styles.css (${want})`);
+      }
+    }
+    for (const token of ["--paper", "--text"]) {
+      const want = propValue(sDark, token);
+      const got = propValue(bDark, token);
+      if (!want || got !== want) {
+        problems.push(`boot.css dark ${token} (${got}) differs from src/styles.css (${want})`);
+      }
+    }
+
+    const wantBodySize = evalTypeBodyPx(sRoot);
+    const gotBodySize = propValue(bBody, "font-size");
+    const fallback = /^var\(\s*--type-body\s*,\s*([^)]*?)\s*\)$/.exec(gotBodySize ?? "")?.[1];
+    if (!wantBodySize || fallback !== wantBodySize) {
+      problems.push(`boot.css body font-size (${gotBodySize}) must be var(--type-body, ${wantBodySize}), the resolved --type-body`);
+    }
+    if (propValue(bBody, "font-family") !== "var(--ui-font)") {
+      problems.push("boot.css body font-family must be var(--ui-font)");
+    }
+    if (propValue(bBody, "color") !== "var(--text)") {
+      problems.push("boot.css body color must be var(--text)");
+    }
+    if (propValue(bBody, "background") !== "var(--paper)") {
+      problems.push("boot.css body background must be var(--paper)");
+    }
+  }
+
+  const swPath = join(outDir, "sw.js");
+  if (existsSync(swPath)) {
+    const swText = readFileSync(swPath, "utf8");
+    const assetsDir = join(outDir, "assets");
+    if (existsSync(assetsDir)) {
+      for (const full of walk(assetsDir)) {
+        const rel = "/" + relative(outDir, full).split("\\").join("/");
+        if (!swText.includes(rel)) {
+          problems.push(`sw.js precache list misses ${rel}`);
+        }
+      }
+    }
+  }
+}
+
+for (const p of problems) {
+  console.error(`problem: ${p}`);
+}
+console.log(`${problems.length} problems`);
+process.exit(problems.length === 0 ? 0 : 1);

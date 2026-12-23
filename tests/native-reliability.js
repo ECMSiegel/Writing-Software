@@ -92,7 +92,7 @@
     await click("Start new project");
     await click("Blank");
     await input("Project title", title);
-    await click("Save");
+    await click(button("Create") ? "Create" : "Save");
     await wait(() => editor(), "new native project opened");
     await type("Before restore content, with all fixture metadata.");
     await waitSavedAfterEdit();

@@ -52,8 +52,9 @@ import { useDocumentFontOptions, useInterfaceFont } from "../fonts/registry";
 import { documentFontStack } from "./documentFont";
 import { useSetting } from "../settings/store";
 import { caretBlink, caretColour, currentLineSetting, selectionColour } from "../settings/defs/surface";
-import { contrastRatio } from "../looks/controls";
 import { rulerDragHandlers, type RulerDrag } from "./rulerDrag";
+import { pageVars as buildPageVars } from "./pageVars";
+import { WriterOverlays } from "./WriterOverlays";
 import { RulerStrip } from "./RulerStrip";
 import { useFocusBarReveal } from "./useFocusBarReveal";
 import { usePaneScale } from "./usePaneScale";
@@ -365,51 +366,8 @@ export function WriterShell({
     },
   } : null;
   if (actionCtx) actionCtxRef.current = actionCtx;
-  // Page variables are set on the scroll area as well as the paper, so the ruler
-  // (a sibling of the paper) and a header strip above the viewport (HS-10) resolve
-  // --page-width, the margins and the zoom to the same box.
-  const pageVars = {
-    "--paper-zoom": layout.zoom / 100,
-    "--document-font": defaultFont,
-    "--document-size": `${defaultSize}pt`,
-    "--document-line": defaultLine,
-    "--document-indent": editorLook.firstLineIndent ? "0.5in" : "0",
-    "--page-width": `${geometry.width}px`,
-    "--page-height": `${geometry.height}px`,
-    "--page-margin": `${geometry.margin}px`,
-    "--page-margin-top": `${geometry.margins.top}px`,
-    "--page-margin-right": `${geometry.margins.right}px`,
-    "--page-margin-bottom": `${geometry.margins.bottom}px`,
-    "--page-margin-left": `${geometry.margins.left}px`,
-    "--page-top-gap": `${shownTopGap}px`,
-    "--content-width": `${geometry.contentWidth}px`,
-    "--content-height": `${geometry.contentHeight}px`,
-    "--page-gap": `${geometry.gap}px`,
-    "--page-count": sheets,
-    "--page-scale": fitScale,
-    // MY56 surface settings: each is set only when it differs from today, so defaults add nothing.
-    ...(caretColourValue ? { "--caret-colour": caretColourValue } : {}),
-    // Selected text is black or white, whichever reads better on the chosen colour.
-    ...(selectionColourValue
-      ? {
-          "--selection-colour": selectionColourValue,
-          "--selection-text":
-            contrastRatio(selectionColourValue, "#000000") >= contrastRatio(selectionColourValue, "#ffffff") ? "#000000" : "#ffffff",
-        }
-      : {}),
-    // Continuous view: the column is this many characters of the document font; the paper and ruler follow it.
-    ...(layout.lineLength && layout.lineLength >= 50 && layout.lineLength <= 110
-      ? {
-          "--line-paper-width": `calc(${Math.round(layout.lineLength)}ch + var(--page-margin-left) + var(--page-margin-right))`,
-          "--line-font": defaultFont,
-          "--line-size": `${defaultSize}pt`,
-        }
-      : {}),
-    ...(documentSettings?.paragraphLook === "indent" ? { "--document-indent": "0.5in" } : {}),
-    ...(documentSettings?.paragraphLook === "space"
-      ? { "--document-indent": "0", "--paragraph-margin": "0 0 1em" }
-      : {}),
-  } as CSSProperties;
+  const pageVars = buildPageVars({ layout, geometry, defaultFont, defaultSize, defaultLine, editorLook, shownTopGap, sheets, fitScale, caretColourValue, selectionColourValue, documentSettings });
+  const layoutKey = [layout.zoom, layout.mode, layout.paper, layout.margin, JSON.stringify(layout.margins), fitScale, defaultFont, defaultSize, defaultLine].join("|");
   const pageStyle = {
     ...pageVars,
     zoom: (layout.zoom / 100) * (layout.mode === "pages" ? fitScale : 1),
@@ -572,7 +530,9 @@ export function WriterShell({
           )}
         </div>
         {footer && <div className="writer-slot">{footer}</div>}
+        <WriterOverlays where="scroll" scrollerRef={scrollerRef} viewportRef={viewport} scroll={scroll} bodies={bodies} soleEditor={soleEditor} entryId={item.id} layout={layout} layoutKey={layoutKey} />
       </div>
+      <WriterOverlays where="edge" scrollerRef={scrollerRef} viewportRef={viewport} scroll={scroll} bodies={bodies} soleEditor={soleEditor} entryId={item.id} layout={layout} layoutKey={layoutKey} />
       {editor && (
         <TableContextMenu
           editor={editor}

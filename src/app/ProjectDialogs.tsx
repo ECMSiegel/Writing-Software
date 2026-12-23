@@ -4,13 +4,16 @@ import { LogoMark } from "../components/LogoMark";
 import "./modal-frame.css";
 
 export type NameDialog = { title: string; label: string; value: string; quote?: string; action: (name: string) => Promise<void> | void };
-export type ChoiceDialog = { title: string; body: string; actions: { label: string; run: () => Promise<void> | void; primary?: boolean; destructive?: boolean; keep?: boolean }[] };
+export type ChoiceRow = { id: string; name: string; note?: string; actions: { label: string; run: () => void; disabled?: boolean; destructive?: boolean }[] };
+export type ChoiceDialog = { title: string; body: string; list?: ChoiceRow[]; result?: string; actions: { label: string; run: () => Promise<void> | void; primary?: boolean; destructive?: boolean; keep?: boolean }[] };
 
 /** The open dialogs, oldest first: with focus outside every dialog, Escape closes only the newest one. */
 const openFrames: HTMLElement[] = [];
 
-/** Owns dialog focus only; project mutations and asynchronous state remain in App. */
-export function ModalFrame({ title, busy = false, size = "normal", focusClose = false, onCancel, children }: { title: string; busy?: boolean; size?: "normal" | "medium" | "wide"; focusClose?: boolean; onCancel: () => void; children: ReactNode }) {
+/** Owns dialog focus only; project mutations and asynchronous state remain in App. The two large sizes,
+ *  "grand" and "preview", have one header row: `lead`, the title, `aside`, then the X. `pinned` holds the window's
+ *  top where the tallest one would start, so a short one does not sit lower. */
+export function ModalFrame({ title, busy = false, size = "normal", focusClose = false, pinned = false, lead, aside, onCancel, children }: { title: string; busy?: boolean; size?: "normal" | "medium" | "wide" | "grand" | "preview"; focusClose?: boolean; pinned?: boolean; lead?: ReactNode; aside?: ReactNode; onCancel: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const previous = useRef<HTMLElement | null>(document.activeElement as HTMLElement);
   const label = useId();
@@ -45,7 +48,10 @@ export function ModalFrame({ title, busy = false, size = "normal", focusClose = 
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
-  return <div className={over ? "modal-backdrop modal-over" : "modal-backdrop"}><div className={`dialog dialog-${size} stack gap-5`} ref={box} role="dialog" aria-modal="true" aria-labelledby={label} tabIndex={-1}
+  const large = size === "grand" || size === "preview";
+  const heading = <h2 id={label}>{title}</h2>;
+  const close = <button type="button" className={large ? "dialog-close icon-grow slot flush-end" : "dialog-close icon-grow"} aria-label="Close" disabled={busy} onClick={onCancel}><X size={16} aria-hidden="true" /></button>;
+  return <div className={`modal-backdrop${over ? " modal-over" : ""}${pinned ? " is-pinned" : ""}`}><div className={`dialog dialog-${size} stack gap-5`} ref={box} role="dialog" aria-modal="true" aria-labelledby={label} tabIndex={-1}
     onKeyDown={(event) => {
       if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); if (!busy) onCancel(); }
       if (event.key !== "Tab") return;
@@ -57,9 +63,10 @@ export function ModalFrame({ title, busy = false, size = "normal", focusClose = 
     }}>
     {/* The logo, small and in the muted grey, where the words "WRITING SOFTWARE" were (owner, 2026-12-07). */}
     <div className="eyebrow dialog-brand" role="img" aria-label="Writing Software"><LogoMark height={16} /></div>
-    <h2 id={label}>{title}</h2>{children}
-    {/* Last in the tab order, so Tab still starts on the dialog's own first control; drawn at the top right. */}
-    <button type="button" className="dialog-close icon-grow" aria-label="Close" disabled={busy} onClick={onCancel}><X size={16} aria-hidden="true" /></button>
+    {large ? <div className="dialog-head">{lead}{heading}<div className="dialog-aside">{aside}</div>{close}</div> : heading}{children}
+    {/* Last in the tab order, so Tab still starts on the dialog's own first control; drawn at the top right.
+        The large sizes have it in their header row instead, so Tab goes through the header first, then the body. */}
+    {!large && close}
   </div></div>;
 }
 
@@ -67,6 +74,21 @@ export function ModalFrame({ title, busy = false, size = "normal", focusClose = 
 function shownQuote(quote: string) {
   const text = quote.replace(/\s+/g, " ").trim();
   return "\u201C" + (text.length > 160 ? text.slice(0, 160) + "\u2026" : text) + "\u201D";
+}
+
+/** Rows of a choice: a name, one quiet line and its buttons, flush with the dialog's title. */
+export function ChoiceList({ rows }: { rows: ChoiceRow[] }) {
+  return <div className="choice-list stack gap-2" role="list">
+    {rows.map((row) => <div key={row.id} className="choice-row" role="listitem">
+      <div className="choice-text"><span>{row.name}</span>{row.note && <span className="quiet-note">{row.note}</span>}</div>
+      <div className="choice-actions">{row.actions.map((a) => <button key={a.label} type="button" className={a.destructive ? "text-danger" : "settings-text-action"} disabled={a.disabled} onClick={a.run}>{a.label}</button>)}</div>
+    </div>)}
+  </div>;
+}
+
+/** The one line that says it did not work. It is always in the page, so that what is written into it is read out. */
+export function DialogResult({ text }: { text: string }) {
+  return <p role="status" className={`dialog-result ${text ? "quiet-note" : "visually-hidden"}`}>{text}</p>;
 }
 
 export function ProjectDialogs({ name, choice, busy, setName, setChoice, setBusy, run }: {
@@ -83,7 +105,7 @@ export function ProjectDialogs({ name, choice, busy, setName, setChoice, setBusy
       </form>
     </ModalFrame>}
     {choice && <ModalFrame key="choice" title={choice.title} busy={busy} onCancel={() => setChoice(null)}>
-      <p className="dialog-body">{choice.body}</p><div className="dialog-actions cluster gap-4"><button type="button" disabled={busy} onClick={() => setChoice(null)}>Cancel</button>
+      <p className="dialog-body">{choice.body}</p>{choice.list && <ChoiceList rows={choice.list} />}<DialogResult text={choice.result ?? ""} /><div className="dialog-actions cluster gap-4"><button type="button" disabled={busy} onClick={() => setChoice(null)}>Cancel</button>
         {choice.actions.map((a) => <button key={a.label} type="button" className={a.primary ? "primary" + (a.destructive ? " destructive" : "") : ""} disabled={busy} onClick={() => { setBusy(true); void run(async () => { await a.run(); if (!a.keep) setChoice(null); }).finally(() => setBusy(false)); }}>{a.label}</button>)}
       </div>
     </ModalFrame>}

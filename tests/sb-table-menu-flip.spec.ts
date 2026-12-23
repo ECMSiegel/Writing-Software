@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { insertAction } from "./helpers/toolbarMenus";
 
 async function createProject(page: Page, title: string) {
   await page.addInitScript(() =>
@@ -8,15 +9,12 @@ async function createProject(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.locator(".save-status")).toHaveText("Saved");
 }
 
 async function insertTable(page: Page) {
-  const insert = page.getByRole("button", { name: "Insert table", exact: true });
-  if (!(await insert.isVisible()))
-    await page.getByRole("button", { name: "More formatting", exact: true }).click();
-  await insert.click();
+  await insertAction(page, "Insert table");
 }
 
 const tableMenu = (page: Page) => page.getByRole("menu", { name: "Table actions" });

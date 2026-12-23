@@ -405,7 +405,7 @@ for (const lookId of ["high-contrast", "night"] as const) {
   test(`pictures, ${lookId}: a focused handle and the same handle while resizing`, async ({ page }, testInfo) => {
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      await page.addInitScript((id) => localStorage.setItem("folio.workspace.settings", JSON.stringify({ "look.id": id })), lookId);
+      await page.addInitScript((id) => localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "look.id": id }) })), lookId);
       await seed(page);
       const clip = async (name: string) => {
         const header = (await page.locator(".outline-header").boundingBox())!;

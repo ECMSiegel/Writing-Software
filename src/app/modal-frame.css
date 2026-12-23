@@ -26,7 +26,8 @@
 .dialog > h2 {
   max-width: calc(100% - var(--space-5));
 }
-.dialog-close {
+/* The corner X. The two large sizes keep theirs in the header row, in the flow. */
+.dialog > .dialog-close {
   position: absolute;
   top: var(--space-3);
   right: var(--space-3);

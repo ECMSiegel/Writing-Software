@@ -6,6 +6,7 @@ import { BUILT_IN_LOOKS } from "../looks/builtin";
 import { customLooks, deleteCustomLook, parseLook, saveCustomLook, storedCustomLooks, type Look } from "../looks/looks";
 import { MAX_FILE_BYTES } from "../templates/templateFile";
 import { lookId } from "./defs/look";
+import { retiredActions, retiredSetting } from "./retired";
 
 const FORMAT = "personal-word-setup";
 const FIELDS = ["format", "version", "settings", "shortcuts", "looks"];
@@ -36,14 +37,8 @@ function launchFromLegacy(settings: Record<string, unknown>): Record<string, unk
   return settings;
 }
 
-/** Settings that no longer exist (the Smart quotes box and the Selection bar). A setup that still names one is accepted and the value dropped; nothing stored is touched. */
-const RETIRED: Record<string, (value: unknown) => boolean> = {
-  "typing.smart": (value) => typeof value === "boolean",
-  "toolbar.mode": (value) => value === "bar" || value === "selection",
-};
-
-/** Check the whole file first; only when every part is good is anything changed. */
-export function importSetup(text: string): SetupResult {
+/** Check the whole file first; only when every part is good is anything changed. `retired` is an argument for tests. */
+export function importSetup(text: string, retired: ReadonlySet<string> = retiredActions): SetupResult {
   if (text.length > MAX_FILE_BYTES) return { ok: false, reason: "The setup file is over 1 MB." };
   let parsed: unknown;
   try { parsed = JSON.parse(text); } catch { return { ok: false, reason: "The setup file is not valid JSON." }; }
@@ -59,13 +54,14 @@ export function importSetup(text: string): SetupResult {
   const known = new Map(setupSettings().map((def) => [def.id, def]));
   const writes: (() => void)[] = [];
   for (const [id, value] of Object.entries(launchFromLegacy(parsed.settings))) {
-    const retired = RETIRED[id];
-    if (retired) {
-      if (!retired(value)) return { ok: false, reason: `The value for ${id} is not usable.` };
+    const def = known.get(id);
+    if (!def) {
+      // A live setting always wins, a project's too (a setup never holds one); a retired one (retired.ts) is checked, then dropped.
+      const wasUsable = allSettings().some((d) => d.id === id) ? undefined : retiredSetting(id);
+      if (!wasUsable) return { ok: false, reason: `The setup file names a setting this version does not have (${id}).` };
+      if (!wasUsable(value)) return { ok: false, reason: `The value for ${id} is not usable.` };
       continue;
     }
-    const def = known.get(id);
-    if (!def) return { ok: false, reason: `The setup file names a setting this version does not have (${id}).` };
     if (value === null && def.default === null) { writes.push(() => resetSetting(def)); continue; }
     const ok = value === null ? undefined : def.parse(value);
     if (ok === undefined) return { ok: false, reason: `The value for ${def.label} (${id}) is not usable.` };
@@ -96,6 +92,7 @@ export function importSetup(text: string): SetupResult {
   const keys: ShortcutOverrides = {};
   for (const [id, chord] of Object.entries(parsed.shortcuts)) {
     const action = actions.get(id);
+    if (!action && retired.has(id)) continue; // a removed action: dropped before it can clash with a live one
     if (!action || action.fixedChord || !isChord(chord)) return { ok: false, reason: `The shortcut for ${id} is not supported.` };
     keys[id] = chord;
   }

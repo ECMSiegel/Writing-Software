@@ -1,5 +1,6 @@
 import { useCallback, useRef, type ReactElement } from "react";
 import type { Editor } from "@tiptap/react";
+import { keepKeyFromText } from "../components/keepKeyFromText";
 import { Popover, PopoverItem } from "../components/Popover";
 
 /** Window margin the menu keeps on every side (same as ContextMenu). */
@@ -80,7 +81,7 @@ export function TableContextMenu({
             items[(at + step + items.length) % items.length]?.focus();
             return;
           }
-          if (event.key !== "Escape") return;
+          if (event.key !== "Escape") return keepKeyFromText(event);
           event.preventDefault();
           event.stopPropagation();
           close();

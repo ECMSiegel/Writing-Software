@@ -12,7 +12,7 @@ async function start(page: Page, look: Look) {
   await page.emulateMedia({ colorScheme: "light" });
   if (look !== "default") {
     await page.addInitScript(
-      (id) => localStorage.setItem("folio.workspace.settings", JSON.stringify({ "look.id": id })),
+      (id) => localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "look.id": id }) })),
       look,
     );
   }
@@ -21,7 +21,7 @@ async function start(page: Page, look: Look) {
   // A title page and three sections: the Chicago template's Title page, Introduction, Main text and Conclusion.
   await page.getByRole("button", { name: "Chicago", exact: true }).click();
   await page.getByLabel("Project title").fill(`Rail ${look}`);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await expect(editor).toBeVisible();
   const manuscriptRows = page.locator('.sidebar-group[data-group="manuscript"] .entry-row .entry-main');

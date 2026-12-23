@@ -94,7 +94,7 @@ async function makeProject(page: Page, template: string, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: template, exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   return page.evaluate((t) => {
     for (const k of Object.keys(localStorage)) {
@@ -138,7 +138,7 @@ async function seed(page: Page) {
     localStorage.setItem("t365.seeded", "1");
     localStorage.setItem("folio.workspace.looks", JSON.stringify([mine]));
     localStorage.setItem("folio.workspace.shortcuts", JSON.stringify(swap));
-    localStorage.setItem("folio.workspace.settings", JSON.stringify({ "look.id": "mine", "focus.hideToolbar": false }));
+    localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "look.id": "mine", "focus.hideToolbar": false }) }));
   }, [MINE, SWAP] as const);
 }
 const state = (page: Page) => page.evaluate(() => ({

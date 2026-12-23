@@ -23,4 +23,34 @@ describe("headingsOf", () => {
     const d = doc([{ type: "blockquote", content: [h(1, "Quoted")] }]);
     expect(headingsOf(d).map((x) => x.text)).toEqual(["Quoted"]);
   });
+  it("reads a line break as one space, and a heading of only breaks as blank", () => {
+    const br = { type: "hardBreak" };
+    const words = (value: string) => ({ type: "text", text: value });
+    const d = doc([
+      { type: "heading", attrs: { level: 1 }, content: [words("Chapter One"), br, words("The Beginning")] },
+      { type: "heading", attrs: { level: 1 }, content: [br, br] },
+    ]);
+    expect(headingsOf(d).map((x) => x.text)).toEqual(["Chapter One The Beginning"]);
+  });
+  it("leaves out a damaged level between 1 and 2", () => {
+    expect(headingsOf(doc([h(1.5, "Damaged"), h(2, "Kept")])).map((x) => x.text)).toEqual(["Kept"]);
+  });
+  it("skips headings inside table cells and headers", () => {
+    const d = doc([
+      {
+        type: "table",
+        content: [
+          {
+            type: "tableRow",
+            content: [
+              { type: "tableHeader", content: [h(1, "Header cell heading")] },
+              { type: "tableCell", content: [h(2, "Body cell heading")] },
+            ],
+          },
+        ],
+      },
+      h(1, "Outside table"),
+    ]);
+    expect(headingsOf(d).map((x) => x.text)).toEqual(["Outside table"]);
+  });
 });

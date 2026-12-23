@@ -1,3 +1,4 @@
+import { saveFile } from "../native/saveFile";
 import { FilePicker } from "../components/controls/FilePicker";
 import { useState } from "react";
 import { Dropdown } from "../components/Dropdown";
@@ -18,23 +19,10 @@ import { readSetting, useSetting, writeSetting } from "./store";
 const TOO_LARGE = "Nothing was changed. The file is over 1 MB.";
 const UNREADABLE = "Nothing was changed. That file could not be read.";
 
-/** Hand a file to the person: the Mac's save dialog in the app, a download in the browser. */
-async function saveFile(filename: string, data: string): Promise<boolean> {
-  if ("__TAURI_INTERNALS__" in window) {
-    const { save } = await import("@tauri-apps/plugin-dialog");
-    const { invoke } = await import("@tauri-apps/api/core");
-    const path = await save({ defaultPath: filename });
-    if (!path) return false;
-    await invoke("export_file", { path, data });
-    return true;
-  }
-  const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  return true;
+async function saveJson(name: string, data: string): Promise<boolean> {
+  const result = await saveFile({ name, data, type: "application/json" });
+  if (result.outcome === "failed") throw result.message;
+  return result.outcome !== "cancelled";
 }
 
 /** A button that opens a file chooser; the chosen file's text goes to `onText`, or `onRefused` says why it was not read. */
@@ -75,7 +63,7 @@ export function SetupBlock() {
   const [undo, setUndo] = useState<(() => void) | null>(null);
   const refused = (text: string) => { setUndo(null); setNote({ text, error: true }); };
   const save = () =>
-    saveFile("Writing Software Setup.pwsetup", exportSetup())
+    saveJson("Writing Software Setup.pwsetup", exportSetup())
       .then((done) => setNote(done ? { text: "Setup saved.", error: false } : null))
       .catch((e) => setNote(failed(e)));
   const refresh = () => {
@@ -136,7 +124,7 @@ export function LookFileButtons() {
   const [undo, setUndo] = useState<(() => void) | null>(null);
   const save = () => {
     const look = resolveLook(id);
-    return saveFile(`${look.name}.pwlook`, exportLookFile(look))
+    return saveJson(`${look.name}.pwlook`, exportLookFile(look))
       .then((done) => setNote(done ? { text: `Saved the ${look.name} look.`, error: false } : null))
       .catch((e) => setNote(failed(e)));
   };
@@ -190,7 +178,7 @@ export function TemplateFileButtons() {
   const [note, setNote] = useState<Note>(null);
   const template = options.find((t) => t.id === chosen) ?? options[0];
   const save = () =>
-    saveFile(`${template.name}.pwtemplate`, exportTemplateFile(template))
+    saveJson(`${template.name}.pwtemplate`, exportTemplateFile(template))
       .then((done) => setNote(done ? { text: `Saved the ${template.name} template.`, error: false } : null))
       .catch((e) => setNote(failed(e)));
   const load = (text: string) =>

@@ -1,11 +1,12 @@
 import { test, expect } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
+import { listAction } from "./helpers/toolbarMenus";
 
 async function create(page: any, title: string, template = "Blank") {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: template, exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   // These specs were written for continuous view; new projects now open paged, so state the view.
   await setPageView(page, false);
 }
@@ -72,7 +73,7 @@ test("Tab nests a bullet list item", async ({ page }) => {
   await create(page, "Nested list");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("First item");
-  await page.getByRole("button", { name: "Bullet list", exact: true }).click();
+  await listAction(page, "Bullet list");
   await editor.press("End");
   await editor.press("Enter");
   await editor.pressSequentially("Second item");
@@ -164,10 +165,10 @@ test("the default window keeps Insert on the bar", async ({ page }) => {
   await create(page, "Insert at default width");
   const toolbar = bar(page);
   const insertImage = toolbar.locator(
-    ':scope > .toolbar-group button[aria-label="Insert image"]',
+    ':scope > .toolbar-group button[aria-label="Insert image"], :scope > .toolbar-group button[aria-label="Insert"]',
   );
   const insertTable = toolbar.locator(
-    ':scope > .toolbar-group button[aria-label="Insert table"]',
+    ':scope > .toolbar-group button[aria-label="Insert table"], :scope > .toolbar-group button[aria-label="Insert"]',
   );
   await expect(insertImage).toBeVisible();
   await expect(insertTable).toBeVisible();

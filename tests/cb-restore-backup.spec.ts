@@ -10,7 +10,7 @@ for (const scheme of ["light", "dark"] as const) {
   test(`Storage: Restore from a backup is disabled in the preview and says why (${scheme})`, async ({ page }, testInfo) => {
     await page.emulateMedia({ colorScheme: scheme });
     await page.addInitScript(() => {
-      localStorage.setItem("folio.workspace.settings", JSON.stringify({ "backup.folder": "/Backups", "backup.keep": 5 }));
+      localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "backup.folder": "/Backups", "backup.keep": 5 }) }));
     });
     await openProjectWithEntry(page, `Restore ${scheme}`);
     await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();

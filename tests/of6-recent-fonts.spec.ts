@@ -14,7 +14,7 @@ async function start(page: Page, stored?: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Recent fonts");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Sample");
   await editor.press("ControlOrMeta+a");

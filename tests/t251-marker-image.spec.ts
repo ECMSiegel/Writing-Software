@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { insertAction } from "./helpers/toolbarMenus";
 
 // T251: with a footnote marker node-selected (a click on the marker), End does
 // not move the selection, and an image inserted afterwards lands where the
@@ -12,14 +13,7 @@ async function create(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-}
-
-async function toolbarButton(page: Page, name: string) {
-  const button = page.getByRole("button", { name, exact: true });
-  if (!(await button.count()))
-    await page.getByRole("button", { name: "More formatting" }).click();
-  return button;
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
 }
 
 const pngBase64 =
@@ -83,7 +77,7 @@ test("End leaves a node-selected footnote marker for a text caret and an image i
   // Insert the image with the caret at the paragraph end: the marker must
   // survive, and the image must not sit between the sentence and the marker.
   const chooser = page.waitForEvent("filechooser");
-  await (await toolbarButton(page, "Insert image")).click();
+  await insertAction(page, "Insert image");
   await (await chooser).setFiles({
     name: "figure.png",
     mimeType: "image/png",

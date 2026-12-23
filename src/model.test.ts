@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { textOf, words, newProject, validateProject, isValidGoalDeadline, type Project } from "./model";
+import { textOf, words, newProject, projectOrigin, validateProject, isValidGoalDeadline, type Project } from "./model";
 import sourceFieldsJson from "../tests/fixtures/chicago-source-fields.json";
 import { createProjectArchive, readProjectArchive } from "./projectArchive";
 import { headerOf } from "./save-queue";
@@ -651,4 +651,36 @@ it("MY62a: real-world textFormat values are kept unchanged", () => {
       validateProject(p);
       expect(fmtAttrs(p)).toEqual({ fontFamily, fontSize, color: null });
     }
+});
+
+it.each([5, "", "x".repeat(201), null])("rejects an invalid project origin %j", (originId) => {
+  expect(() => validateProject({ ...newProject("Copy"), originId })).toThrow();
+});
+
+it("uses the original project id across copies and the local id for older projects", () => {
+  const p = newProject("Copy");
+  expect(projectOrigin(p)).toBe(p.id);
+  const copy = { ...p, originId: "x".repeat(200) };
+  validateProject(copy);
+  expect(projectOrigin(copy)).toBe(copy.originId);
+});
+
+function withLostAnchor(overrides: Record<string, unknown>) {
+  const p = newProject("Comments");
+  return { ...p, annotations: [{
+    id: "comment-1", entryId: p.order[0], quote: "this", text: "Resolve later",
+    resolved: false, createdAt: p.createdAt, kind: "comment",
+    anchor: { version: 1, from: 6, to: 6, entryRevision: 8, prefix: "Keep ", suffix: ".",
+      status: "detached", lost: true, ...overrides },
+  }] };
+}
+
+it.each([{ lost: "yes" }, { lost: false }, { lost: null }, { to: 10 }, { status: "ambiguous" },
+  { status: "attached", to: 10 }])("rejects an invalid lost anchor %j", (overrides) => {
+  expect(() => validateProject(withLostAnchor(overrides))).toThrow("Invalid annotations.");
+});
+
+it("accepts a lost point and older detached ranges without a lost flag", () => {
+  expect(() => validateProject(withLostAnchor({}))).not.toThrow();
+  expect(() => validateProject(withLostAnchor({ lost: undefined, to: 10 }))).not.toThrow();
 });

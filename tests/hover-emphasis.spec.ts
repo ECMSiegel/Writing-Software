@@ -136,7 +136,7 @@ async function createProject(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
 }
 const group = (page: Page, name: string) =>
@@ -426,7 +426,7 @@ test("H2 emphasis: no-shift faux bold and no grow on hover", async ({ page }) =>
   await assertEmphasis(page, page.locator(".popover-item").first(), "create menu row");
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Emphasis");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
   await assertEmphasis(page, page.locator(".snapshot-button"), "Snapshot", true);
   await expect(page.locator(".snapshot-button")).toHaveCSS("border-top-width", "0px");
@@ -487,7 +487,7 @@ test("H5 emphasis never touches links inside the document (editor and Read view)
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Emphasis links");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
   await expect(editor).toBeVisible();
   await editor.click();
@@ -529,7 +529,7 @@ test("H4 emphasis: Reduce Motion, danger colour and the drift probe", async ({ p
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Emphasis H4");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
 
   // dialog footer buttons (Snapshot name dialog): Cancel and Save get the full treatment

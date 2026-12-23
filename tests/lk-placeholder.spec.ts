@@ -3,7 +3,7 @@ import { create } from "./pages-helpers";
 
 async function chooseLook(page: Page, id: string) {
   await page.addInitScript((value) => {
-    localStorage.setItem("folio.workspace.settings", JSON.stringify({ "look.id": value }));
+    localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "look.id": value }) }));
   }, id);
 }
 

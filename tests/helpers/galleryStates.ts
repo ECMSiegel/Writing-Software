@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { openProjectWithEntry } from "../layout-helpers";
 import { setPageView } from "../pages-helpers";
 import { showTuckedSidebar } from "./settings";
+import { insertAction } from "./toolbarMenus";
 
 // The layout gallery's list of states (moved out of tests/layout-gallery.spec.ts; same states, same
 // order). Shared by the gallery and by tests/fp-parity.spec.ts. Isolated browser storage only:
@@ -110,7 +111,7 @@ export const SURFACES: Surface[] = [
     name: "popover-table-controls",
     run: async (page) => {
       await openProjectWithEntry(page, "Gallery project");
-      await page.getByRole("button", { name: "Insert table", exact: true }).click();
+      await insertAction(page, "Insert table");
       await page.getByRole("button", { name: "Table controls", exact: true }).click();
     },
   },

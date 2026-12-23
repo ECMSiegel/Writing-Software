@@ -2,12 +2,13 @@ import { test, expect, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
 import { setPageView } from "./pages-helpers";
 import { showTuckedSidebar } from "./helpers/settings";
+import { listAction } from "./helpers/toolbarMenus";
 
 async function createProject(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(
     page.getByRole("textbox", { name: "Writing editor", exact: true }),
   ).toBeVisible();
@@ -259,7 +260,7 @@ test("split view: the shared bar's menus open in place and act on the focused pa
   await expect(menu).toBeVisible();
   // The fixture must actually put the lists group in the panel, or the rest of
   // this case would test the main bar instead. Fail here in seconds, not 90.
-  await expect(menu.getByRole("button", { name: /^Bullet list/ })).toBeVisible();
+  await expect(menu.getByRole("button", { name: /^(Bullet list|Lists)\b/ })).toBeVisible();
   const trigger = (await more.boundingBox())!;
   const panel = (await menu.boundingBox())!;
   expect(panel.y).toBeGreaterThanOrEqual(trigger.y + trigger.height - 1);
@@ -268,7 +269,7 @@ test("split view: the shared bar's menus open in place and act on the focused pa
     Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
   );
   await page.screenshot({ path: testInfo.outputPath("split-more.png") });
-  await menu.getByRole("button", { name: /^Bullet list/ }).click();
+  await listAction(page, "Bullet list");
   await expect(left.locator("ul li")).toHaveText("Left sample");
   await expect(right.locator("ul")).toHaveCount(0);
 

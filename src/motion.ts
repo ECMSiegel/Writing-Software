@@ -37,7 +37,7 @@ export function checkKeyframes(frames: Keyframe[]): void {
 export function play(
   el: Element,
   frames: Keyframe[],
-  opts: { speed: MotionSpeed; easing: MotionEasing; delay?: number; fill?: FillMode },
+  opts: { speed: MotionSpeed; easing: MotionEasing; delay?: number; fill?: FillMode; composite?: CompositeOperation },
 ): Animation | null {
   checkKeyframes(frames);
   if (prefersReducedMotion()) return null;
@@ -46,7 +46,45 @@ export function play(
     easing: EASING[opts.easing],
     delay: opts.delay ?? 0,
     fill: opts.fill ?? "none",
+    composite: opts.composite ?? "replace",
   });
+}
+
+// --space-1 to --space-6 in px, for when there is no document to read them from.
+const SPACE_PX = [4, 8, 12, 16, 24, 32] as const;
+
+// The one way a distance in motion is read: `--space-n` on `el`, or the root, in px.
+export function spacePx(n: 1 | 2 | 3 | 4 | 5 | 6, el?: Element): number {
+  if (typeof document !== "undefined") {
+    const value = parseFloat(getComputedStyle(el ?? document.documentElement).getPropertyValue(`--space-${n}`));
+    if (Number.isFinite(value)) return value;
+  }
+  return SPACE_PX[n - 1];
+}
+
+// A clip-path that shows only the box at `x`, `y`, `w` by `h` inside its own element.
+export function insetFromBox(b: { x: number; y: number; w: number; h: number }): string {
+  return `inset(${b.y}px calc(100% - ${b.x + b.w}px) calc(100% - ${b.y + b.h}px) ${b.x}px)`;
+}
+
+const slides = new WeakMap<Element, Animation>();
+
+// Slides an element from where it was (`before`) to where it now is.
+export function slideFrom(el: Element, before: DOMRect, opts?: { speed?: MotionSpeed }): Animation | null {
+  // An earlier slide goes first, so the box read below is the settled one.
+  slides.get(el)?.cancel();
+  slides.delete(el);
+  const now = el.getBoundingClientRect();
+  const dx = before.left - now.left;
+  const dy = before.top - now.top;
+  if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return null;
+  const anim = play(el, [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], {
+    speed: opts?.speed ?? "fast",
+    easing: "out",
+    composite: "add",
+  });
+  if (anim) slides.set(el, anim);
+  return anim;
 }
 
 export type Presence = { show(): void; hide(): Promise<boolean>; cancel(): void };
@@ -238,50 +276,11 @@ export function usePresence(
   return { mounted: open || exiting, closing: !open && exiting };
 }
 
-const highlights = new WeakMap<HTMLElement, { w: number; h: number; visible: boolean; anim: Animation | null }>();
-
-export function slideHighlight(highlight: HTMLElement, target: HTMLElement | null, container: HTMLElement): void {
-  const prev = highlights.get(highlight);
-  if (!target) {
-    if (!prev?.visible) {
-      highlight.style.opacity = "0";
-      return;
-    }
-    const from = getComputedStyle(highlight).opacity;
-    prev.anim?.cancel();
-    highlight.style.opacity = "0";
-    const anim = play(highlight, [{ opacity: from }, { opacity: 0 }], { speed: "fast", easing: "in" });
-    highlights.set(highlight, { ...prev, visible: false, anim });
-    return;
-  }
-  const box = container.getBoundingClientRect();
-  const rect = target.getBoundingClientRect();
-  // The highlight's top:0/left:0 is the container's padding box, inside its border.
-  const x = rect.left - box.left - container.clientLeft + container.scrollLeft;
-  const y = rect.top - box.top - container.clientTop + container.scrollTop;
-  const w = rect.width;
-  const h = rect.height;
-  const to = `translate(${x}px, ${y}px) scale(${w}, ${h})`;
-  // Read the current frame before cancelling, so a re-target mid-flight starts where it is.
-  const from = getComputedStyle(highlight).transform;
-  prev?.anim?.cancel();
-  highlight.style.transform = to;
-  highlight.style.opacity = "1";
-  let anim: Animation | null = null;
-  if (prev?.visible) {
-    const resized = prev.w !== w || prev.h !== h;
-    anim = play(highlight, [{ transform: from }, { transform: to }], {
-      speed: "base",
-      easing: resized ? "spring" : "out",
-    });
-  }
-  highlights.set(highlight, { w, h, visible: true, anim });
-}
-
 export function staggerIn(items: HTMLElement[], step = 15): void {
+  const rise = spacePx(1);
   items.forEach((item, i) => {
     // fill "backwards" holds the first frame during the delay (no jump); never opacity.
-    play(item, [{ transform: "translateY(-4px)" }, { transform: "none" }], {
+    play(item, [{ transform: `translateY(${-rise}px)` }, { transform: "none" }], {
       speed: "fast",
       easing: "out",
       delay: Math.min(i, 6) * step,

@@ -1,13 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
 import { closeSettings, openSettings, showTuckedSidebar } from "./helpers/settings";
+import { insertAction } from "./helpers/toolbarMenus";
 
 async function createWithNotice(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Notice test");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await page.getByRole("button", { name: "Snapshot", exact: true }).click();
   await page.getByLabel("Snapshot name").fill("A long snapshot name that widens the notice toast");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -59,7 +60,7 @@ test("a revealed sidebar overlay never covers the notice at 850x600", async ({ p
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Notice overlay");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.locator(".sidebar-shell")).toHaveClass(/is-overlay/);
   await page.getByRole("button", { name: "Show sidebar" }).click();
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
@@ -202,11 +203,7 @@ async function deleteSidebarSection(page: Page, title: string) {
 }
 
 async function insertTableFromToolbar(page: Page) {
-  const btn = page.getByRole("button", { name: "Insert table", exact: true });
-  if (!(await btn.isVisible())) {
-    await page.getByRole("button", { name: "More formatting", exact: true }).click();
-  }
-  await btn.click();
+  await insertAction(page, "Insert table");
 }
 
 // WS-17 (step 4): in a narrow window WS-1 tucks the sidebar; its controls are reached by showing it first.
@@ -252,7 +249,7 @@ for (const size of [
       await page.getByRole("button", { name: "Start new project" }).click();
       await page.getByRole("button", { name: "Blank", exact: true }).click();
       await page.getByLabel("Project title").fill("Notice V3");
-      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
       await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
 
       await addSection(page, LONG_SECTION_TITLE);
@@ -485,7 +482,7 @@ test("notice clears a two-line wrapped footer at narrow width with goals on", as
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Wrapped footer");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
 
   await enableGoalsInFooter(page, ["Character count", "Reading time (250 words a minute)", "Words this session"]);
@@ -541,7 +538,7 @@ for (const size of [
       await page.getByRole("button", { name: "Start new project" }).click();
       await page.getByRole("button", { name: "Blank", exact: true }).click();
       await page.getByLabel("Project title").fill(`Shots ${size.width}`);
-      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
       await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
 
       await addSection(page, LONG_SECTION_TITLE);
@@ -625,7 +622,7 @@ for (const [width, height] of [[2560, 1415], [1240, 840], [850, 600]] as const) 
       await page.getByRole("button", { name: "Start new project" }).click();
       await page.getByRole("button", { name: "Blank", exact: true }).click();
       await page.getByLabel("Project title").fill("Undo with a menu open");
-      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
       await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
       await showTuckedSidebar(page);
       await addSection(page, "Temporary section");

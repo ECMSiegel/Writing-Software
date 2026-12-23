@@ -1,5 +1,6 @@
 {
   "src/app/modal-frame.css": 0,
+  "src/app/topbar.css": 8,
   "src/components/checkbox-list-row.css": 0,
   "src/components/command-palette.css": 2,
   "src/components/context-menu.css": 0,
@@ -17,6 +18,7 @@
   "src/components/scroll-fade.css": 0,
   "src/components/scrollspy.css": 3,
   "src/components/segmented.css": 1,
+  "src/components/sidebar.css": 13,
   "src/components/split.css": 0,
   "src/components/tabs.css": 0,
   "src/editor/editor.css": 51,
@@ -37,11 +39,12 @@
   "src/research/citation-card.css": 14,
   "src/research/note-peek.css": 0,
   "src/research/pdf/pdf.css": 0,
-  "src/research/research.css": 52,
+  "src/research/research.css": 45,
   "src/settings/appearance-settings.css": 5,
   "src/settings/settings-dialog.css": 3,
   "src/settings/settings-page.css": 0,
+  "src/settings/settings-rows.css": 7,
   "src/settings/shortcuts-settings.css": 4,
-  "src/styles.css": 89,
+  "src/styles.css": 68,
   "src/toolbar/toolbar-extra.css": 0
 }

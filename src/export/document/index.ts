@@ -1,6 +1,3 @@
-import { isTauri } from "@tauri-apps/api/core";
-import { invoke } from "@tauri-apps/api/core";
-import { save } from "@tauri-apps/plugin-dialog";
 import type { Project } from "../../model";
 import type { AssetId, PendingAsset } from "../../assets/types";
 import { projectLayout } from "../../layoutTraits";
@@ -158,36 +155,21 @@ export function documentBlocks(
       : ([] as BibliographyItem[]),
   };
 }
-export function downloadBlob(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 export const safeFilename = (title: string) =>
   title.replace(/[\\/:*?"<>|]/g, "_").trim() || "Document";
 
 export async function saveExport(blob: Blob, name: string) {
-  if (isTauri()) {
-    const path = await save({
-      defaultPath: name,
-      filters: [
-        {
-          name: name.endsWith(".pdf") ? "PDF" : name.endsWith(".md") ? "Markdown" : name.endsWith(".txt") ? "Plain text" : "Word document",
-          extensions: [name.split(".").at(-1)!],
-        },
-      ],
-    });
-    if (!path) return false;
-    await invoke("export_bytes", {
-      path,
-      data: Array.from(new Uint8Array(await blob.arrayBuffer())),
-    });
-    return true;
-  }
-  downloadBlob(blob, name);
-  return true;
+  // Building a document alone should not initialise the storage layer.
+  const { saveFile } = await import("../../native/saveFile");
+  const result = await saveFile({
+    name,
+    type: blob.type,
+    data: new Uint8Array(await blob.arrayBuffer()),
+    filters: [{
+      name: name.endsWith(".pdf") ? "PDF" : name.endsWith(".md") ? "Markdown" : name.endsWith(".txt") ? "Plain text" : "Word document",
+      extensions: [name.split(".").at(-1)!],
+    }],
+  });
+  if (result.outcome === "failed") throw result.message;
+  return result.outcome !== "cancelled";
 }
-

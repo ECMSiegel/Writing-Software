@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { insertAction } from "./helpers/toolbarMenus";
 
 // CB-2 (T650): closing one split pane must leave the other pane's pictures showing. CB-1 removed
 // the per-pane clean-up that cleared the shared picture resolver; this guards both panes.
@@ -14,7 +15,7 @@ async function createProject(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.locator(".save-status")).toHaveText("Saved");
 }
 
@@ -27,13 +28,6 @@ async function addSection(page: Page, title: string) {
 
 const row = (page: Page, title: string) =>
   page.locator(".sidebar .entry-main").filter({ hasText: new RegExp("^" + title) });
-
-async function toolbarButton(page: Page, name: string) {
-  const button = page.getByRole("button", { name, exact: true });
-  if (!(await button.isVisible())) await page.getByRole("button", { name: "More formatting", exact: true }).click();
-  await expect(button).toBeVisible();
-  return button;
-}
 
 /** A small PNG of one colour, drawn in the page, so each picture has its own bytes and asset id. */
 async function png(page: Page, colour: string, width: number, height: number, type = "image/png") {
@@ -54,7 +48,7 @@ async function png(page: Page, colour: string, width: number, height: number, ty
 
 async function insertImage(page: Page, name: string, bytes: Buffer, alt: string) {
   const chooser = page.waitForEvent("filechooser");
-  await (await toolbarButton(page, "Insert image")).click();
+  await insertAction(page, "Insert image");
   const mimeType = name.endsWith(".jpg") ? "image/jpeg" : "image/png";
   await (await chooser).setFiles({ name, mimeType, buffer: bytes });
   const altBox = page.getByRole("textbox", { name: "Image alternative text" });

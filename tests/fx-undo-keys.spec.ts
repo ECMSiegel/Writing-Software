@@ -9,7 +9,7 @@ async function apaProject(page: Page) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "APA 7 student paper", exact: true }).click();
   await page.getByLabel("Project title").fill("Undo keys");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 }
 

@@ -8,7 +8,7 @@ const made = (page: Page) => page.evaluate(() => (window as unknown as { __made:
 
 async function setUp(page: Page) {
   await page.addInitScript(() => {
-    localStorage.setItem("folio.workspace.settings", JSON.stringify({ "backup.folder": "/Backups", "backup.keep": 5 }));
+    localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "backup.folder": "/Backups", "backup.keep": 5 }) }));
     (window as unknown as { __made: number }).__made = 0;
     window.addEventListener("personal-word:backup-made", () => { (window as unknown as { __made: number }).__made += 1; });
   });
@@ -18,7 +18,7 @@ async function setUp(page: Page) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Close backup two");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
   await expect(page.locator(".project-tab")).toHaveCount(2);
   // The opening backups: one per project.

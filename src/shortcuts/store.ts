@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from "react";
 import { appStorage } from "../app/sessionState";
 import { allActions, getAction } from "../actions/registry";
+import { retiredActions } from "../settings/retired";
 import {
   isChord,
   formatChord,
@@ -96,8 +97,12 @@ export function listedShortcutActions() {
  * the rest is refused. Unknown, fixed and target actions and malformed chords are refused; then
  * what chordProblem refuses (bare keys, reserved chords, clashes among rebindable actions), checked
  * against the whole set; keys owned by the editor library or a formatting default are not counted,
- * so overrides saved on them survive and win the press (see resolveChord). */
-export function checkOverrides(raw: Record<string, unknown>): {
+ * so overrides saved on them survive and win the press (see resolveChord). An id in `retired` that
+ * has no live action is dropped without a refusal (retired.ts). */
+export function checkOverrides(
+  raw: Record<string, unknown>,
+  retired: ReadonlySet<string> = retiredActions,
+): {
   kept: ShortcutOverrides;
   refused: string[];
 } {
@@ -107,6 +112,7 @@ export function checkOverrides(raw: Record<string, unknown>): {
     const action = getAction(id);
     if (action && !action.fixedChord && !action.target && isChord(value))
       kept[id] = value;
+    else if (!action && retired.has(id)) continue; // a removed action: dropped quietly
     else refused.push(`${id}: action or shortcut is not supported.`);
   }
   for (const [id, chord] of Object.entries(kept)) {

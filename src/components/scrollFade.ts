@@ -20,10 +20,21 @@ export function scrollEdgesX(scrollLeft: number, clientWidth: number, scrollWidt
   };
 }
 
+/** What `watchScrollFade` watches for in a region's content. */
+export function scrollFadeObserveOptions(observeHidden: boolean): MutationObserverInit {
+  return {
+    childList: true,
+    subtree: true,
+    characterData: true,
+    ...(observeHidden ? { attributes: true, attributeFilter: ["hidden"] } : {}),
+  };
+}
+
 /** Keep the scroll-fade attributes on `el` current: data-scroll-top / data-scroll-bottom for a
  *  vertical view (the default), data-scroll-left / data-scroll-right for a horizontal strip.
- *  Returns the cleanup. */
-export function watchScrollFade(el: HTMLElement, axis: "y" | "x" = "y"): () => void {
+ *  Returns the cleanup. `observeHidden` is for a region that holds folds, whose content changes
+ *  height when an attribute changes. */
+export function watchScrollFade(el: HTMLElement, axis: "y" | "x" = "y", observeHidden = false): () => void {
   let frame = 0;
   const apply = () => {
     frame = 0;
@@ -44,7 +55,7 @@ export function watchScrollFade(el: HTMLElement, axis: "y" | "x" = "y"): () => v
   resize.observe(el);
   // Content growing or shrinking inside the region changes scrollHeight without resizing the region.
   const mutate = new MutationObserver(schedule);
-  mutate.observe(el, { childList: true, subtree: true, characterData: true });
+  mutate.observe(el, scrollFadeObserveOptions(observeHidden));
   return () => {
     if (frame) cancelAnimationFrame(frame);
     el.removeEventListener("scroll", schedule);

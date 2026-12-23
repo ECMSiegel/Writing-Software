@@ -6,7 +6,7 @@ test("Take snapshot in the Snapshots panel is a plain button at the heading's le
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Quiet snapshot button");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
   const panel = page.locator(".versions");
   const button = panel.getByRole("button", { name: "Take snapshot", exact: true });
@@ -24,7 +24,7 @@ test("pictures: the Snapshots panel, light and dark, 2560 x 1415", async ({ page
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Quiet snapshot button");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
   await expect(page.locator(".versions").getByRole("button", { name: "Take snapshot", exact: true })).toBeVisible();
   for (const scheme of ["light", "dark"] as const) {

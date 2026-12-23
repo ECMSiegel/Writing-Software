@@ -9,7 +9,7 @@ async function createProject(page: Page, title: string, template = "Blank") {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: template, exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(
     page.getByRole("textbox", { name: "Writing editor" }),
   ).toBeVisible();
@@ -394,7 +394,7 @@ test("a hidden feature row leaves the sidebar, survives reload, and stays per pr
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Second project");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(
     page.getByRole("textbox", { name: "Writing editor" }),
   ).toBeVisible();

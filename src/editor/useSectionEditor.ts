@@ -43,6 +43,7 @@ import { CurrentLine } from "./currentLine";
 import { composeHeld, heldRepair, holdOnMount, isHolding, isMountRepair, releaseHeld } from "./mountRepair";
 import type { SectionHistoryPort } from "./sectionHistory";
 import { edgeMove } from "./sectionEdgeKeys";
+import { liveExtensions } from "./live";
 
 export type SectionEdge = "previous" | "next";
 export const SectionEdgeContext = createContext<((id: string, direction: SectionEdge) => void) | undefined>(undefined);
@@ -154,6 +155,7 @@ function sectionEditorParts(
     Placeholder.configure({ placeholder: "" }),
     CurrentLine,
     ...(get().onEdge ? [sectionEdgeNavigation(get)] : []),
+    ...liveExtensions(get),
   ];
   const { shortcutsRef, actionCtxRef, writerRootRef, setTableMenuAt, settingsRef, itemRef } = {
     shortcutsRef: { get current() { return get().shortcutsRef.current; } },

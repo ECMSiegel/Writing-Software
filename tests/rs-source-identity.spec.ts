@@ -196,7 +196,7 @@ for (const { font, scheme, look } of shots) {
       localStorage.setItem("personal-word.asidePanelWidth", "390");
       if (s) { localStorage.setItem("personal-word.migrated.systemFont", "1"); localStorage.setItem("folio.workspace.interfaceFont", s); }
       if (look === "Color") localStorage.setItem("folio.workspace.appearance", JSON.stringify({ theme: "system", palette: "color" }));
-      else if (look !== "Plain") localStorage.setItem("folio.workspace.settings", JSON.stringify({ "look.id": look }));
+      else if (look !== "Plain") localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "look.id": look }) }));
     }, { s: font === "Futura" ? FUTURA : null, look });
     const named = look === "Plain" || look === "Color";
     const sizes = named ? [[2560, 1415, 390], [1440, 900, 390], [1440, 900, 260]] as const : [[1440, 900, 260]] as const;

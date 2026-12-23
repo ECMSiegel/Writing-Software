@@ -8,7 +8,7 @@ for (const scheme of ["light", "dark"] as const) {
   test(`Storage backup controls fit the ${scheme} appearance`, async ({ page }, testInfo) => {
     await page.emulateMedia({ colorScheme: scheme });
     await page.addInitScript(() => {
-      localStorage.setItem("folio.workspace.settings", JSON.stringify({ "backup.folder": "/Backups", "backup.keep": 5 }));
+      localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "backup.folder": "/Backups", "backup.keep": 5 }) }));
     });
     await openProjectWithEntry(page, `Backup ${scheme}`);
 

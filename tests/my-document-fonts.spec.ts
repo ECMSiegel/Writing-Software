@@ -69,7 +69,7 @@ test("a screenplay keeps its Tab and styles dropdown when only the export typefa
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Screenplay", exact: true }).click();
   await page.getByLabel("Project title").fill("Fonts screenplay");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   const styles = page.getByRole("button", { name: "Screenplay paragraph style" });
   await expect(styles).toBeVisible();

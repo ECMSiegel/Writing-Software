@@ -11,7 +11,7 @@ test("writer journey: project, rapid edits, sections, fragments, snapshots, rest
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("The shape of a place");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("The first paragraph belongs here.");
   await page.getByRole("button", { name: "New section", exact: true }).click();
@@ -75,7 +75,7 @@ test("recovers a newer journal after an interrupted save", async ({ page }) => {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Recovery");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await page.evaluate(() => {
     const id = localStorage.getItem("folio.lastProject");
@@ -110,7 +110,7 @@ test("five thousand words survive rapid section changes and drag reordering", as
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Long essay");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   const prose = Array.from(
     { length: 500 },

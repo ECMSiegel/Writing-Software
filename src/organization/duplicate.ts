@@ -1,3 +1,4 @@
+import { projectAssetRefs } from "../assets/refs";
 import type { PendingAsset } from "../assets/types";
 import type { PendingPdf } from "../assets/pdf";
 import type { JSONContent } from "@tiptap/react";
@@ -193,11 +194,7 @@ export async function duplicateProjectWithAssets(
 ): Promise<{ project: Project; missing: string[] }> {
   const copy = duplicateProject(project, assets);
   const sources = project.research?.sources ?? [];
-  const pdfNames = new Map<string, string>();
-  for (const source of sources)
-    if (source.pdf?.assetId) pdfNames.set(source.pdf.assetId, source.pdf.name);
-  for (const pdf of project.research?.pdfs ?? [])
-    pdfNames.set(pdf.assetId, pdf.name);
+  const pdfNames = projectAssetRefs(project).pdfs;
 
   const missing: string[] = [];
   const pdfs = (

@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * WS-17: when the workspace fit has tucked the sidebar (WS-1), shows it as an overlay so a control inside it
@@ -30,4 +30,17 @@ export async function closeSettings(page: Page) {
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toHaveCount(0);
+}
+
+/** Opens one group of one tab (opening Settings first if it is shut), unfolds it if it is folded, and returns it. */
+export async function openSettingsGroup(page: Page, tab: string, group: string): Promise<Locator> {
+  let dialog = page.getByRole("dialog", { name: "Settings" });
+  if (await dialog.isVisible()) await dialog.getByRole("tab", { name: tab, exact: true }).click();
+  else dialog = await openSettings(page, tab);
+  const heading = page.getByRole("heading", { name: group, exact: true });
+  const section = dialog.locator(".settings-section").filter({ has: heading });
+  await expect(section).toBeVisible();
+  const fold = section.getByRole("heading", { name: group, exact: true }).getByRole("button");
+  if ((await fold.count()) && (await fold.getAttribute("aria-expanded")) === "false") await fold.click();
+  return section;
 }

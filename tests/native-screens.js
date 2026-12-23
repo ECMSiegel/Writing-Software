@@ -170,7 +170,7 @@
     await click("Start new project");
     await click("Blank");
     await input("Project title", "Screens fixture");
-    await click("Save");
+    await click(button("Create") ? "Create" : "Save");
     await wait(editor, "writing editor");
     await type("First paragraph of the native screenshot fixture.");
     // ProseMirror splits paragraphs on a real Enter; the synthetic keydown goes
@@ -920,7 +920,7 @@
       await click("Start new project");
       await click("Blank");
       await input("Project title", LONG_PROJECT);
-      await click("Save");
+      await click(button("Create") ? "Create" : "Save");
       await wait(editor, "writing editor (long project)");
       await click("Projects");
       const row = await wait(

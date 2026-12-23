@@ -2,7 +2,7 @@ import type { PaletteCommand } from "../components/CommandPalette";
 import type { Project } from "../model";
 import { allActions, hintFor, runAction } from "../actions/registry";
 import type { AppContext } from "../actions/context";
-import { bottomRows } from "../organization/groups";
+import { bottomRows, builtInBottomRows } from "../organization/groups";
 import { rank, readRecentActions, rememberAction } from "./paletteRecents";
 
 type Input = {
@@ -14,13 +14,10 @@ type Input = {
 
 export function buildPaletteCommands({ project, actionCtx, appCtx, selectEntry }: Input): PaletteCommand[] {
   const recent = readRecentActions();
-  const goActionForRow: Record<string, string> = {
-    read: "go:read",
-    comments: "go:comments",
-    history: "go:history",
-    settings: "openSettings",
-  };
-  const bottomRowOrder = project ? bottomRows(project) : ["read", "comments", "history", "settings"];
+  const goActionForRow: Record<string, string> = Object.fromEntries(
+    builtInBottomRows.map((row) => [row, row === "settings" ? "openSettings" : "go:" + row]),
+  );
+  const bottomRowOrder = project ? bottomRows(project) : builtInBottomRows;
   const bottomActionIds = bottomRowOrder.flatMap((row) => goActionForRow[row] ?? []).map((id) => "action:" + id);
   // Applied before the recents sort (which is stable), so a recent destination still lifts to the top.
   const orderBottomRows = <T extends { id: string }>(list: T[]): T[] => {

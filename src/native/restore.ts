@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
-import { collectAssetIds, collectPageCopyAssetIds, inspectImage, inspectPageCopy, verifyPendingAsset } from "../assets/assets";
+import { inspectImage, inspectPageCopy, verifyPendingAsset } from "../assets/assets";
 import { inspectPdf, verifyPendingPdf, type PendingPdf } from "../assets/pdf";
+import { projectAssetRefs } from "../assets/refs";
 import type { PendingAsset } from "../assets/types";
 import type { Project } from "../model";
 import { recoveredProject } from "../organization/duplicate";
@@ -61,12 +62,10 @@ export async function restoreFromBackup(
   const fileFor = (id: string, kinds: string[]) => named.get(id)?.find((f) => kinds.includes(f.kind))?.name;
 
   // Only what the project names is read; every other file in the backup is left alone.
-  const images = [...collectAssetIds(project)];
-  const pageCopies = [...collectPageCopyAssetIds(project)];
-  const pdfNames = new Map<string, string>();
-  for (const source of project.research?.sources ?? [])
-    if (source.pdf?.assetId) pdfNames.set(source.pdf.assetId, source.pdf.name);
-  for (const pdf of project.research?.pdfs ?? []) pdfNames.set(pdf.assetId, pdf.name);
+  const refs = projectAssetRefs(project);
+  const images = [...refs.images];
+  const pageCopies = [...refs.pageCopies];
+  const pdfNames = refs.pdfs;
 
   const lacking =
     images.filter((id) => !fileFor(id, IMAGE_TYPES)).length + pageCopies.filter((id) => !fileFor(id, ["html"])).length;

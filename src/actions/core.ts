@@ -28,6 +28,10 @@ export type ActionDef = {
   listFixed?: boolean;
   /** Not drawn in Settings > Shortcuts (it has no key of its own); a saved key on it still works. */
   hideFromShortcuts?: boolean;
+  /** Everyday words that find it in search, beside its label ("margin", "double space"). */
+  words?: string[];
+  /** Keeps it off the menu bar; the palette still lists it. */
+  menuBar?: false;
   run: (ctx: AppContext, target?: { id: string }) => void | Promise<void>;
   /** Target actions are disabled on global surfaces until a row supplies its target. */
   enabled?: (ctx: AppContext, target?: { id: string }) => boolean;

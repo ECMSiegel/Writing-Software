@@ -10,6 +10,15 @@
   z-index: var(--layer-modal);
   min-width: 160px;
 }
+.context-menu-icon {
+  display: inline-flex;
+  flex: none;
+  width: var(--icon-size);
+}
+/* A toolbar menu's rows are buttons, which centre their words. */
+.context-menu-icon + .row-label {
+  text-align: start;
+}
 .context-menu-item[data-danger] {
   color: var(--danger);
 }

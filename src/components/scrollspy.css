@@ -113,8 +113,8 @@
 
 /* A key press must not animate: the focused line, and its neighbours' keyboard magnify. */
 .spy-rail > button.spy-line:focus-visible,
-.sidebar-groups[data-spy-key] .spy-rail > button.spy-line,
-.sidebar-groups[data-spy-key] .spy-rail > button.spy-line::before {
+[data-spy-key] .spy-rail > button.spy-line,
+[data-spy-key] .spy-rail > button.spy-line::before {
   transition: none;
 }
 
@@ -125,24 +125,27 @@
   }
 }
 
-/* The Research panel's rail (FP3B, RS-1): a zero-height anchor at the top of `.research-stage`, beside the
-   scrolling `.research-body`, so the rail box overlays the body's right gutter for the body's height and does
-   not move while the rows scroll; the body keeps clear of it. A headed group's mark (id "group:...") is wider. */
-.research-rail {
+/* A panel's rail (FP3B, RS-1; C9): a zero-height anchor at the top of the panel's stage, beside the scrolling
+   body, so the rail box overlays the body's right gutter for the body's height and does not move while the rows
+   scroll; the body keeps clear of it. --rail-inset moves it in from the edge. A headed group's mark (id
+   "group:...") is wider. */
+.rail-anchor {
   position: sticky;
   top: 0;
   height: 0;
   z-index: 1;
 }
-.research-rail-box {
+.rail-box {
   position: absolute;
   top: 0;
-  right: 0;
+  right: var(--rail-inset, 0px);
   width: 14px;
 }
-.research-rail-box .spy-rail {
+/* C9: an anchor that stands after its scroller: the box grows up over it. */
+.rail-anchor.is-after > .rail-box { top: auto; bottom: 0; }
+.rail-box .spy-rail {
   right: 0;
 }
-.research-rail .spy-rail > button.spy-line[data-row-id^="group:"] {
+.rail-anchor .spy-rail > button.spy-line[data-row-id^="group:"] {
   width: calc(var(--rail-line, 16px) + var(--space-2));
 }

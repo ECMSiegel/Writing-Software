@@ -9,12 +9,21 @@ ends (normal exit, failure, Ctrl-C or TERM: it stops your command, clears the
 test server off the slot's port, then releases). Exits with the command's
 status (130 after Ctrl-C/INT, 143 after TERM).
 
-  slot 1  lock node_modules/.cache/personal-word-beta/serial-check.lock
+  slot 1  lock <locks>/serial-check.lock
           PW_SLOT=1  PLAYWRIGHT_PORT=1420  PW_OUTDIR=dist
-  slot 2  lock node_modules/.cache/personal-word-beta/serial-check.lock-2
+  slot 2  lock <locks>/serial-check.lock-2
           PW_SLOT=2  PLAYWRIGHT_PORT=1421  PW_OUTDIR=node_modules/.cache/personal-word-beta/dist-2
-  slots 3, 4 and 5 (N)  lock node_modules/.cache/personal-word-beta/serial-check.lock-N
+  slots 3, 4 and 5 (N)  lock <locks>/serial-check.lock-N
           PW_SLOT=N  PLAYWRIGHT_PORT=1419+N  PW_OUTDIR=node_modules/.cache/personal-word-beta/dist-N
+
+Two environment variables, both absolute folders, for working copies:
+  PW_SLOT_BASE  <locks>, the folder that holds the lock folders. Give every copy
+                the owner's folder's node_modules/.cache/personal-word-beta and
+                all copies share the five slots. Default: that folder in the tree
+                the run happens in. PW_OUTDIR always stays inside that tree.
+  PW_SLOT_TREE  the tree to run in. Default: this script's own tree. Set it to
+                run a copy whose own script is older (and does not know
+                PW_SLOT_BASE) with this newer one, so it shares the slots.
 
 Slot 1 is the same lock the old way (mkdir serial-check.lock) uses, so old
 and new callers keep each other out. Callers without --slot1 try slots 2 to
@@ -47,8 +56,8 @@ recovery below covers it.
 
 If a run is killed with KILL (or a tool kill that skips traps) its slot stays
 held. Recovery: check the run named in owner.txt is really gone
-(pgrep -fl test-slot), then free the slot (never rm -rf):
-  rm node_modules/.cache/personal-word-beta/serial-check.lock-2/owner.txt; rmdir node_modules/.cache/personal-word-beta/serial-check.lock-2
+(pgrep -fl test-slot), then free the slot in <locks> (never rm -rf):
+  rm <locks>/serial-check.lock-2/owner.txt; rmdir <locks>/serial-check.lock-2
   (slot 1: the same with serial-check.lock; slot N: serial-check.lock-N)
 and check for a leftover test server:
   lsof -nP -iTCP:1420-1424 -sTCP:LISTEN
@@ -62,9 +71,10 @@ if [ $# -lt 3 ] || [ "$2" != "--" ]; then usage >&2; exit 2; fi
 label=$1
 shift 2
 
-cd "$(dirname "$0")/.." || exit 2
-base=node_modules/.cache/personal-word-beta
-mkdir -p "$base"
+cd "${PW_SLOT_TREE:-$(dirname "$0")/..}" || exit 2
+out=node_modules/.cache/personal-word-beta
+base=${PW_SLOT_BASE:-$out}
+mkdir -p "$out" "$base" || exit 2
 held=""
 child=""
 napper=""
@@ -181,7 +191,7 @@ echo "$label $(date) pid=$$" > "$held/owner.txt"
 if [ "$slot" = 1 ]; then
   export PLAYWRIGHT_PORT=1420 PW_OUTDIR=dist
 else
-  export PLAYWRIGHT_PORT=$(( 1419 + slot )) PW_OUTDIR=$base/dist-$slot
+  export PLAYWRIGHT_PORT=$(( 1419 + slot )) PW_OUTDIR=$out/dist-$slot
 fi
 export PW_SLOT=$slot
 before=$(listeners | tr '\n' ' ')

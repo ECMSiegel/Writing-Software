@@ -178,7 +178,7 @@ test.describe("README screenshots", () => {
       await page.getByRole("button", { name: "Start new project" }).click();
       await page.getByRole("button", { name: "Blank", exact: true }).click();
       await page.getByLabel("Project title").fill(other);
-      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
       await expect(editor(page)).toBeVisible();
       await write(page, ["Notes for the first meeting."]);
       await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 10_000 });
@@ -189,7 +189,7 @@ test.describe("README screenshots", () => {
     await page.getByRole("button", { name: "Start new project" }).click();
     await page.getByRole("button", { name: "Blank", exact: true }).click();
     await page.getByLabel("Project title").fill(TITLE);
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
     await expect(editor(page)).toBeVisible();
 
     // The first section becomes the Introduction.

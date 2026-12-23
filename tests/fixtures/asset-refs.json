@@ -1,0 +1,217 @@
+{
+  "about": "One project and two named versions, shared by src/assets/refs.test.ts and the used_assets test in src-tauri/src/store.rs. Files used by the project: a picture (11), a saved page (22), a source PDF (33) and a loose PDF (44). Used only by the first version: a second picture (55, in a fragment), a second saved page (66) and a second PDF (77). The second version renames the source PDF (33). The expected lists are written by hand.",
+  "project": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "title": "Files",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z",
+    "revision": 3,
+    "order": ["00000000-0000-4000-8000-000000000002"],
+    "entries": [
+      {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "kind": "section",
+        "title": "Opening",
+        "content": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "blockquote",
+              "content": [
+                {
+                  "type": "image",
+                  "attrs": {
+                    "assetId": "1111111111111111111111111111111111111111111111111111111111111111",
+                    "alt": "First picture",
+                    "title": null,
+                    "width": null,
+                    "height": null
+                  }
+                }
+              ]
+            },
+            { "type": "paragraph" }
+          ]
+        },
+        "text": "",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "origin": null
+      }
+    ],
+    "research": {
+      "sources": [
+        {
+          "id": "web",
+          "kind": "website",
+          "title": "A web page",
+          "authors": [],
+          "url": "https://example.org/",
+          "snapshot": {
+            "assetId": "2222222222222222222222222222222222222222222222222222222222222222",
+            "fetchedAt": "2026-01-01T00:00:00.000Z"
+          }
+        },
+        {
+          "id": "book",
+          "kind": "book",
+          "title": "A book",
+          "authors": [],
+          "pdf": {
+            "assetId": "3333333333333333333333333333333333333333333333333333333333333333",
+            "name": "book.pdf",
+            "byteLength": 10
+          }
+        }
+      ],
+      "notes": [],
+      "footnotes": [],
+      "pdfs": [
+        {
+          "id": "loose",
+          "name": "loose.pdf",
+          "assetId": "4444444444444444444444444444444444444444444444444444444444444444",
+          "byteLength": 10
+        }
+      ]
+    }
+  },
+  "versions": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "title": "Files",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "revision": 1,
+      "order": ["00000000-0000-4000-8000-000000000002"],
+      "entries": [
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "kind": "section",
+          "title": "Opening",
+          "content": { "type": "doc", "content": [{ "type": "paragraph" }] },
+          "text": "",
+          "updatedAt": "2026-01-01T00:00:00.000Z",
+          "origin": null
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "kind": "fragment",
+          "title": "Cut passage",
+          "content": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "image",
+                "attrs": {
+                  "assetId": "5555555555555555555555555555555555555555555555555555555555555555",
+                  "alt": "Second picture",
+                  "title": null,
+                  "width": null,
+                  "height": null
+                }
+              },
+              { "type": "paragraph" }
+            ]
+          },
+          "text": "",
+          "updatedAt": "2026-01-01T00:00:00.000Z",
+          "origin": null
+        }
+      ],
+      "research": {
+        "sources": [
+          {
+            "id": "old-web",
+            "kind": "website",
+            "title": "An older web page",
+            "authors": [],
+            "url": "https://example.org/old",
+            "snapshot": {
+              "assetId": "6666666666666666666666666666666666666666666666666666666666666666",
+              "fetchedAt": "2026-01-01T00:00:00.000Z"
+            }
+          },
+          {
+            "id": "old-book",
+            "kind": "book",
+            "title": "An older book",
+            "authors": [],
+            "pdf": {
+              "assetId": "7777777777777777777777777777777777777777777777777777777777777777",
+              "name": "older.pdf",
+              "byteLength": 10
+            }
+          }
+        ],
+        "notes": [],
+        "footnotes": []
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "title": "Files",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "revision": 2,
+      "order": ["00000000-0000-4000-8000-000000000002"],
+      "entries": [
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "kind": "section",
+          "title": "Opening",
+          "content": { "type": "doc", "content": [{ "type": "paragraph" }] },
+          "text": "",
+          "updatedAt": "2026-01-01T00:00:00.000Z",
+          "origin": null
+        }
+      ],
+      "research": {
+        "sources": [],
+        "notes": [],
+        "footnotes": [],
+        "pdfs": [
+          {
+            "id": "renamed",
+            "name": "book, old name.pdf",
+            "assetId": "3333333333333333333333333333333333333333333333333333333333333333",
+            "byteLength": 10
+          }
+        ]
+      }
+    }
+  ],
+  "expected": {
+    "project": {
+      "images": ["1111111111111111111111111111111111111111111111111111111111111111"],
+      "pageCopies": ["2222222222222222222222222222222222222222222222222222222222222222"],
+      "pdfs": [
+        ["3333333333333333333333333333333333333333333333333333333333333333", "book.pdf"],
+        ["4444444444444444444444444444444444444444444444444444444444444444", "loose.pdf"]
+      ]
+    },
+    "bundle": {
+      "images": [
+        "1111111111111111111111111111111111111111111111111111111111111111",
+        "5555555555555555555555555555555555555555555555555555555555555555"
+      ],
+      "pageCopies": [
+        "2222222222222222222222222222222222222222222222222222222222222222",
+        "6666666666666666666666666666666666666666666666666666666666666666"
+      ],
+      "pdfs": [
+        ["3333333333333333333333333333333333333333333333333333333333333333", "book.pdf"],
+        ["4444444444444444444444444444444444444444444444444444444444444444", "loose.pdf"],
+        ["7777777777777777777777777777777777777777777777777777777777777777", "older.pdf"]
+      ]
+    },
+    "all": [
+      "1111111111111111111111111111111111111111111111111111111111111111",
+      "2222222222222222222222222222222222222222222222222222222222222222",
+      "3333333333333333333333333333333333333333333333333333333333333333",
+      "4444444444444444444444444444444444444444444444444444444444444444",
+      "5555555555555555555555555555555555555555555555555555555555555555",
+      "6666666666666666666666666666666666666666666666666666666666666666",
+      "7777777777777777777777777777777777777777777777777777777777777777"
+    ]
+  }
+}

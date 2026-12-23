@@ -1597,7 +1597,7 @@
       await click("Start new project");
       await click("Blank");
       await input("Project title", "Native zoom probe");
-      await click("Save");
+      await click(button("Create") ? "Create" : "Save");
       await saved();
       await pagesZoomProbe();
     } else if (window.__SMOKE_PHASE__ === "w9-blank-click") {
@@ -1605,7 +1605,7 @@
       await click("Start new project");
       await click("Blank");
       await input("Project title", "Native blank click probe");
-      await click("Save");
+      await click(button("Create") ? "Create" : "Save");
       await saved();
       await w9BlankClickProbe();
     } else if (window.__SMOKE_PHASE__ === "w9-zoom-probes") {
@@ -1613,7 +1613,7 @@
       await click("Start new project");
       await click("Blank");
       await input("Project title", "Native zoom probes");
-      await click("Save");
+      await click(button("Create") ? "Create" : "Save");
       await saved();
       await w9ZoomProbes();
     } else if (window.__SMOKE_PHASE__ === "blur-probe") {
@@ -1621,7 +1621,7 @@
       await click("Start new project");
       await click("Blank");
       await input("Project title", "Hello Angela");
-      await click("Save");
+      await click(button("Create") ? "Create" : "Save");
       await saved();
       await blurProbe();
     } else if (window.__SMOKE_PHASE__ === "w9-fonts-1") {
@@ -1633,7 +1633,7 @@
       await click("Start new project");
       await click("Blank");
       await input("Project title", "Native pages probe");
-      await click("Save");
+      await click(button("Create") ? "Create" : "Save");
       await saved();
       await pagesProbe();
     } else if (window.__SMOKE_PHASE__ === "1") {
@@ -1645,7 +1645,7 @@
       await click("Start new project");
       await click("Blank");
       await input("Project title", "Native durability check");
-      await click("Save");
+      await click(button("Create") ? "Create" : "Save");
       await saved();
       step("native project creation");
       await type("Acknowledged SQLite checkpoint.");

@@ -27,6 +27,7 @@ export function ResearchAside({
   insertResearchNote,
   memory,
   mutate,
+  onClose,
   onFlush,
   onInsertFootnote,
   openPdfBeside,
@@ -35,7 +36,6 @@ export function ResearchAside({
   researchEpoch,
   researchTab,
   setCslImportPreview,
-  setDestination,
   setFullResearch,
   uploadPdf,
 }: {
@@ -52,6 +52,7 @@ export function ResearchAside({
   insertResearchNote: NonNullable<PanelProps["onInsertNote"]>;
   memory: MutableRefObject<ResearchMemory | null>;
   mutate: (change: (p: Project) => Project, edit?: undefined, undo?: RestoreOptions) => void;
+  onClose: () => void;
   onFlush: () => Promise<void>;
   onInsertFootnote: ((id: string) => void) | undefined;
   openPdfBeside: (sourceId: string) => void;
@@ -60,7 +61,6 @@ export function ResearchAside({
   researchEpoch: number;
   researchTab: "sources" | "notes" | "footnotes";
   setCslImportPreview: (preview: CslImportResult & { projectId: string }) => void;
-  setDestination: (destination: string) => void;
   setFullResearch: (value: boolean) => void;
   uploadPdf: (file: File) => Promise<void>;
 }) {
@@ -120,7 +120,7 @@ export function ResearchAside({
           aria-label="Close research"
           onClick={() => {
             setFullResearch(false);
-            setDestination("manuscript");
+            onClose();
           }}
         >
           <X size={16} />

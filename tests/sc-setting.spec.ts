@@ -42,7 +42,7 @@ test("Settings > Writing: the row sits under Page with the This project mark; ti
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Second project");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await expect.poll(async () => (await storedProjects(page)).length).toBe(2);
   const second = (await storedProjects(page)).find((p) => p.id !== first.id)!;
@@ -168,7 +168,7 @@ test("a stored true survives a reload and an edit elsewhere in the project; a se
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Second project");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await expect.poll(async () => (await storedProjects(page)).length).toBe(2);
   const all = await storedProjects(page);

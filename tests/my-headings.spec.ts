@@ -102,7 +102,7 @@ async function barButtons(page: Page, width: number, reduced: boolean, hideOutli
   await page.setViewportSize({ width, height: 800 });
   await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
   if (hideOutline)
-    await page.addInitScript(() => localStorage.setItem("folio.workspace.settings", JSON.stringify({ "toolbar.hidden": ["outline"] })));
+    await page.addInitScript(() => localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "toolbar.hidden": ["outline"] }) })));
   await open(page, `Bar ${width}`);
   return page.locator(".format-bar").getByRole("button").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? el.textContent ?? ""));
 }

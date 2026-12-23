@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { showTuckedSidebar } from "./helpers/settings";
+import { insertAction } from "./helpers/toolbarMenus";
 
 // MN-1 (docs/agent-work/2026-12-13-0.7.0/PLAN-MN.md; ledger MN-i, MN-i+, RD-j; master default D7):
 // keyboard focus in a menu draws no ring, neither round the whole menu nor round the keyboard row; the
@@ -60,7 +61,7 @@ async function createProject(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(editor(page)).toBeVisible();
   await editor(page).fill("Evidence here. Another sentence follows it.");
   await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 10_000 });
@@ -274,7 +275,7 @@ test.describe("menus draw no ring; the keyboard row is bold; a chosen row is a t
   test("the table menu keeps the selected cells, and Down then Escape gives them back to the editor", async ({ page }) => {
     await createProject(page, "Table menu");
     await editor(page).press("ControlOrMeta+End");
-    await (await barControl(page, "Insert table")).click();
+    await insertAction(page, "Insert table");
     if (await page.getByRole("dialog", { name: "More formatting" }).isVisible()) await page.keyboard.press("Escape");
     const cells = editor(page).locator("table td");
     await expect(cells).toHaveCount(6);
@@ -389,11 +390,11 @@ async function buildScene(page: Page) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Menu pictures");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(editor(page)).toBeVisible();
   await editor(page).fill("Evidence here. Another sentence follows it.");
   await editor(page).press("ControlOrMeta+End");
-  await (await barControl(page, "Insert table")).click();
+  await insertAction(page, "Insert table");
   if (await page.getByRole("dialog", { name: "More formatting" }).isVisible()) await page.keyboard.press("Escape");
   await showTuckedSidebar(page);
   await page.getByRole("button", { name: "Add header", exact: true }).click();

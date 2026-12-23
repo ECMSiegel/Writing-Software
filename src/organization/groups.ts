@@ -1,5 +1,6 @@
 import type { Entry, Project } from "../model";
 import type { Swatch } from "../appearance";
+import { sidebarRows } from "./sidebarRows";
 
 /**
  * Top-level sidebar sections (HS9). Custom sections sit beside Manuscript and are part of the
@@ -9,7 +10,7 @@ import type { Swatch } from "../appearance";
  * native manuscript mirror follow the sidebar with no change of their own.
  */
 export const builtInGroups = ["manuscript", "fragments", "research"] as const;
-export const builtInBottomRows = ["read", "comments", "history", "settings"] as const;
+export const builtInBottomRows: readonly string[] = sidebarRows.filter((r) => r.place === "bottom").map((r) => r.id);
 export type BuiltInGroup = (typeof builtInGroups)[number];
 export const defaultGroupTitles: Record<BuiltInGroup, string> = {
   manuscript: "Manuscript",
@@ -49,7 +50,7 @@ export function topGroupOrder(p: Project): string[] {
  * Settings is permanent, even if an old preference marks it hidden. */
 export function bottomRows(p: Project, hidden: readonly string[] = []): string[] {
   const listed = (p.bottomOrder ?? []).filter(
-    (id, i, all) => (builtInBottomRows as readonly string[]).includes(id) && all.indexOf(id) === i,
+    (id, i, all) => builtInBottomRows.includes(id) && all.indexOf(id) === i,
   );
   const ordered = [...listed, ...builtInBottomRows.filter((id) => !listed.includes(id))];
   return ordered.filter((id) => id === "settings" || !hidden.includes(id));

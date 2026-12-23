@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { desktop } from "../storage";
+import { home } from "../storeHomes/home";
 import type { Source } from "../research/types";
 
 export type FolderSources = {
@@ -49,15 +50,12 @@ export async function folderSourcesResult(
       projects: preview.filter((item) => ids.includes(item.projectId)),
       skipped: none,
     };
-  if (typeof localStorage === "undefined")
-    return { projects: [], skipped: none };
   const skipped: SkippedProject[] = [];
-  const projects = ids.flatMap((id) => {
+  const projects: FolderSources[] = [];
+  for (const id of ids) {
     try {
-      const project = JSON.parse(
-        localStorage.getItem(`folio.preview.project.${id}`) ?? "null",
-      ) as { title?: unknown; research?: { sources?: unknown } } | null;
-      if (!project || typeof project !== "object") return [];
+      const project = (await home().rawProject(id)) as { title?: unknown; research?: { sources?: unknown } } | null;
+      if (!project || typeof project !== "object") continue;
       if (
         project.research?.sources !== undefined &&
         !Array.isArray(project.research.sources)
@@ -69,21 +67,18 @@ export async function folderSourcesResult(
               ? project.title
               : id,
         });
-        return [];
+        continue;
       }
-      return [
-        {
-          projectId: id,
-          projectTitle: typeof project.title === "string" ? project.title : "",
-          sources: Array.isArray(project.research?.sources)
-            ? project.research.sources
-            : [],
-        },
-      ];
+      projects.push({
+        projectId: id,
+        projectTitle: typeof project.title === "string" ? project.title : "",
+        sources: Array.isArray(project.research?.sources)
+          ? project.research.sources
+          : [],
+      });
     } catch {
       skipped.push({ projectId: id, title: id });
-      return [];
     }
-  });
+  }
   return { projects, skipped };
 }

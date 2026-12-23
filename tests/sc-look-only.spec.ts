@@ -394,7 +394,7 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
       await page.getByRole("button", { name: "Start new project" }).click();
       await page.getByRole("button", { name: "Blank", exact: true }).click();
       await page.getByLabel("Project title").fill("Another project");
-      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
       await expect(page.getByRole("textbox", { name: /Writing editor/ }).first()).toBeVisible({ timeout: 30_000 });
       await tabs.getByRole("button", { name: "Scroll trial", exact: true }).click();
       await expect(editorOf(page, N)).toBeVisible({ timeout: 30_000 });

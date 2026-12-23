@@ -11,7 +11,7 @@ import {
   type RefObject,
   type SyntheticEvent,
 } from "react";
-import { staggerIn, usePresence } from "../motion";
+import { insetFromBox, staggerIn, usePresence } from "../motion";
 import "./popover.css";
 
 export type PopoverProps = {
@@ -280,9 +280,7 @@ export function Popover({
   const hidden = useCallback(
     (): Keyframe =>
       morph === "anchor"
-        ? {
-            clipPath: `inset(${anchorSize.current.y}px calc(100% - ${anchorSize.current.x + anchorSize.current.w}px) calc(100% - ${anchorSize.current.y + anchorSize.current.h}px) ${anchorSize.current.x}px)`,
-          }
+        ? { clipPath: insetFromBox(anchorSize.current) }
         : { opacity: 0, clipPath: up.current ? "inset(100% 0 0 0)" : "inset(0 0 100% 0)" },
     [morph],
   );

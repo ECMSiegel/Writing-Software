@@ -3,6 +3,8 @@ import { sameChord } from "../shortcuts/chords";
 import { RESERVED, chordProblem, readShortcuts, resolveChord, setShortcutOverrides, getShortcutOverrides } from "../shortcuts/store";
 import { actionsFor, allActions, chordFor, defineAction, getAction, hintFor, hintForLabel, labelWithHint, runAction } from "./registry";
 import type { AppContext } from "./context";
+import { matchTier } from "../search/match";
+import { EVERYDAY_WORDS, wordsFor } from "../search/words";
 
 const memory = (initial?: string) => {
   let v = initial ?? null;
@@ -26,6 +28,27 @@ describe("actions list", () => {
     for (const id of ["focusMode", "focusToolbar", "keepAsFragment", "insertPageBreak", "save", "snapshot",
       "exportDocument", "newSection", "findInProject", "toggleSidebar", "toggleAppearance", "commandPalette"])
       expect(getAction(id), id).toBeDefined();
+  });
+  it("finds every action by its own name, as listed and as the menus word it", () => {
+    for (const a of allActions())
+      for (const name of [a.label, a.menuLabel ?? a.label])
+        expect(matchTier(name, [name]), a.id).toBe(1);
+  });
+  it("finds a command first by its own name, and never another through its everyday words", () => {
+    const named = (id: string) => { const a = getAction(id); return a ? [a.label, a.menuLabel ?? a.label, a.group] : []; };
+    const answers = (id: string, name: string) =>
+      matchTier(name, [...named(id), ...(getAction(id)?.words ?? []), ...wordsFor(id)]) === 1;
+    const ids = allActions().map((a) => a.id);
+    // Actions still to come are checked too; a setting is never listed beside commands.
+    const all = [...new Set([...ids, ...Object.keys(EVERYDAY_WORDS).filter((key) => !key.startsWith("setting:"))])];
+    for (const id of ids)
+      for (const name of named(id).slice(0, 2)) {
+        // Whatever the order: a command used lately is listed above the rest.
+        const byWords = all.filter((other) => other !== id && answers(other, name) && matchTier(name, named(other)) !== 1);
+        expect(byWords, name).toEqual([]);
+        // "Replace" is a button of the open find bar; "Find and replace" comes before it by its own name.
+        if (id !== "edit.findShowReplace") expect(named(ids.find((other) => answers(other, name))!), id).toContain(name);
+      }
   });
   it("refuses a second action with the same id", () => {
     expect(() => defineAction({ ...getAction("save")! })).toThrow(/twice/);

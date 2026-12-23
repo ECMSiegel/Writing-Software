@@ -76,7 +76,7 @@ test("Dimmed text opacity is a slider: arrows and Home/End move it, the value sh
 
 test("sentence mode dims the other sentences; a stronger dim shows in the style; both are live", async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem("folio.workspace.settings", JSON.stringify({ "focus.unit": "sentence", "focus.dim": 0.2 }));
+    localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "focus.unit": "sentence", "focus.dim": 0.2 }) }));
   });
   const editor = await start(page, "Focus sentence");
   await focusOn(page);
@@ -91,7 +91,7 @@ test("sentence mode dims the other sentences; a stronger dim shows in the style;
 
 test("sidebar and footer hiding follow their rows only while Focus mode is on", async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem("folio.workspace.settings", JSON.stringify({ "focus.hideSidebar": true, "focus.hideFooter": true, "focus.hideToolbar": false }));
+    localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "focus.hideSidebar": true, "focus.hideFooter": true, "focus.hideToolbar": false }) }));
   });
   await start(page, "Focus hide");
   const root = page.locator("html");
@@ -108,7 +108,7 @@ test("sidebar and footer hiding follow their rows only while Focus mode is on", 
 
 test("hiding the sidebar applies only while an editor is on screen, so Read keeps it", async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem("folio.workspace.settings", JSON.stringify({ "focus.hideSidebar": true, "focus.hideToolbar": false }));
+    localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "focus.hideSidebar": true, "focus.hideToolbar": false }) }));
   });
   await start(page, "Focus read");
   await focusOn(page);
@@ -148,7 +148,7 @@ test("changing Keep bright in Settings changes the dimming at once", async ({ pa
 
 test("with Hide the toolbar off, Focus keeps the toolbar usable and the page where it was", async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem("folio.workspace.settings", JSON.stringify({ "focus.hideToolbar": false }));
+    localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "focus.hideToolbar": false }) }));
   });
   const editor = await start(page, "Focus keep bar");
   const pageTop = () => editor.evaluate((el) => el.getBoundingClientRect().top);
@@ -178,7 +178,7 @@ for (const scheme of ["light", "dark"] as const) {
     test.skip(!process.env.MY39_SHOTS, "set MY39_SHOTS=<folder>");
     await page.emulateMedia({ colorScheme: scheme });
     await page.addInitScript(() => {
-      localStorage.setItem("folio.workspace.settings", JSON.stringify({ "focus.unit": "sentence", "focus.dim": 0.2 }));
+      localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "focus.unit": "sentence", "focus.dim": 0.2 }) }));
     });
     const editor = await start(page, `Focus shots ${scheme}`);
     await focusOn(page);
@@ -195,7 +195,7 @@ for (const scheme of ["light", "dark"] as const) {
     test.skip(!process.env.MY39_SHOTS, "set MY39_SHOTS=<folder>");
     await page.emulateMedia({ colorScheme: scheme });
     await page.addInitScript(() => {
-      localStorage.setItem("folio.workspace.settings", JSON.stringify({ "focus.hideToolbar": false }));
+      localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "focus.hideToolbar": false }) }));
     });
     await start(page, `Focus kept bar shots ${scheme}`);
     await focusOn(page);
@@ -210,7 +210,7 @@ for (const scheme of ["light", "dark"] as const) {
     test.skip(!process.env.MY39_SHOTS, "set MY39_SHOTS=<folder>");
     await page.emulateMedia({ colorScheme: scheme });
     await page.addInitScript(() => {
-      localStorage.setItem("folio.workspace.settings", JSON.stringify({ "focus.hideSidebar": true, "focus.hideToolbar": false }));
+      localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "focus.hideSidebar": true, "focus.hideToolbar": false }) }));
     });
     await start(page, `Focus sidebar shots ${scheme}`);
     await focusOn(page);

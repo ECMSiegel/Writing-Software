@@ -166,6 +166,7 @@ export function buildMenuModel(
     if (FIND_BAR_ONLY.includes(action.id)) continue;
     // Actions that need a clicked row stay in that row's menu, not in the menu bar.
     if (TARGET_ONLY.includes(action.id)) continue;
+    if (action.menuBar === false) continue;
     // Find lives in Edit in a conventional Mac menu, even though the action belongs to Go.
     if (action.id === "findInProject") {
       byGroup.get("Edit")!.push(item(action, ctx));

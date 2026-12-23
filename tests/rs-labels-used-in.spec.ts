@@ -46,7 +46,7 @@ async function withSource(page: Page, title: string, apa: boolean) {
 
 for (const look of ["Plain", "Color", "Night"] as const) {
   test(`an author row reads "Author 1" with capitalised labels (${look})`, async ({ page }) => {
-    if (look === "Night") await page.addInitScript(() => localStorage.setItem("folio.workspace.settings", JSON.stringify({ "look.id": "night" })));
+    if (look === "Night") await page.addInitScript(() => localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "look.id": "night" }) })));
     await page.goto("/");
     await create(page, `Labels ${look}`);
     if (look === "Color") await usePalette(page, "Color");

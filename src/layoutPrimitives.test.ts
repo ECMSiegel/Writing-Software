@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import ts from "typescript";
 
 // Layout primitives guard (plan T0, docs/agent-work/2026-11-12-layout-primitives/PLAN.md).
 // (a) Per-file budget of hand-written spacing: declarations of margin*, padding*, gap, row-gap,
@@ -11,11 +12,96 @@ import { join, relative } from "node:path";
 // (b) Any z-index of 10 or more must be a var(--layer-*) token.
 // (c) layout.css takes every size from tokens: no raw px except 0px, 1px hairlines, and the
 //     16px divider length in .bar-divider.
+// (d) Every var(--name) in layout.css is declared in a stylesheet under src, or is a value that a
+//     script or a card sets on the element itself (MEASURED).
+// (e) No style attribute types a spacing, a height or a place: those are written in CSS, or worked
+//     out from a measurement.
 
 const ROOT = process.cwd();
 const BUDGET_FILE = "src/layoutBudget.json";
 const LAYOUT = "src/components/layout.css";
 const NOT_BUDGETED = [LAYOUT, "src/editor/side-ruler.css"];
+
+/** Set on the element that uses them, by script or by a card; no stylesheet declares them. */
+const MEASURED = [
+  "--work-column-width",
+  "--measured-top",
+  "--measured-left",
+  "--measured-width",
+  "--measured-height",
+  "--page-pad-start",
+  "--page-pad-end",
+  "--page-inset",
+  "--measured-shift",
+  "--depth",
+  "--value-width",
+];
+
+/** The names layout.css uses that nothing declares and MEASURED does not list. */
+function unknownNames(layout: string, sheets: string[]): string[] {
+  const clean = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "");
+  const declared = new Set(MEASURED);
+  for (const sheet of sheets) {
+    for (const m of clean(sheet).matchAll(/(?<=[{;]\s*)(--[\w-]+)\s*:|@property\s+(--[\w-]+)/g)) declared.add(m[1] ?? m[2]);
+  }
+  const used = [...clean(layout).matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]);
+  return [...new Set(used)].filter((name) => !declared.has(name)).sort();
+}
+
+const PLACED = /^(?:(?:margin|padding|inset)(?:[A-Z]\w*)?|gap|rowGap|columnGap|height|minHeight|top|left|right|bottom)$/;
+
+/** A number or a string written right there, also one inside `${}`, and either side of a choice. */
+function typed(node: ts.Expression): boolean {
+  if (ts.isNumericLiteral(node) || ts.isStringLiteralLike(node)) return true;
+  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node)) return typed(node.expression);
+  if (ts.isPrefixUnaryExpression(node)) return typed(node.operand);
+  if (ts.isBinaryExpression(node)) return typed(node.left) && typed(node.right);
+  if (ts.isConditionalExpression(node)) return typed(node.whenTrue) || typed(node.whenFalse);
+  // A template with a measurement anywhere in it passes, so inside `${}` both sides of a choice must be typed.
+  if (ts.isTemplateExpression(node)) {
+    return node.templateSpans.every(({ expression }) =>
+      ts.isConditionalExpression(expression) ? typed(expression.whenTrue) && typed(expression.whenFalse) : typed(expression),
+    );
+  }
+  return false;
+}
+
+/** Every typed spacing, height or place in the style attributes of one .tsx file, as "name: value". */
+function typedStyles(source: string): string[] {
+  const out: string[] = [];
+  // The objects that can become the style: the expression, its choices, and what they spread.
+  const styleObject = (node: ts.Expression) => {
+    if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node)) styleObject(node.expression);
+    else if (ts.isConditionalExpression(node)) [node.whenTrue, node.whenFalse].forEach(styleObject);
+    else if (ts.isBinaryExpression(node)) [node.left, node.right].forEach(styleObject);
+    else if (ts.isObjectLiteralExpression(node)) {
+      for (const property of node.properties) {
+        if (ts.isSpreadAssignment(property)) styleObject(property.expression);
+        else if (ts.isPropertyAssignment(property)) {
+          const name = ts.isComputedPropertyName(property.name) ? "" : property.name.text;
+          if (PLACED.test(name) && typed(property.initializer)) out.push(`${name}: ${property.initializer.getText()}`);
+        }
+      }
+    }
+  };
+  const visit = (node: ts.Node) => {
+    if (ts.isJsxAttribute(node) && node.name.getText() === "style" && node.initializer && ts.isJsxExpression(node.initializer) && node.initializer.expression) {
+      styleObject(node.initializer.expression);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile("x.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX));
+  return out;
+}
+
+/** What was typed before the guard. This list only gets shorter. */
+const KNOWN_INLINE = [
+  'src/editor/PageLabels.tsx left: "50%"',
+  'src/editor/sectionTrial.tsx height: "100vh"',
+  "src/research/CslImportPreview.tsx gap: 8",
+  "src/research/panel/AddSource.tsx gap: 8",
+  "src/research/panel/AddSource.tsx marginTop: 8",
+];
 
 // DOCUMENT_SELECTORS is read from designTokens.test.ts as text (importing a test file would
 // register its suites a second time here), plus the plan's page and ruler selectors.
@@ -35,15 +121,16 @@ function documentSelectors(): string[] {
   ];
 }
 
-function cssFiles(dir = join(ROOT, "src")): string[] {
+function filesUnder(ending: string, dir = join(ROOT, "src")): string[] {
   const out: string[] = [];
   for (const name of readdirSync(dir)) {
     const full = join(dir, name);
-    if (statSync(full).isDirectory()) out.push(...cssFiles(full));
-    else if (name.endsWith(".css")) out.push(relative(ROOT, full).split("\\").join("/"));
+    if (statSync(full).isDirectory()) out.push(...filesUnder(ending, full));
+    else if (name.endsWith(ending)) out.push(relative(ROOT, full).split("\\").join("/"));
   }
   return out.sort();
 }
+const cssFiles = () => filesUnder(".css");
 
 type Rule = { selector: string; atRules: string[]; body: string };
 
@@ -163,5 +250,32 @@ describe("layout primitives guard", () => {
       }
     }
     expect(bad).toEqual([]);
+  });
+
+  it("(d) layout.css uses only names that are declared or measured", () => {
+    const layout = readFileSync(join(ROOT, LAYOUT), "utf8");
+    const sheets = cssFiles().map((file) => readFileSync(join(ROOT, file), "utf8"));
+    expect(unknownNames(layout, sheets)).toEqual([]);
+    // Shown able to fail: a step the scale does not have.
+    expect(unknownNames(`${layout}\n.x { gap: var(--space-7); }`, sheets)).toEqual(["--space-7"]);
+  });
+
+  it("(e) no style attribute types a spacing, a height or a place", () => {
+    const found = filesUnder(".tsx").flatMap((file) =>
+      typedStyles(readFileSync(join(ROOT, file), "utf8")).map((what) => `${file} ${what}`),
+    );
+    expect(found.sort()).toEqual([...KNOWN_INLINE].sort());
+    expect(KNOWN_INLINE.length).toBeLessThanOrEqual(5);
+  });
+
+  it("(e) reads a typed value however it is written, and lets a measured one pass", () => {
+    const one = (style: string) => typedStyles(`const a = <div style={{ ${style} }} />;`);
+    for (const bad of ["height: 37", 'inset: "0 4px"', "marginTop: 8", "rowGap: 7", "top: `${3}px`", "paddingInline: -4", "left: open ? 3 : x"]) {
+      expect(one(bad), bad).toHaveLength(1);
+    }
+    for (const good of ["height: rail.height", "top: anchor.bottom + 4", "left: `${percent}%`", "width: 112", '"--edge": "0px"', "height"]) {
+      expect(one(good), good).toEqual([]);
+    }
+    expect(typedStyles('const a = <div style={{\n  ...(on ? { left: "50%" } : {}),\n  top: 1,\n}} />;')).toEqual(['left: "50%"', "top: 1"]);
   });
 });

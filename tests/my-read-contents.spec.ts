@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { editorCaughtUp } from "./editor-sync";
+import { insertAction } from "./helpers/toolbarMenus";
 
 // MY45w: Read shows a Contents list exactly when the project's Table of contents setting is on.
 async function seed(page: Page, toc: boolean) {
@@ -37,10 +38,8 @@ async function typeCaptionedImage(page: Page) {
   await page.keyboard.press("Meta+ArrowDown");
   await editorCaughtUp(editor);
   await expect.poll(() => editor.evaluate((el: any) => el.editor.state.selection.head === el.editor.state.doc.content.size - 1)).toBe(true);
-  const button = page.getByRole("button", { name: "Insert image", exact: true });
-  if (!(await button.count())) await page.getByRole("button", { name: "More formatting" }).click();
   const chooser = page.waitForEvent("filechooser");
-  await button.click();
+  await insertAction(page, "Insert image");
   await (await chooser).setFiles({ name: "figure.png", mimeType: "image/png", buffer: PNG });
   const alt = page.locator('input[aria-label="Image alternative text"]');
   await expect(alt).toBeVisible();

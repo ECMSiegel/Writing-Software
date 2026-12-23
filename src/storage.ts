@@ -1,4 +1,4 @@
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { isTauri } from "@tauri-apps/api/core";
 import {
   type Project,
   type Summary,
@@ -8,57 +8,43 @@ import {
 } from "./model";
 import { repairProjectTables, sameProject, tableRepairNotice, TABLE_REPAIR_SNAPSHOT } from "./tableRepair";
 import { type Change, discardJournal, headerOf } from "./save-queue";
-import { projectCounts } from "./projectCounts";
 import { type AssetMeta, type PendingAsset } from "./assets/types";
-import {
-  browserAssetStore,
-  collectAssetIds,
-  collectPageCopyAssetIds,
-  inspectImage,
-  inspectPageCopy,
-  isAssetId,
-  toBase64,
-  verifyPendingAsset,
-} from "./assets/assets";
+import { inspectImage, inspectPageCopy, verifyPendingAsset } from "./assets/assets";
+import { projectAssetRefs } from "./assets/refs";
 import { type PendingPdf, inspectPdf, verifyPendingPdf } from "./assets/pdf";
 import type { LibraryState } from "./library/folders";
+import { home } from "./storeHomes/home";
 export let desktop = isTauri();
 export function setDesktopForTesting(val: boolean) {
   desktop = val;
 }
-const prefix = "folio.preview.";
-function read<T>(key: string, fallback: T): T {
-  const data = localStorage.getItem(prefix + key);
-  return data ? (JSON.parse(data) as T) : fallback;
-}
-function write(key: string, value: unknown) {
-  localStorage.setItem(prefix + key, JSON.stringify(value));
-}
-async function requireBrowserAssets(project: Project): Promise<void> {
-  const imageIds = collectAssetIds(project);
-  const pageCopyIds = collectPageCopyAssetIds(project);
+/** The browser preview's localStorage keys all start with this. */
+export const prefix = "folio.preview.";
+export async function requireBrowserAssets(project: Project): Promise<void> {
+  const { images: imageIds, pageCopies: pageCopyIds } = projectAssetRefs(project);
   for (const id of imageIds) {
-    const asset = await browserAssetStore.get(project.id, id);
-    if (!asset)
+    const meta = await home().assetMeta(project.id, id);
+    if (!meta)
       throw new Error(
         "An image in this edit is missing from the project's storage; nothing was saved. Your recovery journal has been kept.",
       );
-    if (asset.meta.mime === "text/html")
+    if (meta.mime === "text/html")
       throw new Error("A saved web page cannot be used as an image.");
+    if (meta.mime === "application/pdf")
+      throw new Error("Only PNG and JPEG images are supported");
   }
   for (const id of pageCopyIds) {
-    const asset = await browserAssetStore.get(project.id, id);
-    if (!asset)
+    const meta = await home().assetMeta(project.id, id);
+    if (!meta)
       throw new Error(
         "A saved source page is missing from the project's storage; nothing was saved.",
       );
-    if (asset.meta.mime !== "text/html")
+    if (meta.mime !== "text/html")
       throw new Error("A source page copy must be stored as HTML.");
   }
 }
 function requireSourcePageCopies(project: Project, assets: { id: string; meta: { mime: string } }[]): void {
-  const images = collectAssetIds(project);
-  const pageCopies = collectPageCopyAssetIds(project);
+  const { images, pageCopies } = projectAssetRefs(project);
   if ([...images].some((id) => pageCopies.has(id)))
     throw new Error("An asset cannot be both an image and a source snapshot.");
   for (const asset of assets) {
@@ -74,38 +60,19 @@ function requireSourcePageCopies(project: Project, assets: { id: string; meta: {
 export type Listing = { projects: Summary[]; damaged: string[] };
 export const storage = {
   async readLibrary(): Promise<unknown> {
-    if (!desktop) return read<unknown | null>("library", null);
-    const data = await invoke<string | null>("read_library");
-    return data === null ? null : JSON.parse(data);
+    return home().readLibrary();
   },
   async writeLibrary(state: LibraryState): Promise<void> {
-    if (desktop) return invoke("write_library", { data: JSON.stringify(state) });
-    write("library", state);
+    return home().writeLibrary(state);
   },
   async list(): Promise<Listing> {
-    if (desktop) return invoke("list_projects");
-    const projects = Object.keys(localStorage)
-      .filter((k) => k.startsWith(prefix + "project."))
-      .map((k) => JSON.parse(localStorage.getItem(k)!) as Project)
-      .map((project) => ({
-        id: project.id,
-        title: project.title,
-        createdAt: project.createdAt,
-        updatedAt: project.updatedAt,
-        ...projectCounts(project),
-      }))
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    return { projects, damaged: [] };
+    return home().list();
   },
   async delete(id: string): Promise<void> {
-    if (desktop) return invoke("delete_project", { id });
-    for (const k of ["project.", "history.", "snapshots."])
-      localStorage.removeItem(prefix + k + id);
+    return home().delete(id);
   },
   async load(id: string): Promise<Project> {
-    const p = desktop
-      ? await invoke<Project>("load_project", { id })
-      : read<Project | null>("project." + id, null);
+    const p = await home().loadRaw(id);
     validateProject(p);
     return p;
   },
@@ -116,9 +83,8 @@ export const storage = {
    * revision) and then hands the copy that won to `settle`. Any other refusal is thrown as today.
    */
   async open(id: string): Promise<{ project: Project; refusal?: unknown }> {
-    const stored = desktop
-      ? await invoke<Project>("load_project", { id })
-      : read<Project | null>("project." + id, null);
+    const stored = await home().loadRaw(id);
+    if (stored) home().adoptBase(id, stored.revision);
     const original = structuredClone(stored);
     try {
       validateProject(stored);
@@ -167,13 +133,7 @@ export const storage = {
         if (candidate.revision === stored.revision) throw refusal;
       }
       if (!kept) {
-        let key: string = crypto.randomUUID();
-        if (desktop) key = await invoke<string>("create_snapshot", { id, name: TABLE_REPAIR_SNAPSHOT });
-        else
-          write("snapshots." + id, [
-            { id: key, name: TABLE_REPAIR_SNAPSHOT, createdAt: new Date().toISOString(), project: stored },
-            ...read<(Version & { project: Project })[]>("snapshots." + id, []),
-          ]);
+        const key = await home().snapshotStored(id, TABLE_REPAIR_SNAPSHOT, stored);
         kept = await this.version(id, key, false);
       }
       if (!sameProject(kept, stored)) throw refusal;
@@ -183,8 +143,7 @@ export const storage = {
         entries: repair.project.entries.filter((e) => unchanged.get(e.id) !== JSON.stringify(e)),
         baseRevision: stored.revision,
       };
-      if (desktop) await invoke("save_changes", { change });
-      else await this.save(change);
+      await this.save(change);
     } catch {
       throw refusal;
     }
@@ -192,93 +151,29 @@ export const storage = {
     return { project: repair.project, notice: tableRepairNotice(repair.sections, repair.tables) };
   },
   async save(change: Change): Promise<void> {
-    if (desktop) return invoke("save_changes", { change });
-    const { header, entries } = change;
-    // Browser preview keeps one whole-project blob; only the desktop app stores entries separately.
-    const old = read<Project | null>("project." + header.id, null);
-    const byId = new Map(old?.entries.map((e) => [e.id, e]));
-    for (const e of entries) byId.set(e.id, e);
-    const { entryIds, ...rest } = header;
-    const project = { ...rest, entries: entryIds.map((id) => byId.get(id)!) };
-    validateProject(project);
-    if (
-      old &&
-      (old.revision > project.revision ||
-        (old.revision === project.revision &&
-          JSON.stringify(old) !== JSON.stringify(project)))
-    )
-      throw new Error("Conflicting revision. Recovery journal retained.");
-    await requireBrowserAssets(project);
-    if (old && old.revision < project.revision) {
-      const history = read<Project[]>("history." + project.id, []);
-      write("history." + project.id, [old, ...history].slice(0, 100));
-    }
-    write("project." + project.id, project);
+    return home().save(change);
   },
   /** Writes project.json and text copies now instead of waiting for the background pass. */
   async flushMirrors(id: string): Promise<void> {
-    if (desktop) return invoke("flush_mirrors", { id });
+    return home().flushMirrors(id);
   },
   async snapshot(id: string, name: string): Promise<string> {
-    if (desktop) return invoke("create_snapshot", { id, name });
-    const key = crypto.randomUUID();
-    const p = await this.load(id);
-    const versions = read<(Version & { project: Project })[]>(
-      "snapshots." + id,
-      [],
-    );
-    write("snapshots." + id, [
-      { id: key, name, createdAt: new Date().toISOString(), project: p },
-      ...versions,
-    ]);
-    return key;
+    return home().snapshot(id, name);
   },
   async versions(id: string, history: boolean): Promise<Version[]> {
-    if (desktop) return invoke("list_versions", { id, history });
-    if (history)
-      return read<Project[]>("history." + id, []).map((p) => ({
-        id: String(p.revision),
-        name: "Automatic recovery",
-        createdAt: p.updatedAt,
-      }));
-    return read<Version[]>("snapshots." + id, []);
+    return home().versions(id, history);
   },
   async version(id: string, key: string, history: boolean): Promise<Project> {
-    if (desktop) return invoke("load_version", { id, key, history });
-    const p = history
-      ? read<Project[]>("history." + id, []).find(
-          (p) => String(p.revision) === key,
-        )
-      : read<(Version & { project: Project })[]>("snapshots." + id, []).find(
-          (v) => v.id === key,
-        )?.project;
-    if (!p) throw new Error("Version not found");
-    return p;
+    return home().version(id, key, history);
   },
   async path(): Promise<string> {
-    return desktop
-      ? invoke("storage_path")
-      : "Browser preview storage -- use the desktop app for SQLite and portable files.";
+    return home().path();
   },
   async stageAssets(
     projectId: string,
     assets: PendingAsset[],
   ): Promise<AssetMeta[]> {
-    if (desktop) {
-      const uploads = assets.map((a) => ({
-        id: a.id,
-        meta: a.meta,
-        data: toBase64(a.bytes),
-      }));
-      return invoke<AssetMeta[]>("stage_assets", {
-        projectId,
-        assets: uploads,
-      });
-    }
-    for (const asset of assets) {
-      await browserAssetStore.put(projectId, asset);
-    }
-    return assets.map((a) => a.meta);
+    return home().stageAssets(projectId, assets) as Promise<AssetMeta[]>;
   },
   /** Stores inert HTML bytes for a source that is already in this project. */
   async stagePageCopy(projectId: string, sourceId: string, asset: PendingAsset): Promise<void> {
@@ -292,26 +187,12 @@ export const storage = {
     await this.stageAssets(projectId, [asset]);
   },
   async readAsset(projectId: string, id: string): Promise<PendingAsset> {
-    if (desktop) {
-      const buf = await invoke<ArrayBuffer | Uint8Array>("read_asset", {
-        projectId,
-        assetId: id,
-      });
-      const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-      const meta = inspectImage(bytes);
-      const asset: PendingAsset = { id, meta, bytes };
-      await verifyPendingAsset(asset);
-      return asset;
-    }
-    if (!isAssetId(id)) {
-      throw new Error("Invalid image identifier");
-    }
-    const asset = await browserAssetStore.get(projectId, id);
-    if (!asset) {
-      throw new Error("This image is not stored in the project.");
-    }
-    if (asset.meta.mime === "text/html")
+    const found = await home().readAsset(projectId, id);
+    if (!found) throw new Error("This image is not stored in the project.");
+    if (found.recorded && found.meta.mime === "text/html")
       throw new Error("This saved source page is not an image.");
+    const asset: PendingAsset = { id, meta: inspectImage(found.bytes), bytes: found.bytes };
+    await verifyPendingAsset(asset);
     return asset;
   },
   /** Reads a source's saved HTML bytes; callers must display only extracted text. */
@@ -320,53 +201,23 @@ export const storage = {
     const source = project.research?.sources.find((item) => item.id === sourceId);
     if (source?.snapshot?.assetId !== id)
       throw new Error("This page copy is not attached to that source.");
-    if (desktop) {
-      const buf = await invoke<ArrayBuffer | Uint8Array>("read_asset", {
-        projectId,
-        assetId: id,
-      });
-      const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-      const meta = inspectPageCopy(bytes);
-      const asset: PendingAsset = { id, meta, bytes };
-      await verifyPendingAsset(asset);
-      return asset;
-    }
-    if (!isAssetId(id)) throw new Error("Invalid source page identifier");
-    const asset = await browserAssetStore.get(projectId, id);
-    if (!asset || asset.meta.mime !== "text/html")
+    const found = await home().readAsset(projectId, id);
+    if (!found || (found.recorded && found.meta.mime !== "text/html"))
       throw new Error("This source page copy is not stored in the project.");
+    const asset: PendingAsset = { id, meta: inspectPageCopy(found.bytes), bytes: found.bytes };
+    await verifyPendingAsset(asset);
     return asset;
   },
   /** Stores a source PDF through the image asset path (desktop: stage_assets). */
   async stagePdf(projectId: string, pdf: PendingPdf): Promise<void> {
     await verifyPendingPdf(pdf);
-    if (desktop) {
-      await invoke("stage_assets", {
-        projectId,
-        assets: [{ id: pdf.id, meta: pdf.meta, data: toBase64(pdf.bytes) }],
-      });
-      return;
-    }
-    await browserAssetStore.putPdf(projectId, pdf);
+    await home().stageAssets(projectId, [pdf]);
   },
   async readPdf(projectId: string, id: string): Promise<PendingPdf> {
-    if (desktop) {
-      const buf = await invoke<ArrayBuffer | Uint8Array>("read_asset", {
-        projectId,
-        assetId: id,
-      });
-      const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-      const pdf: PendingPdf = { id, meta: inspectPdf(bytes), bytes };
-      await verifyPendingPdf(pdf);
-      return pdf;
-    }
-    if (!isAssetId(id)) {
-      throw new Error("Invalid image identifier");
-    }
-    const pdf = await browserAssetStore.getPdf(projectId, id);
-    if (!pdf) {
-      throw new Error("This PDF is not stored in this project.");
-    }
+    const found = await home().readAsset(projectId, id, "pdf");
+    if (!found) throw new Error("This PDF is not stored in this project.");
+    const pdf: PendingPdf = { id, meta: inspectPdf(found.bytes), bytes: found.bytes };
+    await verifyPendingPdf(pdf);
     return pdf;
   },
   async createProjectWithAssets(
@@ -375,34 +226,6 @@ export const storage = {
   ): Promise<void> {
     validateProject(project);
     requireSourcePageCopies(project, assets);
-    if (desktop) {
-      const change: Change = {
-        header: headerOf(project),
-        entries: project.entries,
-        baseRevision: null,
-      };
-      const uploads = assets.map((a) => ({
-        id: a.id,
-        meta: a.meta,
-        data: toBase64(a.bytes),
-      }));
-      return invoke("create_project_with_assets", {
-        change,
-        assets: uploads,
-      });
-    }
-    const existing = read<Project | null>("project." + project.id, null);
-    if (existing) {
-      throw new Error(
-        "A project with this identity already exists; nothing was replaced.",
-      );
-    }
-    for (const asset of assets) {
-      if (asset.meta.mime === "application/pdf")
-        await browserAssetStore.putPdf(project.id, asset as PendingPdf);
-      else await browserAssetStore.put(project.id, asset as PendingAsset);
-    }
-    await requireBrowserAssets(project);
-    write("project." + project.id, project);
+    return home().createProject(project, assets);
   },
 };

@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { readFileSync } from "node:fs";
 
 const port = process.env.PLAYWRIGHT_PORT || "1420";
 const isPreview = process.env.PLAYWRIGHT_PREVIEW === "1";
@@ -6,6 +7,19 @@ const outDir = process.env.PW_OUTDIR ? ` --outDir "${process.env.PW_OUTDIR}"` : 
 const command = isPreview
   ? `npm run preview -- --port ${port} --strictPort${outDir}`
   : `npm run dev -- --port ${port}`;
+
+// Old specs were written for today's Blank: it is saved as their new-project default. PW_NO_SEED=1 turns this off,
+// for the before/after pictures and for checking that a spec does not depend on it.
+const storageState = process.env.PW_NO_SEED === "1" ? undefined : {
+  cookies: [],
+  origins: [{
+    origin: `http://127.0.0.1:${port}`,
+    localStorage: [{
+      name: "folio.workspace.settings",
+      value: readFileSync(new URL("./tests/fixtures/old-blank.json", import.meta.url), "utf8"),
+    }],
+  }],
+};
 
 export default defineConfig({
   testDir: "./tests",
@@ -21,6 +35,7 @@ export default defineConfig({
     // WebKit only when a card asks for it: PW_BROWSER=webkit
     browserName: process.env.PW_BROWSER === "webkit" ? "webkit" : "chromium",
     trace: "retain-on-failure",
+    storageState,
   },
   webServer: {
     command,

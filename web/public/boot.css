@@ -1,0 +1,31 @@
+/*
+  Boot stylesheet for the unsupported-browser screen before app CSS loads.
+  Values copied from src/styles.css and checked by web/build/verify.mjs.
+*/
+:root {
+  color-scheme: light dark;
+  --paper: #ffffff;
+  --text: #242428;
+  --ui-font: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #202023;
+    --text: #ededf0;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #202023;
+  --text: #ededf0;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+body {
+  margin: 0;
+  font-family: var(--ui-font);
+  font-size: var(--type-body, 13px);
+  color: var(--text);
+  background: var(--paper);
+}

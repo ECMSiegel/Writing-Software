@@ -92,7 +92,7 @@ test("undo after switching projects never writes into the other project", async 
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Setup B");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(editorOf(page)).toBeVisible();
   await undo(page);
   expect((await settings(page, "Setup B")).pageNumbers).not.toBe(false);

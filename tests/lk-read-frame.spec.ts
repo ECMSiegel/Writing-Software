@@ -14,7 +14,7 @@ for (const look of ["paper", "sepia", "night", "high-contrast", "default"]) {
         await page.setViewportSize(wide);
         await page.emulateMedia({ colorScheme: scheme });
         await page.addInitScript(({ look, palette }) => {
-          localStorage.setItem("folio.workspace.settings", JSON.stringify({ "look.id": look }));
+          localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "look.id": look }) }));
           localStorage.setItem("folio.workspace.appearance", JSON.stringify({ palette }));
         }, { look, palette });
         await create(page, "Evening crossing");

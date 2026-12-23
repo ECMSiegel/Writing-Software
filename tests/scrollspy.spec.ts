@@ -12,7 +12,7 @@ async function createProject(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
 }
 
@@ -758,7 +758,7 @@ for (const [width, height] of RD7_SIZES) {
       test.setTimeout(120_000);
       await page.emulateMedia({ colorScheme: v.scheme, reducedMotion: v.reduce ? "reduce" : "no-preference" });
       await page.addInitScript(({ look, palette }) => {
-        localStorage.setItem("folio.workspace.settings", JSON.stringify(look ? { "look.id": look } : {}));
+        localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...(look ? { "look.id": look } : {}) }));
         localStorage.setItem("folio.workspace.appearance", JSON.stringify({ palette }));
       }, { look: v.look, palette: v.palette });
       await seed(page, "Read rail shots", 600);

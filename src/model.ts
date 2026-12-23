@@ -34,6 +34,8 @@ export type Entry = {
 };
 export type Project = {
   id: string;
+  /** Original project id retained when a copy receives a new id. */
+  originId?: string;
   title: string;
   createdAt: string;
   updatedAt: string;
@@ -60,6 +62,9 @@ export type Project = {
   annotations?: Annotation[];
   goals?: { totalWords?: number; dailyWords?: number; deadline?: string; scope?: "manuscript" | "manuscript-and-fragments"; dayMode?: "local" | "utc" };
 };
+export function projectOrigin(p: Project): string {
+  return p.originId ?? p.id;
+}
 export type CommentAnchor = {
   version: 1;
   from: number;
@@ -68,6 +73,8 @@ export type CommentAnchor = {
   prefix: string;
   suffix: string;
   status: "attached" | "detached" | "ambiguous";
+  /** Deleted words leave a detached point at their former position. */
+  lost?: true;
 };
 export type Annotation = {
   id: string;
@@ -156,6 +163,7 @@ export function validateProject(value: unknown): asserts value is Project {
   if (
     !p ||
     !uuid.test(p.id) ||
+    (p.originId !== undefined && (typeof p.originId !== "string" || !p.originId || p.originId.length > 200)) ||
     typeof p.title !== "string" ||
     !p.title.trim() ||
     !Number.isSafeInteger(p.revision) ||
@@ -486,5 +494,6 @@ function validCommentAnchor(value: unknown): value is CommentAnchor {
     Number.isSafeInteger(anchor.entryRevision) && anchor.entryRevision >= 0 &&
     typeof anchor.prefix === "string" && typeof anchor.suffix === "string" &&
     ["attached", "detached", "ambiguous"].includes(anchor.status) &&
+    (anchor.lost === undefined || (anchor.lost === true && anchor.status === "detached" && anchor.from === anchor.to)) &&
     (anchor.status !== "attached" || anchor.to > anchor.from);
 }

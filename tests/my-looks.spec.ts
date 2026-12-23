@@ -10,7 +10,7 @@ const SHOTS = process.env.MY_SHOTS ? "node_modules/.cache/personal-word-beta/t42
 
 async function chooseLook(page: Page, id: string) {
   await page.addInitScript((value) => {
-    localStorage.setItem("folio.workspace.settings", JSON.stringify({ "look.id": value }));
+    localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "look.id": value }) }));
   }, id);
 }
 const paper = (page: Page) =>
@@ -61,7 +61,7 @@ test("a stored look with an unknown token is refused: the default look shows", a
   await page.addInitScript(() => {
     const bad = { id: "bad", name: "Bad", base: "light", tokens: { "--paper": "#112233", "--bogus": "#000" } };
     localStorage.setItem("folio.workspace.looks", JSON.stringify([bad]));
-    localStorage.setItem("folio.workspace.settings", JSON.stringify({ "look.id": "bad" }));
+    localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "look.id": "bad" }) }));
   });
   await page.goto("/");
   await expect(page.locator(".library")).toBeVisible();
@@ -74,7 +74,7 @@ test("a good stored custom look is applied", async ({ page }) => {
   await page.addInitScript(() => {
     const ok = { id: "mine", name: "Mine", base: "light", tokens: { "--paper": "#112233" } };
     localStorage.setItem("folio.workspace.looks", JSON.stringify([ok]));
-    localStorage.setItem("folio.workspace.settings", JSON.stringify({ "look.id": "mine" }));
+    localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "look.id": "mine" }) }));
   });
   await page.goto("/");
   await expect(page.locator(".library")).toBeVisible();

@@ -33,7 +33,7 @@ async function openProjects(page: Page, scene: Scene) {
     }));
     for (const project of projects)
       localStorage.setItem(`folio.preview.project.${project.id}`, JSON.stringify(project));
-    localStorage.setItem("folio.workspace.settings", JSON.stringify({ "look.id": scene.look }));
+    localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "look.id": scene.look }) }));
     localStorage.setItem("folio.workspace.appearance", JSON.stringify({
       theme: "system", palette: scene.palette,
       sections: { manuscript: "blue", fragments: "green", research: "orange" },

@@ -9,7 +9,7 @@ test("Page setup: page numbers toggle and Top centre position persist", async ({
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("HS8 numbers");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   const bar = page.getByRole("toolbar", { name: "Formatting" });
   await expect(bar).toBeVisible();
 

@@ -6,10 +6,11 @@ export type HeadingEntry = { level: 1 | 2; text: string; pos: number };
 export function headingsOf(doc: ProseMirrorNode): HeadingEntry[] {
   const found: HeadingEntry[] = [];
   doc.descendants((node, pos) => {
+    if (node.type.name === "tableCell" || node.type.name === "tableHeader") return false;
     if (node.type.name !== "heading") return;
-    const text = node.textContent.trim();
+    const text = node.textBetween(0, node.content.size, "", (leaf) => (leaf.type.name === "hardBreak" ? " " : "")).trim();
     const level = Number(node.attrs.level);
-    if (text && level >= 1 && level <= 2) found.push({ level: level as 1 | 2, text, pos });
+    if (text && (level === 1 || level === 2)) found.push({ level, text, pos });
     return false;
   });
   return found;
