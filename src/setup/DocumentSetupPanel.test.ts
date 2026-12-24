@@ -133,6 +133,8 @@ describe("rows that come and go", () => {
     const continuous = draw(book({}, { ...paged, mode: "continuous" }));
     expect(keys(continuous).at(-1)).toBe("lineLength");
     expect(shown(continuous, "lineLength")).toBe("Page width");
+    // A length the page does not draw (640 px, from before lengths were counted in characters) reads as the page width.
+    expect(shown(draw(book({}, { ...paged, mode: "continuous", lineLength: 640 })), "lineLength")).toBe("Page width");
     // A project that never stored a layout is shown in continuous view.
     expect(keys(draw(book(undefined, null)))).toContain("lineLength");
   });
@@ -212,7 +214,7 @@ function open(start: Project) {
   function Probe() {
     api = useProjectMutation({
       current, queue: { enqueue: () => {} } as never, setProject: () => {}, setActive: () => {}, setSplit: () => {},
-      setReattachment: () => {}, setNotice: () => {}, remountEditors: () => {},
+      setNotice: () => {}, remountEditors: () => {},
       sectionScrollRef: ref(null), keptHistory: ref(null), splitRef: ref(null), activeRef: ref(start.order[0]),
       structuralSelect: ref(false), paneEditors: ref({}), pendingJump: ref(null),
       pendingContentChange: ref(null),

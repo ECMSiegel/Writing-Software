@@ -47,7 +47,7 @@
   border: 0;
   box-shadow: none;
 }
-/* The bottom rows (Read, Comments, History, Settings) stay pinned to the bottom of the sidebar box,
+/* The bottom rows (Comments, History, Settings) stay pinned to the bottom of the sidebar box,
    at the same y as in the docked sidebar (FP38); the list scrolls between the title and them. */
 /* So the footer under the left (or only) pane starts its text at the working column or clear
    of the floating sidebar plus the footer's own --edge, whichever is further right (WS-10, W16). */
@@ -90,7 +90,7 @@
   background: transparent;
 }
 /* Purely text (wave 5, E4 extra scope, owner decision): no 1 px --line rules
-   between the bottom rows (Read, Comments, History, Settings). The normal
+   between the bottom rows (Comments, History, Settings). The normal
    panel keeps them (styles.css). */
 .sidebar-shell.is-floating .sidebar-bottom-groups .sidebar-group + .sidebar-group,
 .sidebar-shell.is-floating .sidebar-bottom-groups .sidebar-group:first-child:not(:last-child) {

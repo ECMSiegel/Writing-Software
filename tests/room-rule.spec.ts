@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { CARD_NEED, CARD_SLIM, fitWorkspace } from "../src/app/workspaceFit";
 import { textPdf } from "../src/research/pdf/testPdfs";
 import { seedComments } from "./helpers/commentFixtures";
-import { goToComments } from "./helpers/goToComments";
+import { commentCard, goToPassage } from "./helpers/commentView";
 import { showTuckedSidebar } from "./helpers/settings";
 
 // A7, the room rule on screen: a panel, the sidebar and comment cards give way only when the real widths do not fit,
@@ -210,18 +210,14 @@ test("Research stays through every way of showing something else", async ({ page
   await row(page, "Section 1").click();
   await stays("Bibliography and back");
 
-  await goToComments(page);
-  const comment = page.locator("article.feature-item");
-  await comment.filter({ hasText: "Comment attached" }).getByRole("button", { name: "Go to passage" }).click();
+  await goToPassage(page, "Comment attached");
   await expect(editor(page)).toBeVisible();
-  await stays("a comment's Go to passage");
-  await goToComments(page);
-  await comment.filter({ hasText: "Comment lost" }).getByRole("button", { name: "Reattach to selection" }).click();
-  await expect(editor(page)).toBeVisible();
-  await stays("attaching a comment by hand");
-  await page.getByRole("button", { name: "Cancel" }).click(); // back to the Comments page
-  await row(page, "Section 1").click();
-  await stays("and leaving that");
+  await stays("a comment's rail dash");
+  await goToPassage(page, "Comment lost");
+  await expect(commentCard(page, "Comment lost").getByRole("button", { name: "Attach to selection" })).toBeVisible();
+  await stays("a lost comment's card");
+  await page.keyboard.press("Alt+Shift+Meta+m");
+  await stays("comment view off again");
 
   await row(page, "Section 2").click({ modifiers: ["ControlOrMeta"] });
   await expect(page.locator(".split-pane")).toHaveCount(2);
@@ -724,12 +720,11 @@ test("Research set aside comes back when one of the three panes closes, also pas
   await expect(aside(page)).toBeVisible();
 });
 
-test("Research set aside stays so past Comments and the Projects page, and only its own row says why", async ({ page }) => {
+test("Research set aside stays so past Bibliography and the Projects page, and only its own row says why", async ({ page }) => {
   await threePanes(page, [1600, 1000]);
   await expect(aside(page)).toBeHidden();
-  await goToComments(page);
-  await expect(page.locator("article.feature-item").first()).toBeVisible();
-  await expect(heading(page, "comments")).toHaveClass(/selected/);
+  await row(page, "Bibliography").click();
+  await expect(page.locator(".bibliography-page")).toBeVisible();
   await page.mouse.move(900, 900);
   await heading(page, "comments").hover();
   await page.waitForTimeout(700);
@@ -844,20 +839,6 @@ test("a PDF opened beside leaves a version's pages", async ({ page }) => {
     await openBeside.click();
   });
   await expect(page.locator(".version-pages")).toHaveCount(0);
-});
-
-test("Research still waits when History opens beside Read, and comes back with a section", async ({ page }) => {
-  await start(page);
-  await open(page, "research");
-  await page.locator(".sidebar .group-title").filter({ hasText: /^Read manuscript$/ }).click();
-  await expect(page.locator(".manuscript-read")).toBeVisible();
-  await expect(aside(page)).toHaveCount(0);
-  await open(page, "history");
-  await expect(page.locator(".manuscript-read")).toBeVisible();
-  await expect(aside(page)).toHaveCount(0);
-  await showTuckedSidebar(page);
-  await row(page, "Section 1").click();
-  await expect(aside(page)).toBeVisible();
 });
 
 // ---------------------------------------------------------------- nothing written is lost

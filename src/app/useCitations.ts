@@ -39,21 +39,18 @@ export function keepPreviousSections(previous: SectionReferences, next: SectionR
   return sameSectionReferences(previous, next) ? previous : next;
 }
 
-export function useCitations({ project, projectSummary, destination, mode, editorRef, latestProject }: {
+export function useCitations({ project, projectSummary, destination, editorRef, latestProject }: {
   project: Project | null;
   /** The project as of this instant (a change made a moment ago, before React re-renders, is already in it). */
   latestProject: MutableRefObject<Project | null>;
   projectSummary: ProjectSummary | null;
   destination: string;
-  mode: "write" | "read";
   editorRef: MutableRefObject<Editor | null>;
 }): {
   bibliography: BibliographyItem[];
   footnoteNumbers: Record<string, number>;
   /** APA: what each in-text citation marker shows (undefined in a Chicago project, where every marker is a numbered note). */
   inlineCitations: Record<string, CitationPart[]> | undefined;
-  /** APA: the formatted paper, once the engine has answered for this project. */
-  apa: ApaFormatted | undefined;
   citationContext: CitationContext;
   peekNote: PeekNote;
   insertFootnote: (id: string, rider: ProjectRider) => boolean;
@@ -70,10 +67,9 @@ export function useCitations({ project, projectSummary, destination, mode, edito
   const owner = useRef<{ result?: ApaFormatted; projectId?: string }>({});
   if (formatted !== owner.current.result) owner.current = { result: formatted, projectId: project?.id };
   const apa = formatted && owner.current.projectId === project?.id ? formatted : undefined;
-  // One list of sources for the page, the reader and the Research panel (the Chicago bibliography, or the APA
+  // One list of sources for the page and the Research panel (the Chicago bibliography, or the APA
   // References); built only where it is shown so typing elsewhere does not rebuild it.
-  const showsBibliography =
-    destination === "bibliography" || destination === "research" || mode === "read";
+  const showsBibliography = destination === "bibliography" || destination === "research";
   const bibliography = useMemo(
     () =>
       project && showsBibliography
@@ -136,5 +132,5 @@ export function useCitations({ project, projectSummary, destination, mode, edito
       editable: true,
       sourced: !!n.sourceId,
     }));
-  return { bibliography, footnoteNumbers, inlineCitations, apa, citationContext, peekNote, insertFootnote, writerFootnotes };
+  return { bibliography, footnoteNumbers, inlineCitations, citationContext, peekNote, insertFootnote, writerFootnotes };
 }

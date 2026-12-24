@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { openSettings } from "./helpers/settings";
-import { goToComments } from "./helpers/goToComments";
+import { goToPassage } from "./helpers/commentView";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -29,32 +29,6 @@ test("colour controls match Look", async ({ page }) => {
         .filter({ hasText: name })
         .locator(".dropdown-button"),
     ).toHaveCSS("width", "300px");
-  }
-});
-
-test("Page setup labels fit inside More", async ({ page }) => {
-  await page.setViewportSize({ width: 850, height: 600 });
-  await page
-    .getByRole("button", { name: "More formatting", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Page setup", exact: true })
-    .last()
-    .click();
-  const more = page.getByRole("dialog", {
-    name: "More formatting",
-    exact: true,
-  });
-  await expect
-    .poll(() => more.evaluate((el) => el.scrollWidth - el.clientWidth))
-    .toBeLessThanOrEqual(1);
-  for (const label of ["Page header text", "Shown in PDF and Word exports."]) {
-    const el = page.getByText(label, { exact: true }).last();
-    await expect(el).toBeVisible();
-    expect(
-      await el.evaluate((e) => e.scrollWidth - e.clientWidth),
-      label,
-    ).toBeLessThanOrEqual(1);
   }
 });
 
@@ -96,12 +70,7 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(editor).toContainText("Endx");
     await page.locator('button[aria-label="Undo"]:visible').first().click();
     for (const word of ["Cell passage", "Before the table"]) {
-      await goToComments(page);
-      await page
-        .locator("article.feature-item")
-        .filter({ hasText: "Check " + word })
-        .getByRole("button", { name: "Go to passage" })
-        .click();
+      await goToPassage(page, "Check " + word);
       await expect
         .poll(() => page.evaluate(() => window.getSelection()?.toString()))
         .toBe(word);

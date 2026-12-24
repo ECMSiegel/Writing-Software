@@ -78,6 +78,24 @@
     }
     if (moreMenu()) throw Error("More formatting popover did not close");
   };
+  // Page view and the rulers are ticks in Document setup (0.8.0, F10); the panel is closed again after each.
+  const openSetup = async () => {
+    if (!document.querySelector('aside[aria-label="Document setup"]'))
+      (await wait(() => document.querySelector('button[aria-label="Document setup"]'), "document setup button")).click();
+    await wait(() => document.querySelector('aside[aria-label="Document setup"]'), "document setup");
+  };
+  const closeSetup = async () => {
+    document.querySelector('button[aria-label="Close Document setup"]')?.click();
+    await delay(150);
+  };
+  const setupTick = async (field) => {
+    await openSetup();
+    return wait(() => document.querySelector(`[data-doc-setup-field="${field}"] input`), field);
+  };
+  const clickPageView = async () => {
+    (await setupTick("pageView")).click();
+    await closeSetup();
+  };
   // Continues typing at the caret instead of replacing the content.
   const typeMore = async (text) => {
     const el = await wait(editor, "writing editor");
@@ -197,18 +215,13 @@
         ],
       })),
     );
-    if (!document.querySelector('[aria-label="Page view"]'))
-      document.querySelector('[aria-label="More formatting"]')?.click();
-    (await wait(() => document.querySelector('[aria-label="Page view"]'), "page view toggle")).click();
+    await clickPageView();
     const spacer = await wait(() => document.querySelector(".page-spacer"), "page spacer");
     await closeMore();
     spacer.scrollIntoView({ block: "center" });
     await delay(400);
     screens.push(await snapshot("writing-pages"));
-    // Page view's toggle sits in the More popover, closed above for the capture.
-    if (!document.querySelector('[aria-label="Page view"]'))
-      document.querySelector('[aria-label="More formatting"]')?.click();
-    (await wait(() => document.querySelector('[aria-label="Page view"]'), "page view toggle")).click();
+    await clickPageView();
     await wait(() => document.querySelector(".editor-viewport.is-continuous"), "continuous view");
     await closeMore();
 
@@ -287,9 +300,7 @@
     if (!document.querySelector(".editor-viewport.is-continuous")) {
       /* already in page view */
     } else {
-      if (!document.querySelector('[aria-label="Page view"]'))
-        document.querySelector('[aria-label="More formatting"]')?.click();
-      (await wait(() => document.querySelector('[aria-label="Page view"]'), "page view toggle")).click();
+      await clickPageView();
       await closeMore();
     }
     // floating-sidebar: page view, sidebar pinned (the default). The capture
@@ -550,30 +561,17 @@
     const pagesOn = () => !!document.querySelector(".editor-viewport.is-paged");
     const ensureMode = async (pages) => {
       if (pagesOn() === pages) return;
-      if (!document.querySelector('[aria-label="Page view"]')) document.querySelector('[aria-label="More formatting"]')?.click();
-      (await wait(() => document.querySelector('[aria-label="Page view"]'), "page view toggle")).click();
+      await clickPageView();
       await wait(() => pagesOn() === pages, pages ? "page view" : "continuous view");
       await closeMore();
       await delay(250);
     };
-    const rulerToggle = () =>
-      [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Ruler" && b.hasAttribute("aria-pressed"));
     const ensureRuler = async (on) => {
       if (!!document.querySelector(".document-ruler") === on) return;
-      if (!rulerToggle()) {
-        const trigger = () => document.querySelector('button[aria-label="Page setup"]') ?? button("Page setup");
-        if (!trigger()) document.querySelector('button[aria-label="More formatting"]')?.click();
-        (await wait(trigger, "Page setup button")).click();
-        await wait(rulerToggle, "Ruler toggle in Page setup");
-      }
-      if (rulerToggle().getAttribute("aria-pressed") !== String(on)) rulerToggle().click();
+      const box = await setupTick("rulerTop");
+      if (box.checked !== on) box.click();
       await wait(() => !!document.querySelector(".document-ruler") === on, on ? "ruler shown" : "ruler hidden");
-      const panel = document.querySelector('[role="dialog"][aria-label="Page setup"]');
-      panel?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
-      await delay(150);
-      if (document.querySelector('[role="dialog"][aria-label="Page setup"]'))
-        (document.querySelector('button[aria-label="Page setup"]') ?? button("Page setup"))?.click();
-      await closeMore();
+      await closeSetup();
       await delay(250);
     };
     // The open entry needs enough text to scroll in both views.

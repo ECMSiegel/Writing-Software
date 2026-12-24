@@ -83,7 +83,8 @@ test("ST-7: in two columns a dropdown is 300 px, or gives way to its row's mark,
       label: el.getAttribute("aria-label") ?? "", width: el.getBoundingClientRect().width, font: !!el.closest(".appearance-fonts__menu"), marked: !!el.closest(".settings-field")!.querySelector(".settings-reach"),
       column: Math.round(el.closest(".columns-2 > *")!.getBoundingClientRect().left),
     })));
-    expect(new Set(widths.map((d) => d.column)).size, `${tab}: two columns`).toBe(2);
+    // Writing is shorter since Document setup took its page rows: its dropdowns all stand in one column.
+    if (tab === "Appearance") expect(new Set(widths.map((d) => d.column)).size, `${tab}: two columns`).toBe(2);
     for (const d of widths) {
       // Interface font shares its line with Add font..., which takes a little of its 260 px in a column.
       if (d.font) expect(d.width, d.label).toBeLessThanOrEqual(261);

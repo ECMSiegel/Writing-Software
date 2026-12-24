@@ -6,10 +6,9 @@ import { isAside } from "./destinations";
 import type { DividerKind } from "./asideResizer";
 
 export function useFloatLayout({
-  workspaceRef, mode, writing, preview, historyOpen, project, shown, setupOpen, stoodAside, active, focusMode, split, floating, asideWidth, fullResearch, sidebarMax, sidebarPinned, comments, cardRoom, held,
+  workspaceRef, writing, preview, historyOpen, project, shown, setupOpen, stoodAside, active, focusMode, split, floating, asideWidth, fullResearch, sidebarMax, sidebarPinned, comments, cardRoom, held,
 }: {
   workspaceRef: RefObject<HTMLElement | null>;
-  mode: "write" | "read";
   writing: boolean;
   /** A saved version's pages are in front of the text. */
   preview: boolean;
@@ -37,22 +36,21 @@ export function useFloatLayout({
 }) {
   // Floating sidebar (wave 5 C2, consumed by C3): measure the room beside the
   // document column with C1's useMarginFit, and pass the left fit + vertical
-  // extent down. Read mode, page view and split view feed the context; a
+  // extent down. Page view and split view feed the context; a
   // destination page or a saved version hides the document (no fit), and the key
   // re-measures on changes that resize nothing the hook observes (C3).
-  const documentOnScreen = (mode === "read" || writing) && !preview;
+  const documentOnScreen = writing && !preview;
   // The stored pin is in the key (WS-1): dockedRoom reads it, and a pin change may resize nothing observed.
   const floatKey = [project?.id, shown, active, project?.pageLayout?.zoom, focusMode, sidebarPinned, historyOpen, comments, setupOpen].join("|");
   const floatCtx = useMemo(
     () => ({
-      mode,
       paged: project?.pageLayout?.mode === "pages",
       split: !!split,
       documentOnScreen,
       key: floatKey,
       zoom: project?.pageLayout?.zoom,
     }),
-    [mode, project?.pageLayout?.mode, split, documentOnScreen, floatKey, project?.pageLayout?.zoom],
+    [project?.pageLayout?.mode, split, documentOnScreen, floatKey, project?.pageLayout?.zoom],
   );
   // Room the pinned sidebar takes when docked (its --sidebar-width, whether it floats now or
   // not) and the room an open aside takes (panel + the resizer's 3 px: 6 px less its -3 px

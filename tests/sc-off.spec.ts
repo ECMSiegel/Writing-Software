@@ -36,7 +36,8 @@ function digest(lines: string[]): string {
 // Recorded again 2026-12-23 (0.8.0): the only differences from the 0.7.0 tree are the toolbar's (Insert and Lists are
 // one icon each, Move to Fragments its own button, so Spacing and Page setup stay on the bar) and `page-slide`.
 // Once more 2026-12-24: two `page-edge` boxes at its end, to edit the page header and footer in place (F8).
-const RECORDED = "162:81b73b6c";
+// And 2026-12-24 (F10): Page setup is off the bar, so Focus mode and Prose check stay on it. Nothing else differs.
+const RECORDED = "169:c8c18497";
 
 const CASES: { name: string; scroll?: unknown }[] = [
   { name: "absent" },

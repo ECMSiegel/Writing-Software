@@ -6,7 +6,7 @@ import { rowShown, sidebarRows } from "./sidebarRows";
  * Top-level sidebar sections (HS9). Custom sections sit beside Manuscript and are part of the
  * manuscript: their entries are ordinary `kind: "section"` entries in `project.order`, tagged
  * with `Entry.group`. Every rule about them lives here; the stored `project.order` is kept
- * grouped by sidebar order (`normalizeOrder`) so Read, exports, footnote numbering and the
+ * grouped by sidebar order (`normalizeOrder`) so exports, footnote numbering and the
  * native manuscript mirror follow the sidebar with no change of their own.
  */
 export const builtInGroups = ["manuscript", "fragments", "research"] as const;

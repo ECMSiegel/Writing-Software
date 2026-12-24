@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import type { PdfEngine } from "../../export/pdfEngine";
 import { PdfEngineControl } from "../../export/PdfEngineControl";
+import { capabilities } from "../../web/capabilities";
 import { defineSetting } from "../store";
 
 // Which PDF exporter Export and Preview PDF use. Typst is the default on the Mac; a browser always runs Classic.
@@ -14,6 +15,7 @@ export const pdfEngineSetting = defineSetting<PdfEngine>({
   tab: "writing",
   group: "PDF",
   keywords: ["pdf", "typst", "engine", "export", "arabic", "hebrew"],
+  available: () => capabilities.pdfEngineChoice(),
   control: {
     kind: "custom",
     render: ({ value, set }) =>

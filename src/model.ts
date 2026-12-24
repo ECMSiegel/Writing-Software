@@ -83,6 +83,7 @@ export type Annotation = {
   text: string;
   resolved: boolean;
   createdAt: string;
+  /** "task" only in what was saved before 0.8.0: it reads as a comment, and nothing writes it (C16). */
   kind: "comment" | "task";
   anchor?: CommentAnchor;
 };

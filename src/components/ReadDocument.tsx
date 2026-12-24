@@ -65,7 +65,6 @@ export function ReadDocument({
   content,
   numbers,
   resolveAsset,
-  contents,
   inline,
   headingLevels,
 }: {
@@ -74,7 +73,6 @@ export function ReadDocument({
   /** In-text citations (APA) by mark id: drawn as ordinary text in place of a note number. */
   inline?: Record<string, CitationPart[]>;
   resolveAsset?: (id: string) => Promise<string | null>;
-  contents?: { id: string; title: string }[];
   /** A level N heading is an `hN`, as on the page. Without it, level 1 is `h2` and the rest `h3`. */
   headingLevels?: "exact";
 }) {
@@ -201,14 +199,6 @@ export function ReadDocument({
   }
   return (
     <>
-      {contents?.length ? (
-        <nav aria-label="Contents">
-          <h2>Contents</h2>
-          <ol>
-            {contents.map((item) => <li key={item.id}><a href={`#read-${item.id}`}>{item.title}</a></li>)}
-          </ol>
-        </nav>
-      ) : null}
       {content.content?.map((n, i) => render(n, String(i)))}
     </>
   );

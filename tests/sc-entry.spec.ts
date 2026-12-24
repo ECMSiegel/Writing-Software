@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
 import { closeSettings, openSettings } from "./helpers/settings";
 import { editorCaughtUp } from "./editor-sync";
+import { closeDocumentSetup, openDocumentSetup, setupRow } from "./helpers/documentSetup";
 import type { Locator } from "@playwright/test";
 
 // SC-18: the palette's "Scroll through sections" (the same action as the View menu item) turns the mode on and off in
@@ -136,7 +137,7 @@ for (const [w, h] of [[2560, 1415], [1240, 840]] as const) {
 // editor had the focus before the menu or the palette, the next letter typed lands there; Settings returns focus
 // to the replacement editor on close. Both directions, in
 // pages and continuous, each with typing just before the switch that has not been saved yet.
-type Route = "Settings" | "menu" | "palette" | "key";
+type Route = "Document setup" | "menu" | "palette" | "key";
 type Layout = "pages" | "continuous";
 const para = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
 const words = (n: number, tag: string) => Array.from({ length: n }, (_, i) => `${tag}w${i}`).join(" ");
@@ -216,27 +217,27 @@ async function toggle(page: Page, route: Route) {
   else if (route === "palette") await runFromPalette(page);
   else if (route === "key") await page.keyboard.press("Meta+Shift+j");
   else {
-    const dialog = await openSettings(page, "Writing");
-    const box = dialog.getByRole("tabpanel").locator(`[data-setting="${KEY}"]`).getByRole("checkbox");
+    await openDocumentSetup(page, "writing-view");
+    const box = setupRow(page, "scrollThroughSections").getByRole("checkbox");
     await box.scrollIntoViewIfNeeded();
     const shown = await page.locator(".section-scroll").count();
     await box.click();
-    await expect(page.locator(".section-scroll")).toHaveCount(shown ? 0 : 1); // the mode switched behind Settings
-    // The switch finishes over the next frames (the section's layout first): then no writing editor behind Settings has
-    // taken the focus. (A clicked checkbox keeps it in Chromium; WebKit on a Mac does not focus a clicked checkbox.)
+    await expect(page.locator(".section-scroll")).toHaveCount(shown ? 0 : 1); // the mode switched behind the panel
+    // The switch finishes over the next frames (the section's layout first): then no writing editor beside the panel has
+    // taken the focus.
     await page.evaluate(() => new Promise<void>((done) => { let n = 0; const f = () => (++n >= 20 ? done() : requestAnimationFrame(f)); requestAnimationFrame(f); }));
-    expect(await page.evaluate(() => !!document.activeElement?.closest(".ProseMirror")), "the switch does not take the focus out of Settings").toBe(false);
-    await closeSettings(page);
+    expect(await page.evaluate(() => !!document.activeElement?.closest(".ProseMirror")), "the switch does not take the focus out of the panel").toBe(false);
+    await closeDocumentSetup(page);
   }
 }
 
-/** The editor that should hold the caret now has focus after Settings closes. */
+/** The switch replaced the editor that had the keyboard when the panel was opened: the one in its place has it now. */
 async function focusAfter(editor: Locator) {
   await expect(editor, "the writing editor has the focus").toBeFocused();
 }
 
 for (const layout of ["pages", "continuous"] as Layout[]) {
-  for (const route of ["Settings", "menu", "palette", "key"] as Route[]) {
+  for (const route of ["Document setup", "menu", "palette", "key"] as Route[]) {
     test(`T1078 ${layout}, ${route}: turning the mode on and off keeps the caret, its selection and unsaved typing, in view, and the next letters land there`, async ({ page }) => {
       test.setTimeout(120_000);
       await seedSections(page, { count: 30, blocks: longBlocks });
@@ -248,9 +249,9 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
       await placeAt(ordinary(page), "t5w80", false);
       await page.keyboard.type("a1"); // not saved yet
 
-      // Except after Settings, the next letters are typed at once, with nothing awaited after the switch.
+      // Except after Document setup, the next letters are typed at once, with nothing awaited after the switch.
       await toggle(page, route); // on
-      if (route === "Settings") {
+      if (route === "Document setup") {
         await expect(page.locator(".section-scroll")).toHaveCount(1);
         await expect.poll(() => selectionOf(body(page, 25)), { message: "the caret is where the ordinary writer had it" })
           .toEqual({ before: expect.stringMatching(/ t5w80a1$/), selected: "" });
@@ -266,7 +267,7 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
       await page.keyboard.type("c3"); // not saved yet
       await placeAt(body(page, 25), "t6w30", true);
       await toggle(page, route); // off
-      if (route === "Settings") {
+      if (route === "Document setup") {
         await expect(page.locator(".section-scroll")).toHaveCount(0);
         await expect.poll(() => selectionOf(ordinary(page)), { message: "the ordinary writer has the same selection" })
           .toEqual({ before: expect.stringMatching(/ t6w29 $/), selected: "t6w30" });

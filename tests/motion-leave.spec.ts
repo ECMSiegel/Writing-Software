@@ -5,10 +5,10 @@ import { textPdf } from "../src/research/pdf/testPdfs";
 const heading = (page: Page, name: string) => page.locator(".group-title").filter({ hasText: new RegExp("^" + name + "$") });
 const shell = ".research-aside, .citation-card-float";
 
-async function start(page: Page, card = false, zoom = false) {
+async function start(page: Page, card = false, zoom = false, template = "Blank") {
   await page.setViewportSize({ width: 2560, height: 1440 });
   if (card) await page.addInitScript(() => localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ floating: true })));
-  await create(page, "Leaving");
+  await create(page, "Leaving", template);
   if (card || zoom) await setPageView(page, true);
   if (zoom) await setZoom(page, 125);
   // Hold the very first frame, even on a loaded runner. An unexpected exit also
@@ -138,7 +138,7 @@ for (const name of ["Research", "Fragments", "Card"]) {
 }
 
 test("key, pointer palette choice, swap and Reduce Motion leave immediately", async ({ page }) => {
-  await start(page);
+  await start(page, false, false, "Chicago"); // a Chicago project has a Bibliography to go to
   const research = heading(page, "Research");
   const panel = page.locator(shell);
   await research.click();
@@ -148,8 +148,8 @@ test("key, pointer palette choice, swap and Reduce Motion leave immediately", as
   await research.click();
   await settled(page);
   await page.keyboard.press("Meta+Shift+p");
-  await page.getByRole("combobox", { name: "Search commands" }).fill("go to comments");
-  await page.getByRole("option", { name: /Go to Comments/ }).click();
+  await page.getByRole("combobox", { name: "Search commands" }).fill("go to bibliography");
+  await page.getByRole("option", { name: /Go to Bibliography/ }).click();
   await expect(panel).toHaveCount(0);
   await research.click();
   await settled(page);

@@ -115,7 +115,7 @@ export function readTemplateFile(text: string): FileResult<{ template: WritingTe
     stub.documentSettings = { ...defaultDocumentSettings, ...part };
     validateProject(stub);
     if (!sections.every((sec) => tablesOk(sec.content))) {
-      return { ok: false, reason: "A table in the template has cells the Mac app cannot save (spans, column widths or uneven rows)." };
+      return { ok: false, reason: `A table in the template has cells ${import.meta.env.VITE_FOLIO_HOME === "web" ? "this app" : "the Mac app"} cannot save (spans, column widths or uneven rows).` };
     }
   } catch {
     return { ok: false, reason: "A section in the template has content or a title Writing Software cannot open." };

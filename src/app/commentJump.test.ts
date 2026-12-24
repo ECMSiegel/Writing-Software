@@ -24,7 +24,6 @@ function setup(opened: boolean | ((entryId: string, caret: string, after?: (e: E
   const pendingFootnote = ref<Jump>({ id: "f1", entryId: "e9" });
   const visitSection = vi.fn(typeof opened === "function" ? opened : () => opened);
   const editorReady = vi.fn();
-  const setMode = vi.fn();
   const setDestination = vi.fn();
   const setNotice = vi.fn();
   const jump = makeCommentJump({
@@ -32,24 +31,19 @@ function setup(opened: boolean | ((entryId: string, caret: string, after?: (e: E
     pendingFootnote,
     visitSection,
     editorReady,
-    setMode,
     setDestination,
     setNotice,
   });
-  return { jump, pendingJump, pendingFootnote, visitSection, editorReady, setMode, setDestination, setNotice };
+  return { jump, pendingJump, pendingFootnote, visitSection, editorReady, setDestination, setNotice };
 }
 
 describe("makeCommentJump", () => {
-  it("gives a comment with a quote the notice 'Opened commented passage.'", () => {
+  it("says 'Opened commented passage.', and nothing when asked to be quiet", () => {
     const s = setup(true);
+    s.jump(annotation(), true);
+    expect(s.setNotice).not.toHaveBeenCalled();
     s.jump(annotation());
     expect(s.setNotice).toHaveBeenCalledWith("Opened commented passage.");
-  });
-
-  it("gives a comment with no quote the notice 'Opened section.'", () => {
-    const s = setup(true);
-    s.jump(annotation({ quote: undefined }));
-    expect(s.setNotice).toHaveBeenCalledWith("Opened section.");
   });
 
   it("sets pendingJump to the comment's id and entry when the section is not open yet", () => {
@@ -70,10 +64,9 @@ describe("makeCommentJump", () => {
     expect(s.editorReady).toHaveBeenCalledWith(editor, "e1");
   });
 
-  it("switches to the writing mode and the manuscript", () => {
+  it("switches to the manuscript", () => {
     const s = setup(true);
     s.jump(annotation());
-    expect(s.setMode).toHaveBeenCalledWith("write");
     expect(s.setDestination).toHaveBeenCalledWith("manuscript");
   });
 
@@ -100,8 +93,9 @@ describe("resolvePendingJump", () => {
     const pendingJump = ref<Jump>({ id: comment.id, entryId });
     const editor = { schema, state: { doc: schema.nodeFromJSON(shown) }, commands: { focus: vi.fn() } } as unknown as Editor;
     vi.mocked(showPassage).mockClear();
-    resolvePendingJump({ editor, entryId, current: ref<Project | null>(open), pendingJump, mutate, setNotice: vi.fn() });
-    return { open, mutate, pendingJump };
+    const setNotice = vi.fn();
+    resolvePendingJump({ editor, entryId, current: ref<Project | null>(open), pendingJump, mutate, setNotice });
+    return { open, mutate, pendingJump, setNotice };
   }
 
   it("gives an old comment its place, as a change that is no undo step, and shows the passage", () => {
@@ -122,10 +116,11 @@ describe("resolvePendingJump", () => {
     expect(showPassage).toHaveBeenCalledTimes(1);
   });
 
-  it("saves nothing when the editor's words are not the saved ones", () => {
+  it("saves nothing when the editor's words are not the saved ones, and says what to do", () => {
     const s = jumpTo(annotation({ quote: "matter" }), { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Now tides matter here." }] }] });
     expect(s.mutate).not.toHaveBeenCalled();
     expect(showPassage).not.toHaveBeenCalled();
+    expect(s.setNotice).toHaveBeenCalledWith("This comment's words were not found. Select words and use Attach to selection on its card.");
   });
 
   it("shows the passage in an editor that has its empty last paragraph, not saved yet", () => {

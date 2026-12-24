@@ -269,7 +269,7 @@ for (const mode of [
   });
 }
 
-test("dark mode 2560x1440: writer (Page & Continuous), split, Read, Bibliography, PDF viewer, caret, selection and find marks", async ({ page }, testInfo: TestInfo) => {
+test("dark mode 2560x1440: writer (Page & Continuous), split, Bibliography, PDF viewer, caret, selection and find marks", async ({ page }, testInfo: TestInfo) => {
   await page.setViewportSize({ width: 2560, height: 1440 });
   await page.emulateMedia({ colorScheme: "dark" });
 
@@ -287,10 +287,10 @@ test("dark mode 2560x1440: writer (Page & Continuous), split, Read, Bibliography
     await page.getByRole("button", { name: /^(Save|Create)$/, exact: true }).click();
     await expect(dialog).toHaveCount(0);
   }
-  await editor.fill("Second section text for split view and Read mode.");
+  await editor.fill("Second section text for split view.");
   await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 10_000 });
 
-  // Add a source + PDF + cite in first section so Bibliography & Read & PDF viewer have real content
+  // Add a source + PDF + cite in first section so Bibliography & PDF viewer have real content
   await page.locator('.sidebar-group[data-group="manuscript"] .entry-main').first().click();
   await showTuckedSidebar(page);
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
@@ -380,26 +380,6 @@ test("dark mode 2560x1440: writer (Page & Continuous), split, Read, Bibliography
   await page.screenshot({ path: testInfo.outputPath("split-2560x1440-dark.png") });
   await page.locator(".split-close").last().click();
   await expect(page.locator(".split-pane")).toHaveCount(1);
-
-  // 4. Read (Page view & Continuous)
-  await showTuckedSidebar(page);
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-  const read = page.locator(".manuscript-read");
-  await expect(read.locator(".page-sheet").first()).toBeVisible();
-  const readPageContrast = await read.evaluate((el) => ({
-    desk: getComputedStyle(el).backgroundColor,
-    page: getComputedStyle(el.querySelector(".page-sheet")!).backgroundColor,
-    fg: getComputedStyle(el.querySelector(".writing-surface p")!).color,
-  }));
-  expect(rgbToHex(parseColor(readPageContrast.desk))).toBe("#161618");
-  expect(rgbToHex(parseColor(readPageContrast.page))).toBe("#232327");
-  expect(contrastRatio(parseColor(readPageContrast.fg), parseColor(readPageContrast.page))).toBeGreaterThanOrEqual(4.5);
-  await page.screenshot({ path: testInfo.outputPath("read-page-2560x1440-dark.png") });
-
-  await read.getByRole("checkbox", { name: "Page view" }).uncheck();
-  await expect(read.locator(".page-sheet")).toHaveCount(0);
-  await page.screenshot({ path: testInfo.outputPath("read-continuous-2560x1440-dark.png") });
-  await read.getByRole("checkbox", { name: "Page view" }).check();
 
   // 5. Bibliography (always pages)
   await showTuckedSidebar(page);

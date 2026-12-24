@@ -436,7 +436,7 @@ export function normalisePastedHtml(html: string): { html: string; notes: Pasted
   const bare = /^(?:<meta[^>]*>|<!--[\s\S]*?-->|\s)*<(?:t[rdh]|tbody|thead)\b/i.test(source);
   const doc = new DOMParser().parseFromString(bare ? `<table>${source}</table>` : source, "text/html");
   const { pairs, unmatched } = findNotes(doc.body);
-  // A picture of ours (copied from the Read page) comes along.
+  // A picture of ours (copied from a saved version) comes along.
   const pictures = Array.from(doc.querySelectorAll("img")).filter((img) => !img.closest("[data-asset-id]")).length;
   const report = { ...emptyReport(), footnotes: unmatched.length, pictures, other: countObjects(doc) };
   const notes = pairs.map(({ marker, text }) => {

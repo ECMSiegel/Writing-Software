@@ -62,7 +62,7 @@ test("font menu keeps one unquoted full-name option and has its own icon", async
     .locator("svg")
     .evaluate((svg: SVGElement) => svg.outerHTML);
   const setupIcon = await page
-    .getByRole("button", { name: "Page setup", exact: true })
+    .getByRole("button", { name: "Document setup", exact: true })
     .locator("svg")
     .evaluate((svg: SVGElement) => svg.outerHTML);
   expect(proseIcon).not.toBe(setupIcon);

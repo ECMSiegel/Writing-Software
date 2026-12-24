@@ -31,7 +31,6 @@ function FragmentAsideBody({
   currentRef,
   insertFragment,
   item,
-  mode,
   mutate,
   onClose,
   openEntry,
@@ -39,7 +38,6 @@ function FragmentAsideBody({
   remove,
   sections,
   setDestination,
-  setMode,
   split,
 }: {
   appendFragment: (fragment: Entry, target: string, open?: boolean) => void;
@@ -47,7 +45,6 @@ function FragmentAsideBody({
   currentRef: MutableRefObject<Project | null>;
   insertFragment: (fragment: Entry) => void;
   item: Entry | undefined;
-  mode: "write" | "read";
   mutate: Mutate;
   onClose: () => void;
   openEntry: (id: string) => void;
@@ -55,7 +52,6 @@ function FragmentAsideBody({
   remove: (e: Entry) => void;
   sections: Entry[];
   setDestination: (destination: string) => void;
-  setMode: (mode: "write" | "read") => void;
   split: Split | null;
 }) {
   const live = usePanelLifetime();
@@ -76,7 +72,6 @@ function FragmentAsideBody({
         onOpen={(id) => {
           openEntry(id);
           setDestination("fragment-editor");
-          setMode("write");
         }}
         onTags={(id, tags) =>
           mutate((p) => ({
@@ -86,14 +81,10 @@ function FragmentAsideBody({
             ),
           }), undefined, { label: "Edit tags", undo: true, discrete: true })
         }
-        activeIds={
-          mode === "write"
-            ? [
-                ...(split?.panes ?? []).map((pane) => (pane.kind === "entry" ? pane.id : undefined)),
-                item?.id,
-              ].filter((id): id is string => !!id)
-            : undefined
-        }
+        activeIds={[
+          ...(split?.panes ?? []).map((pane) => (pane.kind === "entry" ? pane.id : undefined)),
+          item?.id,
+        ].filter((id): id is string => !!id)}
         onEdit={(id, content, text, transaction) =>
           !live() || current.current?.id !== project.id ? undefined : mutate((p) => ({
             ...p,

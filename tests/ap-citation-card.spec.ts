@@ -1,18 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create, setPageView } from "./pages-helpers";
 import { tabKey } from "./helpers/tab";
+import { chooseCitationStyle } from "./helpers/research";
 
 // AP-14: the citation card in an APA project shows "In-text" and "Reference" previews and a Narrative toggle;
 // in a Chicago project it is exactly as before (Note, Bibliography, Note form, no Narrative).
 
+// In a narrow window the floating card gives way to the ordinary Research panel, where the style's row is.
 async function useApa(page: Page) {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Writing", exact: true }).click();
-  const row = page.locator('[data-setting="research.citationStyle"]');
-  await row.scrollIntoViewIfNeeded();
-  await row.getByRole("button", { name: "Citation style" }).click();
-  await page.getByRole("option", { name: "APA 7", exact: true }).click();
-  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close", exact: true }).click();
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 1000, height: size.height });
+  await chooseCitationStyle(page, "APA 7");
+  await page.setViewportSize(size);
 }
 
 // The card floats only beside a page in floating mode, in a window wide enough for the margin.

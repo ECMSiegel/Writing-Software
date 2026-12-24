@@ -57,6 +57,33 @@ describe("rankSettings", () => {
     expect(rank("header").answers).not.toContain("Page header -- in Document setup");
   });
 
+  // The rows that left Settings (F10): each is still found by its old name and by the words that found it there.
+  it.each([
+    ["Table of contents", "Contents -- in Export"],
+    ["toc", "Contents -- in Export"],
+    ["Document typeface", "Typeface -- in Document setup"],
+    ["On-screen typeface", "Typeface -- in Document setup"],
+    ["Paragraph look", "Paragraphs -- in Document setup"],
+    ["first-line indent", "Paragraphs -- in Document setup"],
+    ["hyphenation", "Hyphenate words -- in Document setup"],
+    ["Page header text", "Page header -- in Document setup"],
+    ["Page footer text", "Page footer -- in Document setup"],
+    ["page x of y", "Page number style -- in Document setup"],
+    ["front matter", "Body starts at -- in Document setup"],
+    ["roman", "Body starts at -- in Document setup"],
+    ["characters", "Line length -- in Document setup"],
+    ["side ruler", "Rulers -- in Document setup"],
+    ["all sections", "Scroll through sections -- in Document setup"],
+    ["APA", "Citation style -- in Research"],
+    ["bibliography", "Citation style -- in Research"],
+    ["endnotes", "Note placement -- in Research"],
+    ["restart", "Note numbering -- in Research"],
+  ])("points from \"%s\" to %s", (needle, pointer) => {
+    for (const id of ["paper", "text", "header-footer", "page-numbers", "writing-view"]) registered.add(`documentSetup.${id}`);
+    registered.add("go:research").add("exportDocument");
+    expect(rank(needle).answers).toContain(pointer);
+  });
+
   it("points at nothing a build has withdrawn", async () => {
     registered.add("documentSetup.writing-view");
     expect(rank("scroll", [], []).answers).toContain("Scroll through sections -- in Document setup");

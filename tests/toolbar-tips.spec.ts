@@ -20,7 +20,6 @@ const ACTIONS: Record<string, string> = {
   Underline: "underline",
   Strikethrough: "strikethrough",
   "Focus mode": "focusMode",
-  "Page view": "view.pageView",
   "Comment on selection": "commentOnSelection",
   "Move to Fragments": "keepAsFragment",
 };
@@ -115,8 +114,8 @@ test("each button on the bar shows its name and key on keyboard focus, and Escap
     await page.keyboard.press("ArrowRight");
   }
   expect(wrong).toEqual([]);
-  for (const name of ["Undo", "Decrease indent", "Increase font size", "Focus mode", "Align", "Insert", "Lists", "Page view",
-    "Text colour and highlight", "Line and paragraph spacing", "Prose check", "Page setup", "Move to Fragments"])
+  for (const name of ["Undo", "Decrease indent", "Increase font size", "Focus mode", "Align", "Insert", "Lists",
+    "Text colour and highlight", "Line and paragraph spacing", "Prose check", "Move to Fragments"])
     expect(seen.map(plainName), name).toContain(name);
 });
 
@@ -145,7 +144,7 @@ test("a pointer at rest shows the tip, on a button that can do nothing too; a bu
 
 test("by key, a menu and a panel open without a tip and close back to their button without one", async ({ page }) => {
   await start(page);
-  for (const [name, role] of [["Align", "menu"], ["Insert", "menu"], ["Page setup", "dialog"]] as const) {
+  for (const [name, role] of [["Align", "menu"], ["Insert", "menu"], ["Line and paragraph spacing", "dialog"]] as const) {
     await keyTo(page, control(page, name));
     await expect(tip(page)).toHaveText(name);
     await page.keyboard.press("Enter");

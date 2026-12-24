@@ -5,7 +5,7 @@ import { exportPdf } from "./pdf";
 import { exportDocx } from "./docx";
 import { bookProject } from "./tocFixture";
 import { frontMatterBlockCount } from "./frontMatter";
-import { pageFooterText, pageNumberStyle, frontMatterEnd } from "../settings/defs/pageNumbers";
+import { withDocumentSettings } from "../setup/rows";
 import { newProject, validateProject } from "../model";
 import { readTemplateFile, exportTemplateFile } from "../templates/templateFile";
 import { pageNumberingOf } from "./pageLabel";
@@ -33,26 +33,11 @@ const withSettings = (p: ExportProject, settings: Record<string, unknown>): Expo
 });
 
 describe("settings round trip", () => {
-  it("survive validateProject and JSON, and a default removes the key", () => {
-    let p = newProject("Round trip");
-    p = pageFooterText.project!.set(p, "Draft 2");
-    p = pageNumberStyle.project!.set(p, "n-of-total");
-    p = frontMatterEnd.project!.set(p, "c1");
-    const again = JSON.parse(JSON.stringify(p)) as typeof p;
+  it("survive validateProject and JSON", () => {
+    const stored = { pageFooterText: "Draft 2", pageNumberStyle: "n-of-total" as const, frontMatterEnd: "c1" };
+    const again = JSON.parse(JSON.stringify(withDocumentSettings(newProject("Round trip"), stored)));
     expect(() => validateProject(again)).not.toThrow();
-    expect(pageFooterText.project!.get(again)).toBe("Draft 2");
-    expect(pageNumberStyle.project!.get(again)).toBe("n-of-total");
-    expect(frontMatterEnd.project!.get(again)).toBe("c1");
-    let back = pageFooterText.project!.set(again, "");
-    back = pageNumberStyle.project!.set(back, "n");
-    back = frontMatterEnd.project!.set(back, "");
-    expect(back.documentSettings).toBeUndefined();
-    expect(again.settings).toBeUndefined();
-    expect(again.documentSettings).toEqual({ pageFooterText: "Draft 2", pageNumberStyle: "n-of-total", frontMatterEnd: "c1" });
-  });
-  it("footer text is cut to 60 characters", () => {
-    const p = pageFooterText.project!.set(bookProject(1), "x".repeat(80));
-    expect((pageFooterText.project!.get(p) ?? "").length).toBe(60);
+    expect(again.documentSettings).toMatchObject(stored);
   });
 });
 

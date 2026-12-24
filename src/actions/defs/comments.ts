@@ -1,8 +1,7 @@
 // The comment view's commands (C13): the menu, the palette, the toolbar button and a writer's own keys run these.
-import { commentCount, resolvedCount, walkOrder } from "../../comments/commentOrder";
+import { commentCount, onWords, resolvedCount, walkOrder } from "../../comments/commentOrder";
 import { commentSpansFor } from "../../comments/commentSpans";
 import { askFocus, getCommentView, selectComment, setCommentView, setEdit, setShowResolved } from "../../comments/commentViewStore";
-import type { Annotation, Project } from "../../model";
 import type { AppContext } from "../context";
 import { defineAction } from "../core";
 
@@ -26,10 +25,6 @@ const say = (text: string) => {
     timer = window.setTimeout(say, 5000, "");
   }, 50);
 };
-
-/** Its words are on a page: `goToComment` puts the caret into them. */
-const onWords = (p: Project, c: Annotation) =>
-  !!c.quote && (!c.anchor || (c.anchor.status === "attached" && !c.anchor.lost)) && p.entries.some((e) => e.id === c.entryId);
 
 const walk = (ctx: AppContext) => (ctx.project ? walkOrder(ctx.project, getCommentView().showResolved) : []);
 

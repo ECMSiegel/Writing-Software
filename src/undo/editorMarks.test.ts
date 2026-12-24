@@ -112,7 +112,7 @@ function open(start: Project, { scroll = false } = {}) {
   };
   function Probe() {
     api = useProjectMutation({
-      current, queue: { enqueue: none } as never, setProject: none, setActive: none, setSplit: none, setReattachment: none,
+      current, queue: { enqueue: none } as never, setProject: none, setActive: none, setSplit: none,
       setNotice: (text) => { app.notices.push(text); },
       remountEditors() {
         app.remounts += 1;

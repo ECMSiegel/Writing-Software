@@ -1,7 +1,8 @@
 // G5: headings are 20, 16 and 14 points and start regular, so bold, italic and underline go on and off in them as on any text.
 import { expect, test, type Page } from "@playwright/test";
-import { closeSettings, openSettings } from "./helpers/settings";
 import { create, para, seedBlocks, setPageView, settle } from "./pages-helpers";
+import { chooseCitationStyle } from "./helpers/research";
+import { chooseSetup, closeDocumentSetup, openDocumentSetup } from "./helpers/documentSetup";
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 const surface = ".writing-surface.ProseMirror";
@@ -269,14 +270,7 @@ test("page view: a note number or raised words leave a heading its height, and e
   }
 });
 
-async function chooseStyle(page: Page, style: "APA 7" | "Chicago") {
-  await openSettings(page, "Writing");
-  const row = page.locator('[data-setting="research.citationStyle"]');
-  await row.scrollIntoViewIfNeeded();
-  await row.getByRole("button", { name: "Citation style" }).click();
-  await page.getByRole("option", { name: style, exact: true }).click();
-  await closeSettings(page);
-}
+const chooseStyle = (page: Page, style: "APA 7" | "Chicago") => chooseCitationStyle(page, style);
 
 test("page view: a change of heading look moves the page ends at once, as a reload would draw them", async ({ page }) => {
   const blocks: unknown[] = [];
@@ -413,13 +407,10 @@ test("page view: the same under a one-row table and a merged-cell table, which a
   await typeAndCheck(page);
 });
 
-async function choose(page: Page, id: string, label: string, name: string) {
-  await openSettings(page, "Writing");
-  const row = page.locator(`[data-setting="${id}"]`);
-  await row.scrollIntoViewIfNeeded();
-  await row.getByRole("button", { name: label }).click();
-  await page.getByRole("option", { name, exact: true }).click();
-  await closeSettings(page);
+async function choose(page: Page, field: string, name: string) {
+  await openDocumentSetup(page, "text");
+  await chooseSetup(page, field, name);
+  await closeDocumentSetup(page);
   await settle(page);
   await settle(page);
 }
@@ -431,13 +422,13 @@ test("page view: a change of paragraph look or typeface, and back, leaves no pag
   for (let i = 0; i < 40; i++) blocks.push(para(`Set ${i} ` + words.repeat(1 + (i % 4))), para(`Line ${i}.`), table(3, String(i)), para(`After table ${i}. ` + words.repeat(i % 3)));
   await openPaged(page, "Changes", blocks);
   expect(off(await starts(page))).toEqual([]);
-  for (const [id, label, name] of [
-    ["page.paragraphLook", "Paragraph look", "Space between paragraphs"],
-    ["page.paragraphLook", "Paragraph look", "As today"],
-    ["page.exportTypeface", "Document typeface", "Mono (Courier New)"],
-    ["page.exportTypeface", "Document typeface", "Sans (Arial)"],
+  for (const [field, name] of [
+    ["paragraphs", "Space between"],
+    ["paragraphs", "None"],
+    ["font", "Mono (Courier New)"],
+    ["font", "Sans (Arial)"],
   ]) {
-    await choose(page, id, label, name);
+    await choose(page, field, name);
     expect(off(await starts(page)), name).toEqual([]);
   }
 });

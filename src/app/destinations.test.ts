@@ -8,6 +8,6 @@ describe("isAside", () => {
   });
 
   it("is false for the text and the pages", () => {
-    for (const d of ["manuscript", "comments", "history", "read"]) expect(isAside(d)).toBe(false);
+    for (const d of ["manuscript", "history"]) expect(isAside(d)).toBe(false);
   });
 });

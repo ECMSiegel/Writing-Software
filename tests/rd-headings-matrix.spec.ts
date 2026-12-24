@@ -1,9 +1,8 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import JSZip from "jszip";
 
-// RD-11 step 6, after X6: the export "Section headings" switch is gone, but older projects still hold its value.
-// (a) Read's setting off leaves every export as it was; (b) a stored export value of off leaves every export and the
-// Read paper as they were, and only Read's own "Export plain text" follows it; (c) so does a stored value of on.
+// RD-11 step 6, after X6 and I7: the export "Section headings" switch and the Read page are gone, but older projects
+// still hold the switch's value. A stored value of off, or of on, leaves every export as it was with none.
 
 async function create(page: Page, title: string) {
   await page.goto("/");
@@ -58,7 +57,7 @@ async function seed(page: Page) {
     localStorage.setItem("personal-word.prose-check", "false");
   }, SECTIONS);
   await page.reload();
-  await expect(page.getByRole("button", { name: "Read manuscript", exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
 }
 
 /** The export setting as stored in the project: undefined (absent), true or false. */
@@ -109,7 +108,7 @@ async function exportAll(page: Page): Promise<Exports> {
 }
 
 /** X6: no control writes this value any more, so it is put into the stored project, as an older version left it. */
-async function storeExportHeadings(page: Page, on: boolean): Promise<Locator> {
+async function storeExportHeadings(page: Page, on: boolean) {
   await page.evaluate((value) => {
     const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
     const p = JSON.parse(localStorage.getItem(key)!);
@@ -117,90 +116,27 @@ async function storeExportHeadings(page: Page, on: boolean): Promise<Locator> {
     localStorage.setItem(key, JSON.stringify(p));
   }, on);
   await page.reload();
-  const read = await openRead(page);
+  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
   expect(await storedExport(page), "the stored value is still there").toBe(String(on));
-  return read;
 }
-
-const readBox = (read: Locator) => read.getByRole("checkbox", { name: "Section headings" });
-
-async function openRead(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-  const read = page.locator(".manuscript-read");
-  await expect(read).toBeVisible();
-  return read;
-}
-
-/** Waits until Page view's sheet count holds still (pagination runs after layout), and returns it. */
-async function settledSheets(read: Locator): Promise<number> {
-  let last = -1;
-  await expect
-    .poll(async () => {
-      const now = await read.locator(".page-sheet").count();
-      const same = now === last && now > 0;
-      last = now;
-      return same;
-    }, { intervals: [300, 300, 300, 300, 500, 500, 1000] })
-    .toBe(true);
-  return last;
-}
-
-const readPlainText = async (page: Page, read: Locator) =>
-  (await bytes(page, () => read.getByRole("button", { name: /Export plain text/ }).click())).toString("utf8");
 
 const titleLines = (plain: string) => SECTIONS.filter((s) => plain.includes(`${s.title}\n${"-".repeat(s.title.length)}`)).length;
 
-test("Section headings: Read's setting and the stored export value change no export", async ({ page }) => {
+test("Section headings: the stored export value changes no export", async ({ page }) => {
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await create(page, "Headings matrix");
   await seed(page);
   expect(await storedExport(page), "a seeded project has no stored export setting").toBe("absent");
-
-  // (a) Read's setting off leaves the exports unchanged.
   const first = await exportAll(page);
   expect(first.markdown, "the first Markdown has the heading typed in a section").toContain("## Field notes");
   expect(titleLines(first.plain), "Plain text never holds a section's name").toBe(0);
   expect(first.word, "the Word file never holds a section's name").not.toContain("Empty section");
-  let read = await openRead(page);
-  await expect(readBox(read)).toBeChecked();
-  await readBox(read).uncheck();
-  // The middle: the paper has no section titles, and nothing was written to the project.
-  await expect(read.locator("h2.read-title")).toHaveCount(0);
-  expect(await storedExport(page), "Read's setting never writes the export one").toBe("absent");
-  const readOff = await exportAll(page);
-  expect(readOff.markdown, "Markdown, Read off").toBe(first.markdown);
-  expect(readOff.plain, "Plain text, Read off").toBe(first.plain);
-  expect(readOff.word, "Word document.xml, Read off").toBe(first.word);
-  await readBox(read).check();
-  await expect(read.locator("h2.read-title")).toHaveCount(SECTIONS.length);
-
-  // (b) Export's setting off leaves the Read paper unchanged; Read's own download follows the export setting.
-  const withTitles = SECTIONS.map((s) => `${s.title}\n\n${s.text}`).join("\n\n");
-  const withoutTitles = SECTIONS.map((s) => s.text).join("\n\n");
-  await expect.poll(() => read.locator(".page-sheet").count(), "Read opens in Page view").toBeGreaterThan(0);
-  const sheets = await settledSheets(read);
-  const readFirst = await readPlainText(page, read);
-  expect(readFirst, "Read's download, export setting absent").toBe(withTitles);
-  read = await storeExportHeadings(page, false);
-  // The middle: the paper still shows every title as a heading, on the same number of pages; Read's download has no
-  // section-title line, and the exports are (a)'s first ones.
-  await expect(read.locator("h2.read-title")).toHaveText(SECTIONS.map((s) => s.title));
-  expect(await settledSheets(read), "Read's page count with Export's setting off").toBe(sheets);
-  expect(await readPlainText(page, read), "Read's download, export setting off").toBe(withoutTitles);
-  const exportOff = await exportAll(page);
-  expect(exportOff.markdown, "Markdown, stored off").toBe(first.markdown);
-  expect(exportOff.plain, "Plain text, stored off").toBe(first.plain);
-  expect(exportOff.word, "Word document.xml, stored off").toBe(first.word);
-  read = await storeExportHeadings(page, true);
-  expect(await readPlainText(page, read), "Read's download is back to the first bytes").toBe(readFirst);
-  await expect(read.locator("h2.read-title")).toHaveText(SECTIONS.map((s) => s.title));
-  expect(await settledSheets(read), "Read's page count back on").toBe(sheets);
-
-  // (c) Absent against explicitly on: the stored value is now true, and the exports are (a)'s first ones.
-  expect(await storedExport(page), "the export setting is stored as true").toBe("true");
-  const explicitOn = await exportAll(page);
-  expect(explicitOn.markdown, "Markdown, explicitly on").toBe(first.markdown);
-  expect(explicitOn.plain, "Plain text, explicitly on").toBe(first.plain);
-  expect(explicitOn.word, "Word document.xml, explicitly on").toBe(first.word);
+  for (const on of [false, true]) {
+    await storeExportHeadings(page, on);
+    const now = await exportAll(page);
+    expect(now.markdown, `Markdown, stored ${on}`).toBe(first.markdown);
+    expect(now.plain, `Plain text, stored ${on}`).toBe(first.plain);
+    expect(now.word, `Word document.xml, stored ${on}`).toBe(first.word);
+  }
 });

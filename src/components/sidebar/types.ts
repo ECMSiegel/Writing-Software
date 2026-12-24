@@ -14,7 +14,6 @@ import { sidebarRows } from "../../organization/sidebarRows";
 export type Props = {
   project: Project;
   active: string;
-  mode: "write" | "read";
   query: string;
   onQuery: (q: string) => void;
   onRenameProject: (title: string) => void;
@@ -54,7 +53,6 @@ export type Props = {
   newFragmentId?: string;
   /** Moves a research source or note to position `to` in its own list. */
   onReorderResearch?: (list: "sources" | "notes", id: string, to: number) => void;
-  onRead: () => void;
   onVersions: () => void;
   activeDestination?: string;
   /** True while the floating citation card is on screen (lights no sidebar heading, SB-1). */
@@ -64,12 +62,7 @@ export type Props = {
   /** Ids open on screen: the main pane's entry, or both split panes' entries
       (a source PDF as `pdf:<sourceId>`). Their rows and section headers are lit. */
   openIds?: ReadonlySet<string>;
-  /** Read mode: the section the reader is in (scrollspy line drawn active). */
-  readActiveId?: string;
-  /** Read mode: a scrollspy line click scrolls the Read view to that section. */
-  onScrollToSection?: (id: string, viaKeyboard: boolean) => void;
-  /** 0..1: how far the open section or fragment (Write mode) or the section being read
-      (Read mode) is scrolled; drawn on the one active Manuscript or Fragments line. */
+  /** 0..1: how far the open section or fragment is scrolled; drawn on the one active Manuscript or Fragments line. */
   spyProgress?: number;
   /** The research source open in the Research panel (its line is drawn active). */
   activeResearchId?: string;
@@ -113,7 +106,6 @@ export type DragHandle = { rowProps: ReturnType<typeof useDragReorder<unknown>>[
 export type SidebarCtx = {
   props: Props;
   project: Project;
-  mode: "write" | "read";
   active: string;
   collapsed: Record<string, boolean>;
   toggleFold: (id: string) => void;

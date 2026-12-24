@@ -1,4 +1,5 @@
 import { ICON_VARIANTS, type IconVariant } from "../../looks/iconTint";
+import { capabilities } from "../../web/capabilities";
 import { defineSetting } from "../store";
 
 const LABELS: Record<IconVariant, string> = {
@@ -15,5 +16,6 @@ export const appIcon = defineSetting<IconVariant>({
   tab: "appearance",
   group: "Dock",
   keywords: ["dock", "icon", "app icon", "colour", "color"],
+  available: () => capabilities.dockIcon(),
   control: { kind: "choice", options: ICON_VARIANTS.map((v) => ({ value: v, label: LABELS[v] })) },
 });

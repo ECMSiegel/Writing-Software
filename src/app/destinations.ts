@@ -6,9 +6,7 @@ export type Destination =
   | "research"
   | "bibliography"
   | "contents"
-  | "comments"
   | "history"
-  | "read"
   | (string & {});
 
 /** True for the destinations drawn as a side panel beside the text. */

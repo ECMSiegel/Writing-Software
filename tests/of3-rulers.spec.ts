@@ -1,32 +1,20 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create, dense, seedBlocks, setZoom, setPageView } from "./pages-helpers";
+import { closeDocumentSetup, openDocumentSetup, setRulerBox, setupRow } from "./helpers/documentSetup";
 
 // OF3: rulers sit outside the sheet in page view, grey outside the margins, two separate toggles.
 
-const TOP = "Ruler";
-const SIDE = "Side ruler";
+const TOP = "rulerTop";
+const SIDE = "rulerSide";
+type Ruler = typeof TOP | typeof SIDE;
 
-async function setToggle(page: Page, name: string, on: boolean) {
-  const toggle = page.getByRole("button", { name, exact: true });
-  let opened = false;
-  if (!(await toggle.isVisible())) {
-    await page.getByRole("button", { name: "Page setup", exact: true }).click();
-    opened = true;
-  }
-  if ((await toggle.getAttribute("aria-pressed")) !== String(on)) await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-pressed", String(on));
-  if (opened) await page.keyboard.press("Escape");
-}
+const setToggle = (page: Page, field: Ruler, on: boolean) => setRulerBox(page, field, on);
 
-async function readToggle(page: Page, name: string) {
-  const toggle = page.getByRole("button", { name, exact: true });
-  let opened = false;
-  if (!(await toggle.isVisible())) {
-    await page.getByRole("button", { name: "Page setup", exact: true }).click();
-    opened = true;
-  }
-  const value = await toggle.getAttribute("aria-pressed");
-  if (opened) await page.keyboard.press("Escape");
+/** The ruler's box in Document setup, as the string the older toggle gave. */
+async function readToggle(page: Page, field: Ruler) {
+  await openDocumentSetup(page, "writing-view");
+  const value = String(await setupRow(page, field).getByRole("checkbox").isChecked());
+  await closeDocumentSetup(page);
   return value;
 }
 

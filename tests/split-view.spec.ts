@@ -3,7 +3,7 @@ import { seedSections } from "./helpers/sectionScroll";
 import { setPageView } from "./pages-helpers";
 import { showTuckedSidebar } from "./helpers/settings";
 import { listAction } from "./helpers/toolbarMenus";
-import { goToComments } from "./helpers/goToComments";
+import { goToPassage } from "./helpers/commentView";
 
 async function createProject(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
@@ -530,7 +530,7 @@ test("open beside: the row button shows on hover and keyboard focus and opens th
   await expect(page.getByRole("button", { name: "Rename section" })).toHaveText("One");
 });
 
-test("split jumps: Go to passage focuses the pane that shows the commented section", async ({ page }) => {
+test("split jumps: a comment's rail dash focuses the pane that shows the commented section", async ({ page }) => {
   await page.goto("/");
   await createProject(page, "Split comment fixture");
   await addSection(page, "One");
@@ -547,9 +547,7 @@ test("split jumps: Go to passage focuses the pane that shows the commented secti
   await page.getByLabel("Comment", { exact: true }).fill("About beta");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await leftEditor(page).click(); // the commented section is now in the unfocused pane
-  await goToComments(page);
-  await page.locator("article.feature-item").filter({ hasText: "About beta" })
-    .getByRole("button", { name: "Go to passage" }).click();
+  await goToPassage(page, "About beta");
   await expect(page.locator(".split-pane")).toHaveCount(2);
   await expect(page.locator('.split-pane[data-side="right"]')).toHaveAttribute("data-focused", "");
   await expect(page.getByRole("button", { name: "Rename section" })).toHaveText("Two");

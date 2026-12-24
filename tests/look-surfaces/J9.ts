@@ -14,11 +14,12 @@ const surfaces: LookSurface[] = [
     async open(page) {
       await openProjectWithEntry(page, "Look");
       const dialog = await openSettings(page, "General");
-      await dialog.getByRole("searchbox", { name: "Search settings" }).fill("citation");
+      // A row, a pointer and a mention, all three.
+      await dialog.getByRole("searchbox", { name: "Search settings" }).fill("page");
     },
     checks: [
       // One left edge: a tab's name, a row's name, the pointer's words and the heading over the mentions.
-      { kind: "edge", side: "left", of: "box", items: [HEADINGS, `${RESULTS} [data-setting="research.citationStyle"] .settings-label`, POINTER, DIVIDER] },
+      { kind: "edge", side: "left", of: "box", items: [HEADINGS, `${RESULTS} [data-setting="page.colour"] .settings-label`, POINTER, DIVIDER] },
       { kind: "apart", items: [HEADINGS, `${RESULTS} [data-setting]`, POINTER, DIVIDER] },
       { kind: "inside", items: [POINTER, DIVIDER] },
     ],

@@ -181,6 +181,7 @@ test("toolbar popovers keep their recorded untouched-tree placement", async ({
   // FP24 (2026-12-07): the System interface font changes text widths (Paragraph style width, Page setup x and width) and the Font family list gains the current 'System' row (+32 px).
   // MN-1 (0.7.0, master default D7): a chosen row is a tick at regular weight, no longer semibold, so the Paragraph style menu (sized to its widest row, the chosen "Normal text") is 4 px narrower: width 158.03 -> 154.
   // 0.8.0 (K1, K4, G4, N2): the bar's buttons changed, so every x moved (zoom, style and font +14.5, spacing -32.5, Prose check and Page setup +41.5); Sans is drawn as a listed face, so the Font family list has no extra current row (height 266 -> 234); Prose check, off, says only that it is off (height 169 -> 146).
+  // F10: the Page setup and Page view buttons are gone, so the centred bar moved what stands before them 37 px right (fixture x only; Prose check, between the two, did not move).
   const baseline = JSON.parse(readFileSync(baselinePath, "utf8")) as Record<
     string,
     { x: number; y: number; width: number; height: number }

@@ -99,9 +99,6 @@
         : document.querySelector(".is-continuous")
           ? "continuous"
           : "unknown",
-      pageViewToggle: document.querySelector('[aria-label="Page view"]')
-        ? "visible"
-        : "overflowed",
       pageCountLabel: document
         .querySelector('[aria-label="Page count"]')
         ?.textContent?.trim(),
@@ -177,6 +174,24 @@
     }
     if (moreMenu()) throw Error("More formatting popover did not close");
   };
+  // Page view and the rulers are ticks in Document setup (0.8.0, F10); the panel is closed again after each.
+  const openSetup = async () => {
+    if (!document.querySelector('aside[aria-label="Document setup"]'))
+      (await wait(() => document.querySelector('button[aria-label="Document setup"]'), "document setup button")).click();
+    await wait(() => document.querySelector('aside[aria-label="Document setup"]'), "document setup");
+  };
+  const closeSetup = async () => {
+    document.querySelector('button[aria-label="Close Document setup"]')?.click();
+    await delay(150);
+  };
+  const setupTick = async (field) => {
+    await openSetup();
+    return wait(() => document.querySelector(`[data-doc-setup-field="${field}"] input`), field);
+  };
+  const clickPageView = async () => {
+    (await setupTick("pageView")).click();
+    await closeSetup();
+  };
   const pagesProbe = async () => {
     const el = await wait(editor, "editor");
     const tiptap = el.editor;
@@ -201,9 +216,7 @@
     tiptap.commands.setContent({ type: "doc", content: blocks }, { emitUpdate: true });
     await saved();
     step("seeded a 640-paragraph section");
-    if (!document.querySelector('[aria-label="Page view"]'))
-      document.querySelector('[aria-label="More formatting"]')?.click();
-    (await wait(() => document.querySelector('[aria-label="Page view"]'), "page toggle")).click();
+    await clickPageView();
     await wait(() => document.querySelector(".editor-viewport.is-paged"), "page view");
     await closeMore();
     await wait(
@@ -513,9 +526,7 @@
     tiptap.commands.setContent({ type: "doc", content: blocks }, { emitUpdate: true });
     await saved();
     step("seeded owner shape + 90 paragraphs");
-    if (!document.querySelector('[aria-label="Page view"]'))
-      document.querySelector('[aria-label="More formatting"]')?.click();
-    (await wait(() => document.querySelector('[aria-label="Page view"]'), "page toggle")).click();
+    await clickPageView();
     await wait(() => document.querySelector(".editor-viewport.is-paged"), "page view");
     await closeMore();
     await delay(1200);
@@ -954,9 +965,7 @@
     );
     await saved();
     step("seeded five short paragraphs");
-    if (!document.querySelector('[aria-label="Page view"]'))
-      document.querySelector('[aria-label="More formatting"]')?.click();
-    (await wait(() => document.querySelector('[aria-label="Page view"]'), "page toggle")).click();
+    await clickPageView();
     await wait(() => document.querySelector(".editor-viewport.is-paged"), "page view");
     await closeMore();
     await delay(800);
@@ -970,19 +979,11 @@
       option.click();
       await delay(150);
     };
-    // Page setup: A4 and 2-inch margins (the Codex case).
-    if (!document.querySelector('button[aria-label="Page setup"]'))
-      document.querySelector('[aria-label="More formatting"]')?.click();
-    (await wait(() => document.querySelector('button[aria-label="Page setup"]'), "page setup")).click();
-    await choose("Paper size", "A4");
-    await choose("Page margins", "2 inches");
-    document.activeElement?.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }),
-    );
-    await delay(150);
-    if (document.querySelector('[role="dialog"][aria-label="Page setup"]'))
-      document.querySelector('button[aria-label="Page setup"]')?.click();
-    await closeMore();
+    // Document setup: A4 and 2-inch margins (the Codex case).
+    await openSetup();
+    await choose("Paper", "A4");
+    await choose("Margins", "5.08 cm"); // A4 counts in centimetres
+    await closeSetup();
     await wait(() => getComputedStyle(paper()).getPropertyValue("--page-margin").trim() === "192px", "2-inch margin");
     await saved();
     step("A4, 2-inch margins");
@@ -1296,9 +1297,7 @@
     tiptap.chain().setTextSelection(introEnd - 1).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
     await saved();
     step("seeded intro, 3x3 table, 70 body lines");
-    if (!document.querySelector('[aria-label="Page view"]'))
-      document.querySelector('[aria-label="More formatting"]')?.click();
-    (await wait(() => document.querySelector('[aria-label="Page view"]'), "page toggle")).click();
+    await clickPageView();
     await wait(() => document.querySelector(".editor-viewport.is-paged"), "page view");
     await closeMore();
     await delay(800);
@@ -1311,12 +1310,9 @@
       )).click();
       await delay(150);
     };
-    if (!document.querySelector('button[aria-label="Page setup"]'))
-      document.querySelector('[aria-label="More formatting"]')?.click();
-    (await wait(() => document.querySelector('button[aria-label="Page setup"]'), "page setup")).click();
-    await choose("Paper size", "A4");
-    document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-    await closeMore();
+    await openSetup();
+    await choose("Paper", "A4");
+    await closeSetup();
     (await wait(() => document.querySelector('button[aria-label="Toggle sidebar"]'), "toggle sidebar")).click();
     await delay(800);
     await wait(() => view.dom.querySelector(".page-spacer"), "a page gap");
@@ -1654,20 +1650,9 @@
       await type(
         "Native page flow keeps the same editor and document. ".repeat(300),
       );
-      // The compact toolbar can overflow the page toggle into More formatting;
-      // click through that popover once instead of retoggling it on every poll.
       const clickPageToggle = async () => {
-        if (!document.querySelector('[aria-label="Page view"]')) {
-          mark("opening More formatting for page toggle");
-          document.querySelector('[aria-label="More formatting"]')?.click();
-          await wait(
-            () => document.querySelector('[aria-label="Page view"]'),
-            "page view toggle",
-          );
-        }
-        document.querySelector('[aria-label="Page view"]').click();
+        await clickPageView();
         mark("page toggle clicked");
-        await closeMore();
       };
       await clickPageToggle();
       await wait(
@@ -1697,13 +1682,7 @@
             JSON.stringify(diagnostics()),
         );
       await clickPageToggle();
-      await wait(
-        () =>
-          document
-            .querySelector('[aria-label="Page view"]')
-            ?.getAttribute("aria-pressed") === "false",
-        "continuous view",
-      );
+      await wait(() => document.querySelector(".editor-viewport.is-continuous"), "continuous view");
       step("native WebKit vertical pages and continuous toggle");
       await type("Original prose kept for a fragment.");
       await wait(

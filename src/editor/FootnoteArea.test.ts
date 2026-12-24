@@ -6,7 +6,6 @@ import { FootnoteBlock, noteAreaLabel, type FootnoteNote } from "./FootnoteArea"
 import { footnoteParts } from "../research/citations";
 import { Cite } from "../research/Cite";
 import { VersionPages } from "../history/VersionPages";
-import { ReadView } from "../app/ReadView";
 
 function withBookNote(): Project {
   const project = newProject("Notes");
@@ -50,18 +49,6 @@ describe("book titles are italic in note lists", () => {
       version: project, name: "v", current: null, onRestore: noop, onRestoreEntry: noop, onClose: noop,
     }));
     expect(html).toContain("<em>Interior Chinatown</em>");
-  });
-
-  it("the Read view notes draw the title in <em>, in page and continuous view", () => {
-    const project = withBookNote();
-    for (const paged of [true, false]) {
-      const html = renderToStaticMarkup(React.createElement(ReadView, {
-        bibliography: [], citationContext: {}, download: noop, footnoteNumbers: { n1: 1 }, openEntry: noop,
-        peekNote: () => null, project, reader: { font: "var(--ui-font)", size: 16, spacing: 1.5, paged } as any,
-        resolveAsset: async () => null, sections: project.entries, setMode: noop, setReader: noop,
-      }));
-      expect(html).toContain("<em>Interior Chinatown</em>");
-    }
   });
 
   it("Cite stays the one place that turns parts into <em>", () => {

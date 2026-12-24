@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
 import { COMMENT_KINDS, MANY_WORDS, seedComments, type CommentKind } from "./helpers/commentFixtures";
-import { goToComments } from "./helpers/goToComments";
+import { showComments } from "./helpers/commentView";
 import { putComments, seedLong } from "./helpers/longComments";
 import { seedSections } from "./helpers/sectionScroll";
 import { setPageView, setZoom, settle } from "./pages-helpers";
@@ -258,18 +258,19 @@ for (const [kind, line] of [["lost", "Its words were deleted"], ["section", "On 
     await page.setViewportSize({ width: 2560, height: 1440 });
     const [far] = await seedLong(page, { paragraphs: 100, on: [0, 60, 61, 62] });
     // Paragraph 0's comment becomes the one of this kind.
-    await page.evaluate(({ id, kind }) => {
+    const quote = await page.evaluate(({ id, kind }) => {
       const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
       const project = JSON.parse(localStorage.getItem(key)!);
       const a = project.annotations.find((x: any) => x.id === id);
       if (kind === "section") { a.quote = ""; delete a.anchor; }
       else a.anchor = { ...a.anchor, status: kind === "lost" ? "detached" : "ambiguous", ...(kind === "lost" ? { lost: true, to: a.anchor.from } : {}) };
       localStorage.setItem(key, JSON.stringify(project));
+      return a.quote as string;
     }, { id: far, kind });
     await page.reload();
     await expect(editorBox(page)).toBeVisible();
     await call(page, "setOn", true);
-    await expect(card(page, far)).toContainText(line);
+    await expect(card(page, far)).toContainText(quote ? `“${quote}”${line}` : line); // the words are gone from the page: the card has them
     await expect(card(page, far).getByRole("button")).toHaveCount(0);
     await settle(page);
     const five = 5.3 * (await pageHeight(page));
@@ -490,7 +491,7 @@ test("the region and the cards have names, and Tab goes from the page to them in
   await expect(card(page, ids.section)).toBeFocused();
 });
 
-test("Reattach to selection on the Comments page works in a section that ends in a list", async ({ page }) => {
+test("Attach to selection works in a section that ends in a list", async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1440 });
   const p = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
   const [entryId] = await seedSections(page, {
@@ -507,11 +508,11 @@ test("Reattach to selection on the Comments page works in a section that ends in
   }, entryId);
   await page.reload();
   await expect(editorBox(page)).toBeVisible();
-  await goToComments(page);
-  await page.getByRole("button", { name: "Reattach to selection" }).click();
-  await expect(editorBox(page)).toBeVisible();
+  await showComments(page);
+  const lost = card(page, "00000000-0000-4000-a000-000000000001");
+  await lost.click();
   await selectWords(page, "attached words");
-  await page.getByRole("button", { name: "Attach comment to selection" }).click();
+  await lost.getByRole("button", { name: "Attach to selection" }).click();
   await expect.poll(async () => (await saved(page))[0].quote).toBe("attached words");
 });
 
@@ -730,18 +731,42 @@ test("a card with the keyboard on it keeps it when the page is scrolled far away
   expect((await store(page)).selectedId).toBe(ids[0]);
 });
 
-test("the old page's Reattach says nothing of success for a comment deleted meanwhile", async ({ page }) => {
-  const ids = await open(page, ["lost"]);
-  await goToComments(page);
-  await page.getByRole("button", { name: "Reattach to selection" }).click();
+for (const width of [2560, 1135]) test(`attached to words that were scrolled away, the page comes back to them and the card (${width})`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await seedLong(page, { paragraphs: 60, on: [1] });
+  const id = "00000000-0000-4000-b000-000000000091";
+  await page.evaluate((id) => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
+    const project = JSON.parse(localStorage.getItem(key)!);
+    const anchor = { version: 1, from: 1, to: 1, entryRevision: 0, prefix: "", suffix: "", status: "detached", lost: true };
+    project.annotations = [{ ...project.annotations[0], id, quote: "lost words", text: "Lost.", anchor }];
+    localStorage.setItem(key, JSON.stringify(project));
+  }, id);
+  await page.reload();
   await expect(editorBox(page)).toBeVisible();
-  await card(page, ids.lost).click();
-  await card(page, ids.lost).getByRole("button", { name: "Delete", exact: true }).click();
-  await selectWords(page, "the rest");
-  await page.getByRole("button", { name: "Attach comment to selection" }).click();
-  await expect(page.getByRole("button", { name: "Attach comment to selection" })).toHaveCount(0);
-  await settle(page);
-  await expect(page.getByText("Comment attached to the selected passage.")).toHaveCount(0);
+  await call(page, "setOn", true);
+  await call(page, "select", id);
+  await selectWords(page, "Mark 1");
+  await scrollTo(page, 1e6);
+  const lost = page.locator(`.comment-layer article[data-comment="${id}"]:not(.comment-measure *)`);
+  await lost.getByRole("button", { name: "Attach to selection" }).click();
+  await expect.poll(async () => (await saved(page))[0].quote).toBe("Mark 1");
+  await expect(lost).not.toContainText("Its words were deleted");
+  await expectInPane(page, lost);
+});
+
+test("Attach to selection is off with only a picture selected", async ({ page }) => {
+  const ids = await open(page, ["lost"]);
+  await call(page, "select", ids.lost);
+  const attach = card(page, ids.lost).getByRole("button", { name: "Attach to selection" });
+  await selectWords(page, "attached words");
+  await expect(attach).toBeEnabled();
+  await editorBox(page).evaluate((el: any) => {
+    const { editor } = el;
+    editor.commands.insertContentAt(editor.state.doc.content.size, { type: "image", attrs: { assetId: "a".repeat(64), alt: "" } });
+    editor.state.doc.descendants((n: any, at: number) => { if (n.type.name === "image") editor.commands.setNodeSelection(at); });
+  });
+  await expect(attach).toBeDisabled();
 });
 
 // ---- The card's colours ------------------------------------------------------------------------------------------

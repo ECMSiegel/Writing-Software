@@ -55,7 +55,7 @@ function open(start: Project) {
   const ref = <T,>(value: T) => ({ current: value });
   function Probe() {
     app.api = useProjectMutation({
-      current, queue: { enqueue: () => {} } as never, setProject: () => {}, setActive: () => {}, setSplit: () => {}, setReattachment: () => {},
+      current, queue: { enqueue: () => {} } as never, setProject: () => {}, setActive: () => {}, setSplit: () => {},
       setNotice: (text) => { app.notices.push(text); }, remountEditors: () => { app.remounts += 1; },
       sectionScrollRef: ref(null), keptHistory: ref(null), splitRef: ref(null), activeRef: ref(start.order[0]), structuralSelect: ref(false),
       paneEditors: ref({}), pendingJump: ref(null), pendingContentChange: ref(null),

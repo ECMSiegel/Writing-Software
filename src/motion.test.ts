@@ -446,9 +446,7 @@ describe("script motion", () => {
   };
 
   // Found when the guards were written; each goes with the card that rewrites its file.
-  const KNOWN: { file: string; guard: keyof typeof GUARDS }[] = [
-    { file: "src/app/ReadSectionNav.tsx", guard: "smooth" }, // goes with the Read page (I7)
-  ];
+  const KNOWN: { file: string; guard: keyof typeof GUARDS }[] = [];
 
   function offences(guard: keyof typeof GUARDS): string[] {
     const { pattern, only } = GUARDS[guard];

@@ -154,9 +154,9 @@ test("Tab walks the groups in the page's order, down the first column and then d
   for (const tab of ["Appearance", "Writing"] as const) {
     await dialog.getByRole("tab", { name: tab, exact: true }).click();
     const present = (await layout(dialog)).groups.map((g) => g.name).filter(Boolean);
-    // The order of layout.ts; "This document" is drawn last, after the template list.
+    // The order of layout.ts.
     const named = GROUPS[tab.toLowerCase() as "appearance" | "writing"];
-    const wanted = [...named.filter((name) => name !== "This document"), "This document"].filter((name) => present.includes(name));
+    const wanted = named.filter((name) => present.includes(name));
     expect(wanted.length).toBeGreaterThan(3);
     await panelOf(dialog).locator(".fold-row").first().focus();
     const seen: string[] = [];
@@ -175,7 +175,7 @@ test("Tab walks the groups in the page's order, down the first column and then d
 });
 
 test("folding by key keeps the focus on the name, and the name in view", async ({ page }) => {
-  const dialog = await open(page, "Fold place", "Writing");
+  const dialog = await open(page, "Fold place", "Writing", { width: WIDE.width, height: 600 }); // low: Writing is short
   const panel = panelOf(dialog);
   const top = (await dialog.boundingBox())!.y;
   const groups = (await layout(dialog)).groups.filter((g) => g.name);
@@ -188,6 +188,7 @@ test("folding by key keeps the focus on the name, and the name in view", async (
     // Its name a little under the panel's top, so the panel is scrolled but the name is not stuck.
     await fold.evaluate((el) => {
       const scroller = el.closest<HTMLElement>(".tabs-panel")!;
+      scroller.scrollTop = 0; // from the top: a name already stuck would measure where it is stuck
       scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 60;
     });
     await fold.focus();
@@ -244,14 +245,14 @@ test("in two columns a link in the search results, and a row used there, are in 
   // The row's group folded first, too: leaving the search opens it.
   for (const folded of [false, true]) {
     await dialog.getByRole("tab", { name: "Writing", exact: true }).click();
-    if (folded) await panelOf(dialog).getByRole("heading", { level: 2, name: "This document", exact: true }).getByRole("button").click();
+    if (folded) await panelOf(dialog).getByRole("heading", { level: 2, name: "Focus mode", exact: true }).getByRole("button").click();
     await dialog.getByRole("tab", { name: "General", exact: true }).click();
-    await search.fill("On-screen typeface");
-    await dialog.getByRole("region", { name: "Search results" }).locator('[data-setting="page.screenTypeface"] .dropdown-button').click();
+    await search.fill("Keep bright");
+    await dialog.getByRole("region", { name: "Search results" }).locator('[data-setting="focus.unit"] .dropdown-button').click();
     await page.keyboard.press("Escape"); // the menu
     await search.press("Escape"); // the search
     await settle(page);
-    const row = panelOf(dialog).locator('[data-setting="page.screenTypeface"]');
+    const row = panelOf(dialog).locator('[data-setting="focus.unit"]');
     await expect(row.locator(".dropdown-button")).toBeFocused();
     expect(await inView(row), `the row, its group ${folded ? "folded" : "open"}`).toBe(true);
   }
@@ -281,7 +282,8 @@ test("in the narrowest two columns, at the largest text size, every word stays i
 
 test("a dropdown in either column opens whole or scrolls, inside the window", async ({ page }) => {
   const dialog = await open(page, "Menus", "Appearance");
-  for (const tab of ["Appearance", "Writing"]) {
+  // Writing has dropdowns in one column only, so it is not one of the two.
+  for (const tab of ["Appearance"]) {
     await dialog.getByRole("tab", { name: tab, exact: true }).click();
     const buttons = panelOf(dialog).locator(".columns-2 .settings-field .dropdown-button");
     const at = await buttons.evaluateAll((all) => all.map((el) => [el.closest(".columns-2 > *")!.getBoundingClientRect().left, el.getBoundingClientRect().top]));
@@ -373,7 +375,7 @@ async function expectPinned(page: Page, dialog: Locator, columns: number, where:
 }
 
 // 700 px high: the panel scrolls far enough to pin a group of each column in mid-scroll.
-for (const [columns, size] of [[1, { width: 1440, height: 900 }], [2, { width: WIDE.width, height: 700 }]] as const) {
+for (const [columns, size] of [[1, { width: 1440, height: 700 }], [2, { width: WIDE.width, height: 700 }]] as const) {
   test(`the names stay pinned, ${columns === 1 ? "one column" : "two columns"}`, async ({ page }) => {
     const dialog = await open(page, "Pinned", "Writing", size);
     const panel = panelOf(dialog);

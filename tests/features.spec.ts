@@ -2,7 +2,7 @@ import JSZip from "jszip";
 import { test, expect } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
 import { closeSettings } from "./helpers/settings";
-import { goToComments } from "./helpers/goToComments";
+import { commentCard, showComments } from "./helpers/commentView";
 async function create(page: any, title: string, template = "Blank") {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: template, exact: true }).click();
@@ -145,10 +145,8 @@ test("research notes, footnote insertion, comments, and export route", async ({
   await page.getByRole("button", { name: "Comment on selection" }).click();
   await page.getByLabel("Comment", { exact: true }).fill("Check this claim");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await goToComments(page);
-  await expect(
-    page.getByText("Check this claim", { exact: true }).last(),
-  ).toBeVisible();
+  await showComments(page);
+  await expect(commentCard(page, "Check this claim")).toBeVisible();
   await page.locator(".export-menu-button").click();
   await expect(page.getByRole("menuitem", { name: "Word (.docx)" })).toBeVisible();
   const download = page.waitForEvent("download");
@@ -259,7 +257,7 @@ test("a new project opens in Page view; a stored project with no page layout sta
   await page.goto("/");
   await create(page, "Opens in pages");
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-  await expect(await toolbarButton(page, "Page view")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".editor-viewport").first()).toHaveClass(/is-paged/);
   await page.evaluate(() => {
     const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
     const p = JSON.parse(localStorage.getItem(key)!);
@@ -270,5 +268,5 @@ test("a new project opens in Page view; a stored project with no page layout sta
   });
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
-  await expect(await toolbarButton(page, "Page view")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".editor-viewport").first()).toHaveClass(/is-continuous/);
 });

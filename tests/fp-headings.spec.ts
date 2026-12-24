@@ -84,8 +84,8 @@ test("floating: the bottom rows sit at the same y as the docked ones, and the se
   await togglePageView(page);
   await expect(page.locator(".sidebar-shell")).toHaveClass(/is-floating/);
   const floating = await ys();
-  expect(docked.length).toBe(4);
-  expect(floating.length).toBe(4);
+  expect(docked.length).toBe(3);
+  expect(floating.length).toBe(3);
   docked.forEach((y, i) => {
     expect(Math.abs(floating[i] - y), `row ${i}: docked ${y}, floating ${floating[i]}`).toBeLessThanOrEqual(1);
   });
@@ -116,7 +116,7 @@ for (const scheme of ["light", "dark"] as const) {
         });
         return { rows, texts };
       });
-      expect(boxes.rows.length).toBe(4);
+      expect(boxes.rows.length).toBe(3);
       expect(boxes.texts.length).toBeGreaterThan(0);
       for (const t of boxes.texts) {
         for (const r of boxes.rows) {

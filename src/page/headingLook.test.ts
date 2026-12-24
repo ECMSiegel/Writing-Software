@@ -11,7 +11,6 @@ import {
   headingLook,
   headingStyleOf,
   headingVars,
-  installHeadingVars,
   projectType,
   shownSize,
   type HeadingStyle,
@@ -172,20 +171,6 @@ describe("headingLook", () => {
     expect(headingStyleOf("apa")).toBe("plain");
     expect(headingStyleOf("blank", "plain")).toBe("plain");
     expect(headingStyleOf(undefined)).toBe("plain");
-  });
-
-  it("puts the plain look on the root for a surface with no project variables", () => {
-    const set: [string, string][] = [];
-    installHeadingVars({ style: { setProperty: (name: string, value: string) => set.push([name, value]) } });
-    expect(Object.fromEntries(set)).toStrictEqual(headingVars("plain", 12));
-    expect(set).toHaveLength(5);
-    expect(headingVars("plain", 12)).toStrictEqual({
-      "--heading-1-size": "20pt",
-      "--heading-2-size": "16pt",
-      "--heading-3-size": "14pt",
-      "--heading-weight": "400",
-      "--heading-space-before": "9pt",
-    });
   });
 
   const editorAt = (level: number | null, fontSize?: string) =>

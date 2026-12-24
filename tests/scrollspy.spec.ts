@@ -1,7 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
-import { showTuckedSidebar } from "./helpers/settings";
-import { backTabKey, tabKey } from "./helpers/tab";
 
 // UI wave 4 R1: scrollspy line column in the sidebar's Manuscript rows
 // (docs/agent-work/2026-10-28-ui-wave-4/PLAN.md, R1 and Approach item 8).
@@ -57,69 +55,9 @@ const scaleX = async (l: Locator) => (await matrix(l)).x;
 const scaleY = async (l: Locator) => (await matrix(l)).y;
 /** The muted progress remainder drawn by the active line's ::after (1 = nothing read yet). */
 const remainder = async (l: Locator) => (await matrix(l, "::after")).x;
-const states = (page: Page) =>
-  Promise.all(SECTIONS.map((s) => line(page, s).getAttribute("data-state")));
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-});
-
-test("(a) Read mode: the line follows the reading position; a line click eases there; Reduce Motion is instant", async ({ page }) => {
-  // This test reads the continuous Read markup (one section element per section) (FB12 made page view the default).
-  await page.addInitScript(() =>
-    localStorage.setItem("personal-word.reader", JSON.stringify({ font: "var(--ui-font)", size: 18, spacing: 1.6, paged: false })),
-  );
-  await seed(page, "Spy read", 600);
-  await page.locator(".group-title").filter({ hasText: /^Read manuscript$/ }).click();
-  const scroller = page.locator(".manuscript-read");
-  await expect(scroller).toBeVisible();
-  const targetTop = (title: string) =>
-    page.evaluate((t) => {
-      const sc = document.querySelector(".manuscript-read")!;
-      const sec = [...sc.querySelectorAll("section[id^='read-']")].find((s) =>
-        s.textContent?.includes(t + " line 0"),
-      )!;
-      return sec.getBoundingClientRect().top - sc.getBoundingClientRect().top;
-    }, title);
-
-  // Scroll so Gamma's top sits just under the top of the view.
-  const gamma = await targetTop("Gamma part");
-  await scroller.evaluate((el, by) => (el.scrollTop += by - 40), gamma);
-  await expect(line(page, "Gamma part")).toHaveAttribute("data-state", "active");
-  expect((await states(page)).filter((s) => s === "active")).toHaveLength(1);
-  await expect(line(page, "Gamma part")).toHaveCSS("background-color", "rgb(0, 105, 217)");
-
-  // Pointer click on Beta's line: an eased scroll (intermediate values) that stops 100 px above it.
-  const samples = page.evaluate(
-    () =>
-      new Promise<number[]>((resolve) => {
-        const sc = document.querySelector(".manuscript-read") as HTMLElement;
-        const out: number[] = [];
-        const start = performance.now();
-        const tick = () => {
-          out.push(sc.scrollTop);
-          if (performance.now() - start < 1000) requestAnimationFrame(tick);
-          else resolve(out);
-        };
-        requestAnimationFrame(tick);
-      }),
-  );
-  await line(page, "Beta part").click();
-  const seen = await samples;
-  const first = seen[0];
-  const last = seen.at(-1)!;
-  expect(last).toBeLessThan(first);
-  expect(seen.some((v) => v < first - 5 && v > last + 5), "intermediate scroll positions").toBe(true);
-  expect(Math.abs((await targetTop("Beta part")) - 100)).toBeLessThanOrEqual(4);
-  await expect(line(page, "Beta part")).toHaveAttribute("data-state", "active");
-
-  // Reduce Motion: the jump lands at once.
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await line(page, "Delta part").click();
-  const delta = await targetTop("Delta part");
-  const atBottom = await scroller.evaluate((el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 1);
-  expect(atBottom || Math.abs(delta - 100) <= 4, `Delta top ${delta}`).toBe(true);
-  await expect(line(page, "Delta part")).toHaveAttribute("data-state", "active");
 });
 
 test("(b) Write mode: the open section's line is active; a section open beside is half-expanded", async ({ page }) => {
@@ -250,7 +188,7 @@ test("(g) at the 190 px sidebar the heading and titles stay readable (labels fit
 
 for (const palette of ["plain", "color"] as const)
   for (const scheme of ["light", "dark"] as const)
-    test(`screens: ${palette} ${scheme}, single, split and Read`, async ({ page }, testInfo) => {
+    test(`screens: ${palette} ${scheme}, single and split`, async ({ page }, testInfo) => {
       await page.addInitScript((p) => {
         if (p === "color")
           localStorage.setItem(
@@ -278,11 +216,7 @@ for (const palette of ["plain", "color"] as const)
       await page.mouse.move(900, 500);
       await page.locator(".sidebar").screenshot({ path: testInfo.outputPath(`spy-${palette}-${scheme}-split.png`) });
       await page.getByRole("button", { name: "Close right pane" }).click();
-      await page.locator(".group-title").filter({ hasText: /^Read manuscript$/ }).click();
-      await page.locator(".manuscript-read").evaluate((el) => (el.scrollTop = el.scrollHeight / 2));
       await expect(page.locator('.spy-line[data-state="active"]')).toHaveCount(1);
-      await page.mouse.move(900, 500);
-      await page.screenshot({ path: testInfo.outputPath(`spy-${palette}-${scheme}-read.png`) });
     });
 
 // ---- Wave 5 A3 (docs/agent-work/2026-11-01-ui-wave-5/PLAN.md): lines on every row of
@@ -504,9 +438,10 @@ test("(k) Write mode: the active line fills as the open section or fragment scro
   await scrollTo(page, "middle");
   await page.locator(".sidebar").screenshot({ path: test.info().outputPath("spy-progress-write-middle.png") });
 
-  // Page view: the same scroller, the same fill.
+  // Page view: the same scroller, the same fill. The switch too puts the writer's place back over a few frames.
   await setPageView(page, true);
   await expect(page.locator(".editor-viewport")).toHaveClass(/is-paged/);
+  await page.evaluate(() => new Promise<void>((done) => { let n = 0; const step = () => (++n > 30 ? done() : requestAnimationFrame(step)); step(); }));
   await scrollTo(page, "top");
   await expect.poll(() => remainder(line(page, "Beta part"))).toBeCloseTo(1, 2);
   await scrollTo(page, "bottom");
@@ -520,63 +455,6 @@ test("(k) Write mode: the active line fills as the open section or fragment scro
   await expect.poll(() => remainder(fragLine)).toBeCloseTo(1, 2);
   await scrollTo(page, "bottom");
   await expect.poll(() => remainder(fragLine)).toBeCloseTo(0, 2);
-});
-
-test("(l) Read mode: the active line fills through its section", async ({ page }) => {
-  // This test reads the continuous Read markup (one section element per section) (FB12 made page view the default).
-  await page.addInitScript(() =>
-    localStorage.setItem("personal-word.reader", JSON.stringify({ font: "var(--ui-font)", size: 18, spacing: 1.6, paged: false })),
-  );
-  await seed(page, "Spy progress read", 600);
-  await page.locator(".group-title").filter({ hasText: /^Read manuscript$/ }).click();
-  const scroller = page.locator(".manuscript-read");
-  await expect(scroller).toBeVisible();
-  await page.mouse.move(900, 500);
-  /** Scrolls so the one-third line sits `fraction` of the way down the section holding `title`. */
-  const place = (title: string, fraction: number) =>
-    scroller.evaluate(
-      (sc, [t, f]) => {
-        const sec = [...sc.querySelectorAll("section[id^='read-']")].find((s) => s.textContent?.includes(t + " line 0"))!;
-        const r = sec.getBoundingClientRect();
-        const top = r.top - sc.getBoundingClientRect().top;
-        sc.scrollTop += top + r.height * (f as number) - sc.clientHeight / 3;
-      },
-      [title, fraction] as const,
-    );
-  await place("Beta part", 0.01);
-  await expect(line(page, "Beta part")).toHaveAttribute("data-state", "active");
-  await expect.poll(() => remainder(line(page, "Beta part"))).toBeCloseTo(1, 1);
-  await place("Beta part", 0.5);
-  await expect(line(page, "Beta part")).toHaveAttribute("data-state", "active");
-  await expect.poll(() => remainder(line(page, "Beta part"))).toBeCloseTo(0.5, 1);
-  await page.screenshot({ path: test.info().outputPath("spy-progress-read-middle.png") });
-  await scroller.evaluate((el) => (el.scrollTop = el.scrollHeight));
-  await expect(line(page, "Delta part")).toHaveAttribute("data-state", "active");
-  await expect.poll(() => remainder(line(page, "Delta part"))).toBeCloseTo(0, 2);
-});
-
-test("(l2) Read page view: progress moves smoothly through a section, not 0 -> 1 at the title", async ({ page }) => {
-  await seed(page, "Spy progress read pages", 600);
-  await page.locator(".group-title").filter({ hasText: /^Read manuscript$/ }).click();
-  const scroller = page.locator(".manuscript-read");
-  await expect(scroller).toBeVisible();
-  await expect(page.locator(".manuscript-read.is-page-view .page-sheet").first()).toBeVisible();
-  await page.mouse.move(900, 500);
-  // Put the one-third line a fraction of the way between Beta's and Gamma's title anchors.
-  const place = (fraction: number) =>
-    scroller.evaluate((sc, f) => {
-      const a = [...sc.querySelectorAll("[id^='read-']")];
-      const base = sc.getBoundingClientRect().top;
-      const at = (name: string) => a.find((n) => n.textContent?.includes(name))!.getBoundingClientRect().top - base;
-      const t1 = at("Beta part");
-      const t2 = at("Gamma part");
-      sc.scrollTop += t1 + (t2 - t1) * f - sc.clientHeight / 3;
-    }, fraction);
-  await place(0.5);
-  await expect(line(page, "Beta part")).toHaveAttribute("data-state", "active");
-  await expect.poll(() => remainder(line(page, "Beta part"))).toBeCloseTo(0.5, 1);
-  await place(0.25);
-  await expect.poll(() => remainder(line(page, "Beta part"))).toBeCloseTo(0.75, 1);
 });
 
 test("(m) Reduce Motion: no magnify; hover and focus fall back to the half-length line", async ({ page }) => {
@@ -703,100 +581,3 @@ test("T7b: lines are evenly spaced (+/-1 px) in each group, single and split", a
   const states2 = await Promise.all(SECTIONS.map((s) => line(page, s).getAttribute("data-state")));
   expect(new Set(states2).size).toBeGreaterThan(1);
 });
-
-
-// RD-7: Read's own rail (the lines at the window's right edge) marks the section in view and keeps clear of the page.
-async function openReadAt862(page: Page) {
-  await seed(page, "Read rail", 600);
-  await page.setViewportSize({ width: 862, height: 682 });
-  await showTuckedSidebar(page);
-  await page.locator(".group-title").filter({ hasText: /^Read manuscript$/ }).click();
-  const scroller = page.locator(".manuscript-read");
-  await expect(scroller).toBeVisible();
-  await expect(page.locator(".manuscript-read.is-page-view .page-sheet").first()).toBeVisible();
-  const rail = page.getByRole("navigation", { name: "Manuscript sections" });
-  return { scroller, jump: (title: string) => rail.getByRole("button", { name: "Jump to " + title }) };
-}
-
-test("RD-7 (a): Read's rail marks the section in view", async ({ page }) => {
-  const { scroller, jump } = await openReadAt862(page);
-  // Scroll so Beta's title sits at the one-third line.
-  await scroller.evaluate((sc) => {
-    const beta = [...sc.querySelectorAll("[id^='read-']")].find((n) => n.textContent?.includes("Beta part"))!;
-    sc.scrollTop += beta.getBoundingClientRect().top - sc.getBoundingClientRect().top - sc.clientHeight / 3 + 2;
-  });
-  await expect(jump("Beta part")).toHaveAttribute("aria-current", "location");
-  for (const other of ["Alpha part", "Gamma part", "Delta part"]) await expect(jump(other)).not.toHaveAttribute("aria-current", "location");
-});
-
-test("RD-7 (b): the hovered line of Read's rail keeps 16 px from the page at 862 x 682", async ({ page }) => {
-  const { jump } = await openReadAt862(page);
-  await jump("Beta part").hover();
-  const line = (await jump("Beta part").locator("i").boundingBox())!;
-  expect(line.width, "the hovered line is its long 28 px").toBeGreaterThan(20);
-  const sheets = await page.locator(".manuscript-read .page-sheet").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().right));
-  expect(line.x - Math.max(...sheets), "gap between the sheet's right edge and the hovered line").toBeGreaterThanOrEqual(16);
-});
-
-// RD-7 pictures. Question: "Does the rail mark the section in view and stay clear of the page?" Read mid-manuscript
-// (Gamma part in view) at rest, hovering the rail and with keyboard focus on a rail line, with the sidebar tucked away
-// (not flown out over the page). Variants: Plain and Color, light and dark; Reduce Motion; and the current rail line in
-// the looks Paper, Sepia, Night and High contrast.
-const RD7_SIZES = [[2560, 1415], [1240, 840], [862, 682], [850, 600]] as const;
-const RD7_VARIANTS: { name: string; look?: string; palette: "plain" | "color"; scheme: "light" | "dark"; reduce?: boolean }[] = [
-  { name: "plain-light", palette: "plain", scheme: "light" },
-  { name: "plain-dark", palette: "plain", scheme: "dark" },
-  { name: "color-light", palette: "color", scheme: "light" },
-  { name: "color-dark", palette: "color", scheme: "dark" },
-  { name: "reduce-motion", palette: "plain", scheme: "light", reduce: true },
-  { name: "paper-light", look: "paper", palette: "plain", scheme: "light" },
-  { name: "sepia-light", look: "sepia", palette: "plain", scheme: "light" },
-  { name: "night-dark", look: "night", palette: "plain", scheme: "dark" },
-  { name: "high-contrast-light", look: "high-contrast", palette: "plain", scheme: "light" },
-  { name: "high-contrast-dark", look: "high-contrast", palette: "plain", scheme: "dark" },
-];
-for (const [width, height] of RD7_SIZES) {
-  for (const v of RD7_VARIANTS) {
-    test(`RD-7 shots: Read's rail at ${width} x ${height}, ${v.name}`, async ({ page }, testInfo) => {
-      test.setTimeout(120_000);
-      await page.emulateMedia({ colorScheme: v.scheme, reducedMotion: v.reduce ? "reduce" : "no-preference" });
-      await page.addInitScript(({ look, palette }) => {
-        localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...(look ? { "look.id": look } : {}) }));
-        localStorage.setItem("folio.workspace.appearance", JSON.stringify({ palette }));
-      }, { look: v.look, palette: v.palette });
-      await seed(page, "Read rail shots", 600);
-      await page.setViewportSize({ width, height });
-      await showTuckedSidebar(page);
-      await page.locator(".group-title").filter({ hasText: /^Read manuscript$/ }).click();
-      const scroller = page.locator(".manuscript-read");
-      await expect(page.locator(".manuscript-read.is-page-view .page-sheet").first()).toBeVisible();
-      await scroller.evaluate((sc) => {
-        const g = [...sc.querySelectorAll("[id^='read-']")].find((n) => n.textContent?.includes("Gamma part"))!;
-        sc.scrollTop += g.getBoundingClientRect().top - sc.getBoundingClientRect().top - sc.clientHeight / 3 + 2;
-      });
-      const gamma = page.getByRole("navigation", { name: "Manuscript sections" }).getByRole("button", { name: "Jump to Gamma part" });
-      await expect(gamma).toHaveAttribute("aria-current", "location");
-      // Tuck the flown-out sidebar away again: pointer off it, focus off it, then wait until it is no longer shown.
-      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-      await page.mouse.move(width - 300, height / 2);
-      await expect(page.locator(".sidebar-shell.is-overlay.is-revealed")).toHaveCount(0);
-      await page.waitForTimeout(500);
-      const sheet = await page.locator(".manuscript-read .page-sheet").first().evaluate((el) => {
-        const r = el.getBoundingClientRect();
-        return { drawn: r.width, natural: (el as HTMLElement).offsetWidth, pane: el.closest(".manuscript-read")!.getBoundingClientRect().width };
-      });
-      console.log(`RD7-SHEET ${width}x${height} ${v.name} drawn=${sheet.drawn} natural=${sheet.natural} pane=${sheet.pane} ratio=${(sheet.drawn / sheet.natural).toFixed(3)}`);
-      const base = `rd7-${width}x${height}-${v.name}`;
-      await page.mouse.move(width - 300, height / 2);
-      await page.screenshot({ path: testInfo.outputPath(`${base}-rest.png`) });
-      await gamma.hover();
-      await page.screenshot({ path: testInfo.outputPath(`${base}-hover.png`) });
-      await page.mouse.move(width - 300, height / 2);
-      await gamma.focus();
-      await page.keyboard.press(backTabKey(page));
-      await page.keyboard.press(tabKey(page));
-      await expect(gamma).toBeFocused();
-      await page.screenshot({ path: testInfo.outputPath(`${base}-focus.png`) });
-    });
-  }
-}

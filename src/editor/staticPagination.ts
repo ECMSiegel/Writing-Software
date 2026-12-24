@@ -1,4 +1,4 @@
-// Page view for static (non-editor) DOM: Read and Bibliography. The same pure
+// Page view for static (non-editor) DOM: a saved version and Bibliography. The same pure
 // planner as the editor (`planPages`) decides the breaks; here the blocks are
 // the direct children of a plain writing surface and the spacers are real
 // elements inserted into that DOM (and removed exactly before every new pass).

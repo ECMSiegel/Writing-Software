@@ -280,10 +280,10 @@ async function choicesSeen(menu: Locator) {
 }
 
 // A search with one result is short; the dropdown in it opens inside the scrolling panel, so the window keeps a
-// least height (--dialog-least). A short list shows every choice whole; the last of the three is long, and six of
-// its rows show (the sixth may be cut at the bottom edge).
+// least height (--dialog-least). A short list shows every choice whole (of one longer than six, six rows show, the
+// sixth perhaps cut at the bottom edge).
 for (const size of [LAPTOP, SMALL]) {
-  for (const name of ["When Writing Software opens", "Accent colour", "Line length"]) {
+  for (const name of ["When Writing Software opens", "Accent colour", "Dock icon"]) {
     test(`at ${size.width} x ${size.height} a search for "${name}" leaves room for its choices`, async ({ page }) => {
       const dialog = await openOverProject(page, "Fit choices", size);
       await searchOf(dialog).fill(name);

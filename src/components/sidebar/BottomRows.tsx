@@ -1,7 +1,7 @@
 import type { SidebarCtx } from "./types";
 import { SidebarGroup } from "./SidebarGroup";
 
-/** The bottom rows (Read, Comments, History, Settings): one Tab stop, Up and Down between them. */
+/** The bottom rows (Comments, History, Settings): one Tab stop, Up and Down between them. */
 export function BottomRows({ ctx }: { ctx: SidebarCtx }) {
   return (
     <nav

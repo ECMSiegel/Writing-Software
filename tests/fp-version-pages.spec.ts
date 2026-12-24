@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { showTuckedSidebar } from "./helpers/settings";
+import { tabKey } from "./helpers/tab";
 import { ink } from "./layout-helpers";
 import { para, seedBlocks } from "./pages-helpers";
 
@@ -78,8 +79,26 @@ test("a version with a footnote shows its number and note", async ({ page }) => 
   await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
   await page.locator(".versions").getByRole("button", { name: /With note/ }).click();
   const pages = page.locator(".version-pages");
-  await expect(pages.locator(".read-prose sup").first()).toHaveText("1");
+  const number = pages.locator(".read-prose sup").first();
+  await expect(number).toHaveText("1");
   await expect(pages.getByRole("heading", { name: "Notes" })).toBeVisible();
+  // RD-9: the number is a Tab stop and takes the app's own ring (2 px, square, accent), not the web view's.
+  // Wide enough for the sheet at its full size: a scaled sheet scales the ring too.
+  await page.setViewportSize({ width: 2560, height: 1415 });
+  await pages.getByRole("button", { name: "Restore this version" }).focus();
+  const reached = () => number.evaluate((el) => el === document.activeElement);
+  for (let i = 0; i < 12 && !(await reached()); i++) await page.keyboard.press(tabKey(page));
+  await expect(number).toBeFocused();
+  const accent = await number.evaluate((el) => {
+    const probe = el.parentElement!.appendChild(document.createElement("i"));
+    probe.style.color = "var(--accent)";
+    const { color } = getComputedStyle(probe);
+    probe.remove();
+    return color;
+  });
+  await expect(number).toHaveCSS("outline-style", "solid");
+  await expect(number).toHaveCSS("outline-width", "2px");
+  await expect(number).toHaveCSS("outline-color", accent);
 });
 
 /** Two snapshots with different text, History open, the first one shown as pages. */
@@ -330,6 +349,7 @@ for (const template of ["Blank", "Chicago"]) {
     const onPage = [];
     for (const w of words) onPage.push(await drawn(sheet, w));
     const paperWidth = (await page.locator(".editor-paper").boundingBox())!.width;
+    const desk = await page.locator(".writer .is-paged").evaluate((el) => getComputedStyle(el).backgroundColor);
 
     await makeSnapshot(page, "Look");
     await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
@@ -337,6 +357,8 @@ for (const template of ["Blank", "Chicago"]) {
     await page.getByRole("button", { name: "Close snapshots & history" }).click();
     const version = page.locator(".version-pages .writing-surface");
     await expect(version).toContainText("Body words.");
+    await expect(version, "two spaces in a row stay two").toHaveCSS("white-space", "pre-wrap");
+    await expect(page.locator(".version-pages"), "the desk is the editor's").toHaveCSS("background-color", desk);
     // The History panel has left and the sheet has its full width again.
     await expect.poll(async () => (await page.locator(".version-pages .editor-paper").boundingBox())!.width, { message: "both sheets at one scale" }).toBeCloseTo(paperWidth, 0);
 

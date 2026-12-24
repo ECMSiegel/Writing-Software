@@ -37,9 +37,11 @@ const titles = (p: Project) =>
 describe("bottom sidebar rows", () => {
   it("uses the saved order, appends missing visible rows, and always keeps Settings", () => {
     const p = { ...newProject("Bottom rows"), bottomOrder: ["history", "read", "unknown", "history"] };
-    expect(bottomRows(p)).toEqual(["history", "read", "comments", "settings"]);
-    expect(bottomRows(p, ["comments", "settings"])).toEqual(["history", "read", "settings"]);
-    expect(bottomRows(newProject("Default"))).toEqual(["read", "comments", "history", "settings"]);
+    expect(bottomRows(p)).toEqual(["history", "comments", "settings"]);
+    expect(bottomRows(p, ["comments", "settings"])).toEqual(["history", "settings"]);
+    expect(bottomRows(newProject("Default"))).toEqual(["comments", "history", "settings"]);
+    // "read" was a row once: it is skipped, and the stored list is not touched.
+    expect(p.bottomOrder).toEqual(["history", "read", "unknown", "history"]);
   });
 });
 

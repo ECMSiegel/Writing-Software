@@ -47,7 +47,7 @@
    Framed surfaces get no fade, because the mask would fade their own border, background and
    shadow: .dialog, .popover, .dropdown-menu, the context menu, .is-more, .versions,
    .import-preview-text, .time-slider-preview. The writing page
-   (.writer-scroll), Read (.manuscript-read), Bibliography (.bibliography-page) and the Projects
+   (.writer-scroll), a saved version (.manuscript-read), Bibliography (.bibliography-page) and the Projects
    list (.library) keep their bar. */
 :is(
   .dialog,
@@ -58,7 +58,6 @@
   .command-palette-list,
   .writer .toolbar-popover.is-more,
   .citation-card-body,
-  .feature-panel,
   .versions,
   .research-aside,
   .research-body,
@@ -67,7 +66,6 @@
   .prose-issues,
   .prose-check-panel .language-views,
   .entry-list,
-  .proximity-nav,
   .sidebar-groups,
   .find-hits,
   .preview-thumbs,
@@ -86,7 +84,6 @@
   .command-palette-list,
   .writer .toolbar-popover.is-more,
   .citation-card-body,
-  .feature-panel,
   .versions,
   .research-aside,
   .research-body,
@@ -95,7 +92,6 @@
   .prose-issues,
   .prose-check-panel .language-views,
   .entry-list,
-  .proximity-nav,
   .sidebar-groups,
   .find-hits,
   .preview-thumbs,

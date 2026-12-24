@@ -45,7 +45,7 @@
   "src/library/search-results.css": 0,
   "src/library/trash.css": 0,
   "src/organization/fragments.css": 3,
-  "src/organization/organization.css": 14,
+  "src/organization/organization.css": 11,
   "src/research/citation-card.css": 14,
   "src/research/note-peek.css": 0,
   "src/research/pdf/pdf.css": 0,
@@ -55,6 +55,6 @@
   "src/settings/settings-page.css": 0,
   "src/settings/settings-rows.css": 5,
   "src/settings/shortcuts-settings.css": 4,
-  "src/styles.css": 68,
+  "src/styles.css": 56,
   "src/toolbar/toolbar-extra.css": 0
 }

@@ -214,6 +214,15 @@ for (const how of ["click", "Enter"] as const) {
   });
 }
 
+test("Settings leads from \"table of contents\" to the Export box", async ({ page }) => {
+  await start(page, "Contents from Settings");
+  const dialog = await openSettings(page);
+  await dialog.getByRole("searchbox", { name: "Search settings" }).fill("table of contents");
+  await dialog.getByRole("button", { name: "Contents -- in Export", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: "Contents", exact: true })).toBeInViewport();
+});
+
 /** `before` sets the row up; `beforeIsStep` when that is itself a change Undo takes back (Page view is not). */
 type Change = { name: string; before?: (page: Page) => Promise<unknown>; beforeIsStep?: boolean; make: (page: Page) => Promise<unknown>; typed?: boolean };
 const unlinked = (page: Page) => tick(page, "marginsLinked");

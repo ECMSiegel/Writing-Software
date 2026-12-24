@@ -3,6 +3,7 @@ import packageInfo from "../../package.json";
 import { openExternal } from "../native/shell";
 import { checkForUpdate, type UpdateResult } from "./check";
 import { hasWhatsNew, showWhatsNew } from "../app/overlays/WhatsNew";
+import { capabilities } from "../web/capabilities";
 
 export function UpdateBlock() {
   const [result, setResult] = useState<UpdateResult | null>(null);
@@ -30,11 +31,13 @@ export function UpdateBlock() {
       <div className="settings-field row gap-3">
         <span className="settings-label">Writing Software {packageInfo.version}</span>
         <div className="cluster gap-3">
-          <button type="button" className="settings-button" disabled={checking} onClick={() => void runCheck()}>
-            {checking ? "Checking…" : "Check for updates"}
-          </button>
+          {capabilities.checkForUpdates() && (
+            <button type="button" className="settings-button" disabled={checking} onClick={() => void runCheck()}>
+              {checking ? "Checking…" : "Check for updates"}
+            </button>
+          )}
           {hasWhatsNew() && <button type="button" className="settings-button" onClick={showWhatsNew}>What's new</button>}
-          {!result && <p className="settings-status" role="status">Not checked yet</p>}
+          {capabilities.checkForUpdates() && !result && <p className="settings-status" role="status">Not checked yet</p>}
         </div>
       </div>
       {result?.state === "current" && <p className="settings-status" role="status">Writing Software is up to date ({packageInfo.version}).</p>}

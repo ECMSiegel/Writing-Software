@@ -47,12 +47,12 @@ async function tabTo(page: Page, row: Locator) {
 // sidebar shown (0.6.0 pictures L046, L047).
 const PINNED_SIDEBAR = { width: 270, pinned: true, hover: true, floating: false };
 
-/** The widest window, in 20 px steps from 1400 (More is still empty at 1500), where Align has just folded into More: More holds the fewest rows. */
+/** The widest window, in 20 px steps from 1320 (More is still empty at 1400), where Align has just folded into More: More holds the fewest rows. */
 async function shortMore(page: Page) {
   await page.addInitScript((sidebar) => localStorage.setItem("folio.workspace.sidebar", JSON.stringify(sidebar)), PINNED_SIDEBAR);
-  await start(page, { width: 1400, height: 900 });
+  await start(page, { width: 1320, height: 900 });
   const barAlign = page.locator(".format-bar").getByRole("button", { name: "Align", exact: true });
-  let width = 1400;
+  let width = 1320;
   while (width > 850 && (await barAlign.count())) {
     width -= 20;
     await page.setViewportSize({ width, height: 900 });

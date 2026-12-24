@@ -1,6 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
-import { goToComments } from "./helpers/goToComments";
 import { openSettingsGroup } from "./helpers/settings";
 import { create } from "./pages-helpers";
 
@@ -273,15 +272,17 @@ test("a long panel still scrolls by keys, with words selected beside it", async 
 });
 
 test("with no words behind, every key is left as it was", async ({ page }) => {
-  await start(page);
-  // The sidebar Comments row now switches comment view (C10); its command opens the separate page.
-  await goToComments(page);
-  await expect(editorOf(page)).toHaveCount(0);
-  const add = page.getByRole("button", { name: "Add task" });
+  await create(page, "Key guard", "Chicago"); // a Chicago project has a Bibliography to go to
+  // The Bibliography takes the writing's place: there is none on screen to protect.
+  await page.keyboard.press("Meta+Shift+p");
+  await page.getByRole("combobox", { name: "Search commands" }).fill("go to bibliography");
+  await page.getByRole("option", { name: /Go to Bibliography/ }).click();
+  await expect(page.locator(".ProseMirror")).toHaveCount(0);
+  const control = page.getByRole("checkbox", { name: "Include uncited sources" });
   // (Not Backspace: Playwright's WebKit goes back a page on it.)
   for (const key of ["q", "Space", "ArrowDown", "Shift+Home", "Control+h"]) {
-    await add.focus();
-    await expect(add).toBeFocused();
+    await control.focus();
+    await expect(control).toBeFocused();
     expect.soft(await stopped(page, key), `${key} passes`).toBe(false);
   }
 });

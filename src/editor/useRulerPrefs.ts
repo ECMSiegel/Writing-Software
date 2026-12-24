@@ -36,7 +36,6 @@ export function useRulerSwitches() {
 }
 
 export function useRulerPrefs() {
-  const { top, side, set } = useRulerSwitches();
-  const toggleRuler = (which: "top" | "side") => set(which, !(which === "top" ? top : side));
-  return { rulerShown: top, sideRulerShown: side, toggleRuler };
+  const { top, side } = useRulerSwitches();
+  return { rulerShown: top, sideRulerShown: side };
 }

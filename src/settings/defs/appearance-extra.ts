@@ -14,7 +14,7 @@ const accentValue = (raw: unknown): string | undefined =>
 
 export const accent = defineSetting<string>({
   id: "accent", reach: "app", default: "default", parse: accentValue,
-  help: "The colour of selected and active controls; \"System\" follows macOS. With Palette set to Color, it colours only the page.",
+  help: `The colour of selected and active controls; "System" follows ${import.meta.env.VITE_FOLIO_HOME === "web" ? "your computer" : "macOS"}. With Palette set to Color, it colours only the page.`,
   label: "Accent colour", tab: "appearance", group: "Page and accent colours", order: 20,
   keywords: ["accent", "colour", "color", "system"],
   control: { kind: "custom", render: ({ value, set }) => createElement(ColourField, {

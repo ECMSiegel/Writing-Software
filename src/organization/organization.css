@@ -1,46 +1,3 @@
-/* The Comments page is one column as wide as Read's text column (710 px), centred (HS-7). */
-.feature-panel {
-  padding: var(--space-6) max(var(--space-5), calc((100% - 710px) / 2));
-  overflow: auto;
-  flex: 1;
-}
-/* The panel is a .stack.gap-5, its header a .row (title, then Add task in .row-trail), each item a
-   .stack.gap-2 with its buttons in a .cluster.gap-3 (CommentsPanel.tsx). Items pad only below their
-   divider: the panel's gap is the space above the next one, so the divider sits centred. */
-.feature-panel header {
-  --edge: 0px;
-}
-.feature-panel header,
-.feature-controls {
-  flex-wrap: wrap;
-}
-.feature-panel h1 {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 600;
-}
-.feature-item {
-  border-bottom: 1px solid var(--line);
-  padding-bottom: var(--space-5);
-}
-.feature-item h2 {
-  font-size: 16px;
-}
-.feature-item small {
-  display: block;
-  color: var(--muted);
-}
-.feature-item blockquote {
-  margin: 0;
-  color: var(--muted);
-}
-.feature-item button {
-  padding: 0;
-  color: var(--accent);
-}
-.feature-item input[type="checkbox"] {
-  margin: 0;
-}
 .revision-columns {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -149,33 +106,9 @@
   white-space: nowrap;
   border: 0;
 }
-/* .cluster.gap-3 with .cluster.gap-2 labels (App.tsx). The margin stays: the parent
-   .manuscript-read (styles.css) is not a stack and is not this task's to change. */
-.reader-options {
-  flex-wrap: wrap;
-  margin-bottom: var(--space-5);
-}
-.reader-options .eyebrow {
-  margin-bottom: 0;
-}
-/* Page view: the row starts at the sheet's left edge and may run past the page column, up to the desk's 16 px
-   right side, so it is one line where the window has room and wraps where it has not (RD-5). The pane is the
-   workspace's width (100cqi); the reading column (100%) sits in its middle. */
-.manuscript-read.is-page-view .reader-options {
-  width: max-content;
-  max-width: calc((100cqi + 100%) / 2 - var(--space-4));
-}
-/* A row past the column would add the pane's right padding to its scroll width; the sheets always fit the pane
-   (PagedSheet scales them down), so Page view never scrolls sideways. */
+/* A saved version: the sheets always fit the pane (PagedSheet scales them down), so it never scrolls sideways. */
 .manuscript-read.is-page-view {
   overflow-x: hidden;
-}
-.reader-options label {
-  font-size: 12px;
-  color: var(--muted);
-}
-.reader-options input {
-  width: 64px;
 }
 
 /* Find in project results under the sidebar search box (MY57). Flat rows, sidebar text colour.

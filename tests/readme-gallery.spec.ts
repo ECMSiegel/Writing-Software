@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile, appendFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { setPageView } from "./pages-helpers";
 import { openList } from "./helpers/settings";
+import { chooseSetup, closeDocumentSetup, openDocumentSetup } from "./helpers/documentSetup";
 
 // README gallery (board task T495). Only runs with README_SHOTS=1:
 //   README_SHOTS=1 PLAYWRIGHT_PREVIEW=1 npm run test:e2e -- tests/readme-gallery.spec.ts --workers 1 [--grep "G07"]
@@ -545,9 +546,9 @@ test.describe("README gallery", () => {
     });
     await attempt("bottom rows mid-drag", async () => {
       const history = page.locator('.sidebar-bottom-groups [data-group="history"] .group-title');
-      const read = page.locator('.sidebar-bottom-groups > [data-group="read"]');
+      const comments = page.locator('.sidebar-bottom-groups > [data-group="comments"]');
       const from = (await history.boundingBox())!;
-      const target = (await read.boundingBox())!;
+      const target = (await comments.boundingBox())!;
       const x = from.x + from.width / 2;
       await page.mouse.move(x, from.y + from.height / 2);
       await page.mouse.down();
@@ -659,18 +660,13 @@ test.describe("README gallery", () => {
       await snapClean(page, "06-surface-continuous");
     });
     await attempt("line length", async () => {
-      await openSettings(page, "Writing");
-      await choose(page, "pageLayout.lineLength", "Line length", "50 characters");
-      await closeSettings(page);
       await setPageView(page, false);
-      await snapClean(page, "06-surface-line-50");
-      await openSettings(page, "Writing");
-      await choose(page, "pageLayout.lineLength", "Line length", "110 characters");
-      await closeSettings(page);
-      await snapClean(page, "06-surface-line-110");
-      await openSettings(page, "Writing");
-      await choose(page, "pageLayout.lineLength", "Line length", "70 characters");
-      await closeSettings(page);
+      for (const length of [50, 110, 70]) {
+        await openDocumentSetup(page, "writing-view");
+        await chooseSetup(page, "lineLength", `${length} characters`);
+        await closeDocumentSetup(page);
+        if (length !== 70) await snapClean(page, `06-surface-line-${length}`);
+      }
     });
     await attempt("current line, caret, selection", async () => {
       await openSettings(page, "Appearance");
@@ -697,26 +693,20 @@ test.describe("README gallery", () => {
       const tint = page.getByLabel("Tint the current paragraph");
       await tint.scrollIntoViewIfNeeded();
       await tint.uncheck();
-      await page.getByRole("tab", { name: "Writing", exact: true }).click();
-      await settle(page);
-      await choose(page, "page.paragraphLook", "Paragraph look", "First-line indent");
       await closeSettings(page);
-      await snapClean(page, "06-surface-paragraphs-indent");
-      await openSettings(page, "Writing");
-      await choose(page, "page.paragraphLook", "Paragraph look", "Space between paragraphs");
-      await closeSettings(page);
-      await snapClean(page, "06-surface-paragraphs-space");
+      for (const [option, slug] of [["First-line indent", "indent"], ["Space between", "space"]] as const) {
+        await openDocumentSetup(page, "text");
+        await chooseSetup(page, "paragraphs", option);
+        await closeDocumentSetup(page);
+        await snapClean(page, `06-surface-paragraphs-${slug}`);
+      }
     });
     await attempt("typeface", async () => {
-      await openSettings(page, "Writing");
       for (const [option, slug] of [["Serif (Times New Roman)", "serif"], ["Mono (Courier New)", "mono"]] as const) {
-        const dd = page.getByRole("button", { name: "On-screen typeface", exact: true });
-        await dd.scrollIntoViewIfNeeded();
-        await dd.click();
-        await page.getByRole("option", { name: option, exact: true }).click();
-        await closeSettings(page);
+        await openDocumentSetup(page, "text");
+        await chooseSetup(page, "font", option);
+        await closeDocumentSetup(page);
         await snapClean(page, `06-surface-typeface-${slug}`);
-        await openSettings(page, "Writing");
       }
     });
     await finish("G06");
@@ -955,29 +945,6 @@ test.describe("README gallery", () => {
       await snapClean(page, "16-research-source");
     });
     await finish("G16");
-  });
-
-  // 17 -- Read view and its display settings
-  test("G17 read view", async ({ page }) => {
-    await openDemo(page);
-    await attempt("read paged", async () => {
-      await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-      const read = page.locator(".manuscript-read");
-      await expect(read).toBeVisible();
-      await read.getByRole("checkbox", { name: "Page view" }).check();
-      await snapClean(page, "17-read-page-view");
-    });
-    await attempt("read continuous", async () => {
-      const read = page.locator(".manuscript-read");
-      await read.getByRole("checkbox", { name: "Page view" }).uncheck();
-      await snapClean(page, "17-read-continuous");
-    });
-    await attempt("read display settings", async () => {
-      const bar = page.getByRole("toolbar", { name: "Reading display" });
-      await expect(bar).toBeVisible();
-      await snapClean(page, "17-read-display-settings", { clip: { x: 0, y: 0, width: 1440, height: 260 } });
-    });
-    await finish("G17");
   });
 
   // 18 -- export menu

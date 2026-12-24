@@ -5,7 +5,6 @@ import { defaultPageLayout, screenplayAttributes } from "../editor/formatting";
 import { applyLayoutChange } from "../page/applyLayout";
 import { marginUnitOf } from "../page/margins";
 import type { StoredDocumentSettings } from "../research/documentSettingsDefaults";
-import { copyScreenTypeface, exportTypeface, screenTypeface } from "../settings/defs/documentLook";
 import { layoutOf, lineSpacingOptions, marginPresets, paragraphsOf, withDocumentSettings, withParagraphs, withTypeface, type ParagraphsMode } from "./rows";
 
 const bare = (): Project => ({ ...newProject("Rows"), documentSettings: undefined, pageLayout: undefined });
@@ -117,31 +116,26 @@ describe("withTypeface", () => {
     expect(p.documentSettings).toStrictEqual(stored); // the input is not changed
   });
 
-  // The old Settings rows, until Document setup replaces them (F10 deletes them and this case).
-  it.each(cases)("the old rows agree: $who, $stored, to $face", ({ who, make, stored, face, want, tools: has }) => {
-    const p = make(stored);
-    expect(exportTypeface.project!.set(p, face).documentSettings).toStrictEqual(want);
-    // Copy gives the page the typeface it has: a screenplay has the tools after it if it had them or is in Mono.
-    const copied = copyScreenTypeface.project!.set(p, null);
-    expect(copied.documentSettings?.font).toBe(stored?.font ?? "serif");
-    expect(tools(copied)).toBe(who in screenplays && (stored?.font === "mono" || stored?.screenFont === "mono"));
-    // The on-screen row leaves the page's typeface alone, and the tools go by the same rule.
-    const screen = screenTypeface.project!.set(p, face);
-    expect(screen.documentSettings?.font).toBe(stored?.font);
-    expect(tools(screen)).toBe(has);
+  it("keeps a screenplay's tools from any start, through one face after another", () => {
+    for (const stored of [{ font: "mono" }, { font: "serif", screenFont: "mono" }, { font: "Courier Prime", screenFont: "mono" }]) {
+      let p = screenplays["the Screenplay template, no style used"](stored);
+      for (const face of ["Courier Prime", "serif", "Georgia"]) {
+        p = withTypeface(p, face);
+        expect(p.documentSettings?.font).toBe(face);
+        expect(tools(p), `after ${face}`).toBe(true);
+      }
+    }
   });
 
   it("holds through one change after another", () => {
     for (const make of Object.values(screenplays)) {
       let p = make({ font: "mono" });
       for (const face of ["Georgia", "serif", "mono", "Courier Prime", "sans"]) expect(tools((p = withTypeface(p, face))), face).toBe(true);
-      expect(tools(screenTypeface.project!.set(p, "today"))).toBe(true);
     }
     for (const make of Object.values(others)) {
       let p = make({ font: "sans" });
       for (const face of ["mono", "serif", "mono", "mono", "Georgia"]) expect(tools((p = withTypeface(p, face))), face).toBe(false);
       expect(p.documentSettings).toStrictEqual({ font: "Georgia" });
-      expect(tools(screenTypeface.project!.set(make({ font: "mono" }), "today"))).toBe(false);
     }
   });
 

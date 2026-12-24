@@ -2,8 +2,8 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { expectEvenRows, expectSharedEdge, expectSlots, ink, openProjectWithEntry } from "./layout-helpers";
 import { settle, setPageView } from "./pages-helpers";
 import { showTuckedSidebar } from "./helpers/settings";
-import { goToComments } from "./helpers/goToComments";
 import { backTabKey, tabKey } from "./helpers/tab";
+import { openDocumentSetup, setupRow } from "./helpers/documentSetup";
 
 // Layout invariants (plan T0, docs/agent-work/2026-11-12-layout-primitives/PLAN.md, "The system").
 // They assert relationships -- shared edges, slot sizes, even rows -- not recorded pixels.
@@ -190,7 +190,7 @@ test.describe("format bar and toolbar popovers (T3)", () => {
     expect(Math.abs(bar.x + bar.width - 24 - last.right), JSON.stringify({ bar, last })).toBeLessThanOrEqual(1);
   });
 
-  for (const name of ["Line and paragraph spacing", "Page setup"]) {
+  for (const name of ["Line and paragraph spacing"]) {
     test(`T3: ${name} panel rows are even and share a trailing edge`, async ({ page }) => {
       await page.setViewportSize({ width: 1600, height: 900 });
       await openProjectWithEntry(page, "Layout invariants");
@@ -221,7 +221,7 @@ test.describe("format bar and toolbar popovers (T3)", () => {
   });
 
   // Rework (REVIEW-4 finding 2): the More list's own control margin must not reach a panel opened from More.
-  for (const name of ["Line and paragraph spacing", "Page setup"]) {
+  for (const name of ["Line and paragraph spacing"]) {
     test(`T3: a ${name} panel opened from More matches the same panel opened from the bar`, async ({ page }) => {
       await page.setViewportSize({ width: 1000, height: 900 });
       await openProjectWithEntry(page, "Layout invariants");
@@ -339,15 +339,16 @@ test.describe("format bar and toolbar popovers (T3)", () => {
     await check(page.getByRole("checkbox", { name: "On", exact: true }));
     await page.getByRole("checkbox", { name: "On", exact: true }).check();
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Page setup", exact: true }).click();
-    await check(page.getByRole("checkbox", { name: "Page numbers", exact: true }));
+    await openDocumentSetup(page); // by the button: the palette's way puts the focus on this very box
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running")); // the panel slides in
+    await check(setupRow(page, "pageNumbers").getByRole("checkbox"));
   });
 
-  test("T3: a dropdown menu opened inside the Page setup panel keeps 32 px menu rows", async ({ page }) => {
+  test("T3: a dropdown menu opened inside Document setup keeps 32 px menu rows", async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
     await openProjectWithEntry(page, "Layout invariants");
-    await page.getByRole("button", { name: "Page setup", exact: true }).click();
-    await page.locator(".panel:visible").last().getByRole("button", { name: "Page margins" }).click();
+    await openDocumentSetup(page, "paper");
+    await setupRow(page, "margins").getByRole("button").click();
     const options = page.locator(".dropdown-menu:visible").last().getByRole("option");
     expect(await options.count()).toBeGreaterThan(1);
     for (const option of await options.all()) {
@@ -836,27 +837,8 @@ test.describe("Projects page (T5)", () => {
   });
 });
 
-// --- T8 (board T312): comments, fragments, revision comparison ---
-test.describe("comments, fragments, revisions (T8)", () => {
-  async function seedComments(page: Page) {
-    const editor = await openProjectWithEntry(page, "Layout invariants");
-    // One comment on a passage, then the passage is replaced so the comment is detached.
-    await editor.press("ControlOrMeta+a");
-    await page.getByRole("button", { name: "Comment on selection" }).click();
-    await page.getByLabel("Comment", { exact: true }).fill("Check this passage");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByLabel("Comment", { exact: true })).toHaveCount(0);
-    await editor.fill("Different words now.");
-    await goToComments(page);
-    for (const note of ["First task", "Second task", "Third task"]) {
-      await page.getByRole("button", { name: "Add task" }).click();
-      await page.getByLabel("Note", { exact: true }).fill(note);
-      await page.getByRole("button", { name: "Save", exact: true }).click();
-      await expect(page.getByRole("dialog")).toHaveCount(0);
-    }
-    await expect(page.locator("article.feature-item")).toHaveCount(4);
-  }
-
+// --- T8 (board T312): fragments, revision comparison ---
+test.describe("fragments, revisions (T8)", () => {
   async function seedFragments(page: Page) {
     const editor = await openProjectWithEntry(page, "Layout invariants");
     const words = Array.from({ length: 120 }, (_, k) => `w${k}`).join(" ");
@@ -896,14 +878,6 @@ test.describe("comments, fragments, revisions (T8)", () => {
     );
   }
 
-  test("T8: comment items are evenly spaced with equal space above and below each divider", async ({ page }) => {
-    await seedComments(page);
-    const items = page.locator(".feature-panel article.feature-item");
-    await expectEvenRows(items.filter({ hasText: /^(First|Second|Third) task/ }));
-    const d = await dividerSpacing(items);
-    for (const x of d) expect(Math.abs(x.above - x.below), `dividers ${JSON.stringify(d)}`).toBeLessThanOrEqual(1);
-  });
-
   test("T8: fragment rows are even, dividers centred, and action icons are 24 x 24 slots sharing a right edge", async ({ page }) => {
     await seedFragments(page);
     const items = page.locator(".fragment-library .fragment-item");
@@ -932,11 +906,6 @@ test.describe("comments, fragments, revisions (T8)", () => {
   test.describe("T8 screenshots", () => {
     test.skip(!process.env.T8_SHOTS, "set T8_SHOTS=1 to write screenshots");
     for (const scheme of ["light", "dark"] as const) {
-      test(`T8: comments ${scheme}`, async ({ page }, testInfo) => {
-        await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-        await seedComments(page);
-        await page.screenshot({ path: testInfo.outputPath(`T8-comments-${scheme}.png`) });
-      });
       test(`T8: fragments ${scheme}`, async ({ page }, testInfo) => {
         await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
         await seedFragments(page);

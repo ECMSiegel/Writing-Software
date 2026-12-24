@@ -9,7 +9,7 @@ import { seedSections } from "./helpers/sectionScroll";
 // Writing Software 0.7.0, picture library part B: items 24 to 46 of docs/agent-work/2026-12-19-picture-library/GAPS.md
 // (the Projects page with folders and pins, its menus and dialogs, the damaged-journal and recovery notices, Comments,
 // Fragments, Snapshots and history, Continuous and Focus views, three Research dialogs, thirteen old-gallery screens,
-// and the looks / Color palette on seven new scenes): 90 pictures, each light and dark.
+// and the looks / Color palette on six new scenes): 88 pictures, each light and dark.
 // Only runs with W07_BASELINE=1 (the other runs skip the case):
 //   W07_BASELINE=1 PLAYWRIGHT_PREVIEW=1 npm run test:e2e -- tests/w07-library-b.spec.ts --trace off --output <folder>
 // Writes into this test's own output folder: <scene>-<w>x<h>-<scheme>.png and manifest.json (id-free, no times).
@@ -99,7 +99,6 @@ async function seedLibrary(page: Page, pins = true, flat = false) {
   await expect(page.locator(".outline-row").first()).toBeVisible();
 }
 
-/** tests/rd-controls.spec.ts fromSidebar / openRead. */
 async function fromSidebar(page: Page, click: () => Promise<void>) {
   await showTuckedSidebar(page);
   await click();
@@ -114,48 +113,6 @@ async function fromSidebar(page: Page, click: () => Promise<void>) {
     })
     .toBe(0);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-}
-
-const WORDS = ["alpha", "beta", "gamma", "delta", "evidence", "measure", "page", "ledger"];
-const long = (n: number) => `P${n} ` + Array.from({ length: 60 + (n % 7) * 9 }, (_, j) => WORDS[(n + j) % 8]).join(" ") + ".";
-/** tests/rd-controls.spec.ts seed: three sections of long paragraphs and twelve sources. */
-async function seedLongProject(page: Page) {
-  await page.evaluate((texts) => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const p = JSON.parse(localStorage.getItem(key)!);
-    const base = p.entries.find((e: { kind: string }) => e.kind === "section");
-    const section = (title: string, offset: number) => {
-      const paragraphs = texts.slice(offset, offset + 9);
-      return {
-        ...base,
-        id: crypto.randomUUID(),
-        title,
-        content: { type: "doc", content: paragraphs.map((t) => ({ type: "paragraph", content: [{ type: "text", text: t }] })) },
-        text: paragraphs.join("\n"),
-      };
-    };
-    p.entries = [section("Opening", 0), section("Middle", 10), section("Ending", 20)];
-    p.order = p.entries.map((e: { id: string }) => e.id);
-    p.documentSettings = { ...(p.documentSettings ?? {}), bibliographyScope: "all" };
-    p.research = {
-      sources: Array.from({ length: 12 }, (_, i) => ({
-        id: "s" + i,
-        kind: "book",
-        title: `Lamps and Ledgers volume ${i + 1}`,
-        authors: [`Marguerite Halloway${String.fromCharCode(65 + i)}`],
-        publisher: "Harbor Street Press",
-        year: String(1950 + i),
-      })),
-      notes: [],
-      footnotes: [],
-      autoShortNotes: true,
-    };
-    localStorage.setItem(key, JSON.stringify(p));
-    localStorage.setItem("folio.lastProject", p.id);
-    localStorage.setItem("personal-word.restoreTabs", "true");
-    localStorage.setItem("personal-word.prose-check", "false");
-  }, Array.from({ length: 30 }, (_, i) => long(i)));
-  await page.reload();
 }
 
 /** tests/fp-research-rail.spec.ts importSources. */
@@ -612,20 +569,7 @@ const SCENES: Scene[] = [
       },
     }),
   ),
-  // 46: one look (or the Color palette) on each of seven new scenes.
-  {
-    name: "look-night-read-long",
-    item: "46",
-    look: "night",
-    sizes: [M],
-    run: async (p) => {
-      await seed(p, LOOK("night"));
-      await create(p, "Gallery project");
-      await seedLongProject(p);
-      await fromSidebar(p, () => p.getByRole("button", { name: "Read manuscript", exact: true }).click());
-      await expect(p.locator(".manuscript-read")).toBeVisible();
-    },
-  },
+  // 46: one look (or the Color palette) on each of six new scenes.
   {
     name: "look-night-scroll-on",
     item: "46",
@@ -767,7 +711,7 @@ test.describe("Picture library B (items 24 to 46)", () => {
   test.skip(!process.env.W07_BASELINE, "picture library: run with W07_BASELINE=1");
   test.use({ reducedMotion: "reduce" });
 
-  test("the 90 pictures of items 24 to 46 and their manifest", async ({ browser }, testInfo: TestInfo) => {
+  test("the 88 pictures of items 24 to 46 and their manifest", async ({ browser }, testInfo: TestInfo) => {
     test.setTimeout(90 * 60_000);
     const baseURL = testInfo.project.use.baseURL!;
     const manifest: Record<string, Record_> = {};
@@ -810,7 +754,7 @@ test.describe("Picture library B (items 24 to 46)", () => {
 
     const { writeFileSync } = await import("node:fs");
     writeFileSync(testInfo.outputPath("manifest.json"), JSON.stringify(manifest, null, 2));
-    expect(Object.keys(manifest)).toHaveLength(90);
+    expect(Object.keys(manifest)).toHaveLength(88);
     expect(failures).toEqual([]);
   });
 });

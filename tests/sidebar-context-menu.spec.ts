@@ -248,7 +248,7 @@ test("group heading: Collapse/Expand, Move up, Move down", async ({ page }) => {
   await item(page, "Move up").click();
   expect(await groupNames(page)).toEqual(["fragments", "research", "manuscript"]);
 
-  // Bottom rows (Read, Comments, History, Settings) have a menu with only Move up / Move down.
+  // Bottom rows (Comments, History, Settings) have a menu with only Move up / Move down.
   await rightClick(page, page.locator(".sidebar-bottom-groups .group-title").first());
   expect(await itemNames(page)).toEqual(["Move up", "Move down"]);
 });
@@ -613,11 +613,11 @@ test.describe("floating sidebar", () => {
     await createProject(page, "Floating menu");
     await expect(page.locator(".sidebar-shell")).toHaveClass(/is-floating/);
     const borders = await bottomBorders(page);
-    expect(borders.map((b) => b.group)).toEqual(["read", "comments", "history", "settings"]);
+    expect(borders.map((b) => b.group)).toEqual(["comments", "history", "settings"]);
     // FP38: the lines are drawn transparent (not removed) so each row keeps the docked row's y.
     const colours = await page.locator(".sidebar-bottom-groups .sidebar-group").evaluateAll((els) =>
       els.map((el) => getComputedStyle(el).borderTopColor));
-    for (const [i, colour] of colours.entries()) if (i > 0) expect(colour, borders[i].group!).toBe("rgba(0, 0, 0, 0)");
+    for (const [i, colour] of colours.entries()) expect(colour, borders[i].group!).toBe("rgba(0, 0, 0, 0)");
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/floating-no-dividers.png` });
     const at = await rightClick(page, heading(page, "manuscript"), 30);
     const box = await menuBox(page);
@@ -630,7 +630,7 @@ test.describe("floating sidebar", () => {
     await createProject(page, "Normal dividers");
     await expect(page.locator(".sidebar-shell")).not.toHaveClass(/is-floating/);
     const borders = await bottomBorders(page);
-    for (const b of borders.slice(1)) expect(parseFloat(b.width), b.group!).toBeGreaterThan(0);
+    for (const b of borders) expect(parseFloat(b.width), b.group!).toBeGreaterThan(0);
     await expect(page.locator(".sidebar-groups")).not.toHaveAttribute("data-scroll-bottom", /.*/);
   });
 });

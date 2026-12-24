@@ -62,13 +62,6 @@ export function projectType(project: {
   return documentType(project.documentSettings, headingStyleOf(project.templateId, projectLayout(project).headingLook));
 }
 
-/** The plain look on the root, for a sheet that sets no project variables (Read and the scroll trial). */
-export function installHeadingVars(
-  root: { style: { setProperty(name: string, value: string): void } } = document.documentElement,
-): void {
-  for (const [name, value] of Object.entries(headingVars("plain", 12))) root.style.setProperty(name, value);
-}
-
 /** The size the Font size box shows: the selection's own, else a heading's drawn size, else the body's. */
 export function shownSize(editor: Editor, headings: HeadingStyle, bodyPt: number): number {
   return (

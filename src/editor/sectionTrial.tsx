@@ -9,6 +9,7 @@ import "./editor.css";
 import type { AppContext } from "../actions/context";
 import type { Entry } from "../model";
 import { editorSettings } from "../research/documentSettingsDefaults";
+import { headingVars } from "../page/headingLook";
 import { documentFontStack } from "./documentFont";
 import { defaultPageLayout, paperGeometry, type PageLayout } from "./formatting";
 import { useBodyPaper, useBodyPorts, type SectionBodyProps } from "./SectionBody";
@@ -181,7 +182,6 @@ export function mountSectionTrial(root: HTMLElement, input: SectionTrialInput): 
   const parkedPorts = (id: string, last: SectionPorts): SectionPorts => ({
     ...last,
     onEdit: (content) => countEdit(id, "parked", content),
-    onSelectionChange: undefined,
     setTick: noop,
     setTableMenuAt: noop,
     setProseIssues: noop,
@@ -421,6 +421,7 @@ export function mountSectionTrial(root: HTMLElement, input: SectionTrialInput): 
       "--document-size": `${look.fontSize}pt`,
       "--document-line": look.lineSpacing,
       "--document-indent": look.firstLineIndent ? "0.5in" : "0",
+      ...headingVars("plain", 12),
       "--page-width": `${geometry.width}px`,
       "--page-height": `${geometry.height}px`,
       "--page-margin": `${geometry.margin}px`,

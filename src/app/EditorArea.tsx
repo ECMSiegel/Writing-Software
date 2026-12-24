@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { X } from "lucide-react";
 import type { Entry, Project } from "../model";
 import type { ResearchData, ResearchNote, Source } from "../research/types";
@@ -14,18 +14,14 @@ import type { ScrollProps } from "../editor/WriterShell";
 export function EditorArea({
   changeSplit,
   closeSplitPane,
-  finishReattachment,
   item,
   onInsertQuote,
   onResearchChange,
   paneFooter,
   project,
-  reattachment,
   renderWriter,
   scroll,
   resizePanes,
-  setDestination,
-  setReattachment,
   setSplitToolbar,
   split,
   splitOn,
@@ -33,36 +29,20 @@ export function EditorArea({
 }: {
   changeSplit: (next: Split | null) => void;
   closeSplitPane: (index: number) => void;
-  finishReattachment: () => void;
   item: Entry;
   onInsertQuote: (note: ResearchNote) => void;
   onResearchChange: (update: (research: ResearchData) => ResearchData, label: string) => void;
   paneFooter: (entry: Entry, side: PaneName, first: boolean) => ReactNode;
   project: Project;
-  reattachment: { projectId: string; entryId: string; selection: { from: number; to: number } | null } | null;
   renderWriter: (entry: Entry, pane?: { index: number; count: number }, scroll?: ScrollProps) => ReactNode;
   /** SC-7: set only while the mode is "on"; the one entry pane then shows every section. */
   scroll?: ScrollProps;
   resizePanes: (index: number, position: number) => void;
-  setDestination: (destination: string) => void;
-  setReattachment: (value: null) => void;
   setSplitToolbar: (element: HTMLElement | null) => void;
   split: Split | null;
   splitOn: boolean;
   splitSources: (content: PaneContent) => Source | undefined;
 }) {
-  // Only a change to the reattachment target's live state needs to redraw this area.
-  const live = useRef<ReadonlySet<string>>(new Set());
-  const target = useRef(reattachment?.entryId);
-  target.current = reattachment?.entryId;
-  const [, refreshReattachment] = useState(0);
-  const reportLive = scroll?.onLive;
-  const onLive = useCallback((ids: string[]) => {
-    const wasLive = !!target.current && live.current.has(target.current);
-    live.current = new Set(ids);
-    reportLive?.(ids);
-    if (wasLive !== (!!target.current && live.current.has(target.current))) refreshReattachment((n) => n + 1);
-  }, [reportLive]);
   const panes = splitOn && split ? split.panes : [{ kind: "entry", id: item.id } as PaneContent];
   const paneShares = splitOn && split ? shares(split) : [1];
   const names = paneNames(panes.length);
@@ -75,17 +55,6 @@ export function EditorArea({
 
   return (
     <div className={"editor-area" + (splitOn ? " is-split" : "")}>
-      {reattachment?.projectId === project.id && (scroll ? live.current.has(reattachment.entryId) : reattachment.entryId === item.id) && (
-        <div className="reattach-banner" role="region" aria-label="Reattach comment">
-          <span>Select the passage to attach this comment.</span>
-          <button disabled={!reattachment.selection || (!!scroll && item.id !== reattachment.entryId)} onMouseDown={(event) => event.preventDefault()} onClick={finishReattachment}>
-            Attach comment to selection
-          </button>
-          <button onClick={() => { setReattachment(null); setDestination("comments"); }}>
-            Cancel reattachment
-          </button>
-        </div>
-      )}
       {splitOn && (
         <div className="writer split-toolbar" ref={setSplitToolbar} />
       )}
@@ -164,7 +133,7 @@ export function EditorArea({
               {content.kind === "entry"
                   ? entry && (
                       <>
-                        {scroll ? renderWriter(entry, undefined, { ...scroll, onLive }) : renderWriter(entry, splitOn ? { index, count: panes.length } : undefined)}
+                        {scroll ? renderWriter(entry, undefined, scroll) : renderWriter(entry, splitOn ? { index, count: panes.length } : undefined)}
                         {splitOn && paneFooter(viewedEntry ?? entry, names[index], index === 0)}
                       </>
                     )

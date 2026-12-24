@@ -25,15 +25,12 @@ export const NOT_ROWS = new Set([
 ]);
 /** "Reset everything" keeps custom looks (saved things) and the ignored words and phrases (typed by the person). */
 export const EVERYTHING_KEEPS = new Set(["look.custom", "prose.ignore"]);
-/** Writing ends with this group; its rows sit under three small headings, in this order. */
-export const THIS_DOCUMENT = "This document";
-export const DOCUMENT_PARTS = ["Type", "Page numbers and notes", "Contents"];
 /** Blocks that are not plain rows, so a search can still send a person to them. */
 export const BLOCKS: { label: string; tab: TabId; reach: "app" | "project"; keywords: string[]; help?: string[]; needsProject?: true }[] = [
   { label: "Theme", reach: "app", tab: "appearance", keywords: ["appearance", "light", "dark", "system", "palette", "color", "colour"], help: [PALETTE_HELP] },
   { label: "Interface font", reach: "app", tab: "appearance", keywords: ["font", "typeface", "add font"] },
   { label: "Templates", reach: "app", tab: "general", keywords: ["template", "new project"] },
-  { label: "Sidebar rows", reach: "project", tab: "appearance", keywords: ["show", "contents", "fragments", "research", "read", "history", "hide"], needsProject: true },
+  { label: "Sidebar rows", reach: "project", tab: "appearance", keywords: ["show", "contents", "fragments", "research", "history", "hide"], needsProject: true },
   { label: "Keyboard shortcuts", reach: "app", tab: "shortcuts", keywords: ["keys", "chord", "keyboard"] },
   { label: "Goals", reach: "project", tab: "goals", keywords: ["word goal", "daily", "deadline"] },
   { label: "Storage location", reach: "app", tab: "storage", keywords: ["folder", "path", "where"] },

@@ -29,7 +29,7 @@ for (const how of ["tucked at 850 x 600", "unpinned at 1400 x 900"] as const) {
       await settle(page);
     });
 
-    for (const row of ["Read manuscript", "Comments", "Opening", "Research"])
+    for (const row of ["Comments", "Opening", "Research"])
       test(`leaving after a click on ${row} closes it`, async ({ page }) => {
         await open(page);
         await page.locator(".sidebar .group-title, .sidebar .entry-main").filter({ hasText: row }).first().click();

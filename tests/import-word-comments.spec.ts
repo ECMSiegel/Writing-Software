@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
-import { goToComments } from "./helpers/goToComments";
+import { commentCard, openCount, showComments } from "./helpers/commentView";
 import { chooseWordFile, comment, longWordFile, on, para, run, wordFile } from "./look-surfaces/D9";
 
 // Card D9: Word's comments come in as comments, on the words Word had them on.
@@ -86,11 +86,12 @@ test("comments come in on their own words, follow them when the writer types bef
   await expect(editorOf(page).locator("h1")).toHaveText("Old Harbour");
   expect(words(await highlighted(page))).toEqual(ON);
 
-  await goToComments(page);
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await showComments(page);
   for (const [note, quoted] of Object.entries(ON)) {
-    const article = page.locator("article").filter({ hasText: note });
-    await expect(article.locator("blockquote")).toHaveText(`“${quoted}”`);
-    await expect(article.getByRole("button", { name: "Go to passage" })).toBeEnabled();
+    const card = commentCard(page, note);
+    await expect(card).toHaveAttribute("aria-label", `Comment on “${quoted}”`);
+    await expect(card).not.toContainText("Its words");
   }
 });
 
@@ -103,9 +104,9 @@ test("a comment with no words comes in too and the preview says so", async ({ pa
   await expect(dialogOf(page).locator(".import-warnings")).toHaveText("2 comments came in; 1 could not be placed on words.");
   await accept(page);
   await expect(editorOf(page)).toBeVisible();
-  await goToComments(page);
-  await expect(page.locator("article")).toHaveCount(2);
-  await expect(page.locator("article").filter({ hasText: "Ann: Nowhere" })).toHaveCount(1);
+  await expect(openCount(page)).toHaveText("2");
+  await showComments(page);
+  await expect(commentCard(page, "Ann: Nowhere")).toContainText("On the whole section");
 });
 
 // A browser does not throw on a damaged file: it hands back what it could read. Only a real browser shows that.

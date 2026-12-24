@@ -8,9 +8,7 @@ import { requestNoteFocus } from "../research/panel/useResearchPanel";
 
 export type SidebarHandlersInput = {
   project: Project;
-  preview: Project | null;
   setPreview: Dispatch<SetStateAction<Project | null>>;
-  scrollToSection: (id: string, viaKeyboard: boolean) => void;
   /** A row's plain click opens its entry in the focused pane; with `beside`, in the pane beside. */
   selectEntry: (id: string, beside?: boolean) => void;
   /** SC-23: set only while "Scroll through sections" is on; a manuscript section's row brings it into view instead. */
@@ -19,12 +17,10 @@ export type SidebarHandlersInput = {
   openCard: (footnoteId?: string) => void;
   setDestination: Dispatch<SetStateAction<string>>;
   setFocusSource: Dispatch<SetStateAction<string | undefined>>;
-  setMode: Dispatch<SetStateAction<"write" | "read">>;
   setFullResearch: Dispatch<SetStateAction<boolean>>;
   setResearchTab: Dispatch<SetStateAction<"sources" | "notes" | "footnotes">>;
   setFocusFootnote: Dispatch<SetStateAction<string | undefined>>;
   setResearchEpoch: Dispatch<SetStateAction<number>>;
-  addAnnotation: () => void;
   snapshot: () => void;
   mutate: (
     change: (p: Project) => Project,
@@ -35,16 +31,13 @@ export type SidebarHandlersInput = {
 
 export function makeSidebarHandlers({
   project,
-  preview,
   setPreview,
-  scrollToSection,
   selectEntry,
   revealSection,
   setSettingsOpen,
   openCard,
   setDestination,
   setFocusSource,
-  setMode,
   setFullResearch,
   setResearchTab,
   setFocusFootnote,
@@ -53,7 +46,7 @@ export function makeSidebarHandlers({
   mutate,
 }: SidebarHandlersInput): Pick<
   ComponentProps<typeof ProjectSidebar>,
-  "onSelect" | "onScrollToSection" | "onDestination" | "onCollectionSelect" | "onCollectionAdd"
+  "onSelect" | "onDestination" | "onCollectionSelect" | "onCollectionAdd"
 > {
   return {
     onSelect: (id, beside) => {
@@ -62,12 +55,6 @@ export function makeSidebarHandlers({
       revealSection(id, "start");
       setPreview(null);
       setDestination("manuscript");
-      setMode("write");
-    },
-    onScrollToSection: (id, viaKeyboard) => {
-      if (!preview) return scrollToSection(id, viaKeyboard);
-      setPreview(null); // leave the version first; Read is drawn again by the next frame
-      requestAnimationFrame(() => scrollToSection(id, viaKeyboard));
     },
     onDestination: (id) => {
       if (id === "settings") { setSettingsOpen(true); return; }
@@ -75,14 +62,11 @@ export function makeSidebarHandlers({
       setPreview(null); // any sidebar destination leaves a version's pages
       setDestination(id);
       setFocusSource(undefined);
-      if (id === "read") setMode("read");
-      else if (id !== "history") setMode("write");
     },
     onCollectionSelect: (group, id) => {
       setPreview(null);
       // Bibliography is a page listed under Research: it asks for no panel.
       setDestination(group === "research" && id === "bibliography" ? id : group);
-      setMode("write");
       if (id === "bibliography") return;
       if (
         group === "research" &&
@@ -107,7 +91,6 @@ export function makeSidebarHandlers({
         // Adding a research note needs the panel's Notes tab.
         setFullResearch(true);
         setDestination(group);
-        setMode("write");
         setResearchTab("notes");
         setFocusFootnote(undefined);
         setFocusSource(undefined);

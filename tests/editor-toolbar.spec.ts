@@ -3,7 +3,7 @@ import { setPageView } from "./pages-helpers";
 import { expectSharedEdge } from "./layout-helpers";
 import { seedSections } from "./helpers/sectionScroll";
 import { listAction } from "./helpers/toolbarMenus";
-import { goToComments } from "./helpers/goToComments";
+import { savedComments } from "./helpers/commentView";
 import { tabKey, backTabKey, lineStartKey } from "./helpers/tab";
 
 async function create(page: any, title: string, template = "Blank") {
@@ -176,12 +176,11 @@ test("the default window keeps Insert on the bar", async ({ page }) => {
   );
   await expect(insertImage).toBeVisible();
   await expect(insertTable).toBeVisible();
-  // K1 frees 129 px by folding Link, Insert and Lists into two icon buttons, so indent, spacing and Page setup stay on the bar.
+  // K1 frees 129 px by folding Link, Insert and Lists into two icon buttons, so indent and spacing stay on the bar.
   for (const label of [
     "Decrease indent",
     "Increase indent",
     "Line and paragraph spacing",
-    "Page setup",
   ]) {
     await expect(toolbar.getByRole("button", { name: label, exact: true })).toBeVisible();
   }
@@ -194,7 +193,6 @@ test("the default window keeps Insert on the bar", async ({ page }) => {
   for (const label of [
     "Text colour and highlight",
     "Align",
-    "Page view",
     "Headings",
     "Focus mode",
     "Prose check",
@@ -400,8 +398,7 @@ test("comment on a collapsed cursor captures the whole paragraph", async ({ page
   await comment.click();
   await page.getByLabel("Comment", { exact: true }).fill("Paragraph comment");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await goToComments(page);
-  await expect(page.locator("article.feature-item").filter({ hasText: "Paragraph comment" })).toContainText(paragraph);
+  await expect.poll(async () => (await savedComments(page)).map((c) => [c.text, c.quote])).toEqual([["Paragraph comment", paragraph]]);
 });
 
 test("format bar zoom, paragraph style and font dropdowns draw no border or fill", async ({ page }) => {
@@ -429,24 +426,6 @@ test("format bar zoom, paragraph style and font dropdowns draw no border or fill
       outline: getComputedStyle(el).outlineStyle,
     }));
     expect(ring, name).toEqual({ visible: true, outline: "solid" });
-  }
-});
-
-test("Page setup offers six paper sizes and four linked margin fields", async ({ page }) => {
-  await page.goto("/");
-  await create(page, "Page setup boxes");
-  await bar(page).getByRole("button", { name: "Page setup", exact: true }).click();
-  const panel = page.getByRole("dialog", { name: "Page setup" });
-  await expect(panel).toBeVisible();
-  await panel.getByRole("button", { name: "Paper size" }).click();
-  for (const name of ["Letter", "A4", "Legal", "A5", "B5", "Executive"])
-    await expect(page.getByRole("option", { name, exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(panel.getByLabel("Link margins")).toBeChecked();
-  for (const side of ["top", "right", "bottom", "left"]) {
-    const input = panel.getByLabel(`${side} page margin in inches`);
-    await expect(input).toBeVisible();
-    await expect(input).toHaveAttribute("min", "0.5");
   }
 });
 

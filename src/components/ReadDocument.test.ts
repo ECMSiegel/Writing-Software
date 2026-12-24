@@ -169,14 +169,4 @@ describe("ReadDocument node rendering", () => {
     expect(tags("exact")).toEqual(["<h1", "<h2", "<h3", "<h4", "<h5", "<h6"]);
     expect(tags()).toEqual(["<h2", "<h3", "<h3", "<h3", "<h3", "<h3"]);
   });
-
-  it("renders an optional contents list with links to Read sections", () => {
-    const html = renderToStaticMarkup(React.createElement(ReadDocument, {
-      content: { type: "doc", content: [p("Body")] },
-      numbers: {},
-      contents: [{ id: "chapter-1", title: "Chapter One" }],
-    }));
-    expect(html).toContain('<nav aria-label="Contents">');
-    expect(html).toContain('<a href="#read-chapter-1">Chapter One</a>');
-  });
 });

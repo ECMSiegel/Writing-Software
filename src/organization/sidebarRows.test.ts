@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { allActions } from "../actions/registry";
 import { newProject, type Project } from "../model";
 import { sidebarHidden } from "../settings/defs/sidebar";
 import { rowShown, sidebarRows, withRowHidden, withRowShown } from "./sidebarRows";
@@ -12,12 +13,19 @@ describe("sidebar rows", () => {
       ["fragments", "contents", "Fragments", "Fragments"],
       ["research", "contents", "Research", "Research"],
       ["bibliography", "contents", "Bibliography", "Bibliography"],
-      ["read", "bottom", "Read manuscript", "Read"],
       ["comments", "bottom", "Comments", "Comments"],
       ["history", "bottom", "Snapshots & history", "Snapshots & history"],
       ["settings", "bottom", "Settings", "Settings"],
     ]);
-    expect(sidebarRows.filter((r) => r.hideable).map((r) => r.id)).toEqual(["contents", "fragments", "research", "read", "comments", "history"]);
+    expect(sidebarRows.filter((r) => r.hideable).map((r) => r.id)).toEqual(["contents", "fragments", "research", "comments", "history"]);
+  });
+});
+
+describe("the command palette, which lists every action", () => {
+  it('has no "Go to Read"', () => {
+    const go = allActions().filter((a) => a.id.startsWith("go:"));
+    expect(go.map((a) => a.id)).toContain("go:history");
+    expect(go.map((a) => a.label)).not.toContain("Go to Read");
   });
 });
 

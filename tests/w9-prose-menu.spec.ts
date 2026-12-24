@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { backTabKey, tabKey } from "./helpers/tab";
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -62,8 +63,8 @@ for (const scheme of ["light", "dark"] as const) {
     for (const target of targets) {
       // Arrive by keyboard, so the ring is the :focus-visible one (a scripted focus after a click is not).
       await target.focus();
-      await page.keyboard.press("Shift+Tab");
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(backTabKey(page));
+      await page.keyboard.press(tabKey(page));
       await expect(target).toBeFocused();
       expect(await target.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
       // Outline box = the element's border box grown by outline-offset + outline-width.

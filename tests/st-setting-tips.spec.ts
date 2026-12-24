@@ -68,66 +68,6 @@ test("keyboard focus on a field row's control, a toggle's checkbox and Palette's
   await expect(tip(page)).toHaveText(/Plain keeps one accent colour/);
 });
 
-// RD-10: the "Section headings" row under Reading carries its approved line.
-for (const [id, words] of [
-  ["read.sectionHeadings", /Turning it off changes Read only/],
-] as const) {
-  test(`RD-10: ${id} shows its tip by pointer and by keyboard, inside Settings, and Escape hides it`, async ({ page }, testInfo) => {
-    await openSettings(page, "Tip headings", "Writing");
-    const row = page.locator(`[data-setting="${id}"]`);
-    // (a) the pointer on the name: the tip is inside the dialog and painted over it.
-    await row.locator("label").hover();
-    await expect(tip(page)).toHaveText(words);
-    const over = await tip(page).evaluate((el) => {
-      const box = el.getBoundingClientRect();
-      // The tip ignores the pointer (pointer-events: none), so let it be hit for this one check.
-      (el as HTMLElement).style.pointerEvents = "auto";
-      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-      return {
-        inDialog: !!el.closest("dialog, [role='dialog'], [aria-modal='true']"),
-        painted: !!hit && (hit === el || el.contains(hit)),
-      };
-    });
-    expect(over.inDialog).toBe(true);
-    expect(over.painted).toBe(true);
-    // (d) the pointer away: the tip goes.
-    await page.mouse.move(0, 0);
-    await expect(tip(page)).toHaveCount(0);
-    // (b) keyboard focus on the checkbox: the same tip, described by the tip, focus stays.
-    const check = row.getByRole("checkbox");
-    const before = await check.getAttribute("aria-describedby");
-    await tabTo(page, check);
-    await expect(tip(page)).toHaveText(words);
-    const tipId = await tip(page).getAttribute("id");
-    expect(tipId).toBeTruthy();
-    await expect(check).toHaveAttribute("aria-describedby", new RegExp(`(^|\\s)${tipId}(\\s|$)`));
-    if (before) expect((await check.getAttribute("aria-describedby"))!.split(/\s+/)).toEqual(expect.arrayContaining(before.split(/\s+/)));
-    await expect(check).toBeFocused();
-    // Pictures: keyboard focus on the checkbox with its tip shown, at each size, light and dark.
-    for (const [w, h] of [[2560, 1415], [1240, 840], [862, 682], [850, 600]]) {
-      await page.setViewportSize({ width: w, height: h });
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        await check.scrollIntoViewIfNeeded();
-        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-        await tabTo(page, check);
-        await expect(tip(page)).toBeVisible();
-        await page.screenshot({ path: testInfo.outputPath(`rd10-${id}-${w}x${h}-${scheme}.png`) });
-      }
-    }
-    await page.setViewportSize({ width: 1240, height: 840 });
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    await tabTo(page, check);
-    await expect(tip(page)).toHaveText(words);
-    // (c) Escape: the tip goes, the attribute is back, focus and Settings stay.
-    await page.keyboard.press("Escape");
-    await expect(tip(page)).toHaveCount(0);
-    expect(await check.getAttribute("aria-describedby")).toBe(before);
-    await expect(check).toBeFocused();
-    await expect(page.getByRole("tablist", { name: "Settings tabs" })).toBeVisible();
-  });
-}
-
 test("a row with no explanation shows no tip", async ({ page }) => {
   await openSettings(page, "Tip none", "Appearance");
   await page.locator('[data-setting="caret.blink"] label').hover();

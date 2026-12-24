@@ -31,3 +31,26 @@ export async function openDocumentSetup(page: Page, section?: keyof typeof TITLE
   await expect(panel).toBeVisible();
   return panel;
 }
+
+/** One row of the panel, by its `data-doc-setup-field`. */
+export const setupRow = (page: Page, field: string): Locator => setupPanel(page).locator(`[data-doc-setup-field="${field}"]`);
+
+/** Picks `option` in a row's dropdown. */
+export async function chooseSetup(page: Page, field: string, option: string) {
+  await setupRow(page, field).getByRole("button").click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
+export async function closeDocumentSetup(page: Page) {
+  await setupPanel(page).getByRole("button", { name: "Close Document setup" }).click();
+  await expect(setupPanel(page)).toHaveCount(0);
+  // The closing panel loses its role at once and still slides away; the page takes the wider room only after that.
+  await expect(page.locator('.research-aside[aria-label="Document setup"]')).toHaveCount(0);
+}
+
+/** Ticks one ruler's box in Document setup > Writing view, and closes the panel again. */
+export async function setRulerBox(page: Page, field: "rulerTop" | "rulerSide", on: boolean) {
+  await openDocumentSetup(page, "writing-view");
+  await setupRow(page, field).getByRole("checkbox").setChecked(on);
+  await closeDocumentSetup(page);
+}

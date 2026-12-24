@@ -9,6 +9,7 @@ import { projectHealth, type Health } from "../native/health";
 import { revealPath } from "../native/shell";
 import { storage } from "../storage";
 import { home } from "../storeHomes/home";
+import { capabilities } from "../web/capabilities";
 import type { SaveStatus } from "../save-queue";
 
 export type HealthRow = { label: string; value: string };
@@ -70,14 +71,14 @@ export function healthRows(
     { label: "Readable copy", value: readable },
     { label: "Last backup", value: lastBackup },
   ];
-  // region: last-copy-line. A browser keeps no safety copy and no readable copy: it has the last copy the writer
-  // saved, which may only have been handed over.
+  // region: last-copy-line. A browser keeps no safety copy, readable copy or backup folder: it has the last copy the
+  // writer saved, which may only have been handed over.
   if (home().kind === "web") {
     const changed = !!health?.changedSinceCopy || status.state !== "saved";
     const copy = health?.safetyCopyAt && health.copyOutcome
       ? { at: health.safetyCopyAt, outcome: health.copyOutcome, revision: changed ? 1 : 0 }
       : null;
-    rows.splice(2, 2, { label: "Last copy", value: health ? describeLastCopy(copy, 0) : safety });
+    rows.splice(2, 3, { label: "Last copy", value: health ? describeLastCopy(copy, 0) : safety });
   }
   return rows;
 }
@@ -190,16 +191,18 @@ export function HealthPopover({
           <span className="row-value" style={{ minWidth: 0, overflowWrap: "anywhere" }}>{row.value}</span>
         </div>
       ))}
-      <button
-        type="button"
-        tabIndex={0}
-        className="row"
-        style={{ flexShrink: 0 }}
-        disabled={!root}
-        onClick={() => void revealPath(`${root}/${projectId}`)}
-      >
-        Show in Finder
-      </button>
+      {capabilities.revealInFinder() && (
+        <button
+          type="button"
+          tabIndex={0}
+          className="row"
+          style={{ flexShrink: 0 }}
+          disabled={!root}
+          onClick={() => void revealPath(`${root}/${projectId}`)}
+        >
+          Show in Finder
+        </button>
+      )}
     </div>
   );
 }

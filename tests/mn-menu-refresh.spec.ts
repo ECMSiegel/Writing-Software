@@ -23,7 +23,7 @@ async function reset(page: Page) {
   await page.evaluate(() => { (window as unknown as { mnRefreshes: number }).mnRefreshes = 0; });
 }
 
-test("MN-10: Page view from the toolbar button, there and back, asks the menu to rebuild each time", async ({ page }) => {
+test("MN-10: Page view from the command palette, there and back, asks the menu to rebuild each time", async ({ page }) => {
   await create(page, "Menu refresh");
   await expect(editor(page)).toBeVisible();
   const before = await paged(page).count();

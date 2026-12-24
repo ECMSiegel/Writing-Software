@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { tabKey } from "./helpers/tab";
 
 // PJ-6: the words you typed are marked in each result by weight and colour, never a fill.
 
@@ -73,7 +74,7 @@ test("one result is one button: Tab lands once per hit and the mark is not a sto
   const names: string[] = [];
   for (let i = 0; i < 3; i++) {
     names.push(await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? ""));
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey(page));
   }
   expect(new Set(names).size).toBe(3);
   expect(names.every((n) => n.startsWith("Open "))).toBe(true);

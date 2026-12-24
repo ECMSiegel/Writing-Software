@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
+import { addSource } from "./helpers/addSource";
 import { seedComments } from "./helpers/commentFixtures";
 import { putComments } from "./helpers/longComments";
 import { seedSections } from "./helpers/sectionScroll";
@@ -235,6 +236,38 @@ test("the rail is one Tab stop, and Enter on a dash goes to the passage", async 
   expect(await page.evaluate(() => !!document.activeElement?.closest(".comment-rail"))).toBe(false);
 });
 
+test("by keys alone in a split: words chosen, the lost comment's dash, and Attach to selection on its card", async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 900 });
+  await ownKeys(page);
+  const ids = await seedComments(page, ["attached", "lost"], { many: 1 });
+  await showTuckedSidebar(page);
+  await page.locator(".sidebar .entry-main").filter({ hasText: /^Section 2/ }).click({ modifiers: ["ControlOrMeta"] });
+  await expect(page.locator(".split-pane")).toHaveCount(2);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await call(page, "setOn", true);
+  await selectWords(page, "stand here");
+  // From the bar, backwards round the window, to the rail of the last pane: one Tab stop, and the arrows move on it.
+  await page.keyboard.press("Alt+Meta+t");
+  const onRail = () => page.evaluate(() => !!document.activeElement?.closest(".comment-rail"));
+  for (let i = 0; i < 40 && !(await onRail()); i++) await page.keyboard.press(`Shift+${TAB}`);
+  const dash = page.locator(`.split-pane[data-side="right"] .comment-rail .spy-line[data-row-id="${ids.lost}"]`);
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowDown");
+  await expect(dash).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dash).toHaveAttribute("data-state", "active");
+  await expect(dash).toBeFocused(); // chosen; once more, and its card has the keyboard
+  await page.keyboard.press("Enter");
+  const lost = popup(page).locator(`article[data-comment="${ids.lost}"]`);
+  await expect(lost).toBeFocused();
+  const attach = lost.getByRole("button", { name: "Attach to selection" });
+  await expect(attach).toBeEnabled(); // the keyboard came from the other pane: this one's words count again
+  for (let i = 0; i < 4; i++) await page.keyboard.press(TAB);
+  await expect(attach).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(selectedMark(page)).toHaveText("stand here");
+});
+
 test("Edit comment opens the text box of the comment at the caret", async ({ page }) => {
   const ids = await open(page);
   await caretIn(page, "attached words");
@@ -269,12 +302,13 @@ test("in Focus mode the chosen comment has its card and its highlight, until ano
 });
 
 for (const [width, mode] of [[2560, "wide"], [1135, "single"]] as const) {
-  test(`from Read, a comment of a deleted section: the manuscript, with the deleted card unfolded (${mode})`, async ({ page }) => {
+  test(`from the Bibliography, a comment of a deleted section: the manuscript, with the deleted card unfolded (${mode})`, async ({ page }) => {
     const ids = await open(page, width);
+    await addSource(page); // a Bibliography to come from
     await sectionRow(page, 2).click();
     await expect(editor(page)).toContainText(/Another section/);
-    await palette(page, "Go to Read");
-    await expect(page.getByRole("toolbar", { name: "Reading display" })).toBeVisible();
+    await palette(page, "Go to Bibliography");
+    await expect(page.locator(".bibliography-page")).toBeVisible();
     await palette(page, "Previous comment");
     await expect(editor(page)).toContainText(/Another section/); // the section last on screen
     await expect(row(page, ids.deleted2!)).toBeVisible();

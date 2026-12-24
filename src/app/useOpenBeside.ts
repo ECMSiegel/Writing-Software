@@ -20,7 +20,6 @@ export type OpenBesideDeps = {
   changeSplit: (next: Split | null) => void;
   setPreview: (next: null) => void;
   setDestination: (next: Destination) => void;
-  setMode: (next: "write" | "read") => void;
   /** What a pane is headed: the section's title or the PDF's name. */
   titleOf: (content: PaneContent) => string;
 };
@@ -30,7 +29,7 @@ export function useOpenBeside(deps: OpenBesideDeps): {
   refuseThirdPane: (target: PaneContent) => boolean;
   describeBeside: (target: PaneContent) => string | null;
 } {
-  const { splitRef, active, splitRatio, panelWidth, stoodAside, stepAside, bringBack, workspace, setNotice, changeSplit, setPreview, setDestination, setMode, titleOf } = deps;
+  const { splitRef, active, splitRatio, panelWidth, stoodAside, stepAside, bringBack, workspace, setNotice, changeSplit, setPreview, setDestination, titleOf } = deps;
 
   // The panel comes back by itself as soon as three panes leave it room, or are three no longer; not in the middle of a drag.
   const held = useDividerDrag();
@@ -78,7 +77,6 @@ export function useOpenBeside(deps: OpenBesideDeps): {
     changeSplit(opened);
     setPreview(null); // as a section opened beside: the pane is behind a version's pages
     setDestination("manuscript");
-    setMode("write");
   };
 
   return { openPdfBeside, refuseThirdPane, describeBeside };

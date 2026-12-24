@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { create, para, setPageView, settle } from "./pages-helpers";
 import { clipboardOf, docJson } from "./rp-helpers";
+import { inCitations, pickInCitations } from "./helpers/research";
 
 // Part RP, card RP-19: with Note placement set to Endnotes, page view draws no
 // per-page notes. One block ("Endnotes", class `page-endnotes`) follows the last
@@ -123,11 +124,7 @@ async function lastPageFreeLines(page: Page, free: number) {
 }
 
 async function chooseNotes(page: Page, label: "Footnotes" | "Endnotes") {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Writing", exact: true }).click();
-  await page.locator('[data-setting="page.notes"]').getByRole("button", { name: "Note placement" }).click();
-  await page.getByRole("option", { name: label, exact: true }).click();
-  await page.keyboard.press("Escape");
+  await inCitations(page, (block) => pickInCitations(page, block, "Note placement", label));
   await settle(page);
   await settle(page);
 }

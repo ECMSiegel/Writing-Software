@@ -20,15 +20,13 @@ const TOOLBAR_ANCHORS: [string, string][] = [
   ["lists", "Lists"],
   ["indent", "Decrease indent"],
   ["spacing", "Line and paragraph spacing"],
-  ["view", "Page view"],
   ["aids", "Focus mode"],
-  ["setup", "Page setup"],
   ["comment", "Comment on selection"],
   ["fragments", "Move to Fragments"],
 ];
-/** Sidebar rows, top to bottom, as `data-group` values; the last four are the bottom rows. */
+/** Sidebar rows, top to bottom, as `data-group` values; the last three are the bottom rows. */
 const SIDEBAR_TOP = ["manuscript", "fragments", "research"];
-const SIDEBAR_BOTTOM = ["read", "comments", "history", "settings"];
+const SIDEBAR_BOTTOM = ["comments", "history", "settings"];
 const TOKENS_COLOUR = ["--paper", "--surface", "--text", "--muted", "--accent"] as const;
 const COLOURS = {
   light: {

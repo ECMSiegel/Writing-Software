@@ -7,3 +7,7 @@
 .format-bar .toolbar-icon[aria-label="Insert"] {
   --optical-x: 0.5px;
 }
+.format-bar .toolbar-icon[aria-label="Prose check"] {
+  --optical-x: -1.33px;
+  --optical-y: -0.67px;
+}

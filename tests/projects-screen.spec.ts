@@ -550,11 +550,11 @@ test("the gear opens Settings from the Projects screen; Dark applies at once and
     dialog.getByRole("group", { name: "Appearance" }),
   ).toBeVisible();
   // Wave 6 T2: the Projects-screen Settings has its own Sidebar section for the two global
-  // toggles; project-only things (Show Read manuscript, goals) still stay out.
+  // toggles; project-only things (Show Comments, goals) still stay out.
   await expect(dialog.getByRole("tab", { name: "Sidebar", exact: true })).toHaveCount(0);
   await expect(dialog.getByRole("heading", { name: "Sidebar", exact: true })).toBeVisible();
   await expect(dialog.getByRole("heading", { name: "Goals" })).toHaveCount(0);
-  await expect(dialog.getByText("Show Read manuscript")).toHaveCount(0);
+  await expect(dialog.getByText("Show Comments")).toHaveCount(0);
   await expect(dialog.getByRole("checkbox", { name: /^Show / })).toHaveCount(0);
   await expect(dialog.getByText("Total word goal")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Dark", exact: true }).click();

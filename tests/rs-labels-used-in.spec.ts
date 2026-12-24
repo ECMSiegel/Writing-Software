@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { showTuckedSidebar } from "./helpers/settings";
+import { chooseCitationStyle } from "./helpers/research";
 
 // RS-4: a creator's role is capitalised wherever it is shown ("Author 1", "Author 1 given name", "Remove Author 1";
 // the stored role stays lower case), and under APA the source's Used in calls an in-text citation a citation.
@@ -8,16 +9,7 @@ test.use({ viewport: { width: 1440, height: 900 } });
 
 const panelOf = (page: Page) => page.locator(".research-panel");
 
-async function useApa(page: Page) {
-  await showTuckedSidebar(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Writing", exact: true }).click();
-  const row = page.locator('[data-setting="research.citationStyle"]');
-  await row.scrollIntoViewIfNeeded();
-  await row.getByRole("button", { name: "Citation style" }).click();
-  await page.getByRole("option", { name: "APA 7", exact: true }).click();
-  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close", exact: true }).click();
-}
+const useApa = (page: Page) => chooseCitationStyle(page, "APA 7");
 
 async function usePalette(page: Page, palette: "Plain" | "Color") {
   await showTuckedSidebar(page);

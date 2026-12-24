@@ -10,12 +10,10 @@ import { goals } from "./defs/goals";
 import { appearance } from "./defs/appearance";
 import { sidebarFloating, sidebarHover, sidebarHidden } from "./defs/sidebar";
 import { focusMode, proseCheck } from "./defs/writing";
-import { reader } from "./defs/reader";
 import { focusDim } from "./defs/focus";
 import { asideWidth, documentSettings, pageLayout, rulerSide, rulerTop, splitRatio } from "./defs/page";
 import { noteNumbering, notePlacement } from "./defs/notes";
 import { scrollThroughSections } from "./defs/scrollThroughSections";
-import { paragraphLook } from "./defs/paragraphLook";
 import { proseProjectIgnore } from "./defs/prose";
 import type { Project } from "../model";
 
@@ -67,16 +65,9 @@ describe("legacy keys keep today's stored text", () => {
   it("defaults when nothing is stored", () => {
     expect(readSetting(sidebarHover)).toBe(true);
     expect(readSetting(launch)).toBe("projects");
-    expect(readSetting(reader)).toEqual({ font: "var(--ui-font)", size: 18, spacing: 1.6, paged: true });
     expect(readSetting(splitRatio)).toBe(0.5);
     expect(readSetting(asideWidth)).toBe(390);
     expect(readSetting(rulerSide)).toBeNull();
-  });
-  it("reader: old Futura font becomes the interface font, page view on unless off, key order kept", () => {
-    use({ "personal-word.reader": '{"font":"Futura, Avenir, sans-serif","size":20,"spacing":1.5}' });
-    expect(readSetting(reader)).toEqual({ font: "var(--ui-font)", size: 20, spacing: 1.5, paged: true });
-    writeSetting(reader, { ...readSetting(reader), paged: false });
-    expect(store.data.get("personal-word.reader")).toBe('{"font":"var(--ui-font)","size":20,"spacing":1.5,"paged":false}');
   });
   it("rulers are raw true/false text; an absent side key reads as null (follows top)", () => {
     use({ "folio.workspace.ruler": "true" });
@@ -128,7 +119,7 @@ describe("the list", () => {
     const ids = allSettings().map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ["general.launch", "appearance.main", "sidebar.hover", "sidebar.floating", "sidebar.hidden",
-      "writing.focusMode", "writing.proseCheck", "reader.main", "page.ruler.top", "page.splitRatio", "page.asideWidth",
+      "writing.focusMode", "writing.proseCheck", "page.ruler.top", "page.splitRatio", "page.asideWidth",
       "page.layout", "page.documentSettings", "goals.main"]) expect(ids).toContain(id);
   });
   it("a new setting is kept in the settings map by id, and reset removes it", () => {
@@ -251,9 +242,9 @@ describe("project settings and undo", () => {
 
   it("a project setting is a step named after its row, and its nudges fold by its id", () => {
     const calls = bind();
-    writeSetting(paragraphLook, "space");
-    resetSetting(paragraphLook);
-    const step = { label: "Paragraph look", undo: true, group: "page.paragraphLook" };
+    writeSetting(notePlacement, "end");
+    resetSetting(notePlacement);
+    const step = { label: "Note placement", undo: true, group: "page.notes" };
     expect(calls).toEqual([{ undo: step, changed: true }, { undo: step, changed: true }]);
   });
   it("a setting that only changes how the writing is shown is no step", () => {

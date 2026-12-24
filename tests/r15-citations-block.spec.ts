@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create, para, setPageView } from "./pages-helpers";
 import { textPdf } from "../src/research/pdf/testPdfs";
-import { showTuckedSidebar } from "./helpers/settings";
 
 // L4: "Citations and notes" is the last block of the Research panel on every tab, with "Citation rules" after it, and
 // Insert footnote writes the mark and its record as one step of Undo.
@@ -164,7 +163,7 @@ async function choose(page: Page, row: string, option: string) {
   await page.getByRole("option", { name: option, exact: true }).click();
 }
 
-test("The three rows write what Settings reads, and switching the style is one step with a snapshot", async ({ page }) => {
+test("The three rows write the project's own settings, and switching the style is one step with a snapshot", async ({ page }) => {
   await create(page, "L4 rows");
   await seedCitation(page);
   await openResearch(page);
@@ -182,15 +181,6 @@ test("The three rows write what Settings reads, and switching the style is one s
   expect(moved.snapshots).toContain("Before switching citation style");
   expect(moved.content).not.toEqual(before.content);
   await expect(rulesHead(page)).toHaveCount(0);
-
-  await showTuckedSidebar(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Writing", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Settings" });
-  for (const [id, value] of [["research.citationStyle", "APA 7"], ["page.notes", "Endnotes"], ["page.noteNumbering", "Restart each section"]]) {
-    await expect(dialog.locator(`[data-setting="${id}"] .dropdown-button`)).toHaveText(value);
-  }
-  await dialog.getByRole("button", { name: "Close", exact: true }).click();
 
   // One undo takes back the style and the moved citation together.
   await editorOf(page).focus();

@@ -41,7 +41,7 @@ describe("panelReducer", () => {
 
   // A7: what the writer asked for is kept apart from where the app is.
   it("keeps the panel when a page is shown, and gives the page the screen", () => {
-    for (const page of ["contents", "bibliography", "comments", "read"]) {
+    for (const page of ["contents", "bibliography"]) {
       const there = panelReducer(at("research", "research"), { type: "go", to: page });
       expect(there).toEqual(at(page, "research"));
       expect(shownDestination(there)).toBe(page);

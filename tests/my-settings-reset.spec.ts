@@ -209,7 +209,7 @@ test("the Writing tab has no Templates heading; the template file and the one Te
 test("a per-project row shows the This project mark, an app-wide row none", async ({ page }) => {
   await openSettings(page, "Reach mark");
   await tab(page, "Writing").click();
-  await expect(page.locator('[data-setting="page.notes"] .settings-reach')).toHaveText("This project");
+  await expect(page.locator('[data-setting="prose.projectIgnore"] .settings-reach')).toHaveText("This project");
   await tab(page, "Appearance").click();
   await expect(page.locator('[data-setting="sidebar.hover"]')).toBeVisible();
   await expect(page.locator('[data-setting="sidebar.hover"] .settings-reach')).toHaveCount(0);

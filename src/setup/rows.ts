@@ -43,20 +43,17 @@ const isScreenplay = (p: Project): boolean =>
   !!layoutTraits(p.templateId).screenplay || p.entries.some((entry) => hasScreenplayStyle(entry.content));
 
 /**
- * Stores new faces in place of the old ones. The screenplay tools (the style list, Tab through the styles) are there when
- * `onScreenFace` is mono, so `screenFont` is written where the faces alone would break the rule: a screenplay that has
+ * One typeface for screen and export. The screenplay tools (the style list, Tab through the styles) are there when
+ * `onScreenFace` is mono, so `screenFont` is written where the face alone would break the rule: a screenplay that has
  * the tools keeps them whatever its typeface, and a project that is no screenplay never has them after a change.
+ * A blank value is refused: a project holding it would not open.
  */
-export function withFaces(p: Project, faces: Pick<StoredDocumentSettings, "font" | "screenFont">): Project {
-  const next = withDocumentSettings(p, faces, "screenFont" in faces ? [] : ["screenFont"]);
+export function withTypeface(p: Project, value: string): Project {
+  if (!value.trim()) return p;
+  const next = withDocumentSettings(p, { font: value }, ["screenFont"]);
   const mono = (project: Project) => onScreenFace(project.documentSettings) === "mono";
   const tools = isScreenplay(p) && (mono(p) || mono(next));
   return tools === mono(next) ? next : withDocumentSettings(next, { screenFont: tools ? "mono" : "serif" });
-}
-
-/** One typeface for screen and export. A blank value is refused: a project holding it would not open. */
-export function withTypeface(p: Project, value: string): Project {
-  return value.trim() ? withFaces(p, { font: value }) : p;
 }
 
 /** The stored margins in px, labelled in the paper's unit. */

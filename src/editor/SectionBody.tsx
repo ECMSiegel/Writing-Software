@@ -66,7 +66,6 @@ export type SectionBodyProps = {
   proseCheck: boolean;
   shortcuts: ShortcutOverrides;
   onEdit: (content: JSONContent, text: string, transaction: Transaction) => void;
-  onSelectionChange?: (editor: Editor) => void;
   /** App's registration, unchanged (src/app/paneWriter.tsx). */
   onEditorReady?: (editor: Editor | null) => void;
   onPageCountChange?: (count: number) => void;
@@ -139,7 +138,6 @@ export function useBodyPorts({
   proseCheck,
   shortcuts,
   onEdit,
-  onSelectionChange,
   actionCtxRef,
   writerRootRef,
   setTableMenuAt,
@@ -174,7 +172,6 @@ export function useBodyPorts({
   dismissedIssuesRef.current = prose.dismissed;
   return {
     onEdit,
-    onSelectionChange,
     focusModeRef,
     proseCheckRef,
     itemRef,

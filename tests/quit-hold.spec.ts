@@ -114,6 +114,7 @@ test("a Mac menu edit during a refused quit cannot replace selected words before
   await expect(page.getByText("A change made while your writing was being saved was not applied.", { exact: true })).toHaveCount(1);
   await mac(page, (m) => { m.full = false; });
   await editor(page).evaluate((el: any) => el.editor.commands.focus("end"));
+  await expect(editor(page)).toBeFocused(); // the focus comes a frame later
   await page.keyboard.type("Next.");
   await expect.poll(() => stored(page)).toBe("Kept. Next.");
   expect(duringBackup).toBe("Kept. ");

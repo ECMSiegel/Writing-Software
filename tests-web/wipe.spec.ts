@@ -604,7 +604,6 @@ test("the Saved popover says what became of the last copy, and nothing more", as
   await page.locator(".save-status").click();
   await expect.poll(rows).toEqual([
     expect.stringMatching(/^Last saved \| /), "Storage check | Passed", "Last copy | No copy has been saved.",
-    "Last backup | Off", "Show in Finder",
   ]);
   await inside();
   await page.keyboard.press("Escape");
@@ -612,7 +611,7 @@ test("the Saved popover says what became of the last copy, and nothing more", as
   await download(page, () => line(page, "Tides").getByRole("button", { name: "Save a copy" }).click());
   await closeBoth(page);
   await page.locator(".save-status").click();
-  await expect(popover).toContainText(/Last copyA copy was handed to your browser on [^.]+\.Last backup/);
+  await expect(popover).toContainText(/Last copyA copy was handed to your browser on [^.]+\.$/);
   await page.keyboard.press("Escape");
   await add(page, " beta");
   await page.locator(".save-status").click();

@@ -4,6 +4,7 @@ import { backupNow, listBackups } from "../native/backup";
 import { revealPath } from "../native/shell";
 import { RESTORE_BACKUP_EVENT } from "../native/restore";
 import { desktop } from "../storage";
+import { capabilities } from "../web/capabilities";
 import { backupFolder, backupKeep } from "./defs/backup";
 import { hasStoredSetting, onSettingsChange, useSetting } from "./store";
 import { formatDate } from "../dates";
@@ -11,6 +12,21 @@ import { formatDate } from "../dates";
 type Note = { text: string; error?: boolean } | null;
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : "That did not work.";
+
+export function RestoreButton({ className = "settings-button" }: { className?: string }) {
+  const can = capabilities.restoreFromFolder();
+  return (
+    <button
+      type="button"
+      className={className}
+      disabled={!can}
+      title={can ? undefined : "Restore needs the Mac app."}
+      onClick={() => window.dispatchEvent(new Event(RESTORE_BACKUP_EVENT))}
+    >
+      Restore from a backup...
+    </button>
+  );
+}
 
 export function BackupBlock({ folder, setFolder }: { folder: string; setFolder: (value: string) => void }) {
   const ctx = useOptionalAppContext();
@@ -121,18 +137,12 @@ export function BackupBlock({ folder, setFolder }: { folder: string; setFolder: 
         <button type="button" className="settings-button" disabled={!project || !folder || busy} onClick={() => void makeBackup()}>
           {busy ? "Backing up..." : "Back up now"}
         </button>
-        <button type="button" className="settings-button" disabled={!folder} onClick={() => void showFolder()}>
-          Show in Finder
-        </button>
-        <button
-          type="button"
-          className="settings-button"
-          disabled={!desktop}
-          title={desktop ? undefined : "Restore needs the Mac app."}
-          onClick={() => window.dispatchEvent(new Event(RESTORE_BACKUP_EVENT))}
-        >
-          Restore from a backup...
-        </button>
+        {capabilities.revealInFinder() && (
+          <button type="button" className="settings-button" disabled={!folder} onClick={() => void showFolder()}>
+            Show in Finder
+          </button>
+        )}
+        <RestoreButton />
       </div>
       {status && <p className="settings-status" role="status">{status}</p>}
       {note && <p className="settings-status" role="status" data-error={note.error || undefined}>{note.text}</p>}

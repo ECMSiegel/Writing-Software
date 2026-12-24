@@ -3,9 +3,10 @@ import { requestArrival } from "../editor/arrival";
 import { previewWriting } from "../import/docxImport";
 import { fileProject, parseLibrary } from "../library/folders";
 import { now, validateProject, type Entry, type Project } from "../model";
+import { commentsForDisplay, forRestore } from "../organization/healComments";
 import { mergeMissingResearch } from "../organization/operations";
 import { applyRestorePatch, type RestorePatch } from "../organization/revisionDiff";
-import type { SaveQueue } from "../save-queue";
+import { sameStored, type SaveQueue } from "../save-queue";
 import { applyNewProjectDefaults, newProjectTemplateId, startsFromBlank } from "../settings/defs/defaults";
 import { storage } from "../storage";
 import { repairForRestore } from "../tableRepair";
@@ -34,7 +35,6 @@ type ProjectActionDeps = Pick<ImportDialogsProps, "run" | "importPreview" | "set
   setVersions(value: null): void;
   setSplit(value: null): void;
   setActive(id: string): void;
-  setMode(mode: "write"): void;
   setDestination(to: Destination): void;
   resetPanels(to: Destination): void;
   setNotice(text: string): void;
@@ -51,6 +51,12 @@ type ProjectActionDeps = Pick<ImportDialogsProps, "run" | "importPreview" | "set
 const signature = (value: unknown) => JSON.stringify(value, (_key, item) =>
   item && typeof item === "object" && !Array.isArray(item)
     ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, item[key]])) : item);
+
+/**
+ * Whether a safety copy holds what is on screen. The copy is as stored, the screen as shown (tasks as comments, anchors
+ * healed), so both are compared converted (K7.6), and as the store reads back: it writes a missing field as null.
+ */
+export const sameShown = (copy: Project, shown: Project) => sameStored(commentsForDisplay(copy), commentsForDisplay(shown));
 
 const KEPT_CHANGING = "The project kept changing while the safety snapshot was taken. Nothing was restored.";
 
@@ -78,7 +84,7 @@ export async function takeSafetySnapshot({ flush, live, snapshot, version }: Saf
     const key = await snapshot(seen.id, name);
     const copy = await version(seen.id, key);
     if (same().revision !== seen.revision) continue;
-    if (signature(copy) !== signature(seen))
+    if (!sameShown(copy, seen))
       throw new Error("The safety snapshot did not match the current writing. Nothing was restored.");
     return seen;
   }
@@ -87,7 +93,7 @@ export async function takeSafetySnapshot({ flush, live, snapshot, version }: Saf
 
 export function useProjectActions({
   queue, current, run, enter, apply, mutate, keptHistory, remountEditors, openEntry,
-  preview, previewName, setPreview, setVersions, setSplit, setActive, setMode,
+  preview, previewName, setPreview, setVersions, setSplit, setActive,
   setDestination, resetPanels, setNotice, setError, setQuery, setNameDialog,
   customTemplates, startSession, importAbort, importPreview, setImportBusy, setImportPreview,
 }: ProjectActionDeps) {
@@ -104,7 +110,8 @@ export function useProjectActions({
     void run(async () => {
       if (!target || !current.current) return;
       if (target.id !== current.current.id) throw new Error("This version belongs to another project. Nothing was restored.");
-      const fix = repairForRestore(target, targetName); // OW-5: a table that does not fit comes back repaired
+      const version = commentsForDisplay(target); // converted before the restore's comment boundary sees it (K7.6)
+      const fix = repairForRestore(version, targetName); // OW-5: a table that does not fit comes back repaired
       const seen = await takeSafetySnapshot({
         flush: () => queue.flush(),
         live: () => current.current,
@@ -113,7 +120,7 @@ export function useProjectActions({
       }, "Before restoring " + targetName);
       replace((p) => {
         if (p.id !== seen.id || p.revision !== seen.revision) throw new Error(KEPT_CHANGING);
-        return { ...(fix?.project ?? target), id: p.id };
+        return { ...forRestore(fix?.project ?? version, p), id: p.id };
       });
       keptHistory.current?.restored();
       // Remount now, before the save: an editor still showing the old text must not write over the
@@ -122,7 +129,6 @@ export function useProjectActions({
       setSplit(null); // a whole-project restore can remove pane entries: close the split
       setActive(target.order[0] ?? "");
       setDestination("manuscript");
-      setMode("write");
       setPreview(null);
       setVersions(null);
       await queue.flush();
@@ -152,7 +158,6 @@ export function useProjectActions({
         startSession(p);
         apply(applyNewProjectDefaults(p));
         setActive(p.order[0]);
-        setMode("write");
         rememberLastProject(p.id);
         await queue.flush();
         // FB4 "New project here": file it in the folder. A library that cannot be read is
@@ -250,7 +255,7 @@ export function useProjectActions({
       const safetyId = await storage.snapshot(before.id, "Before restoring passage");
       const safety = await storage.version(before.id, safetyId, false);
       validateProject(safety);
-      if (signature(safety) !== original)
+      if (!sameShown(safety, before))
         throw new Error("The safety snapshot did not match the current writing. Nothing was restored.");
       unchanged();
       replace((p) => {
@@ -263,7 +268,6 @@ export function useProjectActions({
       remountEditors();
       openEntry(old.id);
       setDestination(old.kind === "fragment" ? "fragment-editor" : "manuscript");
-      setMode("write");
       setVersions(null);
       setPreview(null);
       await queue.flush();

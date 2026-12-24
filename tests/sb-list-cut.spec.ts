@@ -125,6 +125,8 @@ for (const size of [{ width: 1240, height: 840 }, { width: 862, height: 682 }, {
     await showIfTucked(page);
     if (size.width === 1240) await expect(page.locator(".sidebar-shell")).toHaveClass(/is-pinned/);
     else await page.mouse.move(8, 48);
+    // At 850 x 600, unscrolled, the cut falls between two rows: a small scroll puts a row across it.
+    if (size.width === 850) await page.locator(".sidebar-groups").evaluate((el) => { el.scrollTop = 20; });
     const cut = await measure(page, `${size.width}x${size.height} at rest`);
     expect(cut.scrollHeight, "(a) the list is taller than its room").toBeGreaterThan(cut.clientHeight);
     expect(cut.fadeAttr, "(b) data-scroll-bottom is set").toBe(true);
@@ -159,7 +161,7 @@ test("1240 x 840 with Research open: the cut and the fade survive a tuck, a wide
   // Scroll the list a little with the wheel, so a row is cut at the bottom and some content lies above too.
   const list = (await page.locator(".sidebar-groups").boundingBox())!;
   await page.mouse.move(list.x + list.width / 2, list.y + list.height / 2);
-  await page.mouse.wheel(0, 45);
+  await page.mouse.wheel(0, 8);
   await expect.poll(() => page.locator(".sidebar-groups").evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   await page.mouse.move(700, 400);
   const before = await measure(page, "return: before, docked at 1240");

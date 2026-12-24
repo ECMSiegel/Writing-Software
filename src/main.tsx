@@ -17,11 +17,9 @@ import { migrateInterfaceFont } from "./fonts/migrateInterfaceFont";
 import { installPageCopy } from "./native/pageCopy";
 import { installWebMenuGuard } from "./native/webMenu";
 import { guardPageKeys } from "./components/keepKeyFromText";
-import { installHeadingVars } from "./page/headingLook";
 // In a browser that refuses its storage, naming it already throws: asked inside, where that gives the default look.
 applyAppearance(document.documentElement, readAppearance(
   import.meta.env.VITE_FOLIO_HOME === "web" ? { getItem: (key) => localStorage.getItem(key) } : localStorage));
-installHeadingVars();
 // In the browser version the fonts wait until this tab holds the writer lock (web/WriterGate).
 if (import.meta.env.VITE_FOLIO_HOME !== "web") migrateInterfaceFont();
 if (import.meta.env.VITE_FOLIO_HOME !== "web") void initFonts();

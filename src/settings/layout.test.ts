@@ -17,7 +17,7 @@ describe("Settings group order", () => {
     expect(GROUPS).toEqual({
       general: ["Launch", "My setup"],
       appearance: ["Theme", "Sidebar", "Dock", "Font and size", "Page and accent colours", "Caret and selection"],
-      writing: ["Focus mode", "Toolbar and strip", "PDF", "Prose check", "Page", "Reading", "This document"],
+      writing: ["Focus mode", "Toolbar and strip", "PDF", "Prose check", "Page", "This document"],
       shortcuts: [],
       goals: [],
       storage: ["Recently deleted", "Backups"],

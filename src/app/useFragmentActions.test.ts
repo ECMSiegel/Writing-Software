@@ -44,7 +44,7 @@ function setUp(words: (text: string) => boolean, offset: number) {
   const said: string[] = [];
   const { insertFragment } = useFragmentActions({
     mutate: () => { throw new Error("the project must not be written around the editor"); },
-    current: { current: project }, editorFor: () => editor, openEntry: () => {}, active: section.id, mode: "write",
+    current: { current: project }, editorFor: () => editor, openEntry: () => {}, active: section.id,
     setNotice: (text) => said.push(text), notifyUndo: () => {}, pointerInput: { current: false },
   });
   return { editor, said, changed, insert: () => insertFragment(fragment) };

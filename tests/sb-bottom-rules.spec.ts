@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 
-// SB-5: A 1 px --line rule above the first bottom row (Read manuscript by default),
-// inset by --edge like rows 1 and 2; Settings (row 3) keeps its edge-to-edge rule;
-// in floating mode all four rules are transparent and the floating sidebar stays unboxed.
+// SB-5: A 1 px --line rule above the first bottom row (Comments by default),
+// inset by --edge like row 1; Settings (row 2) keeps its edge-to-edge rule;
+// in floating mode all three rules are transparent and the floating sidebar stays unboxed.
 
 async function seedSidebar(page: Page, floating: boolean, palette: "plain" | "color" = "plain") {
   await page.addInitScript(
@@ -36,7 +36,7 @@ async function resolveLineToken(page: Page): Promise<string> {
   });
 }
 
-test("SB-5: docked at 1240 x 840, row 0 has a 1 px --line top border inset like rows 1-2 and row 3 keeps its edge-to-edge rule", async ({
+test("SB-5: docked at 1240 x 840, row 0 has a 1 px --line top border inset like row 1 and row 2 keeps its edge-to-edge rule", async ({
   page,
 }) => {
   await seedSidebar(page, false, "plain");
@@ -57,30 +57,30 @@ test("SB-5: docked at 1240 x 840, row 0 has a 1 px --line top border inset like 
     }),
   );
   console.log("SB5_DOCKED_ROWS:", JSON.stringify({ lineColor, rows }));
-  expect(rows).toHaveLength(4);
+  expect(rows).toHaveLength(3);
 
   // Row 0 has a 1 px top border in --line.
   expect(rows[0].borderTopWidth, "row 0 border-top-width").toBe("1px");
   expect(rows[0].borderTopColor, "row 0 border-top-color").toBe(lineColor);
 
-  // Rows 0, 1, 2 share the same inset left and right edges (16 px --edge inside 280 px sidebar).
-  for (const i of [0, 1, 2] as const) {
+  // Rows 0 and 1 share the same inset left and right edges (16 px --edge inside 280 px sidebar).
+  for (const i of [0, 1] as const) {
     expect(Math.abs(rows[i].left - rows[0].left)).toBeLessThanOrEqual(0.5);
     expect(Math.abs(rows[i].right - rows[0].right)).toBeLessThanOrEqual(0.5);
     expect(rows[i].borderTopWidth).toBe("1px");
     expect(rows[i].borderTopColor).toBe(lineColor);
   }
-  expect(rows[0].left).toBeGreaterThan(rows[3].left);
-  expect(rows[0].right).toBeLessThan(rows[3].right);
+  expect(rows[0].left).toBeGreaterThan(rows[2].left);
+  expect(rows[0].right).toBeLessThan(rows[2].right);
 
-  // Row 3 (Settings) keeps its untouched edge-to-edge border and bounds (left=0, right=279 inside 280px sidebar with 1px right border).
-  expect(rows[3].borderTopWidth).toBe("1px");
-  expect(rows[3].borderTopColor).toBe(lineColor);
-  expect(rows[3].left).toBe(0);
-  expect(rows[3].right).toBe(279);
+  // Row 2 (Settings) keeps its untouched edge-to-edge border and bounds (left=0, right=279 inside 280px sidebar with 1px right border).
+  expect(rows[2].borderTopWidth).toBe("1px");
+  expect(rows[2].borderTopColor).toBe(lineColor);
+  expect(rows[2].left).toBe(0);
+  expect(rows[2].right).toBe(279);
 });
 
-test("SB-5: floating at 1600 x 900, all four bottom rules are 1 px transparent and the floating sidebar is unboxed", async ({
+test("SB-5: floating at 1600 x 900, all three bottom rules are 1 px transparent and the floating sidebar is unboxed", async ({
   page,
 }) => {
   await seedSidebar(page, true, "plain");
@@ -97,7 +97,7 @@ test("SB-5: floating at 1600 x 900, all four bottom rules are 1 px transparent a
       };
     }),
   );
-  expect(rows).toHaveLength(4);
+  expect(rows).toHaveLength(3);
   for (const [idx, row] of rows.entries()) {
     expect(row.borderTopWidth, `floating row ${idx} border-top-width`).toBe("1px");
     expect(row.borderTopColor, `floating row ${idx} border-top-color`).toBe("rgba(0, 0, 0, 0)");

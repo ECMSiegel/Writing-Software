@@ -103,7 +103,7 @@ async function waitTwoFrames(page: Page) {
 }
 
 async function waitForNoticeClear(page: Page) {
-  await expect(page.locator('[role="status"]').filter({ hasText: /Opened|Reattach/ })).toHaveCount(0);
+  await expect(page.locator('[role="status"]').filter({ hasText: /Opened|Attach/ })).toHaveCount(0);
 }
 
 test("comment rail: count, order, states, click, deleted dash, lost dash", async ({ page }) => {

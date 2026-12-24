@@ -3,13 +3,12 @@ import { deflateSync } from "node:zlib";
 import { openProjectWithEntry } from "./layout-helpers";
 import { SURFACES, settle } from "./helpers/galleryStates";
 import { setPageView } from "./pages-helpers";
-import { editorCaughtUp } from "./editor-sync";
 import { openSettings, closeSettings, showTuckedSidebar, openList } from "./helpers/settings";
 
 // Writing Software 0.7.0, card W0-C: the before-pictures of the combined scenes CS-1 to CS-8 (master FIN-3).
 // Only runs with W07_BASELINE=1 (the other runs skip the case):
 //   W07_BASELINE=1 PLAYWRIGHT_PREVIEW=1 npm run test:e2e -- tests/w07-scenes.spec.ts --trace off --output <folder>
-// Writes into this test's own output folder: <scene>-<w>x<h>-<scheme>.png (50) and manifest.json (one record per
+// Writes into this test's own output folder: <scene>-<w>x<h>-<scheme>.png (46) and manifest.json (one record per
 // picture, setup apart from observations, plus the scene id CS-1 to CS-8). Every picture gets its own browser
 // context, so no setting is inherited. Isolated browser storage only. Each scene returns its inputs (setup:
 // what a replay sets up, the same on every tree) apart from what it measured (observations.scene).
@@ -102,15 +101,6 @@ async function importSources(page: Page, count: number) {
   await page.getByRole("button", { name: "Add sources" }).click();
   await expect(page.locator("[data-research-row]")).toHaveCount(count);
   await expect(page.getByText("Selected sources added.")).toHaveCount(0, { timeout: 20_000 });
-}
-
-/** The "research-source" surface of galleryStates.ts: the manual form, filled. */
-async function manualSource(page: Page, title: string, authors: string, publisher: string, year: string) {
-  await page.getByRole("button", { name: "Enter manually" }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByLabel("Authors", { exact: true }).fill(authors);
-  if (publisher) await page.getByLabel("Publisher", { exact: true }).fill(publisher);
-  await page.getByLabel("Year", { exact: true }).fill(year);
 }
 
 /** Seeds a storage value before the first page load (isolated browser storage only). */
@@ -447,50 +437,6 @@ async function projectsSearch(page: Page, query: string | null, pick: boolean): 
   };
 }
 
-async function readScene(page: Page, withTitlePage: boolean): Promise<Taken> {
-  // Borrowed: tests/ap-references.spec.ts (create from a template, citeBook, Insert footnote at cursor), tests/my-read-contents.spec.ts (Read manuscript).
-  await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: withTitlePage ? "APA 7 student paper" : "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Gallery project");
-  await page.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(editorBox(page)).toBeVisible();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 10_000 });
-  let shape = "template project: its own sections, title page first";
-  if (withTitlePage) {
-    await page.getByRole("button", { name: "Introduction", exact: true }).first().click();
-    await editorBox(page).fill("The introduction begins here.");
-  } else {
-    // Blank: Opening stays empty, two more empty sections follow, then "Closing" holds the picture, a footnote and a cited source.
-    await addSection(page, "Empty two");
-    await addSection(page, "Empty three");
-    await addSection(page, "Closing", "The closing words.");
-    await insertImage(page);
-    await editorBox(page).focus();
-    await page.keyboard.press("ControlOrMeta+End");
-    await showTuckedSidebar(page);
-    await groupTitle(page, "Research").click();
-    await expect(page.locator(".research-panel")).toBeVisible();
-    await manualSource(page, "Coastal Methods", "Tunde Okafor", "Harbor Press", "2019");
-    await page.getByRole("button", { name: "Cite here", exact: true }).click();
-    await editorBox(page).focus();
-    await editorCaughtUp(editorBox(page));
-    await page.keyboard.press("ControlOrMeta+End");
-    await editorCaughtUp(editorBox(page)); // else the footnote can land where the caret was before End
-    await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-    await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
-    await expect(editorBox(page).locator("[data-footnote-id]:not(.cite-inline)").first()).toBeVisible();
-    await page.getByRole("button", { name: "Close research" }).click();
-    shape = "empty Opening, Empty two, Empty three, then Closing with a picture, a footnote and a cited source (Bibliography)";
-  }
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 10_000 });
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-  await expect(page.locator(".manuscript-read")).toBeVisible();
-  const sections = await page.locator(".manuscript-read .read-title").allInnerTexts();
-  return { setup: { template: withTitlePage ? "APA 7 student paper" : "Blank", shape, focusAction: "clicked Read manuscript" }, scene: { readSectionTitles: sections } };
-}
-
 async function settingsSearch(page: Page): Promise<Taken> {
   // Borrowed: tests/my-settings-tabs.spec.ts (the Search settings box), tests/helpers/settings.ts.
   await openProjectWithEntry(page, "Gallery project");
@@ -549,8 +495,6 @@ const SCENES: Scene[] = [
   { name: "cs5-search-both", cs: "CS-5", sizes: [[1240, 840]], run: (p) => projectsSearch(p, "orchard", false) },
   { name: "cs5-search-none", cs: "CS-5", sizes: [[1240, 840]], run: (p) => projectsSearch(p, "zeppelin", false) },
   { name: "cs5-selected", cs: "CS-5", sizes: [[1240, 840]], run: (p) => projectsSearch(p, null, true) },
-  { name: "cs6-read-title-page", cs: "CS-6", sizes: [[1240, 840]], run: (p) => readScene(p, true) },
-  { name: "cs6-read-empties", cs: "CS-6", sizes: [[1240, 840]], run: (p) => readScene(p, false) },
   { name: "cs7-settings-search", cs: "CS-7", sizes: [[850, 600]], run: (p) => settingsSearch(p) },
   { name: "cs7-shortcut-refusal", cs: "CS-7", sizes: [[850, 600]], run: (p) => shortcutRefusal(p) },
   {
@@ -736,7 +680,7 @@ test.describe("W0-C combined scenes", () => {
   test.skip(!process.env.W07_BASELINE, "combined scenes' before-pictures: run with W07_BASELINE=1");
   test.use({ reducedMotion: "reduce" });
 
-  test("the 50 before-pictures of the combined scenes and their manifest", async ({ browser }, testInfo: TestInfo) => {
+  test("the 46 before-pictures of the combined scenes and their manifest", async ({ browser }, testInfo: TestInfo) => {
     test.setTimeout(60 * 60_000);
     const baseURL = testInfo.project.use.baseURL!;
     const manifest: Record<string, Record_> = {};
@@ -785,7 +729,7 @@ test.describe("W0-C combined scenes", () => {
 
     const { writeFileSync } = await import("node:fs");
     writeFileSync(testInfo.outputPath("manifest.json"), JSON.stringify(manifest, null, 2));
-    expect(Object.keys(manifest)).toHaveLength(50);
+    expect(Object.keys(manifest)).toHaveLength(46);
     expect(failures).toEqual([]);
   });
 });

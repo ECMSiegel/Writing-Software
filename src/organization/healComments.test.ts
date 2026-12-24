@@ -23,7 +23,6 @@ function project(anchor: Partial<CommentAnchor> | undefined, words = WORDS, quot
   } as Project;
 }
 const lost = (entryRevision = 4): Partial<CommentAnchor> => ({ from: 5, to: 5, entryRevision, status: "detached", lost: true });
-const healed = (p: Project) => healComments(p).annotations![0];
 
 describe("C2: healComments", () => {
   it("restamps a comment whose words, range and context still match", () => {
@@ -37,11 +36,10 @@ describe("C2: healComments", () => {
     }
   });
 
-  it("brings back a lost comment whose words stand at its spot with the same text around them", () => {
-    const after = healComments(project(lost()));
-    expect(after.annotations![0]).toMatchObject({ quote: "Echo", anchor: { from: 5, to: 9, status: "attached", entryRevision: 4 } });
-    expect(after.annotations![0].anchor).not.toHaveProperty("lost");
-    expect(healComments(after)).toBe(after);
+  // C16: from the text alone they cannot be told from an equal passage that has come to stand there (K7.2).
+  it("leaves a lost comment lost, also when its words stand at its spot with the same text around them", () => {
+    const before = project(lost());
+    expect(healComments(before)).toBe(before);
   });
 
   it("changes nothing, and gives the same project back, when it cannot tell", () => {
@@ -69,6 +67,5 @@ describe("C2: healComments", () => {
     const anchor = { ...anchorOf(before, 61, 65, 4), from: 61, to: 61, status: "detached" as const, lost: true as const };
     const p = project(anchor, after);
     expect(healComments(p)).toBe(p);
-    expect(healed(project(anchor, before)).anchor).toMatchObject({ from: 61, to: 65, status: "attached" });
   });
 });

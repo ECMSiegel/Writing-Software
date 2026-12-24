@@ -30,7 +30,6 @@ type Deps = {
   setProject: Dispatch<SetStateAction<Project | null>>;
   setActive: Dispatch<SetStateAction<string>>;
   setSplit: Dispatch<SetStateAction<Split | null>>;
-  setReattachment: (value: null) => void;
   setNotice: (text: string, action?: NoticeAction, opts?: { first?: boolean }) => void;
   remountEditors: () => void;
   sectionScrollRef: MutableRefObject<ReturnType<typeof useSectionScroll> | null>;
@@ -52,7 +51,7 @@ type Deps = {
 export type Mutate = ReturnType<typeof useProjectMutation>["mutate"];
 
 export function useProjectMutation({
-  current, queue, setProject, setActive, setSplit, setReattachment, setNotice,
+  current, queue, setProject, setActive, setSplit, setNotice,
   remountEditors, sectionScrollRef, keptHistory, splitRef, activeRef, structuralSelect, paneEditors,
   pendingJump, pendingContentChange,
 }: Deps) {
@@ -67,7 +66,6 @@ export function useProjectMutation({
       if (current.current?.id !== p.id) {
         pendingJump.current = null;
         pendingContentChange.current = null;
-        setReattachment(null);
         setSplit(null);
         setUndoProject(p.id);
       }

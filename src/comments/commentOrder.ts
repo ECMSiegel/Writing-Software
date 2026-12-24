@@ -3,6 +3,9 @@ import type { Annotation, Project } from "../model";
 /** On its words: an anchor that is attached and not lost. Everything else stands last in its section. */
 const placed = (a: Annotation) => a.anchor?.status === "attached" && !a.anchor.lost;
 
+/** Its words are on a page: `goToComment` puts the caret into them. A comment from before anchors is looked for. */
+export const onWords = (p: Project, a: Annotation) => !!a.quote && (!a.anchor || placed(a)) && p.entries.some((e) => e.id === a.entryId);
+
 const shown = (p: Project, showResolved: boolean) => (p.annotations ?? []).filter((a) => showResolved || !a.resolved);
 
 /** Comments of sections that still exist: sections in `project.order`, then the other entries in `entries` order;

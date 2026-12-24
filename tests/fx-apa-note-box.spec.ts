@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { chooseCitationStyle } from "./helpers/research";
 
 // FX-7: an APA in-text citation has no note box (so a click on it leaves the caret in the text), and a note's
 // typing in the Research panel can be undone from the text, one note and one editing session at a time.
@@ -7,15 +8,7 @@ import { create } from "./pages-helpers";
 const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 const panelOf = (page: Page) => page.locator(".research-panel");
 
-async function useApa(page: Page) {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Writing", exact: true }).click();
-  const row = page.locator('[data-setting="research.citationStyle"]');
-  await row.scrollIntoViewIfNeeded();
-  await row.getByRole("button", { name: "Citation style" }).click();
-  await page.getByRole("option", { name: "APA 7", exact: true }).click();
-  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close", exact: true }).click();
-}
+const useApa = (page: Page) => chooseCitationStyle(page, "APA 7");
 
 /** A project with "Evidence here." and one source cited at the end of it (APA or the default, Chicago). */
 async function createCitation(page: Page, title: string, apa: boolean) {

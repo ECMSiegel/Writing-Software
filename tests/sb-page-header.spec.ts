@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { create, dense, seedBlocks, select, settle, setPageView } from "./pages-helpers";
+import { closeDocumentSetup, openDocumentSetup } from "./helpers/documentSetup";
 
 // Page header text, corner placement and "Different first page" (page-header plan T1-T5).
 // On-screen labels are `.page-label` (data-page = 0-based page index, data-position).
@@ -10,25 +11,14 @@ test("Page header text fields have no personal-name placeholder", async ({ page 
   await create(page, "Page header placeholder");
 
   const setup = await openSetup(page);
-  await expect(setup.getByRole("textbox", { name: "Page header text" })).not.toHaveAttribute("placeholder");
-  await page.keyboard.press("Escape");
+  await expect(setup.getByRole("textbox", { name: "Page header text" })).toHaveAttribute("placeholder", "Empty");
+  await closeDocumentSetup(page);
 });
 
 const editorOf = (page: Page) =>
   page.getByRole("textbox", { name: "Writing editor", exact: true });
 
-async function openSetup(page: Page) {
-  const bar = page.getByRole("toolbar", { name: "Formatting" });
-  const direct = bar.getByRole("button", { name: "Page setup", exact: true });
-  if (await direct.isVisible().catch(() => false)) await direct.click();
-  else {
-    await bar.getByRole("button", { name: "More formatting", exact: true }).click();
-    await page.getByRole("button", { name: "Page setup", exact: true }).last().click();
-  }
-  const dialog = page.getByRole("dialog", { name: "Page setup" });
-  await expect(dialog).toBeVisible();
-  return dialog;
-}
+const openSetup = (page: Page) => openDocumentSetup(page);
 
 async function configure(
   page: Page,
@@ -36,7 +26,7 @@ async function configure(
 ) {
   const dialog = await openSetup(page);
   if (o.numbers !== undefined) {
-    const box = dialog.getByRole("checkbox", { name: "Page numbers" });
+    const box = dialog.getByRole("checkbox", { name: "Show page numbers" });
     if (o.numbers) await box.check();
     else await box.uncheck();
   }
@@ -50,7 +40,7 @@ async function configure(
     await field.press("Enter");
   }
   if (o.position) {
-    await dialog.getByRole("button", { name: "Page number position" }).click();
+    await dialog.getByRole("button", { name: "Position" }).click();
     await page.getByRole("option", { name: o.position, exact: true }).click();
   }
   if (o.first !== undefined) {
@@ -58,7 +48,7 @@ async function configure(
     if (o.first) await box.check();
     else await box.uncheck();
   }
-  await page.keyboard.press("Escape");
+  await closeDocumentSetup(page);
   await settle(page);
 }
 

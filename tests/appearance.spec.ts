@@ -588,7 +588,6 @@ test("settings has a centered column and a dedicated Sidebar section", async ({ 
   await expect(sidebar.getByLabel("Reveal sidebar on hover")).toBeVisible();
   await expect(sidebar.getByLabel("Floating sidebar and research")).toBeVisible();
   await expect(sidebar.getByLabel("Show Contents")).toBeVisible();
-  await expect(sidebar.getByLabel("Show Read manuscript")).toBeVisible();
   await expect(sidebar.getByLabel("Show Comments")).toBeVisible();
   await expect(sidebar.getByLabel("Show Snapshots & history")).toBeVisible();
 

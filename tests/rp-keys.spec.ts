@@ -123,6 +123,11 @@ test.describe("RP-13: Backspace and Delete remove a page break next to a quote o
 
 const LONG = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu";
 const empties = (n: number) => Array.from({ length: n }, () => para(""));
+const formattedText = (text: string, fontSize: string) => ({
+  type: "text",
+  text,
+  marks: [{ type: "textFormat", attrs: { fontSize } }],
+});
 type Shape = "plain" | "quote" | "list";
 const shaped = (shape: Shape, texts: string[]) =>
   shape === "plain"
@@ -270,6 +275,62 @@ async function forgetCase(page: Page, title: string, forget: () => Promise<void>
   expect(Math.abs(crossed - after)).toBeLessThan(40);
   expect(Math.abs(crossed - x0)).toBeGreaterThan(30);
 }
+
+async function mixedSizeGap(page: Page) {
+  const editor = editorOf(page);
+  const small = `Sm ${LONG} ${LONG}`;
+  const large = `Hd ${LONG}`;
+  for (let n = 14; n <= 40; n++) {
+    await editor.evaluate((el: any, content: unknown[]) => el.editor.chain().setMeta("addToHistory", false).setContent({ type: "doc", content }).run(), [
+      ...empties(n),
+      { type: "paragraph", content: [formattedText(small, "10pt")] },
+      { type: "heading", attrs: { level: 1 }, content: [formattedText(large, "24pt")] },
+    ]);
+    await settle(page);
+    await settle(page);
+    const gap = await editor.evaluate((el: HTMLElement) =>
+      [...el.querySelectorAll<HTMLElement>(".page-spacer:not([data-inline])")].some(
+        (sp) => (sp.previousElementSibling?.textContent ?? "").startsWith("Sm") && (sp.nextElementSibling?.textContent ?? "").startsWith("Hd"),
+      ),
+    );
+    if (gap) return { small, large };
+  }
+  throw new Error("no layout puts the page gap between the 10 pt line and 24 pt heading");
+}
+
+test("RP-17: mixed-size page gap keeps its column for Up and Down, also with Shift", async ({ page }) => {
+  await start(page, "Goal mixed size", [para("x")]);
+  const { small, large } = await mixedSizeGap(page);
+  const heading = editorOf(page).getByText(large, { exact: true });
+  const smallText = editorOf(page).getByText(small, { exact: true });
+  await expect(heading).toBeVisible();
+  expect(await heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(32);
+  expect(await smallText.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeLessThan(14);
+  expect(
+    await heading.evaluate((el) => el.closest("h1")?.previousElementSibling?.classList.contains("page-spacer") ?? false),
+    "the 24 pt heading starts on the page after the 10 pt line",
+  ).toBe(true);
+
+  const x0 = await startCaret(page, "Hd", 12);
+  await page.keyboard.press("ArrowUp");
+  await settle(page);
+  expect((await textAt(page)).startsWith("Sm")).toBe(true);
+  expect(Math.abs((await caretX(page)) - x0)).toBeLessThan(6);
+  await page.keyboard.press("ArrowDown");
+  await settle(page);
+  expect((await textAt(page)).startsWith("Hd")).toBe(true);
+  expect(Math.abs((await caretX(page)) - x0)).toBeLessThan(6);
+
+  const shiftX = await startCaret(page, "Hd", 12);
+  await page.keyboard.press("Shift+ArrowUp");
+  await settle(page);
+  expect((await textAt(page)).startsWith("Sm")).toBe(true);
+  expect(Math.abs((await headX(page)) - shiftX)).toBeLessThan(6);
+  await page.keyboard.press("Shift+ArrowDown");
+  await settle(page);
+  expect((await textAt(page)).startsWith("Hd")).toBe(true);
+  expect(Math.abs((await headX(page)) - shiftX)).toBeLessThan(6);
+});
 
 test("RP-17: a vertical key with Alt held forgets the column", async ({ page }) => {
   // Alt+ArrowUp: start of the paragraph (macOS binding).

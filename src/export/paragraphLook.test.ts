@@ -8,7 +8,7 @@ import { createExportFixture } from "./export-fixtures";
 import { cell, para, table, text } from "./media-fixtures";
 import { createBlockLines } from "./pdf/tables";
 import { defaultDocumentSettings } from "../research/types";
-import { paragraphLook, hyphenate } from "../settings/defs/paragraphLook";
+import { withDocumentSettings, withParagraphs } from "../setup/rows";
 
 // A project whose only section holds the given body nodes.
 function withBody(...content: unknown[]): ExportProject {
@@ -126,19 +126,10 @@ describe("hyphenation and the look's settings", () => {
     });
   });
 
-  it("stores the look per project, with 'today' meaning unset", () => {
-    const project = newProject("Setting");
-    expect(paragraphLook.project!.get(project)).toBe("today");
-    const indented = paragraphLook.project!.set(project, "indent");
-    expect(paragraphLook.project!.get(indented)).toBe("indent");
-    const cleared = paragraphLook.project!.set(indented, "today");
-    expect(cleared.documentSettings?.paragraphLook).toBeUndefined();
-  });
-
-  it("hyphenation is off by default and stored per project", () => {
-    const project = newProject("Setting");
-    expect(hyphenate.project!.get(project)).toBe(false);
-    expect(hyphenate.project!.set(project, true).documentSettings?.hyphenate).toBe(true);
+  it("stores the look and the hyphenation per project", () => {
+    const project = withDocumentSettings(withParagraphs(newProject("Setting"), "space"), { hyphenate: true });
+    expect(project.documentSettings).toMatchObject({ paragraphLook: "space", firstLineIndent: false, hyphenate: true });
+    expect(withParagraphs(project, "none").documentSettings?.paragraphLook).toBeUndefined();
   });
 });
 

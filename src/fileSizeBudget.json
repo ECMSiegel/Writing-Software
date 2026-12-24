@@ -1,9 +1,9 @@
 {
-  "src/App.tsx": 1722,
+  "src/App.tsx": 1556,
   "src/Writer.tsx": 101,
-  "src/editor/WriterShell.tsx": 593,
-  "src/editor/SectionBody.tsx": 463,
-  "src/components/ProjectSidebar.tsx": 741,
+  "src/editor/WriterShell.tsx": 586,
+  "src/editor/SectionBody.tsx": 460,
+  "src/components/ProjectSidebar.tsx": 711,
   "src/research/ResearchPanel.tsx": 148,
   "src/editor/FormatBar.tsx": 636
 }

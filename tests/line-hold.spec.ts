@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
 import { showTuckedSidebar } from "./helpers/settings";
 import { setPageView, setZoom, togglePageView } from "./pages-helpers";
+import { setRulerBox } from "./helpers/documentSetup";
 
 // The line being read stays at the same height when panels, zoom or the window change the page (card A1).
 // "The line" is the caret's when it is on screen, else the line at the top of the view. Every position here is read from
@@ -228,17 +229,6 @@ async function drag(page: Page, name: string, by: number) {
 }
 const focusMode = (page: Page) => page.keyboard.press("Shift+ControlOrMeta+f");
 
-/** Page view on or off with the one click a person makes. (A key pressed straight after it, as `togglePageView` does,
- *  would rightly end the hold while the page breaks are still coming.) */
-async function toggleView(page: Page) {
-  const button = page.getByRole("button", { name: "Page view", exact: true });
-  if (await button.count()) return button.click();
-  await page.getByRole("button", { name: "More formatting" }).click();
-  await button.click();
-  await settle(page);
-  await page.keyboard.press("Escape");
-}
-
 /** Every change the card names, one after another, each checked on its own. */
 async function everyChange(page: Page, editor: Locator, pos: number, paged: boolean) {
   await holds(page, editor, pos, "open Research", () => openResearch(page));
@@ -249,8 +239,8 @@ async function everyChange(page: Page, editor: Locator, pos: number, paged: bool
   await holds(page, editor, pos, "close the second pane", () => closeSecondPane(page));
   await holds(page, editor, pos, "zoom to 125 %", () => setZoom(page, 125));
   await holds(page, editor, pos, "zoom back to 100 %", () => setZoom(page, 100));
-  await holds(page, editor, pos, paged ? "Page view off" : "Page view on", () => toggleView(page));
-  await holds(page, editor, pos, paged ? "Page view on again" : "Page view off again", () => toggleView(page));
+  await holds(page, editor, pos, paged ? "Page view off" : "Page view on", () => togglePageView(page));
+  await holds(page, editor, pos, paged ? "Page view on again" : "Page view off again", () => togglePageView(page));
   await holds(page, editor, pos, "Focus mode on", () => focusMode(page));
   await holds(page, editor, pos, "Focus mode off", () => focusMode(page));
 }
@@ -558,7 +548,7 @@ test("the same caret asked for again in the frames after a layout change is not 
         const { editor } = el;
         const at = editor.state.selection.head;
         if (by === "scrollIntoView") return void editor.chain().setTextSelection(at).scrollIntoView().run();
-        editor.commands.setTextSelection(at); // as "Go to passage" does: selected, then scrolled without the editor
+        editor.commands.setTextSelection(at); // as a comment's rail dash does: selected, then scrolled without the editor
         sc.scrollTop += editor.view.coordsAtPos(at).top - sc.getBoundingClientRect().top - 200;
       }, [wait, how] as [number, string]);
       await settle(page);
@@ -611,9 +601,7 @@ test("a margin set with Home on the ruler: the line holds", async ({ page }) => 
   const { editor, pos } = await open(page, { paged: true, caret: "off" });
   const marker = page.getByRole("slider", { name: "Adjust left page margin" });
   if (!(await marker.count())) {
-    await page.getByRole("button", { name: "Page setup", exact: true }).click();
-    await page.getByRole("button", { name: "Ruler", exact: true }).click();
-    await page.keyboard.press("Escape");
+    await setRulerBox(page, "rulerTop", true);
   }
   await expect(marker).toBeVisible();
   for (const key of ["End", "Home"]) {

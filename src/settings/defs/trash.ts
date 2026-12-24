@@ -1,3 +1,4 @@
+import { capabilities } from "../../web/capabilities";
 import { defineSetting } from "../store";
 
 const days = [0, 7, 30, 90] as const;
@@ -15,6 +16,7 @@ export const trashDays = defineSetting<TrashDays>({
   label: "Keep in Recently deleted for",
   tab: "storage",
   group: "Recently deleted",
+  available: () => capabilities.macTrash(),
   keywords: ["Recently deleted", "delete", "days", "never", "Mac", "Move Recently deleted to the Mac's Trash after", "Move to the Mac's Trash", "after"],
   control: {
     kind: "choice",

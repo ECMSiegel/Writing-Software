@@ -1,7 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { goToComments } from "./helpers/goToComments";
 
-// SB-7: the rail on Read, Bibliography and Comments, measured in every look. Written look ("Line
+// SB-7: the rail on Bibliography, measured in every look. Written look ("Line
 // rail", master D14): the rail marks where you are; no row or heading text is lit.
 
 const LOOKS = ["default", "paper", "sepia", "night", "high-contrast"] as const;
@@ -107,7 +106,7 @@ async function litText(page: Page) {
 const stateSets: Record<string, string[]> = {};
 
 for (const look of LOOKS) {
-  test(`the rail marks the place on Read, Bibliography and Comments (${look})`, async ({ page }) => {
+  test(`the rail marks the place on Bibliography and Comments (${look})`, async ({ page }) => {
     await start(page, look);
     const table: string[] = [];
     const record = async (pageName: string, lines: Line[]) => {
@@ -122,18 +121,6 @@ for (const look of LOOKS) {
       expect(lit.lit, `${look} ${pageName}: entry names in the text colour`).toBe(0);
     };
 
-    // Read, at the top of the first section.
-    await page.locator('.sidebar-bottom-groups .sidebar-group[data-group="read"] .group-title').click();
-    await expect(page.locator(".manuscript-read")).toBeVisible();
-    await page.locator(".manuscript-read").evaluate((el) => (el.scrollTop = 0));
-    await quiet(page);
-    const read = await readLines(page, "manuscript");
-    await record("read", read);
-    expect(read.length, "Read: the title page and three sections").toBe(4);
-    expect(read.filter((l) => l.state === "active").length, "Read: one active manuscript line").toBe(1);
-    expect(read[0].state, "Read at the top: the title page's line").toBe("active");
-    await sidebarQuiet("read");
-
     // Bibliography: the Research rail's first line.
     await page.locator('.sidebar-group[data-group="research"] .spy-line').first().click();
     await expect(page.locator(".bibliography-page")).toBeVisible();
@@ -145,21 +132,13 @@ for (const look of LOOKS) {
     expect(research[0].id).toContain("bibliography");
     await sidebarQuiet("bibliography");
 
-    // Comments.
-    await goToComments(page);
-    await quiet(page);
-    const comments = [...(await readLines(page, "manuscript")), ...(await readLines(page, "research"))];
-    await record("comments", comments);
-    expect(comments.filter((l) => l.state === "active").length, "Comments: no active line").toBe(0);
-    await sidebarQuiet("comments");
-
     console.log(table.join("\n"));
   });
 }
 
 test("the five looks give the same line states on each page", () => {
   // Filled by the five tests above (one worker runs this file in order); empty or partial means they did not all run.
-  expect(Object.keys(stateSets).sort(), "pages recorded").toEqual(["bibliography", "comments", "read"]);
+  expect(Object.keys(stateSets).sort(), "pages recorded").toEqual(["bibliography"]);
   for (const [pageName, sets] of Object.entries(stateSets)) {
     expect(sets.map((s) => s.split(":")[0]).sort(), `${pageName}: looks recorded`).toEqual([...LOOKS].sort());
   }

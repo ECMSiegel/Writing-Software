@@ -44,7 +44,7 @@ export type PaneWriterArgs = {
   focusedEntryId: string;
   splitOn: boolean;
   splitToolbar: HTMLElement | null;
-  // Footnote clicks, link dialog, reattachment, page status.
+  // Footnote clicks, link dialog, page status.
   cardFits: boolean;
   openCard: (footnoteId?: string) => void;
   setDestination: (destination: string) => void;
@@ -53,14 +53,6 @@ export type PaneWriterArgs = {
   setFocusSource: Dispatch<SetStateAction<string | undefined>>;
   setResearchEpoch: Dispatch<SetStateAction<number>>;
   setResearchTab: Dispatch<SetStateAction<"sources" | "notes" | "footnotes">>;
-  reattachment: {
-    projectId: string;
-    annotationId: string;
-    entryId: string;
-    entryRevision: number;
-    selection: { from: number; to: number } | null;
-  } | null;
-  setReattachment: Dispatch<SetStateAction<PaneWriterArgs["reattachment"]>>;
   setNameDialog: Dispatch<SetStateAction<{ title: string; label: string; value: string; action: (name: string) => Promise<void> | void } | null>>;
   setPageStatus: Dispatch<SetStateAction<Record<string, { current: number; total: number }>>>;
   /** SC-7: "Scroll through sections" is on in this pane (`entry` is the caret's section); its bindings carry the section writes. */
@@ -113,8 +105,6 @@ export function renderPaneWriter({
   setFocusSource,
   setResearchEpoch,
   setResearchTab,
-  reattachment,
-  setReattachment,
   setNameDialog,
   setPageStatus,
   scroll,
@@ -166,12 +156,6 @@ export function renderPaneWriter({
       onLayoutChange={handlers.onLayoutChange}
       onEditorReady={scroll ? undefined : callbacksFor(entry.id).editor}
       onWriterCommands={callbacksFor(entry.id).writer}
-      onSelectionChange={reattachment ? (editor) => {
-        const { from, to, empty } = editor.state.selection;
-        const hasText = !empty && !!editor.state.doc.textBetween(from, to, "\n");
-        setReattachment((pending) => pending?.projectId === project.id && pending.entryId === entry.id
-          ? { ...pending, selection: hasText ? { from, to } : null } : pending);
-      } : undefined}
       onExtract={(editor) => { if (current.current?.id !== project.id) return; extract(editor); }}
       onLink={(value, apply) =>
         setNameDialog({

@@ -52,8 +52,7 @@ const SHOWN: Record<Exclude<Name, "systemFontList" | "menuBar">, () => boolean> 
 };
 
 describe("capabilities", () => {
-  // O15 adds "web" here once it hides what the web version cannot do.
-  for (const kind of ["mac", "preview"] as const) {
+  for (const kind of ["mac", "preview", "web"] as const) {
     for (const [name, shown] of Object.entries(SHOWN)) {
       it(`${kind}: ${name} says whether its control is shown`, () => {
         become(kind);

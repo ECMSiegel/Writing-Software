@@ -1,17 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
-import { create } from "./pages-helpers";
+import { create, togglePageView } from "./pages-helpers";
 import { formatBarContentWidth } from "./helpers/baselineMeasures";
 
 // TB-5: what the formatting bar measures, and which groups fold into More as the window narrows.
 // The fold order is the groups' overflowRank order (src/toolbar/groups/*.tsx, with marks at rank 14 from TB-4).
 const FOLD_ORDER = [
-  "outline", "colour", "align", "view", "aids", "setup", "spacing", "indent",
+  "outline", "colour", "align", "aids", "spacing", "indent",
   "insert", "lists", "size", "font", "paragraph", "zoom", "marks",
 ];
 // The groups left to right on the bar (their `order` numbers), without More, which sits between aids/setup and comment.
 const BAR_ORDER = [
   "history", "zoom", "paragraph", "font", "size", "marks", "colour", "align",
-  "insert", "lists", "indent", "spacing", "view", "outline", "aids", "setup", "comment", "fragments",
+  "insert", "lists", "indent", "spacing", "outline", "aids", "comment", "fragments",
 ];
 // A doctored list (marks back at rank 9) for showing the order assertion can fail.
 const DOCTORED = [...FOLD_ORDER.filter((id) => id !== "marks")];
@@ -67,10 +67,10 @@ test("the formatting bar's width and what folds into More from 1440 down to 862"
   expect(new Set(wide.prints).size).toBe(BAR_ORDER.length); // every group has its own fingerprint
   const fingerprint = new Map(BAR_ORDER.map((id, i) => [id, wide.prints[i]]));
   const pageView = await formatBarContentWidth(page);
-  await page.getByRole("button", { name: "Page view", exact: true }).click();
+  await togglePageView(page);
   await settled(page);
   const continuous = await formatBarContentWidth(page);
-  await page.getByRole("button", { name: "Page view", exact: true }).click();
+  await togglePageView(page);
   await settled(page);
   expect(pageView.hasMore).toBe(false);
   expect(Math.abs(pageView.width - continuous.width)).toBeLessThanOrEqual(40);

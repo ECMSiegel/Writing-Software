@@ -29,6 +29,8 @@ export type SettingDef<T> = {
   help?: string;
   /** A row that holds only file buttons: no reach mark and no Reset. */
   buttonsOnly?: true;
+  /** False where this home cannot do what the row is for: it is then in no list and no search. */
+  available?: () => boolean;
   /** Only how the writing is shown, like zoom and Page view: Undo passes it over. */
   viewOnly?: true;
   control: Control;

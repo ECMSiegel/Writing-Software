@@ -11,21 +11,11 @@ describe("floating margin fit", () => {
     expect(marginFit("right", 312, 360)).toEqual({ fits: true, width: 280 });
   });
   it("returns null for split view without needing a DOM", () => {
-    expect(documentEdges({} as ParentNode, { mode: "write", paged: false, split: true })).toBeNull();
+    expect(documentEdges({} as ParentNode, { paged: false, split: true })).toBeNull();
   });
-  it("rejects missing document columns and selects the Read prose column", () => {
+  it("rejects missing document columns", () => {
     const missing = { querySelector: () => null } as unknown as ParentNode;
-    expect(documentEdges(missing, { mode: "read", paged: false, split: false })).toBeNull();
-    const prose = { getBoundingClientRect: () => ({ left: 120, right: 820, top: 70, bottom: 900 }) };
-    const root = { querySelector: (selector: string) => selector === ".manuscript-read .read-prose" ? prose : null } as unknown as ParentNode;
-    expect(documentEdges(root, { mode: "read", paged: false, split: false })?.left).toBe(120);
-  });
-  it("measures the sheet, not the text column, when Read is in page view", () => {
-    const sheet = { getBoundingClientRect: () => ({ left: 142, right: 958, top: 70, bottom: 900 }) };
-    const prose = { getBoundingClientRect: () => ({ left: 238, right: 862, top: 70, bottom: 900 }) };
-    const root = { querySelector: (selector: string) =>
-      selector === ".manuscript-read .editor-paper" ? sheet : selector === ".manuscript-read .read-prose" ? prose : null } as unknown as ParentNode;
-    expect(documentEdges(root, { mode: "read", paged: false, split: false })?.left).toBe(142);
+    expect(documentEdges(missing, { paged: false, split: false })).toBeNull();
   });
   it("starts the floating sidebar under the open Find bar, not over it", () => {
     const rect = (top: number, bottom: number) => ({ getBoundingClientRect: () => ({ left: 300, right: 1000, top, bottom }) });
@@ -35,7 +25,7 @@ describe("floating margin fit", () => {
       ".pane-footer": rect(880, 900),
     };
     const root = { querySelector: (selector: string) => parts[selector] ?? null } as unknown as ParentNode;
-    const ctx = { mode: "write" as const, paged: false, split: false };
+    const ctx = { paged: false, split: false };
     expect(documentEdges(root, ctx)?.top).toBe(80);
     parts[".find-bar"] = rect(80, 150);
     expect(documentEdges(root, ctx)?.top).toBe(150);
@@ -48,7 +38,7 @@ describe("floating margin fit", () => {
     expect(useMarginFit).toBeTypeOf("function");
     expect(marginFit("left", 1000, 270).fits).toBe(true);
     // Disabled hook takes its early return before constructing ResizeObserver.
-    expect(documentEdges({} as ParentNode, { mode: "write", paged: false, split: true })).toBeNull();
+    expect(documentEdges({} as ParentNode, { paged: false, split: true })).toBeNull();
   });
   it("scales a zoomed column's rect to drawn pixels only where the engine reports it unzoomed", () => {
     // Native WebKit at 50 %: the sheet is drawn at 219.5-627.5 but reported at 439-1255 (V3, 2026-11-02).
@@ -123,7 +113,7 @@ describe("floating margin fit", () => {
     expect(jointFit({ row: 1100, colMax: 624, pad: 192, skew: 0 }, { sidebar: 270, aside: 0, asideStays: true }, 270).left).toEqual({ fits: true, width: 206 });
     // 1040: margins 208 leave 176 < 190, so the sidebar docks.
     expect(jointFit({ row: 1040, colMax: 624, pad: 192, skew: 0 }, { sidebar: 270, aside: 0, asideStays: true }, 270).left.fits).toBe(false);
-    // Read prose (no pad): the column keeps its width in every candidate.
+    // No pad: the column keeps its width in every candidate.
     expect(jointFit({ row: 1300, colMax: 700, skew: 0 }, { sidebar: 270, aside: 0, asideStays: true }, 270).left).toEqual({ fits: true, width: 268 });
     // A skew (scrollbar on the right) moves room from one margin to the other.
     expect(jointFit({ row: 1600, colMax: 816, pad: 32, skew: 10 }, { sidebar: 0, aside: 0, asideStays: true }, 520)).toEqual({ left: { fits: true, width: 370 }, right: { fits: true, width: 350 } });

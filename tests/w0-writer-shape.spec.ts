@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { dense, seedBlocks, setPageView, setZoom } from "./pages-helpers";
 import { editorCaughtUp } from "./editor-sync";
+import { setRulerBox } from "./helpers/documentSetup";
 
 // Wave 0 guard for the Writer chain (card W0-1). Every move of code out of src/Writer.tsx keeps these green:
 // (a) the order of the writer's elements, (b) the formatting bar follows a caret that only moves,
@@ -23,20 +24,8 @@ async function addSection(page: Page, title: string) {
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
-/** The Ruler and Side ruler toggles live in the Page setup panel (as tests/ruler.spec.ts). */
-async function setRuler(page: Page, which: "Ruler" | "Side ruler", on: boolean) {
-  const toggle = page.getByRole("button", { name: which, exact: true });
-  let opened = false;
-  if (!(await toggle.isVisible())) {
-    const more = page.getByRole("button", { name: "More formatting", exact: true });
-    if (await more.isVisible()) await more.click();
-    await page.getByRole("button", { name: "Page setup", exact: true }).click();
-    opened = true;
-  }
-  if ((await toggle.getAttribute("aria-pressed")) !== String(on)) await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-pressed", String(on));
-  if (opened) await page.keyboard.press("Escape");
-}
+const setRuler = (page: Page, which: "Ruler" | "Side ruler", on: boolean) =>
+  setRulerBox(page, which === "Ruler" ? "rulerTop" : "rulerSide", on);
 
 const row = (page: Page, title: string) =>
   page.locator(".sidebar .entry-main").filter({ hasText: new RegExp("^" + title) });

@@ -1,37 +1,28 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { create, setPageView } from "./pages-helpers";
+import { inCitations, pickInCitations } from "./helpers/research";
 
 const SHOTS = process.env.MY_SHOTS ? "node_modules/.cache/personal-word-beta/my27-shots" : "";
-
-async function openPageSettings(page: Page) {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Writing", exact: true }).click();
-}
 
 async function captureSettings(page: Page) {
   if (!SHOTS) return;
   mkdirSync(SHOTS, { recursive: true });
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
-    await page.screenshot({ path: `${SHOTS}/notes-settings-${scheme}.png` });
+    await page.screenshot({ path: `${SHOTS}/notes-research-${scheme}.png` });
   }
 }
 
 test("note placement and numbering are project settings with today's defaults", async ({ page }) => {
   await create(page, "Notes settings");
-  await openPageSettings(page);
-
-  const placement = page.locator('[data-setting="page.notes"]');
-  const numbering = page.locator('[data-setting="page.noteNumbering"]');
-  await expect(placement.getByRole("button", { name: "Note placement" })).toHaveText("Footnotes");
-  await expect(numbering.getByRole("button", { name: "Note numbering" })).toHaveText("Continuous");
-  await captureSettings(page);
-
-  await placement.getByRole("button", { name: "Note placement" }).click();
-  await page.getByRole("option", { name: "Endnotes", exact: true }).click();
-  await numbering.getByRole("button", { name: "Note numbering" }).click();
-  await page.getByRole("option", { name: "Restart each section", exact: true }).click();
+  await inCitations(page, async (block) => {
+    await expect(block.getByRole("button", { name: "Note placement", exact: true })).toHaveText("Footnotes");
+    await expect(block.getByRole("button", { name: "Note numbering", exact: true })).toHaveText("Continuous");
+    await captureSettings(page);
+    await pickInCitations(page, block, "Note placement", "Endnotes");
+    await pickInCitations(page, block, "Note numbering", "Restart each section");
+  });
 
   const projectSettings = () => page.evaluate(() => {
     const key = Object.keys(localStorage).find((name) => name.startsWith("folio.preview.project."));

@@ -11,6 +11,7 @@ import { caretLine, drawnIn, focusMounted, followCaret, placeCaret, recordPlace,
 import { applyArrival } from "../editor/arrival";
 import { capturePlace, placeMemory, type Place } from "../editor/placeMemory";
 import { scrollSections, scrollState, scrollWanted, type ScrollState } from "./sectionScroll";
+import { keyboardMoved } from "./useDocumentSetup";
 import { bindSection, createMounts, type MountToken } from "./mountRegistry";
 import type { WriterBridge } from "./writerBridge";
 import { createSectionHistoryKeeper, evictionsFor, showsContent, type SectionHistoryKeeper, type SectionHistoryPort, type SectionKey } from "../editor/sectionHistory";
@@ -109,10 +110,11 @@ type Left = {
 
 /** T1078: where the caret was when the setting switched the mode on or off, read from the editor that was drawn. */
 type Carry = { projectId: string; id: string; from: number; to: number; focus: boolean; previousHost: HTMLElement; lineOffset?: number };
-/** Gives `editor` the carried selection (clamped to its document) and, if the old editor had it, the focus. */
+/** Gives `editor` the carried selection (clamped to its document) and, if the old editor had it, the focus: now, or when Document setup closes. */
 function applyCarry(editor: Editor, c: Carry) {
   const size = editor.state.doc.content.size;
   editor.commands.setTextSelection({ from: Math.min(c.from, size), to: Math.min(c.to, size) });
+  keyboardMoved(c.previousHost, editor.view.dom);
   if (c.focus) focusMounted(editor);
 }
 
@@ -481,7 +483,7 @@ export function useSectionScroll(input: SectionScrollInput) {
     const pending = reveal.pending();
     if (pending && !sections.some((e) => e.id === pending.id)) reveal.cancel("deleted");
   }, [reveal, sections]);
-  // SC-15: entering the mode (a pause ending, a project opening, returning from Read/Comments/fragment/version)
+  // SC-15: entering the mode (a pause ending, a project opening, returning from Comments/fragment/version)
   // puts back the line and the caret it was left with (A5); a project not yet left, or the setting turning on, brings
   // the caret's section to the top of the view (T1078 carries the line there) and keeps its selection (SD10).
   const wasOn = useRef<{ projectId: string; on: boolean }>({ projectId: "", on: false });

@@ -2,7 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
 import { closeSettings, openSettings, showTuckedSidebar, openList } from "./helpers/settings";
 import { insertAction } from "./helpers/toolbarMenus";
-import { goToComments } from "./helpers/goToComments";
 
 async function createWithNotice(page: Page) {
   await page.goto("/");
@@ -94,15 +93,12 @@ test("a revealed sidebar overlay never covers the notice at 850x600", async ({ p
   await page.screenshot({ path: testInfo.outputPath("ws9-overlay-850x600-dark.png") });
 });
 
-test("notice stays clear of the comments and research panels at 1280x800", async ({ page }) => {
+test("notice stays clear of the research panel at 1280x800", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await createWithNotice(page);
   const toast = (await page.locator(".notice").boundingBox())!;
-  for (const name of ["Comments", "Research"]) {
-    if (name === "Comments") await goToComments(page);
-    else await page.locator(".group-title").filter({ hasText: new RegExp(`^${name}$`) }).click();
-    await expectClear(page, "aside button", name, toast);
-  }
+  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+  await expectClear(page, "aside button", "Research", toast);
 });
 
 for (const size of [

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { dense, seedBlocks, setZoom, togglePageView } from "./pages-helpers";
+import { dense, seedBlocks, setPageView, setZoom, togglePageView } from "./pages-helpers";
+import { setRulerBox } from "./helpers/documentSetup";
 
 async function createProject(page: Page, title: string) {
   await page.goto("/");
@@ -12,45 +13,10 @@ async function createProject(page: Page, title: string) {
   ).toBeVisible();
 }
 
-/** The Ruler toggle lives in the Page setup panel (T237 D7). */
-async function setRuler(page: Page, on: boolean) {
-  const toggle = page.getByRole("button", { name: "Ruler", exact: true });
-  let opened = false;
-  if (!(await toggle.isVisible())) {
-    const more = page.getByRole("button", {
-      name: "More formatting",
-      exact: true,
-    });
-    if (await more.isVisible()) await more.click();
-    await page.getByRole("button", { name: "Page setup", exact: true }).click();
-    opened = true;
-  }
-  if ((await toggle.getAttribute("aria-pressed")) !== String(on))
-    await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-pressed", String(on));
-  if (opened) await page.keyboard.press("Escape");
-}
+const setRuler = (page: Page, on: boolean) => setRulerBox(page, "rulerTop", on);
 
 async function setMode(page: Page, mode: "continuous" | "pages") {
-  const want = mode === "pages";
-  const button = page.getByRole("button", { name: "Page view", exact: true });
-  if (
-    (await button.isVisible()) &&
-    (await button.getAttribute("aria-pressed")) === String(want)
-  )
-    return;
-  if (!(await button.isVisible())) {
-    // Nothing to change when the bar already shows the wanted mode.
-    const cls = await page
-      .locator(".editor-viewport")
-      .first()
-      .getAttribute("class");
-    if (/is-paged/.test(cls ?? "") === want) return;
-  }
-  await togglePageView(page);
-  await expect(page.locator(".editor-viewport").first()).toHaveClass(
-    want ? /is-paged/ : /is-continuous/,
-  );
+  await setPageView(page, mode === "pages");
 }
 
 // Text edge = the .ProseMirror box. Continuous view has no inner padding (editor.css), so the first glyph

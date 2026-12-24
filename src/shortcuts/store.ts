@@ -226,7 +226,9 @@ export function chordProblem(
       : "Add Ctrl or Alt to that shortcut.";
   }
   const f = folded(chord);
-  if (RESERVED.some((r) => sameChord(folded(r), f))) {
+  // The web version takes ⌘P for its own Print (useGlobalKeys), so there the browser does not keep it.
+  const web = import.meta.env.VITE_FOLIO_HOME === "web";
+  if (RESERVED.some((r) => sameChord(folded(r), f) && !(web && sameChord(r, cmd("p"))))) {
     return isMacPlatform() ? "That shortcut is reserved by macOS." : "That shortcut is reserved.";
   }
   // The writing redoes on this key as well (undoMarks.ts, "Mod-y"). On the Mac one given away before is left as it is.

@@ -56,7 +56,7 @@ export function wheelStream(): (e: WheelEvent) => boolean {
   };
 }
 
-/** The section under the top third of the scrolling view (the useReadSpy rule: the last one at the very bottom), the
+/** The section under the top third of the scrolling view (activeIndex's rule: the last one at the very bottom), the
  *  slots' tops from the top of the view, and how far the top-third line is through that section. Null outside the mode.
  *  The lit row (useViewedSection) and the sidebar line's fill (useWriteProgress) both read it, so they cannot disagree. */
 export function viewedSlot(scroller: HTMLElement): { index: number; tops: number[]; progress: number } | null {

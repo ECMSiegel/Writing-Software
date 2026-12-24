@@ -7,7 +7,7 @@ import { CARD_MIN, drawnEdges, FLOAT_GAP, reportsUnzoomedRects, totalZoom } from
 import { createCommentAnchor } from "../editor/commentAnchors";
 import { forget } from "../editor/commentMemory";
 import { drawnSpan } from "../caretScroll";
-import { drawnIn, focusMounted } from "../editor/restorePlace";
+import { drawnIn, focusMounted, followCaret } from "../editor/restorePlace";
 import { animatesNow } from "../inputMode";
 import type { Annotation } from "../model";
 import { play, slideFrom, spacePx } from "../motion";
@@ -174,6 +174,7 @@ export const CommentLayer = memo(function CommentLayer({ editors, viewportRef, l
       cards.push({
         id: c.id, name: commentName(c.quote), mode: typed === undefined ? "view" : "edit", text: typed ?? c.text, createdAt: c.createdAt, resolved: c.resolved,
         line: held && !onScreen(c.entryId) ? `${line} -- ${nameOf(c.entryId)}` : line, chosen, attach: chosen && !!line && !!c.quote, act, top: 0, held, want,
+        quote: line && c.quote, // its words are not beside it to be read
       });
     }
     if (draftHere && !(single && chosenShows)) {
@@ -518,14 +519,21 @@ function actions(
         focusNext.current = id;
         return;
       }
-      change(COMMENT_LABELS.attach, (p) => {
+      const step = change(COMMENT_LABELS.attach, (p) => {
         // The writer chose new words: what was remembered of the old ones goes (K7.2), unless a hold refused the change.
         const old = p.annotations?.find((a) => a.id === id)?.entryId;
         if (old) forget(p.id, old, id);
         return reattachComment(p, id, entryId, quote, { ...anchor, entryRevision: revisionOf(p, entryId) });
       });
+      // Its card stands beside the words now: they may have been scrolled away since they were chosen.
+      if (step !== null) followCaret(editor);
     },
-    hasWords: () => !!now.current.ctx?.editor && !now.current.ctx.editor.isDestroyed && !now.current.ctx.editor.state.selection.empty,
+    hasWords() {
+      const editor = now.current.ctx?.editor;
+      if (!editor || editor.isDestroyed) return false;
+      const { doc, selection } = editor.state;
+      return !!doc.textBetween(selection.from, selection.to, "\n"); // a picture alone has none
+    },
   };
 }
 

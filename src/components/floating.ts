@@ -13,7 +13,6 @@ export const FOCUS_REVEAL_BAND = "calc(var(--control-height) + 2 * var(--space-1
  *  key: any change re-measures (App folds in the project, destination, entry, zoom and
  *  focus mode -- none of them resizes the observed elements). */
 export type FloatContext = {
-  mode: "write" | "read";
   paged: boolean;
   split: boolean;
   documentOnScreen?: boolean;
@@ -79,7 +78,7 @@ export function drawnEdges(r: { left: number; right: number }, zoom: number, unz
  * `.editor-paper` has max-width var(--page-width) and fills a narrower pane; the text column
  * inside is that width less the paper padding). undefined: the column keeps its width. */
 function columnMaxWidth(doc: HTMLElement, ctx: FloatContext, width: number, zoom: number, unzoomed: boolean) {
-  if (ctx.paged || ctx.mode === "read") return undefined;
+  if (ctx.paged) return undefined;
   const paper = doc.closest<HTMLElement>(".editor-paper");
   if (!paper) return undefined;
   const max = parseFloat(getComputedStyle(paper).maxWidth);
@@ -100,9 +99,8 @@ export function drawnColumnMax(cssMax: number, paperZoom: number, paperDrawn: nu
  * (the workspace less `pad`: the page's insets and the scroll bar, plus the paper padding in continuous
  * view; the room rule's pads are no part of it) up to `colMax` (drawn px). Page view: the sheet scales down to the pane (Writer.tsx fitScale),
  * so its widest is the drawn sheet / fitScale. `skew` comes from the shapes, not from where the page stands: a
- * page that has yet to follow its pane's new width is off its centre for a frame. undefined (Read): the column keeps its width. */
+ * page that has yet to follow its pane's new width is off its centre for a frame. undefined: the column keeps its width. */
 function columnGrowth(doc: HTMLElement, host: Element, ctx: FloatContext, width: number, zoom: number, unzoomed: boolean) {
-  if (ctx.mode === "read") return undefined;
   const viewport = doc.closest<HTMLElement>(".editor-viewport");
   if (!viewport) return undefined;
   const vs = getComputedStyle(viewport);
@@ -123,34 +121,22 @@ function columnGrowth(doc: HTMLElement, host: Element, ctx: FloatContext, width:
   return { colMax, pad: hostPad + (p.width - width) * k, inset, skew };
 }
 
-/** Read's measured column: the sheet (.editor-paper) in page view, else the text column. */
-function readColumn(root: ParentNode) {
-  return root.querySelector<HTMLElement>(".manuscript-read .editor-paper")
-    ?? root.querySelector<HTMLElement>(".manuscript-read .read-prose");
-}
-
 /** Measured elements: .editor-paper (paged), .writing-surface (continuous),
- * .read-prose (ReadDocument text column, App.tsx:2424) inside .manuscript-read (the reading area,
- * whose top is Read's top edge), .format-bar, .find-bar (when open) and .pane-footer. */
+ * .format-bar, .find-bar (when open) and .pane-footer. */
 export function documentEdges(root: ParentNode, ctx: FloatContext) {
   if (ctx.split || ctx.documentOnScreen === false) return null;
-  const doc = ctx.mode === "read"
-    ? readColumn(root)
-    : root.querySelector<HTMLElement>(ctx.paged ? ".editor-paper" : ".writing-surface");
+  const doc = root.querySelector<HTMLElement>(ctx.paged ? ".editor-paper" : ".writing-surface");
   if (!doc) return null;
   const r = doc.getBoundingClientRect();
   const bar = root.querySelector<HTMLElement>(".format-bar");
   const footer = root.querySelector<HTMLElement>(".pane-footer");
   const focus = root.querySelector<HTMLElement>(".writer[data-focus-toolbar]");
-  // Read has no format bar: the sidebar starts where the reading area starts (not at the first
-  // text block, which scrolls), as the editor one starts under its bar.
-  const reader = ctx.mode === "read" ? root.querySelector<HTMLElement>(".manuscript-read") : null;
-  const barBottom = bar?.getBoundingClientRect().bottom ?? reader?.getBoundingClientRect().top ?? r.top;
+  const barBottom = bar?.getBoundingClientRect().bottom ?? r.top;
   const writer = focus?.getBoundingClientRect();
   const band = focus ? parseFloat(getComputedStyle(focus).getPropertyValue("--control-height")) +
     2 * parseFloat(getComputedStyle(focus).getPropertyValue("--space-1")) : 0;
   // The Find bar opens under the format bar: the sidebar starts under it, not over it.
-  const findBottom = ctx.mode === "read" ? undefined : root.querySelector<HTMLElement>(".find-bar")?.getBoundingClientRect().bottom;
+  const findBottom = root.querySelector<HTMLElement>(".find-bar")?.getBoundingClientRect().bottom;
   const top = Math.max(focus && writer ? writer.top + band : barBottom, findBottom ?? -Infinity);
   const bottom = footer?.getBoundingClientRect().top ?? (typeof window === "undefined" ? 0 : window.innerHeight);
   const zoom = totalZoom(doc);
@@ -190,7 +176,7 @@ export function jointFit(row: Row, room: Room, sidebarWanted: number) {
     const column = row.pad === undefined ? row.colMax : Math.min(row.colMax, pane - row.pad);
     const { inset = 0 } = row;
     const cards = room.cards?.(floatLeft, card) ?? 0;
-    // Read (no pad) stays in the middle of its pane.
+    // No pad (a column that keeps its width): the middle of its pane.
     const centre = row.pad === undefined ? pane / 2
       : pageLeft({ alone, pane, page: column + row.pad - 2 * inset, inset, column: cards || inset }).centre;
     const left = floatLeft ? marginFit("left", centre - column / 2 + row.skew, sidebarWanted) : none;
@@ -231,7 +217,7 @@ export function useMarginFit(
     const schedule = () => { if (!frame) frame = requestAnimationFrame(measure); };
     const observer = new ResizeObserver(schedule);
     observer.observe(host);
-    const target = ctx.mode === "read" ? readColumn(host) : host.querySelector(ctx.paged ? ".editor-paper" : ".writing-surface");
+    const target = host.querySelector(ctx.paged ? ".editor-paper" : ".writing-surface");
     if (target) observer.observe(target);
     // Opening or closing the Find bar changes the scroll area's height (and the sidebar's top).
     const scroller = host.querySelector(".writer-scroll");
@@ -245,6 +231,6 @@ export function useMarginFit(
     window.addEventListener("resize", schedule);
     measure();
     return () => { observer.disconnect(); mounts.disconnect(); window.removeEventListener("resize", schedule); if (frame) cancelAnimationFrame(frame); };
-  }, [root, ctx.mode, ctx.paged, ctx.split, ctx.documentOnScreen, ctx.key, ctx.zoom, enabled, sidebarWidth]);
+  }, [root, ctx.paged, ctx.split, ctx.documentOnScreen, ctx.key, ctx.zoom, enabled, sidebarWidth]);
   return value;
 }

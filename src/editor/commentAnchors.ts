@@ -105,51 +105,26 @@ function textStreams(doc: ProseMirrorNode): TextStream[] {
   if (known) return known;
   const streams: TextStream[] = [];
   streamsOf.set(doc, streams);
-  let priorBlockLastRun: TextStream | undefined;
-  let priorBlockHadAtom = false;
+  let open: TextStream | undefined; // reaches the end of the last text block
   doc.descendants((block, blockPos) => {
     if (!block.isTextblock) return;
-    const runs: TextStream[] = [];
-    let run: TextStream | undefined;
-    let hadAtom = false;
-    const startRun = (position: number) => {
-      run = { text: "", boundaries: [position] };
-      runs.push(run);
-    };
+    let run = open;
+    if (run) {
+      run.text += "\n";
+      run.boundaries.push(blockPos + 1);
+    }
     block.descendants((node, pos) => {
       const position = blockPos + 1 + pos;
       if (node.isText) {
-        const value = node.text ?? "";
-        if (!run) startRun(position);
-        appendText(run!, value, position);
+        if (!run) streams.push((run = { text: "", boundaries: [position] }));
+        appendText(run, node.text ?? "", position);
       } else if (node.isInline && node.isLeaf) {
         // Unknown inline atoms are hard boundaries: legacy text cannot safely
         // be assumed to have included or excluded their rendered content.
-        hadAtom = true;
         run = undefined;
       }
     });
-
-    if (runs.length) {
-      if (
-        priorBlockLastRun &&
-        !priorBlockHadAtom &&
-        !hadAtom &&
-        runs.length > 0
-      ) {
-        const first = runs.shift()!;
-        priorBlockLastRun.text += "\n" + first.text;
-        priorBlockLastRun.boundaries.push(first.boundaries[0]);
-        priorBlockLastRun.boundaries.push(...first.boundaries.slice(1));
-        streams.push(...runs);
-      } else {
-        streams.push(...runs);
-      }
-      priorBlockLastRun = runs.at(-1) ?? streams.at(-1);
-    } else {
-      priorBlockLastRun = undefined;
-    }
-    priorBlockHadAtom = hadAtom;
+    open = run;
     return false;
   });
   return streams;
@@ -445,7 +420,7 @@ function detachedAnnotation(annotation: Annotation, entryRevision: number) {
  */
 function unmapped(annotation: Annotation, was: ProseMirrorNode | null, now: ProseMirrorNode | null, revision: number, stretch: ReturnType<typeof stretchOf>): Annotation {
   const { anchor } = annotation;
-  if (anchor?.entryRevision === revision + 1 && (anchor.lost || (now && resolveCommentAnchor(annotation, now)))) return annotation;
+  if (anchor?.entryRevision === revision + 1 && (anchor.lost || anchor.status === "ambiguous" || (now && resolveCommentAnchor(annotation, now)))) return annotation;
   const there = was && anchor?.entryRevision === revision ? resolveCommentAnchor(annotation, was) : null;
   const span = now && (there ? besideChange(there, was!, now, stretch) : resolveCommentAnchor(annotation, now));
   const placed = span && createCommentAnchor(now!, span.from, span.to, revision + 1);

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
 import { seedSections } from "./helpers/sectionScroll";
-import { goToComments } from "./helpers/goToComments";
+import { commentCard, showComments } from "./helpers/commentView";
 
 // Card C4: adding a comment and attaching one by hand are steps of undo.
 
@@ -79,12 +79,13 @@ async function addComment(page: Page, note: string, words = "Echo", nth = 0) {
   return made;
 }
 
-/** Through the old Comments page (card C17 moves this to the card's button). Ends on that page. */
-async function attachByHand(page: Page, words: string, nth = 0) {
-  await goToComments(page);
-  await page.getByRole("button", { name: "Reattach to selection" }).click();
+/** Comment view on, words selected, the comment chosen, "Attach to selection" on its card. */
+async function attachOnCard(page: Page, words: string, nth = 0) {
+  await showComments(page);
   const [from, to] = await select(page, words, nth);
-  await page.getByRole("button", { name: "Attach comment to selection" }).click();
+  const card = commentCard(page, "By hand");
+  await card.click();
+  await card.getByRole("button", { name: "Attach to selection" }).click();
   await expect.poll(async () => (await stored(page)).comments[0].at).toEqual([from, to, "attached", false]);
   return { note: "By hand", quote: words, at: [from, to, "attached", false] };
 }
@@ -130,13 +131,32 @@ test("add a comment, type a letter, Cmd+Z twice: the letter and the comment are 
 test("attach by hand, Cmd+Z: the comment is lost again where it was; Shift+Cmd+Z puts it back", async ({ page }) => {
   await seed(page, [para(text(WORDS))], { annotations: [{ ...LOST }] });
   const start = await stored(page);
-  const made = await attachByHand(page, "Echo", 1);
+  const made = await attachOnCard(page, "Echo", 1);
   await undo(page);
   await expect.poll(() => stored(page)).toEqual(start);
   await redo(page);
   await expect.poll(() => stored(page)).toEqual({ ...start, comments: [made] });
   await page.reload();
   await expect.poll(() => stored(page)).toEqual({ ...start, comments: [made] });
+});
+
+/** On the first "Echo" of the two, and not sure that it is the one. */
+const TWIN = {
+  id: "c-twin", text: "By hand", quote: "Echo", resolved: false, createdAt: "2026-12-01T00:00:00.000Z", kind: "comment",
+  anchor: { version: 1, from: 18, to: 22, entryRevision: 0, prefix: "", suffix: "", status: "ambiguous" },
+};
+
+test("attach from the first of two identical quotes to the second: Cmd+Z, Shift+Cmd+Z and a reload", async ({ page }) => {
+  await seed(page, [para(text(WORDS))], { annotations: [{ ...TWIN }] });
+  const start = await stored(page);
+  expect(start.comments[0].at).toEqual([18, 22, "ambiguous", false]);
+  const made = await attachOnCard(page, "Echo", 1);
+  expect(made.at).toEqual([28, 32, "attached", false]);
+  await undo(page);
+  await expect.poll(() => stored(page)).toEqual(start);
+  await redo(page);
+  await expect.poll(() => stored(page)).toEqual({ ...start, comments: [made] });
+  await reopen(page);
 });
 
 /** A footnote in the section, deleted in Research: a step that changes the section's words. */
@@ -153,7 +173,7 @@ test("an older step stays under an attach by hand: Cmd+Z takes the attach first"
   await seed(page, NOTED, { research, annotations: [{ ...LOST }] });
   await deleteTheNote(page);
   const before = await stored(page);
-  const made = await attachByHand(page, "Echo", 1);
+  const made = await attachOnCard(page, "Echo", 1);
   await undo(page);
   await expect.poll(() => stored(page)).toEqual(before);
   await undo(page);

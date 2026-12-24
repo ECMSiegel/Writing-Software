@@ -16,7 +16,7 @@ import { exportSettings } from "../research/documentSettingsDefaults";
 import { projectType } from "../page/headingLook";
 import { formatDate } from "../dates";
 
-/** Footnote numbers in order of appearance, as the Read view counts them. Under APA only the free notes are numbered. */
+/** Footnote numbers in order of appearance. Under APA only the free notes are numbered. */
 export function numberNotes(version: Project): Record<string, number> {
   const ids: string[] = [];
   const research = version.research;
@@ -91,7 +91,7 @@ export function VersionContent({ version, apa }: { version: Project; apa?: ApaFo
 }
 
 /**
- * A saved version drawn read-only as pages in the main area, the way Read draws the live project.
+ * A saved version drawn read-only as pages in the main area.
  * Showing it never writes: every control here either leaves or calls the handlers App passes.
  */
 export function VersionPages({

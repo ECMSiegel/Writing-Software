@@ -1,6 +1,7 @@
 import { useEffect, type MutableRefObject } from "react";
 import type { Editor } from "@tiptap/react";
 import type { Project } from "../model";
+import { parseChord } from "../shortcuts/chords";
 import { resolveChord, type ShortcutOverrides } from "../shortcuts/store";
 import { getAction, runAction } from "../actions/registry";
 import type { AppContext } from "../actions/context";
@@ -37,6 +38,17 @@ export function useGlobalKeys(input: {
   // Undo and Redo run before the editor's own keymap (the rules live in undoKeys.ts).
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
+      // The web version: the browser's own print would print the app's window, so ⌘P (Ctrl+P) never reaches it,
+      // also where Print cannot run now (over a preview, with no project open).
+      if (import.meta.env.VITE_FOLIO_HOME === "web") {
+        const { key, meta, ctrl, alt, shift } = parseChord(event);
+        // A Hebrew or Russian keyboard has another letter on the P key, and the browser prints all the same.
+        const other = event.code === "KeyP" && key > "~";
+        if ((key === "p" || other) && (meta || ctrl) && !alt && !shift) {
+          event.preventDefault();
+          if (other) runAction("file.print", getCtx());
+        }
+      }
       handleUndoRedoKey(event, {
         getProject: () => current.current,
         getEditor: () => editorRef.current,

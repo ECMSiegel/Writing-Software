@@ -15,7 +15,7 @@ import type { DocumentSettings } from "../research/types";
 import "./paged-sheet.css";
 
 /**
- * Read-only page view for static content (Read, Bibliography): the editor's
+ * Read-only page view for static content (a saved version, Bibliography): the editor's
  * sheets and page labels around a plain writing surface whose direct children
  * are the blocks. `contentKey` must change whenever the content does: the
  * surface is remounted, so React never reconciles into spacer-mutated DOM.

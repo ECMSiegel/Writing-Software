@@ -61,7 +61,7 @@ async function pictureStates(page: Page) {
   return page.evaluate(() =>
     Array.from(document.querySelectorAll("figure.doc-image")).map((figure) => {
       const img = figure.querySelector("img");
-      const where = figure.closest(".read-prose") ? "read" : "editor";
+      const where = figure.closest(".read-prose") ? "version" : "editor";
       const label = `${where} ${figure.getAttribute("data-asset-id")?.slice(0, 8)}`;
       if (!img || img.hidden) return `${label}: stand-in, no picture`;
       if (!img.getAttribute("src")) return `${label}: no src`;

@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
 import { seedSections } from "./helpers/sectionScroll";
 import { showTuckedSidebar } from "./helpers/settings";
-import { setZoom } from "./pages-helpers";
+import { setZoom, togglePageView } from "./pages-helpers";
 
 // The line being read stays at the same height in "Scroll through sections" too (card A2), where the section window also
 // writes the scroll. Every painted frame from the change to rest is recorded and none may be more than a line off.
@@ -206,17 +206,8 @@ async function topLinePos(page: Page, n: number): Promise<number> {
   }, top);
 }
 
-/** Page view on or off, with one click (a key pressed straight after it would rightly end the hold). */
-async function toggleView(page: Page) {
-  const button = page.getByRole("button", { name: "Page view", exact: true });
-  if (await button.count()) return button.click();
-  await page.getByRole("button", { name: "More formatting" }).click();
-  await button.click();
-  await settle(page);
-  await page.keyboard.press("Escape");
-}
 async function setPaged(page: Page, on: boolean) {
-  if ((await page.locator(".is-paged").count() > 0) !== on) await toggleView(page);
+  if ((await page.locator(".is-paged").count() > 0) !== on) await togglePageView(page);
   await expect(page.locator(on ? ".is-paged" : ".is-continuous")).toHaveCount(1);
   await settle(page);
 }
@@ -317,8 +308,8 @@ async function everyChange(page: Page, n: number, pos: number, paged: boolean) {
   await check("window wider", () => resizeWindow(page, width, height));
   await check("zoom to 125 %", () => setZoom(page, 125));
   await check("zoom back to 100 %", () => setZoom(page, 100));
-  await check(paged ? "Page view off" : "Page view on", () => toggleView(page));
-  await check(paged ? "Page view on again" : "Page view off again", () => toggleView(page));
+  await check(paged ? "Page view off" : "Page view on", () => togglePageView(page));
+  await check(paged ? "Page view on again" : "Page view off again", () => togglePageView(page));
   await check("Focus mode on", () => focusMode(page));
   await check("Focus mode off", () => focusMode(page));
 }
@@ -434,7 +425,7 @@ test("at the very top, the caret in the first line of a short second section: th
   await holds(page, 2, 5, "zoom to 100 %", () => setZoom(page, 100));
   await page.locator(".writer-scroll").evaluate((sc: HTMLElement) => { sc.scrollTop = 0; });
   await settle(page);
-  await holds(page, 2, 5, "Page view on", () => toggleView(page));
+  await holds(page, 2, 5, "Page view on", () => togglePageView(page));
 });
 
 // A jump must win over a hold that is running: the hold is kept busy by something growing above, then the app jumps.

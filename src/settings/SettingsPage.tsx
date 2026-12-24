@@ -15,8 +15,8 @@ import { focusByKey } from "../components/focusByKey";
 import { ShortcutsSettings } from "./ShortcutsSettings";
 import { appearance as appearanceSetting } from "./defs/appearance";
 import { allSettings, useSetting, type SettingDef, type TabId } from "./store";
-import { byGroup, groupKey } from "./layout";
-import { BLOCKS, DOCUMENT_PARTS, NEEDS_PROJECT, NOT_ROWS, TABS, THIS_DOCUMENT } from "./pageConfig";
+import { byGroup, groupKey, MOVED_OUT } from "./layout";
+import { BLOCKS, NEEDS_PROJECT, NOT_ROWS, TABS } from "./pageConfig";
 import { GoalsBlock } from "./GoalsBlock";
 import { SidebarRowsBlock } from "./SidebarRowsBlock";
 import { ResetBlock, ResetConfirm, useReset } from "./ResetBlock";
@@ -36,20 +36,18 @@ let landOn: string | null = null;
 let landFocus = false;
 const listeners = new Set<() => void>();
 /** Shows this tab the next time Settings is on screen (and now, if it is). */
-export function openSettingsTab(id: TabId | "page" | "sidebar"): void {
-  // The Page and Sidebar tabs are gone: a remembered or requested "page" lands on Writing > This document,
-  // "sidebar" on Appearance > Sidebar.
-  lastTab = id === "page" ? "writing" : id === "sidebar" ? "appearance" : id;
-  landOn = id === "page" ? THIS_DOCUMENT : id === "sidebar" ? "Sidebar" : null;
+export function openSettingsTab(id: TabId | "sidebar"): void {
+  // The Sidebar tab is gone: a remembered or requested "sidebar" lands on Appearance > Sidebar.
+  lastTab = id === "sidebar" ? "appearance" : id;
+  landOn = id === "sidebar" ? "Sidebar" : null;
   landFocus = false;
   listeners.forEach((l) => l());
 }
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
 
-const rowsOf = (tab: TabId, project: Project | null) =>
-  allSettings().filter(
-    (def) => def.tab === tab && (def.reach === "app" || !!project) && !NOT_ROWS.has(def.id) && drawsRow(def),
-  );
+const isRow = (def: SettingDef<unknown>, project: Project | null) =>
+  (def.reach === "app" || !!project) && !NOT_ROWS.has(def.id) && !MOVED_OUT.has(def.id) && drawsRow(def);
+const rowsOf = (tab: TabId, project: Project | null) => allSettings().filter((def) => def.tab === tab && isRow(def, project));
 const tabShows = (tab: TabId, project: Project | null) => !!project || !NEEDS_PROJECT.has(tab) || rowsOf(tab, null).length > 0;
 /** Toggles are tick rows, and each run of them is one list. */
 const settingRows = (defs: SettingDef<unknown>[], showScope?: boolean, more?: ReactNode) => {
@@ -71,22 +69,6 @@ const rows = (defs: SettingDef<unknown>[], before?: ReactNode, more?: ReactNode)
     {settingRows(defs, undefined, more)}
   </div>
 );
-/** "This document": the rows under their small headings. */
-const documentRows = (defs: SettingDef<unknown>[]) => (
-  <>
-    {DOCUMENT_PARTS.map((part) => {
-      const mine = defs.filter((def) => def.subgroup === part);
-      return mine.length ? (
-        <div className="stack gap-3" key={part}>
-          <div role="heading" aria-level={3} className="settings-subheading">{part}</div>
-          {rows(mine)}
-        </div>
-      ) : null;
-    })}
-    {rows(defs.filter((def) => !def.subgroup || !DOCUMENT_PARTS.includes(def.subgroup)))}
-  </>
-);
-
 /** A block whose name in the search results is not the name of the group it stands in. */
 const BLOCK_GROUPS: Record<string, string> = { "Interface font": "Font and size", "Storage location": "Storage", "Sidebar rows": "Sidebar" };
 
@@ -229,18 +211,15 @@ export default function SettingsPage({
       const ticks = groupKey(defs[0]) === "appearance:Sidebar" ? <SidebarRowsBlock project={project} mutate={mutate} onRowHidden={onRowHidden} /> : null;
       return (
         <SettingsGroup id={groupKey(defs[0])} title={group} key={group}>
-          {group === THIS_DOCUMENT
-            ? documentRows(defs)
-            : rows(defs, part ? <ThemeSettings part={part} appearance={appearance} onAppearance={setAppearance} /> : undefined, ticks)}
+          {rows(defs, part ? <ThemeSettings part={part} appearance={appearance} onAppearance={setAppearance} /> : undefined, ticks)}
           {groupKey(defs[0]) === "general:My setup" && myTemplates}
         </SettingsGroup>
       );
     };
     const drawn = (
       <>
-        {groups.filter(([group]) => group !== THIS_DOCUMENT).map(section)}
+        {groups.map(section)}
         {bespoke(id)}
-        {groups.filter(([group]) => group === THIS_DOCUMENT).map(section)}
       </>
     );
     // Two balanced columns where the window has room for them, else one (layout.css). The Shortcuts list is one column.
@@ -251,9 +230,7 @@ export default function SettingsPage({
   const found = useMemo(() => {
     if (!needle) return null;
     const visible = (id: TabId) => tabs.some((t) => t.id === id);
-    const settings = allSettings().filter(
-      (def) => visible(def.tab) && (def.reach === "app" || !!project) && !NOT_ROWS.has(def.id) && drawsRow(def),
-    );
+    const settings = allSettings().filter((def) => visible(def.tab) && isRow(def, project));
     const blocks = BLOCKS.filter((b) => visible(b.tab) && (!b.needsProject || !!project));
     const ranked = rankSettings(settings, blocks, needle);
     const byTab = (results: Result[]) => tabs
@@ -334,7 +311,7 @@ export default function SettingsPage({
     folds.unfold(id);
     return true;
   };
-  // A request for "page" or "sidebar", and a link in the search results, scroll to their heading once the tab has drawn.
+  // A request for "sidebar", and a link in the search results, scroll to their heading once the tab has drawn.
   useEffect(() => {
     if (!landOn || needle) return;
     const wanted = landOn;

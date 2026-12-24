@@ -5,7 +5,7 @@ import { configuredToolbarOrder, toolbarGroups } from "./registry";
 
 const WAS_TOOLBAR_ORDER = [
   "history", "zoom", "paragraph", "font", "size", "marks", "colour", "align", "insert",
-  "lists", "indent", "spacing", "view", "outline", "aids", "setup", "commentView", "more", "comment",
+  "lists", "indent", "spacing", "outline", "aids", "commentView", "more", "comment",
   "fragments",
 ];
 
@@ -32,9 +32,9 @@ describe("a toolbar saved before Comment and Move to Fragments were two groups",
   const OLD = ["history", "zoom", "paragraph", "font", "size", "marks", "colour", "align", "insert",
     "lists", "indent", "spacing", "view", "outline", "aids", "setup", "comment", "fragments"];
   it("puts both after their left neighbour, More still before them", () => {
-    expect(without(OLD).slice(-3)).toEqual(["setup", "comment", "fragments"]);
+    expect(without(OLD).slice(-3)).toEqual(["aids", "comment", "fragments"]);
     expect(without(OLD)).not.toContain("right");
-    expect(configuredToolbarOrder(OLD, []).slice(-4)).toEqual(["setup", "more", "comment", "fragments"]);
+    expect(configuredToolbarOrder(OLD, []).slice(-4)).toEqual(["aids", "more", "comment", "fragments"]);
   });
   it("keeps them where the writer had moved the old group, not where they stand by default", () => {
     const moved = ["history", "right", "zoom", ...OLD.filter((id) => !["history", "right", "zoom"].includes(id))];
@@ -66,7 +66,7 @@ describe("a toolbar saved before the Link group merged into Insert", () => {
       "colour", "align", "indent", "spacing", "view", "outline", "aids", "setup", "comment", "fragments"];
     const result = toolbarGroups(saved, []).map((g) => g.id);
     expect(result).not.toContain("link");
-    expect(result).toEqual(saved.filter((id) => id !== "link"));
+    expect(result).toEqual(saved.filter((id) => !["link", "view", "setup"].includes(id)));
   });
   it("ignores a saved hidden link id and keeps Insert shown", () => {
     const saved = WAS_TOOLBAR_ORDER.filter((id) => id !== "more");
@@ -97,5 +97,16 @@ describe("the optional Comment view group", () => {
     expect(ids(["commentView"])).toContain("commentView");
     expect(ids(["commentView", "zoom"])).not.toContain("zoom");
     expect(ids(["zoom"])).not.toContain("zoom");
+  });
+});
+
+// 0.8.0: the Page view and Page setup buttons are gone, and saved orders still name them.
+describe("a toolbar saved with the Page view and Page setup buttons", () => {
+  it("loads in the saved order, without them and with nothing in their place", () => {
+    const saved = ["setup", "font", "view", "history", "zoom"];
+    const result = toolbarGroups(saved, ["view", "setup"]).map((g) => g.id);
+    expect(result).toEqual(toolbarGroups(["font", "history", "zoom"], []).map((g) => g.id));
+    expect(result).not.toContain("setup");
+    expect(configuredToolbarOrder(saved, []).filter((id) => id === "view" || id === "setup")).toEqual([]);
   });
 });

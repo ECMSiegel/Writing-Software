@@ -234,18 +234,6 @@ test.describe("menus draw no ring; the keyboard row is bold; a chosen row is a t
     await expectNoRing(page, "Bibliography order", true);
   });
 
-  test("the Read display menu", async ({ page }) => {
-    await createProject(page, "Read display menu");
-    await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-    const read = page.locator(".manuscript-read");
-    await expect(read).toBeVisible();
-    await read.getByRole("checkbox", { name: "Page view" }).uncheck();
-    const bar = page.getByRole("toolbar", { name: "Reading display" });
-    await openByKey(page, bar.getByRole("button", { name: "Font" }));
-    await expect(page.getByRole("listbox", { name: "Font", exact: true })).toBeVisible();
-    await expectNoRing(page, "Read display", true);
-  });
-
   test("a source row menu (its Down lands on the danger row)", async ({ page }) => {
     await createProject(page, "Source menu");
     await addSource(page);
@@ -313,7 +301,7 @@ test.describe("menus draw no ring; the keyboard row is bold; a chosen row is a t
 // SHOTS (Decision 8): each menu of the hand check's pictures, opened with the keyboard and Down pressed once,
 // at 2560 x 1415 first, then 1240 x 840, 862 x 682 and 850 x 600, light and dark, Plain and Color. The
 // pictures go to the test's output folder; the list (size, start, action, question) is in notes/MN-1.md.
-type Scene = { id: string; where: "projects" | "writing" | "bibliography" | "read"; open: (page: Page) => Promise<void> };
+type Scene = { id: string; where: "projects" | "writing" | "bibliography"; open: (page: Page) => Promise<void> };
 
 const SCENES: Scene[] = [
   { id: "L006-create", where: "projects", open: (p) => openByKey(p, p.getByRole("button", { name: "Start new project" })) },
@@ -354,10 +342,9 @@ const SCENES: Scene[] = [
   { id: "MN1-align", where: "writing", open: async (p) => openByKey(p, await barControl(p, "Align")) },
   { id: "MN1-export", where: "writing", open: (p) => openByKey(p, p.locator(".topbar").getByRole("button", { name: "Export", exact: true })) },
   { id: "L092-bibliography-order", where: "bibliography", open: (p) => openByKey(p, p.getByRole("button", { name: "Bibliography order", exact: true })) },
-  { id: "L094-read-display", where: "read", open: (p) => openByKey(p, p.getByRole("toolbar", { name: "Reading display" }).getByRole("button", { name: "Font" })) },
 ];
 
-/** Puts the page where a scene starts: the Projects page, the project's text, its Bibliography, or Read. */
+/** Puts the page where a scene starts: the Projects page, the project's text, or its Bibliography. */
 async function goTo(page: Page, where: Scene["where"]) {
   await page.keyboard.press("Escape");
   await page.mouse.click(2, 2);
@@ -373,14 +360,10 @@ async function goTo(page: Page, where: Scene["where"]) {
   if (where === "writing") {
     await page.locator('[data-group="manuscript"] .entry-main').first().click();
     await expect(editor(page)).toBeVisible();
-  } else if (where === "bibliography") {
+  } else {
     await page.locator('.sidebar [data-group="research"] .entry-main').filter({ hasText: /^Bibliography$/ }).click();
     await expect(page.locator(".bibliography-page")).toBeVisible();
-  } else {
-    await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-    const read = page.locator(".manuscript-read");
-    await expect(read).toBeVisible();
-    await read.getByRole("checkbox", { name: "Page view" }).uncheck();
+
   }
 }
 

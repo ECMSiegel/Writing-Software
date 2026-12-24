@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { create, settle, setPageView, setZoom } from "./pages-helpers";
-import { closeSettings, openSettings, showTuckedSidebar } from "./helpers/settings";
+import { showTuckedSidebar } from "./helpers/settings";
+import { chooseSetup, closeDocumentSetup, openDocumentSetup } from "./helpers/documentSetup";
 
 // HS-10 (0.7.0, PLAN-HS.md, ledger rows HS-l and HS-l+): a fragment's "Kept from" strip starts on the
 // page's left edge (continuous view: on the text's left edge), sits on the colour around the page (the
@@ -188,10 +189,9 @@ test.describe("HS-10 Kept from strip", () => {
   // A line length narrows the continuous paper (in the document font's ch): the strip follows its text edge.
   test("continuous with a 50-character line length: the strip starts on the text's left edge", async ({ page }) => {
     await seedProject(page, LONG, false);
-    const dialog = await openSettings(page, "Writing");
-    await dialog.getByRole("button", { name: "Line length", exact: true }).click();
-    await page.getByRole("option", { name: "50 characters", exact: true }).click();
-    await closeSettings(page);
+    await openDocumentSetup(page, "writing-view");
+    await chooseSetup(page, "lineLength", "50 characters");
+    await closeDocumentSetup(page);
     await keepAndOpen(page);
     await expect(page.locator(".origin")).toBeVisible();
     const m = await measure(page);

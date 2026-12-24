@@ -11,7 +11,7 @@ import { textPdf } from "../src/research/pdf/testPdfs";
 // Only runs with W07_BASELINE=1 (the other runs skip the case):
 //   W07_BASELINE=1 PLAYWRIGHT_PREVIEW=1 npx playwright test tests/w07-library-a.spec.ts --trace off --output <folder>
 // W07_ONLY=<regex on the picture name> takes only the matching pictures (for trials; the count check then follows the filter).
-// Writes into this test's own output folder: <scene>-<w>x<h>-<scheme>.png (78) and an id-free manifest.json.
+// Writes into this test's own output folder: <scene>-<w>x<h>-<scheme>.png (70) and an id-free manifest.json.
 // Every picture gets its own browser context (colour scheme set at creation), so no setting is inherited. Isolated browser storage only.
 //
 // Item -> scene names (pictures):
@@ -19,7 +19,6 @@ import { textPdf } from "../src/research/pdf/testPdfs";
 //  3 settings-scroll-row-off, settings-scroll-row-on       4 split-focus-mode        5 split-same-titles
 //  6 tucked-sidebar (850x600, 900x700), tucked-sidebar-research (1240x840)
 //  7 recently-deleted, recently-deleted-asking             8 settings-general, -appearance, -appearance-color, -shortcuts, -goals, -storage
-//  9 read-continuous   10 read-long (1240x840, 2560x1415)  11 read-font-menu
 // 12 bibliography-page (1240x840, 2560x1415)  14 bibliography-empty
 // 15 research-top-sources  16 research-notes  17 research-folder  18 research-pdfs-check
 // 19 pdf-damaged  20 pdf-highlight  21 saved-popover (1240x840, 850x600)  22 export-popover (same)  23 whats-new (same)
@@ -82,7 +81,7 @@ async function importSources(page: Page, count: number) {
   await expect(page.getByText("Selected sources added.")).toHaveCount(0, { timeout: 20_000 });
 }
 
-// ---------- Read and Bibliography (tests/rd-controls.spec.ts) ----------
+// ---------- Bibliography ----------
 
 const WORDS = ["alpha", "beta", "gamma", "delta", "evidence", "measure", "page", "ledger"];
 const long = (seed: number) => `P${seed} ` + Array.from({ length: 60 + (seed % 7) * 9 }, (_, j) => WORDS[(seed + j) % 8]).join(" ") + ".";
@@ -135,7 +134,6 @@ async function fromSidebar(page: Page, click: () => Promise<void>) {
   await click();
   await leaveSidebar(page);
 }
-const openRead = (page: Page) => fromSidebar(page, () => page.getByRole("button", { name: "Read manuscript", exact: true }).click());
 const openBibliography = (page: Page) =>
   fromSidebar(page, () =>
     page
@@ -145,22 +143,6 @@ const openBibliography = (page: Page) =>
       .locator(".entry-main")
       .click(),
   );
-
-async function readScene(page: Page, opts: { sections: number; perSection: number; pageView?: boolean; fontMenu?: boolean }) {
-  await create(page, "Gallery project");
-  await seedReadable(page, opts.sections, opts.perSection);
-  await openRead(page);
-  const read = page.locator(".manuscript-read");
-  await expect(read.locator(".page-sheet").first()).toBeVisible();
-  if (opts.pageView === false) {
-    await read.getByRole("checkbox", { name: "Page view" }).uncheck();
-    await expect(read.locator(".page-sheet")).toHaveCount(0);
-  }
-  if (opts.fontMenu) {
-    await read.getByRole("toolbar", { name: "Reading display" }).getByRole("button", { name: "Font" }).click();
-    await expect(page.getByRole("listbox", { name: "Font", exact: true })).toBeVisible();
-  }
-}
 
 async function bibliographyScene(page: Page, opts: { sources: boolean }) {
   await create(page, "Gallery project");
@@ -507,28 +489,6 @@ const SCENES: Scene[] = [
       },
     }),
   ),
-  // 9 to 11
-  {
-    name: "read-continuous",
-    item: 9,
-    sizes: [STD],
-    what: "Read with Page view off (continuous), three long sections",
-    run: (page) => readScene(page, { sections: 3, perSection: 9, pageView: false }),
-  },
-  {
-    name: "read-long",
-    item: 10,
-    sizes: [STD, WIDE],
-    what: "Read of a long project (twelve sections, Page view): controls row and a section rail with many marks",
-    run: (page) => readScene(page, { sections: 12, perSection: 6 }),
-  },
-  {
-    name: "read-font-menu",
-    item: 11,
-    sizes: [STD],
-    what: "Read with the Font menu open",
-    run: (page) => readScene(page, { sections: 3, perSection: 9, fontMenu: true }),
-  },
   // 12 to 14
   {
     name: "bibliography-page",
@@ -748,7 +708,7 @@ test.describe("Picture library A (items 1-23)", () => {
   test.skip(!process.env.W07_BASELINE, "picture library: run with W07_BASELINE=1");
   test.use({ reducedMotion: "reduce" });
 
-  test("the 78 library pictures of items 1 to 23 and their manifest", async ({ browser }, testInfo: TestInfo) => {
+  test("the 70 library pictures of items 1 to 23 and their manifest", async ({ browser }, testInfo: TestInfo) => {
     test.setTimeout(90 * 60_000);
     const baseURL = testInfo.project.use.baseURL!;
     const only = process.env.W07_ONLY ? new RegExp(process.env.W07_ONLY) : null;
@@ -793,7 +753,7 @@ test.describe("Picture library A (items 1-23)", () => {
 
     const { writeFileSync } = await import("node:fs");
     writeFileSync(testInfo.outputPath("manifest.json"), JSON.stringify(manifest, null, 2));
-    expect(Object.keys(manifest)).toHaveLength(only ? jobs.length : 78);
+    expect(Object.keys(manifest)).toHaveLength(only ? jobs.length : 70);
     expect(failures).toEqual([]);
   });
 });

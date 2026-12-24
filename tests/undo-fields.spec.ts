@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
+import { openDocumentSetup, setupRow } from "./helpers/documentSetup";
 
 // Card B3: a text field over the writing keeps its own undo and redo. Neither the words on the page nor the saved
 // project move, by the key and from the Edit menu, also when the field has nothing left to undo.
@@ -50,9 +51,7 @@ const research = async (page: Page, tab: string) => {
   await page.locator(".research-tabs").getByRole("button", { name: tab, exact: true }).click();
 };
 const pageSetup = async (page: Page) => {
-  const more = page.getByRole("button", { name: "More formatting", exact: true });
-  if (await more.isVisible()) await more.click();
-  await page.getByRole("button", { name: "Page setup", exact: true }).click();
+  await openDocumentSetup(page, "header-footer");
 };
 const insertNote = async (page: Page) => {
   await research(page, "Notes");
@@ -64,9 +63,8 @@ const FIELDS: Record<string, (page: Page) => Promise<Locator>> = {
     return page.getByLabel("Page header text");
   },
   "Page footer": async (page) => {
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
-    await page.getByRole("tab", { name: "Writing", exact: true }).click();
-    return page.locator('[data-setting="page.footerText"]').getByRole("textbox", { name: "Page footer text" });
+    await pageSetup(page);
+    return page.getByRole("textbox", { name: "Page footer text" });
   },
   Find: async (page) => {
     await page.keyboard.press("ControlOrMeta+f");
@@ -220,10 +218,10 @@ for (const scroll of [false, true])
     expect(await saved(page)).toBe(before);
   });
 
-test("Edit > Undo with the keyboard on a checkbox of Page setup, which is no text field, takes the last change back", async ({ page }) => {
+test("Edit > Undo with the keyboard on a checkbox of Document setup, which is no text field, takes the last change back", async ({ page }) => {
   await start(page);
-  await pageSetup(page);
-  const box = page.getByRole("checkbox", { name: "Page numbers" });
+  await openDocumentSetup(page, "page-numbers");
+  const box = setupRow(page, "pageNumbers").getByRole("checkbox");
   await box.uncheck();
   await box.focus();
   const words = await onPage(page);

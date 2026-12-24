@@ -1,10 +1,11 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { openSettings } from "./helpers/settings";
+import { tabKey } from "./helpers/tab";
 
 // WS-21: the one shared tip (OverflowTip, WS-4) is painted over Settings, whole, inside the window and the dialog, never
 // behind its opaque body and never cut by its overflow: hidden. Proves WS-4's dialog placement, aria-describedby on the
-// focused control, and W23 (Escape hides only the tip), on the rows ST-2 and RD-10 gave explanations.
+// focused control, and W23 (Escape hides only the tip), on a row ST-2 gave an explanation.
 
 const tip = (page: Page) => page.getByRole("tooltip");
 const dialogOf = (page: Page) => page.getByRole("dialog", { name: "Settings" });
@@ -13,9 +14,8 @@ const row = (page: Page, id: string) => page.locator(`[data-setting="${id}"]`);
 const nameOf = (page: Page, id: string) => row(page, id).locator(":scope > .settings-label, label").last();
 const controlOf = (page: Page, id: string) => row(page, id).locator("input:not([disabled]), button:not([disabled])").first();
 
-// The "Section headings" setting for Read (RD-10) and one field row drawn with rowFocus (Keep bright, ST-2).
+// One field row drawn with rowFocus (Keep bright, ST-2).
 const ROWS = [
-  { id: "read.sectionHeadings", words: /Turning it off changes Read only/ },
   { id: "focus.unit", words: /stays at full strength/ },
 ] as const;
 
@@ -183,7 +183,7 @@ for (const [width, height] of [[1240, 840], [850, 600]] as const) {
     });
 
     test("(f) Tab to a row below the fold: it scrolls in with its tip showing; scrolled under the fixed controls the tip hides", async ({ page }) => {
-      await open(page, width, height, "Tip dialog fold");
+      await open(page, width, Math.min(height, 600), "Tip dialog fold"); // low enough that the short tab still scrolls
       const ids = await tipRows(page);
       const panel = panelOf(page);
       await panel.evaluate((el) => { el.scrollTop = 0; });
@@ -198,7 +198,7 @@ for (const [width, height] of [[1240, 840], [850, 600]] as const) {
       await page.keyboard.press("Shift");
       let reached: string | null = null;
       for (let i = 0; i < 120 && !reached; i++) {
-        await page.keyboard.press("Tab");
+        await page.keyboard.press(tabKey(page));
         const current = await page.evaluate(() => (document.activeElement as HTMLElement | null)?.closest("[data-setting]")?.getAttribute("data-setting") ?? null);
         if (current && below.includes(current)) reached = current;
       }
@@ -221,28 +221,3 @@ for (const [width, height] of [[1240, 840], [850, 600]] as const) {
     });
   });
 }
-
-// SHOTS. Question: "Can you read the whole explanation, over the Settings window?" Settings > Writing, the Read
-// "Section headings" checkbox reached by Tab, and with the pointer resting on its name; Plain, light and dark.
-test("WS-21 shots at 1240 x 840: the Read Section headings tip by Tab and by pointer, light and dark", async ({ page }, testInfo) => {
-  await open(page, 1240, 840, "Tip dialog shots");
-  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
-  await page.locator(".settings-field", { hasText: "Palette" }).getByRole("button", { name: "Plain", exact: true }).click();
-  await page.getByRole("tab", { name: "Writing", exact: true }).click();
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    const control = controlOf(page, "read.sectionHeadings");
-    await control.scrollIntoViewIfNeeded();
-    await tabOnto(page, control);
-    await expect(tip(page)).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath(`ws21-tab-1240x840-${scheme}.png`) });
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    await page.mouse.move(0, 0);
-    await expect(tip(page)).toHaveCount(0);
-    await nameOf(page, "read.sectionHeadings").hover();
-    await expect(tip(page)).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath(`ws21-pointer-1240x840-${scheme}.png`) });
-    await page.mouse.move(0, 0);
-    await expect(tip(page)).toHaveCount(0);
-  }
-});

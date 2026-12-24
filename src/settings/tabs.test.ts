@@ -3,7 +3,7 @@ import { allSettings } from "./store";
 import "./registry";
 import { drawsRow } from "./SettingRow";
 import { NOT_ROWS } from "./pageConfig";
-import { GROUPS } from "./layout";
+import { GROUPS, MOVED_OUT } from "./layout";
 
 // FP31: the Page and Sidebar tabs are gone. Every setting that existed before keeps its id and reach.
 const BEFORE: [string, string][] = [
@@ -30,29 +30,18 @@ const BEFORE: [string, string][] = [
   ["newProject.defaults", "app"],
   ["page.asideWidth", "app"],
   ["page.colour", "app"],
-  ["page.copyScreenTypeface", "project"],
   ["page.documentSettings", "project"],
-  ["page.exportTypeface", "project"],
-  ["page.footerText", "project"],
-  ["page.frontMatterEnd", "project"],
-  ["page.hyphenate", "project"],
   ["page.layout", "project"],
   ["page.noteNumbering", "project"],
   ["page.notes", "project"],
-  ["page.numberStyle", "project"],
-  ["page.paragraphLook", "project"],
   ["page.ruler.side", "app"],
   ["page.ruler.top", "app"],
-  ["page.screenTypeface", "project"],
   ["page.splitRatio", "app"],
-  ["page.toc", "project"],
   ["page.whiteInDark", "app"],
-  ["pageLayout.lineLength", "project"],
   ["prose.ignore", "app"],
   ["prose.longSentence", "app"],
   ["prose.projectIgnore", "project"],
   ["prose.rules", "app"],
-  ["reader.main", "app"],
   ["selection.colour", "app"],
   ["sidebar.floating", "app"],
   ["sidebar.hidden", "project"],
@@ -74,16 +63,10 @@ describe("settings tabs (FP31)", () => {
     const now = new Map(all.map((d) => [d.id, d.reach]));
     expect(BEFORE.filter(([id, reach]) => now.get(id) !== reach)).toEqual([]);
   });
-  it("the Page rows are under Writing > This document, in three parts", () => {
-    const parts = (id: string) => all.find((d) => d.id === id)?.subgroup;
-    const mine = all.filter((d) => d.tab === "writing" && d.group === "This document");
-    expect(mine.length).toBeGreaterThanOrEqual(12);
-    expect(parts("page.screenTypeface")).toBe("Type");
-    expect(parts("page.hyphenate")).toBe("Type");
-    expect(parts("pageLayout.lineLength")).toBe("Type");
-    expect(parts("page.footerText")).toBe("Page numbers and notes");
-    expect(parts("page.notes")).toBe("Page numbers and notes");
-    expect(parts("page.toc")).toBe("Contents");
+  // The goals and the sidebar's rows are blocks of their own, not setting rows.
+  it("no row of one project is left in Settings but the ignored words", () => {
+    const own = all.filter((d) => d.reach === "project" && !NOT_ROWS.has(d.id) && !MOVED_OUT.has(d.id) && drawsRow(d));
+    expect(own.map((d) => d.id).sort()).toEqual(["prose.projectIgnore"]);
   });
   it("the sidebar toggles are on Appearance, in a Sidebar group", () => {
     for (const id of ["sidebar.hover", "sidebar.floating"]) {
@@ -96,7 +79,7 @@ describe("settings tabs (FP31)", () => {
   const drawn = (tab: string, group: string) =>
     all.filter((d) => d.tab === tab && d.group === group && !NOT_ROWS.has(d.id) && drawsRow(d)).map((d) => d.id).sort();
   it("Writing has twelve rows in four groups, then what is held over", () => {
-    expect(GROUPS.writing).toEqual(["Focus mode", "Toolbar and strip", "PDF", "Prose check", "Page", "Reading", "This document"]);
+    expect(GROUPS.writing).toEqual(["Focus mode", "Toolbar and strip", "PDF", "Prose check", "Page", "This document"]);
     expect(Object.fromEntries(GROUPS.writing.slice(0, 4).map((g) => [g, drawn("writing", g)]))).toEqual({
       "Focus mode": ["focus.dim", "focus.hideFooter", "focus.hideSidebar", "focus.hideToolbar", "focus.unit"],
       "Toolbar and strip": ["footer.items", "toolbar.order"],

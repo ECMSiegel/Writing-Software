@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { runFromPalette } from "./helpers/documentSetup";
 
 // Shared helpers for the wave-4 page-view specs (pages-zoom, pages-gap).
 // `create`, `seedBlocks`, `togglePageView`, `settle`, `select` and
@@ -68,26 +69,24 @@ export async function seedBlocks(page: Page, blocks: unknown[]) {
   await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
 }
 
+// Page view has no button of its own: the palette runs the View menu's action, so no panel takes room from the page.
+const viewport = (page: Page) => page.locator(".editor-viewport:not(.paged-sheet)").first();
+const isPaged = async (page: Page) => /\bis-paged\b/.test((await viewport(page).getAttribute("class"))!);
+
 export async function togglePageView(page: Page) {
-  const button = page.getByRole("button", { name: "Page view", exact: true });
-  if (!(await button.count())) await page.getByRole("button", { name: "More formatting" }).click();
-  await button.click();
-  await page.keyboard.press("Escape");
+  await expect(viewport(page)).toBeVisible();
+  const paged = await isPaged(page);
+  await runFromPalette(page, "Page view");
+  await expect(viewport(page)).toHaveClass(paged ? /\bis-continuous\b/ : /\bis-paged\b/);
+  // The palette hands the keyboard back to where it was; the callers were written for a helper that left it outside the text.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 }
 
-/** Sets Page view on or off: reads aria-pressed first and clicks only if it differs (new projects open paged). */
+/** Sets Page view on or off: reads the page first and switches only if it differs (new projects open paged). */
 export async function setPageView(page: Page, on: boolean) {
   // Not exact: with Scroll through sections on, each editor is "Writing editor, <section>".
   await expect(page.getByRole("textbox", { name: "Writing editor" }).first()).toBeVisible();
-  let button = page.getByRole("button", { name: "Page view", exact: true });
-  const inMore = !(await button.count());
-  if (inMore) await page.getByRole("button", { name: "More formatting" }).click();
-  button = page.getByRole("button", { name: "Page view", exact: true });
-  if ((await button.getAttribute("aria-pressed")) !== String(on)) await button.click();
-  if (inMore) {
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("button", { name: "Page view", exact: true })).toHaveCount(0);
-  }
+  if ((await isPaged(page)) !== on) await togglePageView(page);
   await expect(page.locator(on ? ".is-paged" : ".is-continuous").first()).toBeVisible();
 }
 

@@ -8,7 +8,8 @@ import { tabKey, backTabKey } from "./helpers/tab";
 // in an opened list (J10) stays whole in the list.
 
 type Size = { width: number; height: number };
-const SIZES: Size[] = [{ width: 1240, height: 840 }, { width: 862, height: 682 }];
+// Low windows: Writing ends with Prose check, which can only be scrolled into when the panel is short.
+const SIZES: Size[] = [{ width: 1240, height: 680 }, { width: 862, height: 682 }];
 
 /** Opened at 1240 x 840 (below that the sidebar, which holds Settings, is tucked), then the window is set. */
 async function openWriting(page: Page, title: string, size: Size, scheme: "light" | "dark") {
@@ -86,12 +87,12 @@ for (const size of SIZES) {
     test.describe(`ST-14 at ${size.width} x ${size.height}, ${scheme}`, () => {
       test("(a) the group's name sticks at the panel's top, and the next group's name replaces it", async ({ page }) => {
         const { panel } = await openWriting(page, "Group name stick", size, scheme);
-        await intoMiddleOf(page, panel, "This document");
-        const doc = await measure(panel, "This document");
+        await intoMiddleOf(page, panel, "Prose check");
+        const doc = await measure(panel, "Prose check");
         console.log(`ST14-H2 ${size.width}x${size.height} ${scheme} height=${doc.h2Height}`);
         expect(Math.abs(doc.h2Top - doc.panelTop), JSON.stringify(doc)).toBeLessThanOrEqual(1);
         expect(doc.h2Bottom, "the name is fully visible").toBeLessThanOrEqual(doc.panelBottom);
-        await expect(heading(panel, "This document")).toBeVisible();
+        await expect(heading(panel, "Prose check")).toBeVisible();
 
         // Toolbar and strip then PDF: scroll until PDF's name would rest 5 px above the panel's top.
         await intoMiddleOf(page, panel, "Toolbar and strip");
@@ -140,9 +141,9 @@ for (const size of SIZES) {
         expect(stuckInk / restInk).toBeLessThan(1.1);
       });
 
-      test("(c) Tab down and Shift+Tab back up through This document: no focused control hides under the name", async ({ page }) => {
+      test("(c) Tab down and Shift+Tab back up through Prose check: no focused control hides under the name", async ({ page }) => {
         const { panel } = await openWriting(page, "Group name tab", size, scheme);
-        const section = panel.locator(".settings-section").filter({ has: page.getByRole("heading", { level: 2, name: "This document", exact: true }) });
+        const section = panel.locator(".settings-section").filter({ has: page.getByRole("heading", { level: 2, name: "Prose check", exact: true }) });
         // The group's name is a button too (it folds the group); the walk is over the controls under it.
         await section.locator("button:not(.fold-row), input, select, textarea, [tabindex='0']").first().focus();
         let stuckSteps = 0;
@@ -151,7 +152,7 @@ for (const size of SIZES) {
             const f = document.activeElement as HTMLElement;
             const s = f.closest(".settings-section");
             const h = s?.querySelector("h2");
-            if (!s || !h || h.textContent !== "This document" || h.contains(f)) return null;
+            if (!s || !h || h.textContent !== "Prose check" || h.contains(f)) return null;
             const p = f.closest(".tabs-panel")!.getBoundingClientRect();
             const fr = f.getBoundingClientRect();
             const hr = h.getBoundingClientRect();
@@ -235,7 +236,7 @@ for (const size of SIZES) {
       test("(e) back at the top the names are in their places, and a tab switch keeps the panel at its top", async ({ page }) => {
         const { settings, panel } = await openWriting(page, "Group name return", size, scheme);
         const before = await restingOffsets(panel);
-        await intoMiddleOf(page, panel, "This document");
+        await intoMiddleOf(page, panel, "Prose check");
         await scrollTo(page, panel, 0);
         expect(await restingOffsets(panel)).toEqual(before);
         await settings.getByRole("tab", { name: "Appearance", exact: true }).click();
@@ -248,14 +249,14 @@ for (const size of SIZES) {
 }
 
 // Pictures (comparison pair: run once before ST-14's CSS and once after). Question: "Which group am I in, and is the
-// moved row whole?" -- Writing scrolled to the middle of This document, and a Footer-items row just moved by the keyboard.
+// moved row whole?" -- Writing scrolled to the middle of Prose check, and a Footer-items row just moved by the keyboard.
 for (const size of [{ width: 2560, height: 1415 }, { width: 1240, height: 840 }, { width: 862, height: 682 }, { width: 850, height: 600 }]) {
   for (const scheme of ["light", "dark"] as const) {
     test(`ST-14 shots at ${size.width} x ${size.height}, ${scheme}`, async ({ page }, testInfo) => {
       const { panel } = await openWriting(page, `Group shots ${size.width} ${scheme}`, size, scheme);
       await page.mouse.move(0, 0);
-      await intoMiddleOf(page, panel, "This document");
-      await page.screenshot({ path: testInfo.outputPath(`st14-this-document-${size.width}-${scheme}.png`) });
+      await intoMiddleOf(page, panel, "Prose check");
+      await page.screenshot({ path: testInfo.outputPath(`st14-prose-check-${size.width}-${scheme}.png`) });
       const rows = panel.locator("[data-footer-item]");
       await openList(page, "footer.items");
       const wordCount = panel.getByRole("checkbox", { name: "Word count", exact: true });

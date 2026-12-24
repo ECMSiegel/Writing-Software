@@ -104,8 +104,6 @@ const EXPECTED_FRESH: string[] = [
   "Clear highlight",
   "Find in project⌘K",
   "Go to Research",
-  "Go to Read",
-  "Go to Comments",
   "Go to Snapshots & history",
   "Go to Settings⌘,",
   "Peek at note",
@@ -116,12 +114,10 @@ const EXPECTED_FRESH: string[] = [
   "Go to Loose idea",
 ];
 const EXPECTED_AFTER_RUN: string[] = [
-  "Go to Read",
+  "Go to Settings⌘,",
   "Find in project⌘K",
   "Go to Research",
-  "Go to Comments",
   "Go to Snapshots & history",
-  "Go to Settings⌘,",
   "Peek at note",
   "Save⌘S",
   "Take snapshot⌥⌘S",
@@ -216,10 +212,11 @@ test("the palette lists the same commands in the same order", async ({ page }) =
 test("an action run from the palette moves to the top next time", async ({ page }) => {
   await build(page);
   await openPalette(page);
-  await page.keyboard.type("go to read");
+  await page.keyboard.type("go to settings");
   await page.keyboard.press("Enter");
   await expect(palette(page)).toHaveCount(0);
-  await page.getByRole("button", { name: "Manuscript", exact: true }).first().click();
+  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await openPalette(page);
   expect(norm(await options(page).allTextContents())).toEqual(expected(EXPECTED_AFTER_RUN));
 });

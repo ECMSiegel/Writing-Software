@@ -116,8 +116,6 @@ export function Topbar({
                   listTitle(project?.research)
                 ) : destination === "contents" ? (
                   "Contents"
-                ) : destination === "comments" ? (
-                  "Comments"
                 ) : (
                   "Manuscript"
                 )}

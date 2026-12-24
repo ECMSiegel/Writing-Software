@@ -1,6 +1,7 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { closeSettings, openSettings } from "./helpers/settings";
 import { create } from "./pages-helpers";
+import { chooseSetup, closeDocumentSetup, openDocumentSetup, setupRow } from "./helpers/documentSetup";
 
 // Card B7: a project setting, a goal, a Bibliography choice and a sidebar tick are each a step of undo.
 
@@ -27,23 +28,21 @@ async function pick(page: Page, within: Locator, label: string, option: string) 
   await page.getByRole("option", { name: option, exact: true }).click();
 }
 
-test("Paragraph look: Cmd+Z takes a change back, and one Cmd+Z takes back its Reset", async ({ page }) => {
+test("Paragraphs: Cmd+Z takes a change back, and one Cmd+Z takes back its None", async ({ page }) => {
   await create(page, "Undo a setting");
-  let dialog = await openSettings(page, "Writing");
-  await pick(page, dialog, "Paragraph look", "First-line indent");
-  await closeSettings(page);
+  await openDocumentSetup(page, "text");
+  await chooseSetup(page, "paragraphs", "First-line indent");
+  await closeDocumentSetup(page);
   await expect.poll(() => stored(page, "documentSettings")).toMatchObject({ paragraphLook: "indent" });
   await undo(page);
   await expect.poll(async () => (await stored(page, "documentSettings")).paragraphLook).toBeUndefined();
-  dialog = await openSettings(page, "Writing");
-  await expect(dialog.getByRole("button", { name: "Paragraph look", exact: true })).toContainText("As today");
+  await openDocumentSetup(page, "text");
+  await expect(setupRow(page, "paragraphs").getByRole("button")).toContainText("None");
 
-  await pick(page, dialog, "Paragraph look", "Space between paragraphs");
+  await chooseSetup(page, "paragraphs", "Space between");
   await nextStep(page);
-  const row = dialog.locator('[data-setting="page.paragraphLook"]');
-  await row.hover();
-  await row.getByRole("button", { name: "Reset", exact: true }).click();
-  await closeSettings(page);
+  await chooseSetup(page, "paragraphs", "None");
+  await closeDocumentSetup(page);
   await expect.poll(async () => (await stored(page, "documentSettings")).paragraphLook).toBeUndefined();
   await undo(page);
   await expect.poll(async () => (await stored(page, "documentSettings")).paragraphLook).toBe("space");
@@ -98,14 +97,9 @@ test("unticking a sidebar row: Cmd+Z brings the row back", async ({ page }) => {
 test("zoom, a setting for the whole app and a field left as it was are no steps: Cmd+Z takes the paper size back", async ({ page }) => {
   await create(page, "Undo past the view");
   const bar = page.getByRole("toolbar", { name: "Formatting" });
-  const direct = bar.getByRole("button", { name: "Page setup", exact: true });
-  if (await direct.isVisible()) await direct.click();
-  else {
-    await bar.getByRole("button", { name: "More formatting", exact: true }).click();
-    await page.getByRole("button", { name: "Page setup", exact: true }).last().click();
-  }
-  await pick(page, page.getByRole("dialog", { name: "Page setup" }), "Paper size", "A4");
-  await page.keyboard.press("Escape");
+  await openDocumentSetup(page, "paper");
+  await chooseSetup(page, "paper", "A4");
+  await closeDocumentSetup(page);
   await expect.poll(async () => (await stored(page, "pageLayout")).paper).toBe("a4");
   await pick(page, bar, "Editor zoom", "125%");
 

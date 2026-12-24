@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import JSZip from "jszip";
 import { openPreview, savedPdfText } from "./helpers/previewPdf";
+import { chooseCitationStyle } from "./helpers/research";
 
-// AP-24: switching a Chicago project to APA 7 through Settings > Writing > Citation style moves each in-text citation
+// AP-24: switching a Chicago project to APA 7 in Research's Citations and notes block moves each in-text citation
 // before its punctuation in the text itself ("matter (cite)."), after a safety snapshot; one Undo takes the whole switch
 // back; switching back to Chicago restores the original text. The paper has a bold full stop, a full stop inside a
 // closing quote mark, a question mark, an ellipsis, a cluster of two citations and one numbered note.
@@ -85,15 +86,7 @@ async function openIntroduction(page: Page) {
   await expect(editorOf(page)).toContainText("Tide pools matter");
 }
 
-async function chooseStyle(page: Page, style: "APA 7" | "Chicago") {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Writing", exact: true }).click();
-  const row = page.locator('[data-setting="research.citationStyle"]');
-  await row.scrollIntoViewIfNeeded();
-  await row.getByRole("button", { name: "Citation style" }).click();
-  await page.getByRole("option", { name: style, exact: true }).click();
-  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close", exact: true }).click();
-}
+const chooseStyle = (page: Page, style: "APA 7" | "Chicago") => chooseCitationStyle(page, style);
 
 async function wordDocument(page: Page) {
   await page.locator(".export-menu-button").click();
@@ -238,7 +231,7 @@ test("a snapshot that cannot be saved: a notice, the style still Chicago, the te
   });
   await page.setViewportSize({ width: 1280, height: 900 });
 
-  await chooseStyle(page, "APA 7");
+  await chooseCitationStyle(page, "APA 7", "Chicago");
   const notice = page.locator(".notice");
   await expect(notice).toContainText("Could not save a snapshot -- the citation style was not changed.");
   await expect(notice).not.toContainText("Snapshot “Before switching citation style” saved");

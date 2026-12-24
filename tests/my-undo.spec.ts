@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
 import { showTuckedSidebar } from "./helpers/settings";
+import { openDocumentSetup, setRulerBox } from "./helpers/documentSetup";
 
 async function createProject(page: Page) {
   await page.goto("/");
@@ -11,17 +12,7 @@ async function createProject(page: Page) {
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
 }
 
-async function enableRuler(page: Page) {
-  const toggle = page.getByRole("button", { name: "Ruler", exact: true });
-  if (!(await toggle.isVisible())) {
-    const more = page.getByRole("button", { name: "More formatting", exact: true });
-    if (await more.isVisible()) await more.click();
-    await page.getByRole("button", { name: "Page setup", exact: true }).click();
-  }
-  if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
-  await page.keyboard.press("Escape");
-}
+const enableRuler = (page: Page) => setRulerBox(page, "rulerTop", true);
 
 test("deleting a section can be undone with its text and order", async ({ page }) => {
   await createProject(page);
@@ -316,14 +307,12 @@ test("split view: Cmd-Z from the other pane restores the footnote, and typing th
   expect(await storedFootnotes(page)).toEqual({ notes: 1, marker: true });
 });
 
-test("a text field in a toolbar panel keeps its own Cmd-Z (P11)", async ({ page }) => {
+test("a text field in Document setup keeps its own Cmd-Z (P11)", async ({ page }) => {
   await createProject(page);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.click();
   await page.keyboard.type("Editor typing.");
-  const more = page.getByRole("button", { name: "More formatting", exact: true });
-  if (await more.isVisible()) await more.click();
-  await page.getByRole("button", { name: "Page setup", exact: true }).click();
+  await openDocumentSetup(page, "header-footer");
   const field = page.getByLabel("Page header text");
   await field.click();
   await page.keyboard.press("End");

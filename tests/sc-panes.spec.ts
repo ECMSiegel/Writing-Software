@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
 import { seedSections, watchWrites, writeMark, writesSince } from "./helpers/sectionScroll";
-import { goToComments } from "./helpers/goToComments";
 
 // SC-15: "Scroll through sections" with a PDF beside, paused by a second writing pane,
 // reopening within a session, and side panels vs full-pane modes.
@@ -139,7 +138,7 @@ test("(b) & (c) second writing pane pauses the mode without changing the setting
   await expect(editorOf(page, 2)).toBeFocused();
 });
 
-test("(d) & (e) reopening from Projects, Bibliography and back, Comments and back: the view and the caret where they were, nothing mounted away from Manuscript", async ({ page }) => {
+test("(d) & (e) reopening from Projects, Bibliography and back: the view and the caret where they were, nothing mounted away from Manuscript", async ({ page }) => {
   await watchWrites(page);
   const ids = await seedSections(page, { count: 6, scroll: true });
   await page.evaluate(() => {
@@ -178,14 +177,6 @@ test("(d) & (e) reopening from Projects, Bibliography and back, Comments and bac
   await expectSlotAtTop(page, ids[4]);
   await expect(editorOf(page, 2)).toBeFocused();
 
-  // Comments and back: nothing mounted in Comments, returns to Section 5 at the top.
-  await scrollToSlotTop(page, ids[4]);
-  await goToComments(page);
-  await expect(page.locator(".section-scroll")).toHaveCount(0);
-  await page.locator(".sidebar .group-title").filter({ hasText: /^Manuscript$/ }).click();
-  await expect(page.locator(".section-scroll")).toHaveCount(1);
-  await expectSlotAtTop(page, ids[4]);
-  await expect(editorOf(page, 2)).toBeFocused();
 });
 
 test("(f) & (g) Research and Fragments panels keep mode on and scroll offset; opening a fragment in sole writer is inactive", async ({ page }) => {

@@ -21,10 +21,8 @@ export const LABELS: Record<string, string> = {
   marks: "Marks",
   outline: "Headings",
   paragraph: "Paragraph",
-  setup: "Page setup",
   size: "Font size",
   spacing: "Spacing",
-  view: "View",
   zoom: "Zoom",
 };
 

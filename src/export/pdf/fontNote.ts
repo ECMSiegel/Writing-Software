@@ -1,7 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { customTypeface } from "../../editor/documentFont";
 import { defaultFontSource, type ExportFontSource } from "../fontSource";
-import { pdfTypefaceVerdict } from "./fonts";
+import { pdfTypefaceVerdict } from "./typeface";
 
 export async function pdfFontNote(
   family: string | undefined,

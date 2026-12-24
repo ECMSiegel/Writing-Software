@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// FB12: Read and Bibliography draw real pages (white sheets, page breaks, page
-// labels) with a "Page view" toggle, on by default, shared by both screens.
+// FB12: a saved version and the Bibliography draw real pages (white sheets, page breaks, page labels).
 
 const SHOTS = "test-results/fb-FB12";
 
@@ -104,68 +103,44 @@ async function shotAtBreak(page: Page, root: string, path: string) {
   await page.locator(root).screenshot({ path });
 }
 
-const openRead = (page: Page) => page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
 });
 
-test("Read shows real pages with labels; the Page view toggle returns the continuous look and persists; font size repaginates", async ({ page }) => {
-  await create(page, "Paged read");
+test("a saved version shows real pages with labels, long paragraphs split between lines, also when the sheet is scaled down", async ({ page }) => {
+  await create(page, "Paged version");
   await seed(page);
-  await openRead(page);
-  const read = page.locator(".manuscript-read");
-  const toggle = read.getByRole("checkbox", { name: "Page view" });
-  await expect(toggle).toBeChecked();
-  await expect(read.locator(".eyebrow")).toHaveText("MANUSCRIPT -- READ ONLY");
-  await expect.poll(async () => read.locator(".page-sheet").count()).toBeGreaterThanOrEqual(3);
-  // The toolbar stays outside the sheet; the section anchors survive on the title blocks.
-  await expect(read.locator(".editor-paper [aria-label='Reading display']")).toHaveCount(0);
-  await expect(read.locator(".writing-surface > [id^='read-']")).toHaveCount(3);
+  await page.getByRole("button", { name: "Snapshot", exact: true }).click();
+  await page.getByLabel("Snapshot name").fill("Long one");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
+  await page.locator(".versions").getByRole("button", { name: /Long one/ }).click();
+  await page.getByRole("button", { name: "Close snapshots & history" }).click();
+  const version = page.locator(".version-pages");
+  await expect.poll(async () => version.locator(".page-sheet").count()).toBeGreaterThanOrEqual(3);
+  // The bar stays outside the sheet.
+  await expect(version.locator(".editor-paper .version-pages-bar")).toHaveCount(0);
 
-  const first = await linesCrossing(page, ".manuscript-read");
+  await expect.poll(async () => (await linesCrossing(page, ".version-pages")).scale).toBeCloseTo(1, 2);
+  const first = await linesCrossing(page, ".version-pages");
   expect(first.bad).toEqual([]);
-  expect(first.scale).toBeCloseTo(1, 2);
   // At least one paragraph is split between lines (a spacer inside it), not only moved whole.
-  expect(await read.locator(".writing-surface > p .page-spacer[data-static]").count()).toBeGreaterThan(0);
-  const sheets = first.sheets;
-  await expect(read.locator(".page-label")).toHaveText(
-    Array.from({ length: sheets }, (_, i) => `Halloway ${i + 1}`),
+  expect(await version.locator(".writing-surface > p .page-spacer[data-static]").count()).toBeGreaterThan(0);
+  await expect(version.locator(".page-label")).toHaveText(
+    Array.from({ length: first.sheets }, (_, i) => `Halloway ${i + 1}`),
   );
   await page.emulateMedia({ colorScheme: "light" });
-  await read.screenshot({ path: `${SHOTS}/read-light.png` });
+  await version.screenshot({ path: `${SHOTS}/version-light.png` });
   await page.emulateMedia({ colorScheme: "dark" });
-  await read.screenshot({ path: `${SHOTS}/read-dark.png` });
-  await shotAtBreak(page, ".manuscript-read", `${SHOTS}/read-break-dark.png`);
+  await version.screenshot({ path: `${SHOTS}/version-dark.png` });
+  await shotAtBreak(page, ".version-pages", `${SHOTS}/version-break-dark.png`);
   await page.emulateMedia({ colorScheme: "light" });
 
-  // Bigger reading type: more pages, still no line across a page end.
-  await read.getByLabel("Reading font size").fill("26");
-  await expect.poll(async () => read.locator(".page-sheet").count()).toBeGreaterThan(sheets);
-  expect((await linesCrossing(page, ".manuscript-read")).bad).toEqual([]);
-
-  // A narrow window scales the sheet down; lines still stay on their pages. WS-17: at 900 px the workspace fit tucks
-  // the sidebar (WS-1) and the sheet fits at full size; "Toggle sidebar" brings it back docked for the session (W3).
-  await page.setViewportSize({ width: 900, height: 900 });
-  await expect(page.locator(".sidebar-shell.is-overlay:not(.is-revealed)")).toHaveCount(1);
-  await page.getByRole("button", { name: "Toggle sidebar", exact: true }).click();
-  await expect(page.locator(".sidebar-shell.is-pinned")).toHaveCount(1);
-  await expect
-    .poll(async () => (await linesCrossing(page, ".manuscript-read")).scale)
-    .toBeLessThan(0.99);
-  expect((await linesCrossing(page, ".manuscript-read")).bad).toEqual([]);
-  await page.setViewportSize({ width: 1440, height: 900 });
-
-  // Off: today's continuous markup, and the choice survives a reload.
-  await toggle.uncheck();
-  await expect(toggle).not.toBeChecked();
-  await expect(read.locator(".page-sheet")).toHaveCount(0);
-  await expect(read.locator("section[id^='read-'] .read-prose")).toHaveCount(3);
-  await expect(read.locator(".eyebrow")).toHaveText("CONTINUOUS MANUSCRIPT -- READ ONLY");
-  await page.reload();
-  await openRead(page);
-  await expect(page.locator(".manuscript-read").getByRole("checkbox", { name: "Page view" })).not.toBeChecked();
-  await expect(page.locator(".manuscript-read .page-sheet")).toHaveCount(0);
+  // A narrow window scales the sheet down; lines still stay on their pages.
+  await page.setViewportSize({ width: 850, height: 900 });
+  await expect.poll(async () => (await linesCrossing(page, ".version-pages")).scale).toBeLessThan(0.99);
+  expect((await linesCrossing(page, ".version-pages")).bad).toEqual([]);
 });
 
 test("Bibliography shows real pages with no entry across a page end and no Page view toggle", async ({ page }) => {
@@ -185,6 +160,14 @@ test("Bibliography shows real pages with no entry across a page end and no Page 
   await expect(controls.getByRole("checkbox", { name: "Include uncited sources" })).toBeVisible();
   await expect.poll(async () => bib.locator(".page-sheet").count()).toBeGreaterThanOrEqual(2);
   await expect(bib.locator(".editor-paper .bibliography-controls")).toHaveCount(0);
+  // RD-5: the controls row starts at the page's left edge.
+  const left = async (css: string) => (await bib.locator(css).first().boundingBox())!.x;
+  for (const [width, height] of [[2560, 1415], [1240, 840], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await expect
+      .poll(async () => Math.abs((await left(".bibliography-controls > *")) - (await left(".page-sheet"))), { message: `controls and page at ${width}` })
+      .toBeLessThanOrEqual(1);
+  }
   const result = await linesCrossing(page, ".bibliography-page");
   expect(result.bad).toEqual([]);
   await page.emulateMedia({ colorScheme: "light" });

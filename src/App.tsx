@@ -10,11 +10,10 @@ import {
   type Entry,
   type Summary,
   type Version,
-  type Annotation,
 } from "./model";
 import { working } from "./app/atWork";
 import { makeCarryFile } from "./app/carryFile";
-import { useProjectActions } from "./app/useProjectActions";
+import { sameShown, useProjectActions } from "./app/useProjectActions";
 import { saveFile } from "./native/saveFile";
 import { desktop, storage } from "./storage";
 import {
@@ -66,7 +65,7 @@ import { useSectionScroll, type KeptHistory } from "./app/useSectionScroll";
 import { useSectionJumps, type PendingReveal } from "./app/useSectionJumps";
 import { useContents } from "./app/useContents";
 import { makeCommentJump, resolvePendingJump } from "./app/commentJump";
-import { hasTypedComment, selectComment, setDeletedOpen } from "./comments/commentViewStore";
+import { hasTypedComment, selectComment, setDeletedOpen, useCommentView } from "./comments/commentViewStore";
 import { claimSlot, type MountToken } from "./app/mountRegistry";
 import type { ScrollProps } from "./editor/WriterShell";
 import { WritingGoals } from "./components/WritingGoals";
@@ -94,7 +93,7 @@ import { OverlayHost } from "./app/OverlayHost";
 import { CommandPalette } from "./components/CommandPalette";
 import { landEditor, requestArrival } from "./editor/arrival";
 import { positionAfterOuterQuote } from "./editor/insertQuote";
-import { buildQuoteInsertion, createCommentAnchor, resolveCommentAnchor } from "./editor/commentAnchors";
+import { buildQuoteInsertion } from "./editor/commentAnchors";
 import type { SourceFieldUpdate } from "./research/CslImportPreview";
 import type { CslImportResult } from "./research/cslImport";
 import { mergeSourceFields, validateSourceMergeUpdates } from "./research/sourceMerge";
@@ -108,9 +107,7 @@ import { isAside } from "./app/destinations";
 import { usePanels, useStepAside, type Panel } from "./app/panelRequest";
 import { clampAside, useDividerDrag } from "./app/asideResizer";
 import { CARD_NEED } from "./app/workspaceFit";
-import { useCommentView } from "./comments/commentViewStore";
-import { addComment, COMMENT_LABELS, reattachComment } from "./organization/commentOps";
-import { forget } from "./editor/commentMemory";
+import { commentsForDisplay } from "./organization/healComments";
 import { exportSettings } from "./research/documentSettingsDefaults";
 import type { WritingTemplate } from "./templates";
 import type { ManuscriptPreview } from "./import/manuscript";
@@ -125,11 +122,9 @@ import { appearance as appearanceSetting } from "./settings/defs/appearance";
 import { launch as launchSetting } from "./settings/defs/launch";
 import { footerItems } from "./settings/defs/footer";
 import { Topbar } from "./app/Topbar";
-import { ReadSectionNav } from "./app/ReadSectionNav";
 import { markSetAside } from "./app/setAside";
 import { sidebarFloating as floatingSetting, sidebarHover as hoverSetting } from "./settings/defs/sidebar";
 import { focusMode as focusModeSetting, proseCheck as proseCheckSetting } from "./settings/defs/writing";
-import { reader as readerSetting } from "./settings/defs/reader";
 import { asideWidth as asideWidthSetting, splitRatio as splitRatioSetting } from "./settings/defs/page";
 import { backupFolder as backupFolderSetting, backupKeep as backupKeepSetting } from "./settings/defs/backup";
 import { backupOpenProjectsOnQuit } from "./native/backup";
@@ -169,7 +164,7 @@ export default function App() {
     setEditorEpoch(editorEpochRef.current);
     keptHistory.current?.remounted(editorEpochRef.current);
   };
-  const { destination, request, shown: wanted, setDestination: go, closePanel, resetPanels } = usePanels();
+  const { destination, request, shown, setDestination: go, closePanel, resetPanels } = usePanels();
   const [researchEpoch, setResearchEpoch] = useState(0);
   const [researchTab, setResearchTab] = useState<
     "sources" | "notes" | "footnotes"
@@ -199,13 +194,6 @@ export default function App() {
     entryId: string;
     amend: (project: Project) => Project;
     undoLabel?: string;
-  } | null>(null);
-  const [reattachment, setReattachment] = useState<{
-    projectId: string;
-    annotationId: string;
-    entryId: string;
-    entryRevision: number;
-    selection: { from: number; to: number } | null;
   } | null>(null);
   // Each project's word count when it was first opened, created or imported in this run (kept across tab switches).
   const sessionBases = useRef(new Map<string, number>());
@@ -292,10 +280,9 @@ export default function App() {
   const locations = useRef<
     Record<
       string,
-      { active: string; mode: "write" | "read"; destination: string; panel: Panel | null }
+      { active: string; destination: string; panel: Panel | null }
     >
   >({});
-  const [reader, setReader] = useSetting(readerSetting);
   useEffect(() => {
     writeTabs(tabs);
   }, [tabs]);
@@ -348,8 +335,6 @@ export default function App() {
   const [active, setActive] = useState("");
   const activeRef = useRef("");
   activeRef.current = active;
-  const [mode, setMode] = useState<"write" | "read">("write");
-  const shown = mode === "read" && isAside(wanted) ? "read" : wanted; // History can open beside Read: the panel still waits
   const [status, setStatus] = useState<SaveStatus>({ state: "saved" });
   // Page status of each open pane, by the entry it shows.
   const [pageStatus, setPageStatus] = useState<Record<string, { current: number; total: number }>>({});
@@ -378,7 +363,7 @@ export default function App() {
     () => new SaveQueue((p) => storage.save(p), appStorage(), setStatus),
   );
   const { apply, mutate, performUndo, performRedo, undoStep, notifyUndo } = useProjectMutation({
-    current, queue, setProject, setActive, setSplit, setReattachment, setNotice,
+    current, queue, setProject, setActive, setSplit, setNotice,
     remountEditors, sectionScrollRef, keptHistory, splitRef, activeRef, structuralSelect, paneEditors,
     pendingJump, pendingContentChange,
   });
@@ -431,13 +416,14 @@ export default function App() {
       setUndoProject(p.id);
       pendingJump.current = null;
       pendingContentChange.current = null;
-      setReattachment(null);
-      const shown = current.current;
-      current.current = p;
+      // K7.6: shown converted and healed. What is saved (the queue's copy, `p`) stays as stored until a change.
+      const shown = commentsForDisplay(p);
+      const was = current.current;
+      current.current = shown;
       // The project on screen, opened in another state (a newer recovery copy): its editors still hold the old words.
-      if (shown && shown !== p && shown.id === p.id && (shown.revision !== p.revision || !sameStored(shown, p))) remountEditors();
-      startSession(p);
-      setProject(p);
+      if (was && was !== shown && was.id === p.id && (was.revision !== p.revision || !sameStored(was, shown))) remountEditors();
+      startSession(shown);
+      setProject(shown);
       const location = locations.current[p.id];
       const linkedSection = p.entries.find((e) => e.id === sectionId && e.kind === "section");
       pendingReveal.current = linkedSection ? { projectId: p.id, entryId: linkedSection.id, caret: "keep" } : null;
@@ -466,7 +452,6 @@ export default function App() {
       setVersions(null);
       setPreview(null);
       setQuery("");
-      setMode(linkedSection ? "write" : (location?.mode ?? "write"));
       rememberLastProject(p.id);
       if (pending) {
         queue.enqueue(p);
@@ -649,7 +634,6 @@ export default function App() {
         openEntry(item.id);
         if (kind === "section") sectionScrollRef.current?.afterStructure(item.id, "start"); // shown, the caret in it (SC-13)
         setDestination(kind === "fragment" ? "fragment-editor" : "manuscript");
-        setMode("write");
       },
     });
   const snapshot = () =>
@@ -660,14 +644,14 @@ export default function App() {
       action: (name) => snapshotNow(name),
     });
   useGlobalKeys({ shortcuts, getCtx: () => appCtx(), editorRef, current });
-  useTabSync({ project, active, mode, destination, request, locations, setTabs });
+  useTabSync({ project, active, destination, request, locations, setTabs });
   useEffect(() => {
     if (project && destination === "bibliography" && !showBibliography(project))
       setDestination("manuscript");
   }, [project, destination]);
   const item = project?.entries.find((e) => e.id === active);
-  const { bibliography, footnoteNumbers, inlineCitations, apa, citationContext, peekNote, insertFootnote, writerFootnotes } =
-    useCitations({ project, projectSummary, destination: shown, mode, editorRef, latestProject: current });
+  const { bibliography, footnoteNumbers, inlineCitations, citationContext, peekNote, insertFootnote, writerFootnotes } =
+    useCitations({ project, projectSummary, destination: shown, editorRef, latestProject: current });
   useEffect(() => {
     if (project) saveSplit(project.id, split);
   }, [split, project?.id]);
@@ -737,7 +721,6 @@ export default function App() {
         ? "fragment-editor"
         : "manuscript",
     );
-    setMode("write");
   };
   // The live editor showing this entry in either pane, else null. Writes to an
   // open entry must go through it, or its next save overwrites them.
@@ -760,7 +743,6 @@ export default function App() {
     pendingFootnote.current = null;
     if (!visitSection(where.entryId, "keep", (editor) => selectFootnoteMarker(editor, footnoteId)))
       pendingFootnote.current = { id: footnoteId, entryId: where.entryId };
-    setMode("write");
   };
   // The full pre-delete project is retained so one Undo restores both the marker and its record.
   const deleteTextOnlyFootnote = (footnoteId: string) => void run(async () => {
@@ -796,8 +778,6 @@ export default function App() {
   });
   const writing =
     !!item &&
-    mode !== "read" &&
-    destination !== "comments" &&
     destination !== "bibliography" &&
     destination !== "contents";
   // Rename, delete, reorder and header actions: see src/app/useEntryActions.ts.
@@ -909,7 +889,7 @@ export default function App() {
     });
   const { create, restoreVersion, restoreEntry, importWriting, cancelImport, confirmImport } = useProjectActions({
     queue, current, run, enter, apply, mutate, keptHistory, remountEditors, openEntry,
-    preview, previewName, setPreview, setVersions, setSplit, setActive, setMode,
+    preview, previewName, setPreview, setVersions, setSplit, setActive,
     setDestination, resetPanels, setNotice, setError, setQuery, setNameDialog,
     customTemplates, startSession, importAbort, importPreview, setImportBusy, setImportPreview,
   });
@@ -929,74 +909,6 @@ export default function App() {
       setProject(null);
       resetPanels("manuscript");
     });
-  const addAnnotation = () => {
-    const editor = editorRef.current;
-    const selectedEntry = current.current?.entries.find((e) => e.id === active);
-    const projectId = current.current?.id;
-    const quote =
-      editor && !editor.state.selection.empty
-        ? editor.state.doc.textBetween(
-            editor.state.selection.from,
-            editor.state.selection.to,
-            "\n",
-          )
-        : "";
-    const entryId = active;
-    const capturedAnchor = editor && selectedEntry && !editor.state.selection.empty
-      ? createCommentAnchor(editor.state.doc, editor.state.selection.from, editor.state.selection.to, selectedEntry.contentRevision ?? 0)
-      : undefined;
-    setNameDialog({
-      title: "Add revision task",
-      label: "Note",
-      value: "",
-      quote,
-      action: (text) =>
-        void mutate((p) => {
-          const live = p.entries.find((e) => e.id === entryId);
-          if (p.id !== projectId || (capturedAnchor && (!live || (live.contentRevision ?? 0) !== capturedAnchor.entryRevision)))
-            throw new Error("The passage changed while this comment was open. Select it again before adding a comment.");
-          return addComment(p, { entryId, quote, text, kind: "task", anchor: capturedAnchor ?? undefined });
-        }, undefined, { label: COMMENT_LABELS.add, undo: true, discrete: true }),
-    });
-  };
-  const startReattachment = (annotation: Annotation) => {
-    const p = current.current;
-    const entry = p?.entries.find((e) => e.id === annotation.entryId);
-    if (!p || !entry) return;
-    pendingJump.current = null;
-    setReattachment({ projectId: p.id, annotationId: annotation.id, entryId: entry.id, entryRevision: entry.contentRevision ?? 0, selection: null });
-    visitSection(entry.id, "start");
-    setMode("write");
-    setDestination("manuscript");
-  };
-  const finishReattachment = () => {
-    const editor = reattachment ? editorFor(reattachment.entryId) : null;
-    const p = current.current;
-    const entry = p?.entries.find((e) => e.id === reattachment?.entryId);
-    if (!editor || !p || !entry || !reattachment || editor.state.selection.empty) return;
-    const { from, to } = editor.state.selection;
-    const quote = editor.state.doc.textBetween(from, to, "\n");
-    if (!quote) return;
-    const anchor = createCommentAnchor(editor.state.doc, from, to, entry.contentRevision ?? 0);
-    if (!anchor) return;
-    const annotation = p.annotations?.find((a) => a.id === reattachment.annotationId);
-    // The words must stand at that place in what is saved too; an empty last paragraph the editor added does not matter.
-    if (p.id !== reattachment.projectId || (entry.contentRevision ?? 0) !== reattachment.entryRevision ||
-      (annotation && !resolveCommentAnchor({ ...annotation, quote, anchor }, editor.schema.nodeFromJSON(entry.content)))) {
-      setReattachment(null);
-      setError("The passage changed during reattachment. Start again from Comments.");
-      return;
-    }
-    if (!annotation) return setReattachment(null); // deleted since, through its card
-    mutate((project) => {
-      // The writer chose new words: what was remembered of the old ones goes (K7.2), unless a hold refused the change.
-      forget(project.id, annotation.entryId, reattachment.annotationId);
-      return reattachComment(project, reattachment.annotationId, entry.id, quote, anchor);
-    }, undefined, { label: COMMENT_LABELS.attach, undo: true, discrete: true });
-    setReattachment(null);
-    setDestination("comments");
-    setNotice("Comment attached to the selected passage.");
-  };
   const confirmSourceImport = async (selectedSources: CslImportResult["sources"], updates: SourceFieldUpdate[]) => {
     const before = current.current;
     const result = cslImportPreview;
@@ -1042,7 +954,7 @@ export default function App() {
       const safetyId = await storage.snapshot(before.id, "Before updating research sources");
       const safety = await storage.version(before.id, safetyId, false);
       validateProject(safety);
-      if (signature(safety) !== original)
+      if (!sameShown(safety, before))
         throw new Error("The safety snapshot did not match the current writing. No sources were updated.");
       unchanged();
     }
@@ -1121,8 +1033,8 @@ export default function App() {
       entry, pane, project, current, editorEpoch, editorEpochRef, pendingContentChange, pointerInput, mutate, notifyUndo,
       extract, callbacksFor, shortcuts, focusMode, proseCheck, setFocusMode, setProseCheck, resolveAsset,
       onInsertImage, footnoteNumbers, inlineCitations, peekNote, writerFootnotes, focusedEntryId, splitOn, splitToolbar, cardFits, openCard,
-      setDestination, setFullResearch, setFocusFootnote, setFocusSource, setResearchEpoch, setResearchTab, reattachment,
-      setReattachment, setNameDialog, setPageStatus, scroll, pausedHistory: sectionScroll.pausedHistory, paneStatus: sectionScroll.paneStatus,
+      setDestination, setFullResearch, setFocusFootnote, setFocusSource, setResearchEpoch, setResearchTab,
+      setNameDialog, setPageStatus, scroll, pausedHistory: sectionScroll.pausedHistory, paneStatus: sectionScroll.paneStatus,
     });
   // Split view panes, resolved from the split state; a pane whose entry is missing falls back to one pane.
   const splitSources = (content: PaneContent) =>
@@ -1142,7 +1054,7 @@ export default function App() {
       for (const pane of split.panes) openIds.add(pane.kind === "entry" ? pane.id : `pdf:${pane.sourceId}`);
     } else if (active) openIds.add(active);
   }
-  const { readActiveId, spyProgress, scrollToSection } = useSidebarSpy({ mode, sections, writing });
+  const { spyProgress } = useSidebarSpy({ writing });
   focusedEntry.current = focusedEntryId;
   useEffect(() => {
     const editor = paneEditors.current[focusedEntryId] ?? null;
@@ -1152,7 +1064,7 @@ export default function App() {
   const held = useDividerDrag();
   const cardRoom = useRef<Room["cards"]>(undefined);
   const { floatFitRaw, floatFit, cardFits, cardFace, showCard, setCardLow, noticeClear } = useFloatLayout({
-    workspaceRef, mode, writing, preview: !!preview, historyOpen: !!versions, project, shown, setupOpen: docSetup.open, stoodAside, active, focusMode, split, floating, asideWidth, fullResearch,
+    workspaceRef, writing, preview: !!preview, historyOpen: !!versions, project, shown, setupOpen: docSetup.open, stoodAside, active, focusMode, split, floating, asideWidth, fullResearch,
     sidebarMax: SIDEBAR_MAX, sidebarPinned: dock.pinned, comments, cardRoom, held,
   });
   const pageLayout = project?.pageLayout ?? defaultPageLayout;
@@ -1166,18 +1078,18 @@ export default function App() {
     const { cards } = workspace.predict(panesOf(null), panel, dock.pinned && !floatLeft);
     return cards === "wide" || cards === "slim" ? CARD_NEED[cards] : 0;
   };
-  const { openPdfBeside, refuseThirdPane, describeBeside } = useOpenBeside({ titleOf: (pane) => (pane.kind === "entry" ? project?.entries.find((e) => e.id === pane.id)?.title : splitSources(pane)?.pdf?.name) ?? "", splitRef, active, splitRatio, panelWidth: docSetup.open || (request && !showCard) ? asideWidth : null, stoodAside, stepAside: () => { stepAside(); closeDocumentSetup(false); }, bringBack, workspace, setNotice, changeSplit, setPreview, setDestination, setMode });
+  const { openPdfBeside, refuseThirdPane, describeBeside } = useOpenBeside({ titleOf: (pane) => (pane.kind === "entry" ? project?.entries.find((e) => e.id === pane.id)?.title : splitSources(pane)?.pdf?.name) ?? "", splitRef, active, splitRatio, panelWidth: docSetup.open || (request && !showCard) ? asideWidth : null, stoodAside, stepAside: () => { stepAside(); closeDocumentSetup(false); }, bringBack, workspace, setNotice, changeSplit, setPreview, setDestination });
   const panelWidth = workspace.panelWidth ?? asideWidth;
   const pointerInput = usePointerInput();
   const { newFragmentId, extract, appendFragment, insertFragment } = useFragmentActions({
-    mutate, current, editorFor, openEntry, active, mode, setNotice, notifyUndo, pointerInput,
+    mutate, current, editorFor, openEntry, active, setNotice, notifyUndo, pointerInput,
   });
   const sectionScroll = useSectionScroll({ project, item, settingsOpen, writing, preview: !!preview, split, splitOn, editorEpoch, setActive: openEntry, setPageStatus,
     bridge: { current, editorEpochRef, pendingContentChange, pointerInput, mutate, notifyUndo }, registerEditor, editors: paneEditors, kept: keptHistory });
   sectionScrollRef.current = sectionScroll;
   const visitSection = useSectionJumps(project, pendingReveal, sectionScroll, openEntry, editorFor);
   const contents = useContents({ project, destination, setDestination, visit: visitSection });
-  const commentJump = makeCommentJump({ pendingJump, pendingFootnote, visitSection, editorReady, setMode, setDestination, setNotice });
+  const commentJump = makeCommentJump({ pendingJump, pendingFootnote, visitSection, editorReady, setDestination, setNotice });
   const paletteWasOpen = useRef(false);
   useLayoutEffect(() => { paletteWasOpen.current = paletteOpen; }, [paletteOpen]);
   const researchAside = useRef<HTMLElement>(null);
@@ -1211,12 +1123,10 @@ export default function App() {
     setPreview(null);
     setDestination(id);
     setFocusSource(undefined);
-    if (id === "read") setMode("read");
-    else if (id !== "history") setMode("write");
     if (id === "history") showVersions();
   };
   const goTo = (id: string) => {
-    if (id === "bibliography") { setDestination("bibliography"); setMode("write"); }
+    if (id === "bibliography") setDestination("bibliography");
     else goToDestination(id);
   };
   const snapshotNow = async (name: string, opts?: { quiet?: boolean }) => {
@@ -1277,8 +1187,8 @@ export default function App() {
       setPreview(null); // as choosing a section does: nothing of a comment shows on a version's pages
       if (!current.current?.entries.some((e) => e.id === annotation.entryId)) {
         setDeletedOpen(true);
-        // Its one card stands beside the manuscript: from Read or a page of its own, that is where to go.
-        if (!writing) { setMode("write"); setDestination("manuscript"); }
+        // Its one card stands beside the manuscript: from a page of its own, that is where to go.
+        if (!writing) setDestination("manuscript");
         return;
       }
       // A comment from before anchors has none: its words are looked for on the way there.
@@ -1288,7 +1198,6 @@ export default function App() {
       }
       if (!openIds.has(annotation.entryId)) {
         visitSection(annotation.entryId, "keep");
-        setMode("write");
         setDestination("manuscript");
       }
     },
@@ -1359,7 +1268,6 @@ export default function App() {
       onRowHidden={(id) => {
         if (isAside(id)) closePanel(id as Panel); // on screen or not: a hidden row's panel must not come back
         else if (destination === id) setDestination("manuscript");
-        if (shown === id || destination === id) setMode("write");
       }}
       goalScope={goalScope}
       goalDay={goalDay}
@@ -1447,8 +1355,7 @@ export default function App() {
               project={project}
               activeDestination={destination === "history" && versions ? destination : shown} cardOpen={cardFace} stoodAside={stoodAside && isAside(shown) ? shown : undefined}
               openIds={openIds}
-              readActiveId={readActiveId}
-              {...makeSidebarHandlers({ project, preview, setPreview, scrollToSection, selectEntry, revealSection: sectionScroll.state === "on" ? sectionScroll.openSection : null, setSettingsOpen, openCard: () => openCard(undefined, document.querySelector('.group-title[data-row-id="research"]') ?? undefined), setDestination, setFocusSource, setMode, setFullResearch, setResearchTab, setFocusFootnote, setResearchEpoch, addAnnotation, snapshot, mutate })}
+              {...makeSidebarHandlers({ project, setPreview, selectEntry, revealSection: sectionScroll.state === "on" ? sectionScroll.openSection : null, setSettingsOpen, openCard: () => openCard(undefined, document.querySelector('.group-title[data-row-id="research"]') ?? undefined), setDestination, setFocusSource, setFullResearch, setResearchTab, setFocusFootnote, setResearchEpoch, snapshot, mutate })}
               spyProgress={spyProgress}
               activeResearchId={shown === "research" ? focusSource : undefined}
               groupOrder={project.sidebarOrder}
@@ -1464,7 +1371,6 @@ export default function App() {
               }
               collectionItems={sidebarCollections(project)}
               active={viewing ? sectionScroll.viewId : active}
-              mode={mode}
               query={query}
               onQuery={setQuery}
               onRenameProject={(title) => mutate((p) => ({ ...p, title }), undefined, { label: "Rename project", undo: true, discrete: true })}
@@ -1494,11 +1400,6 @@ export default function App() {
               onMoveToGroup={(entryId, groupId) => mutate((p) => moveEntryToGroup(p, entryId, groupId), undefined, { label: "Move section", undo: true })}
               onReorderFragment={reorderFragment}
               onReorderResearch={reorderResearch}
-              onRead={() => {
-                setPreview(null);
-                setMode("read");
-                setDestination("read");
-              }}
               onVersions={() => showVersions()}
             />
             <main className="workspace" aria-busy={busy} ref={workspaceRef} style={workspace.style}>
@@ -1522,7 +1423,6 @@ export default function App() {
                 goToFootnote={goToFootnote}
                 snapshot={snapshot}
               />
-              <ReadSectionNav mode={mode} sections={sections} activeId={readActiveId} />
               <MainPane
                 preview={preview}
                 previewName={previewName}
@@ -1534,50 +1434,33 @@ export default function App() {
                 destination={destination}
                 bibliography={bibliography}
                 contents={contents}
-                reader={reader}
-                setReader={setReader}
                 mutate={mutate}
-                addAnnotation={addAnnotation}
-                startReattachment={startReattachment}
-                mode={mode}
-                citationContext={citationContext}
-                download={download}
                 footnoteNumbers={footnoteNumbers}
                 inlineCitations={inlineCitations}
-                apa={apa}
-                openEntry={openEntry}
                 peekNote={peekNote}
                 resolveAsset={resolveAsset}
-                sections={sections}
-                setMode={setMode}
                 item={item}
                 changeSplit={changeSplit}
                 closeSplitPane={closeSplitPane}
-                finishReattachment={finishReattachment}
                 insertResearchNote={insertResearchNote}
                 paneFooter={paneFooter}
-                reattachment={reattachment}
                 renderWriter={renderWriter}
                 scroll={sectionScroll.scrollProps}
                 resizePanes={resizePanes}
                 setDestination={setDestination}
-                setReattachment={setReattachment}
                 setSplitToolbar={setSplitToolbar}
                 split={split}
                 splitOn={splitOn}
                 splitSources={splitSources}
                 add={add}
-                onCommentJump={commentJump}
                 onResearchChange={(update, label) => { if (current.current?.id !== project.id) return; mutate((p) => ({ ...p, research: update(p.research ?? emptyResearch()) }), undefined, { undo: true, label, discrete: true }); }}
               />
-              {!(splitOn && item && mode !== "read") && (
+              {!(splitOn && item) && (
                 <PaneFooter
                   side="single"
                   status={writing && project.pageLayout?.mode === "pages" ? viewing ? sectionScroll.viewPage : (item && pageStatus[item.id]) || ONE_PAGE : undefined}
-                  words={(writing && !preview) || mode === "read"
-                    ? mode === "read" ? sections.reduce((n, e) => n + words(e.text), 0) : words(viewedItem?.text ?? "")
-                    : undefined}
-                  characters={(writing && !preview) || mode === "read" ? viewedItem?.text.length ?? 0 : undefined}
+                  words={writing && !preview ? words(viewedItem?.text ?? "") : undefined}
+                  characters={writing && !preview ? viewedItem?.text.length ?? 0 : undefined}
                   goals={hasGoals ? goalsNode : undefined}
                   items={footerChoice}
                   sessionWords={sessionWordsOf(project)}
@@ -1635,7 +1518,6 @@ export default function App() {
               insertResearchNote={insertResearchNote}
               item={item}
               memory={researchMemory}
-              mode={mode}
               mutate={mutate}
               onFlush={() => queue.flush()}
               onInsertFootnote={editorRef.current ? insertFootnote : undefined}
@@ -1650,7 +1532,6 @@ export default function App() {
               setCslImportPreview={setCslImportPreview}
               setDestination={setDestination}
               setFullResearch={setFullResearch}
-              setMode={setMode}
               split={split}
               uploadPdf={uploadPdf}
             />

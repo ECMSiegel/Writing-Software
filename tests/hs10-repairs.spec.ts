@@ -1,11 +1,11 @@
-import { openSettings } from "./helpers/settings";
 import { test, expect } from "@playwright/test";
+import { closeDocumentSetup, openDocumentSetup, setupRow } from "./helpers/documentSetup";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
-// HS10: on a project with no saved document settings, changing Page setup page
-// numbers must not change the editor's font, size or line spacing.
-test("Page setup page numbers on a project without document settings keep the editor look", async ({
+// HS10: on a project with no saved document settings, changing page
+// numbers in Document setup must not change the editor's font, size or line spacing.
+test("Document setup page numbers on a project without document settings keep the editor look", async ({
   page,
 }) => {
   await page.addInitScript(() =>
@@ -56,31 +56,25 @@ test("Page setup page numbers on a project without document settings keep the ed
     });
   expect(await stored()).toBeUndefined();
 
-  const direct = bar.getByRole("button", { name: "Page setup", exact: true });
-  if (await direct.isVisible().catch(() => false)) await direct.click();
-  else {
-    await bar.getByRole("button", { name: "More formatting", exact: true }).click();
-    await page.getByRole("button", { name: "Page setup", exact: true }).last().click();
-  }
-  const dialog = page.getByRole("dialog", { name: "Page setup" });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("checkbox", { name: "Page numbers" }).uncheck();
-  await dialog.getByRole("checkbox", { name: "Page numbers" }).check();
-  await page.keyboard.press("Escape");
+  await openDocumentSetup(page, "page-numbers");
+  const numbers = setupRow(page, "pageNumbers").getByRole("checkbox");
+  await numbers.uncheck();
+  await numbers.check();
+  await closeDocumentSetup(page);
 
   expect(await look()).toEqual(before);
   await expect.poll(stored).toEqual({ pageNumbers: true });
 });
 
-test("Document typeface option says what sans really is", async ({ page }) => {
+test("the Typeface option says what sans really is", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("HS10 label");
   await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
-  const settings = await openSettings(page, "Writing");
-  await settings.getByRole("button", { name: "Document typeface", exact: true }).click();
+  await openDocumentSetup(page, "text");
+  await setupRow(page, "font").getByRole("button").click();
   await expect(
     page.getByRole("option", { name: "Sans (Arial)" }),
   ).toBeVisible();

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { setPageView } from "./pages-helpers";
-import { goToComments } from "./helpers/goToComments";
+import { savedComments } from "./helpers/commentView";
 
 // MY57: find across the project from the sidebar search box, then "Replace in project..."
 // (one safety snapshot, one Undo, titles only when "Titles too" is ticked).
@@ -218,6 +218,7 @@ test("ED-5: Replace in project changes footnote text too, and one Cmd+Z brings i
 
 test("ED-6: Replace in project changes the quoted words of a comment, the comment stays attached, and one Cmd+Z puts the old word back", async ({ page }) => {
   const editor = await createProject(page, "Comment quotes");
+  await page.setViewportSize({ width: 2560, height: 1440 }); // the sidebar stays beside the comment cards
   await editor.fill("The black cat");
   await editor.focus();
   await editor.press("End");
@@ -227,14 +228,9 @@ test("ED-6: Replace in project changes the quoted words of a comment, the commen
   await page.getByLabel("Comment", { exact: true }).fill("cat is wrong");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 10_000 });
-  const comment = page.locator("article.feature-item").filter({ hasText: "cat is wrong" });
-  const openComments = async () => {
-    if (!(await comment.isVisible())) await goToComments(page);
-    await expect(comment).toBeVisible();
-  };
-  await openComments();
-  await expect(comment.locator("blockquote")).toHaveText("\u201ccat\u201d");
-  await expect(comment.getByRole("button", { name: "Go to passage" })).toBeEnabled();
+  const comment = () => savedComments(page).then((all) => all.map((c) => [c.text, c.quote, c.anchor!.status, !!c.anchor!.lost, c.anchor!.from, c.anchor!.to]));
+  const onCat = [["cat is wrong", "cat", "attached", false, 11, 14]];
+  await expect.poll(comment).toEqual(onCat);
 
   await search(page, "cat");
   const dialog = await openReplace(page);
@@ -242,26 +238,17 @@ test("ED-6: Replace in project changes the quoted words of a comment, the commen
   await expect(dialog).toContainText("2 matches in the project (1 in places the page does not show, such as fragment origins and comment quotes)");
   await dialog.getByRole("button", { name: "Replace all" }).click();
   await expect(notice(page)).toContainText("Replaced 2");
-  // The search hides the sections that no longer match, and the Comments panel stands where the document was:
-  // clear the search and go back to the section to read the text, then to the panel.
   await page.getByRole("button", { name: "Clear search" }).click();
   await main(page, "Opening").click();
   await expect(editor).toContainText("The black dog");
-  await openComments();
-  await expect(comment.locator("blockquote")).toHaveText("\u201cdog\u201d");
-  await expect(comment).toContainText("cat is wrong");
-  await expect(comment).not.toContainText("Detached from text");
-  await expect(comment.getByRole("button", { name: "Go to passage" })).toBeEnabled();
+  await expect.poll(comment).toEqual([["cat is wrong", "dog", "attached", false, 11, 14]]);
 
   // A made-up key event (see tests/ed-redo.spec.ts): a real Cmd+Z on a Mac also fires the browser's own undo.
   await row(page, "Opening").locator(".entry-main").focus();
   await page.evaluate(() => {
     document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "z", code: "KeyZ", metaKey: true, bubbles: true, cancelable: true }));
   });
-  await openComments();
-  await expect(comment.locator("blockquote")).toHaveText("\u201ccat\u201d");
-  await expect(comment).not.toContainText("Detached from text");
-  await expect(comment.getByRole("button", { name: "Go to passage" })).toBeEnabled();
+  await expect.poll(comment).toEqual(onCat);
   await main(page, "Opening").click();
   await expect(editor).toContainText("The black cat");
 });

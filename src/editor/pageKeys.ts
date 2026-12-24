@@ -218,6 +218,15 @@ export function arrowAcrossGap(view: EditorView, event: KeyboardEvent) {
     const found = view.posAtCoords({ left: column ?? caret.left, top: y });
     if (!found) return false;
     let pos = found.pos;
+    const end = typeof view.domAtPos === "function" ? charRect(view, pos - 1) : null;
+    const start = typeof view.domAtPos === "function" ? charRect(view, pos) : null;
+    const hit = end && start
+      ? (Math.abs(y - (end.top + end.bottom) / 2) < Math.abs(y - (start.top + start.bottom) / 2) ? end : start)
+      : end ?? start;
+    if (hit) {
+      y = (hit.top + hit.bottom) / 2;
+      pos = view.posAtCoords({ left: column ?? caret.left, top: y })?.pos ?? pos;
+    }
     const $found = doc.resolve(pos);
     if ($found.parent.inlineContent && pos > $found.start() && pos < $found.end()) {
       // A position where a line wraps (or a page breaks inside a paragraph) is

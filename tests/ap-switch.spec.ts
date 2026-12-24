@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import JSZip from "jszip";
 import { showTuckedSidebar } from "./helpers/settings";
+import { chooseCitationStyle } from "./helpers/research";
 
 // AP-23, rewritten for AP-24: switching a project to APA and back loses nothing. A Chicago project with two sources, four
 // source marks after full stops (two of them side by side, one of them a Chicago "short" note), one free note and one note
@@ -83,16 +84,7 @@ async function openIntroduction(page: Page) {
   await expect(editorOf(page)).toContainText("Tide pools matter");
 }
 
-async function chooseStyle(page: Page, style: "APA 7" | "Chicago") {
-  await showTuckedSidebar(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Writing", exact: true }).click();
-  const row = page.locator('[data-setting="research.citationStyle"]');
-  await row.scrollIntoViewIfNeeded();
-  await row.getByRole("button", { name: "Citation style" }).click();
-  await page.getByRole("option", { name: style, exact: true }).click();
-  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close", exact: true }).click();
-}
+const chooseStyle = (page: Page, style: "APA 7" | "Chicago") => chooseCitationStyle(page, style);
 
 /** A real edit through the app, so the saved copy is the app's own before the first read. */
 async function editConclusion(page: Page) {

@@ -10,9 +10,7 @@ defineAction({ id: "commandPalette", label: "Command palette", group: "Go", wher
 
 const destinations: [string, string][] = [
   ["research", "Research"],
-  ["comments", "Comments"],
   ["history", "Snapshots & history"],
-  ["read", "Read"],
 ];
 // Before Research, as its row is above the others. A hidden row's command still opens the page.
 defineAction({ id: "go:contents", label: "Go to Contents", group: "Go", where: "app", order: 99,

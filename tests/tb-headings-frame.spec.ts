@@ -33,17 +33,17 @@ async function openMore(page: Page) {
   return more;
 }
 
-test("TB-10 steps 1 & 3: inside More at 1180 x 840, Headings, Page setup, Spacing and Prose check have no second frame; panels on the bar keep 1 px frame", async ({
+test("TB-10 steps 1 & 3: inside More at 1180 x 840, Headings, Spacing and Prose check have no second frame; panels on the bar keep 1 px frame", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1180, height: 840 }); // the widest step where all four are in More since 0.8.0
+  await page.setViewportSize({ width: 1180, height: 840 }); // a step where all three are in More
   await setupProject(page, "TB10 frame");
 
-  // Confirm sidebar is visible so More holds Headings, Spacing, Prose check, Page setup.
+  // Confirm sidebar is visible so More holds Headings, Spacing, Prose check.
   await expect(page.locator(".sidebar-group[data-group='manuscript']")).toBeVisible();
   const more = await openMore(page);
 
-  for (const name of ["Headings", "Line and paragraph spacing", "Prose check", "Page setup"] as const) {
+  for (const name of ["Headings", "Line and paragraph spacing", "Prose check"] as const) {
     if (!(await more.isVisible().catch(() => false))) {
       await openMore(page);
     }

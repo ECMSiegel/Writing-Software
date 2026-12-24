@@ -484,7 +484,7 @@
   color: var(--danger);
 }
 
-/* Bibliography page (sidebar Research > Bibliography) and the reader's list:
+/* Bibliography page (sidebar Research > Bibliography):
    the same items every export prints, entries with a hanging indent. */
 .bibliography-page {
   flex: 1;
@@ -496,8 +496,7 @@
   margin-bottom: var(--space-5);
   font-size: var(--type-body);
 }
-.bibliography-entries p,
-.reader-bibliography p {
+.bibliography-entries p {
   padding-left: 2em;
   text-indent: -2em;
   overflow-wrap: anywhere;

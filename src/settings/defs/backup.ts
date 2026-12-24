@@ -1,5 +1,6 @@
 import { createElement } from "react";
-import { BackupBlock } from "../BackupBlock";
+import { capabilities } from "../../web/capabilities";
+import { BackupBlock, RestoreButton } from "../BackupBlock";
 import { defineSetting } from "../store";
 
 export const backupFolder = defineSetting<string>({
@@ -13,6 +14,7 @@ export const backupFolder = defineSetting<string>({
   group: "Backups",
   order: 10,
   keywords: ["backup", "copy", "folder", "automatic"],
+  available: () => capabilities.backupToFolder(),
   control: {
     kind: "custom",
     render: ({ value, set }) => createElement(BackupBlock, {
@@ -39,8 +41,25 @@ export const backupKeep = defineSetting<BackupKeep>({
   group: "Backups",
   order: 20,
   keywords: ["backup", "keep", "retention", "oldest"],
+  available: () => capabilities.backupToFolder(),
   control: {
     kind: "choice",
     options: keepCounts.map((count) => ({ value: String(count), label: String(count) })),
   },
+});
+
+// Where a home cannot back up to a folder but can restore from one, the button has a row of its own.
+export const backupRestore = defineSetting<null>({
+  id: "backup.restore",
+  reach: "app",
+  default: null,
+  parse: () => undefined,
+  label: "Restore",
+  tab: "storage",
+  group: "Backups",
+  order: 30,
+  keywords: ["backup", "restore", "folder"],
+  buttonsOnly: true,
+  available: () => capabilities.restoreFromFolder() && !capabilities.backupToFolder(),
+  control: { kind: "custom", render: () => createElement(RestoreButton, { className: "settings-text-action" }) },
 });

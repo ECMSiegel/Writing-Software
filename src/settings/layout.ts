@@ -6,14 +6,16 @@ import type { SettingDef, TabId } from "./store";
 export const GROUPS: Record<TabId, string[]> = {
   general: ["Launch", "My setup"],
   appearance: ["Theme", "Sidebar", "Dock", "Font and size", "Page and accent colours", "Caret and selection"],
-  writing: ["Focus mode", "Toolbar and strip", "PDF", "Prose check", "Page", "Reading", "This document"],
+  writing: ["Focus mode", "Toolbar and strip", "PDF", "Prose check", "Page", "This document"],
   shortcuts: [],
   goals: [],
   storage: ["Recently deleted", "Backups"],
 };
 
-/** Ids of settings that have moved out of Settings. Empty today. */
-export const MOVED_OUT: ReadonlySet<string> = new Set<string>();
+/** Ids of settings that are not rows of Settings: Document setup or Research draws them. */
+export const MOVED_OUT: ReadonlySet<string> = new Set([
+  "writing.scrollThroughSections", "research.citationStyle", "page.notes", "page.noteNumbering",
+]);
 
 /** A group is named by its tab and its name, so two tabs may use one name. */
 export const groupKey = (def: SettingDef<unknown>): string => `${def.tab}:${def.group}`;

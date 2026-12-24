@@ -278,47 +278,43 @@ const WRITTEN = [
   para(t("The end.")),
 ];
 
-for (const where of ["Read in pages", "Read", "an old version"])
-  test(`words copied in ${where} bring none of its look, only what was written`, async ({ page }) => {
-    await page.addInitScript((paged) => localStorage.setItem("personal-word.reader", JSON.stringify({ font: "monospace", size: 31, spacing: 2, paged })), where !== "Read");
-    await page.emulateMedia({ colorScheme: "dark" });
-    await open(page, WRITTEN);
-    if (where === "an old version") {
-      await page.getByRole("button", { name: "Snapshot", exact: true }).click();
-      await page.getByLabel("Snapshot name").fill("Keep");
-      await page.getByRole("button", { name: "Save", exact: true }).click();
-      await expect(page.getByRole("dialog")).toHaveCount(0);
-      await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
-      await page.locator(".versions").getByRole("button", { name: /Keep/ }).click();
-    } else await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-    const root = ".read-prose";
-    await expect(page.locator(root).first()).toContainText("The end.");
-    const all = await copyOn(page, root, "A heading", "The end.");
-    const word = await copyOn(page, root, "eav");
-    const items = await copyOn(page, root, "first", "second");
-    const cells = await copyOn(page, root, "left", "right");
-    const everything = await page.evaluate(() => {
-      getSelection()!.selectAllChildren(document.body);
-      const data = new DataTransfer();
-      document.body.dispatchEvent(new ClipboardEvent("copy", { clipboardData: data, bubbles: true, cancelable: true }));
-      return data.getData("text/html");
-    });
-    expect(everything).toContain("The end.");
-    expect(everything).not.toMatch(/font-family|font-size|Line spacing|Restore this version/);
-    await page.reload();
-    await expect(editorOf(page)).toContainText("The end.");
-    for (const [html, words] of [[all, "A heading Plain and heavy and golden words. first item second item left right The end."], [word, "eav"], [items, "first item second"], [cells, "left right"]]) {
-      await editorOf(page).evaluate((el: any) => el.editor.commands.clearContent());
-      await paste(page, html);
-      await expect.poll(async () => (await stored(page)).text).toBe(words);
-      const { json } = await stored(page);
-      expect(json).not.toMatch(/"fontFamily":"|"fontSize":"|"lineHeight":"/);
-      expect(json.match(/"color":"\w+"|"highlight":"\w+"/g)).toEqual(html === all ? ['"color":"yellow"', '"highlight":"blue"'] : null);
-      await expect(editorOf(page).locator("ol > li")).toHaveCount(html === all || html === items ? 2 : 0);
-      await expect(editorOf(page).locator("td")).toHaveCount(html === all || html === cells ? 2 : 0);
-      if (html === all || html === word) await expect(editorOf(page).locator("strong")).toHaveText(html === all ? "heavy" : "eav");
-    }
+test("words copied in an old version bring none of its look, only what was written", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await open(page, WRITTEN);
+  await page.getByRole("button", { name: "Snapshot", exact: true }).click();
+  await page.getByLabel("Snapshot name").fill("Keep");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
+  await page.locator(".versions").getByRole("button", { name: /Keep/ }).click();
+  const root = ".read-prose";
+  await expect(page.locator(root).first()).toContainText("The end.");
+  const all = await copyOn(page, root, "A heading", "The end.");
+  const word = await copyOn(page, root, "eav");
+  const items = await copyOn(page, root, "first", "second");
+  const cells = await copyOn(page, root, "left", "right");
+  const everything = await page.evaluate(() => {
+    getSelection()!.selectAllChildren(document.body);
+    const data = new DataTransfer();
+    document.body.dispatchEvent(new ClipboardEvent("copy", { clipboardData: data, bubbles: true, cancelable: true }));
+    return data.getData("text/html");
   });
+  expect(everything).toContain("The end.");
+  expect(everything).not.toMatch(/font-family|font-size|Line spacing|Restore this version/);
+  await page.reload();
+  await expect(editorOf(page)).toContainText("The end.");
+  for (const [html, words] of [[all, "A heading Plain and heavy and golden words. first item second item left right The end."], [word, "eav"], [items, "first item second"], [cells, "left right"]]) {
+    await editorOf(page).evaluate((el: any) => el.editor.commands.clearContent());
+    await paste(page, html);
+    await expect.poll(async () => (await stored(page)).text).toBe(words);
+    const { json } = await stored(page);
+    expect(json).not.toMatch(/"fontFamily":"|"fontSize":"|"lineHeight":"/);
+    expect(json.match(/"color":"\w+"|"highlight":"\w+"/g)).toEqual(html === all ? ['"color":"yellow"', '"highlight":"blue"'] : null);
+    await expect(editorOf(page).locator("ol > li")).toHaveCount(html === all || html === items ? 2 : 0);
+    await expect(editorOf(page).locator("td")).toHaveCount(html === all || html === cells ? 2 : 0);
+    if (html === all || html === word) await expect(editorOf(page).locator("strong")).toHaveText(html === all ? "heavy" : "eav");
+  }
+});
 
 test("nasty: cells that come with no table keep their cells", async ({ page }) => {
   await open(page);

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
-import { goToComments } from "./helpers/goToComments";
+import { goToPassage } from "./helpers/commentView";
 import { showTuckedSidebar } from "./helpers/settings";
 import { setPageView } from "./pages-helpers";
 
@@ -271,18 +271,12 @@ test("(h) left at the top with the caret low on the first screen: a lower view s
   expect(Math.abs(now.line.y - (was.line.y / was.height) * now.height)).toBeLessThanOrEqual(now.line.line);
 });
 
+const WITH_SOURCE = `p.research = { sources: [{ id: "s1", kind: "book", title: "Coastal Methods", authors: ["Tunde Okafor"], publisher: "Harbor Press", year: "2019" }], footnotes: [], notes: [] };`;
 const PLACES: Record<string, { out(page: Page): Promise<void>; back(page: Page): Promise<void> }> = {
   "the Bibliography": {
     out: async (page) => {
       await openRow(page, "Bibliography");
       await expect(page.locator(".bibliography-page")).toBeVisible();
-    },
-    back: (page) => openRow(page, "Section 1"),
-  },
-  "the Comments page": {
-    out: async (page) => {
-      await goToComments(page);
-      await expect(page.locator(".writer")).toHaveCount(0);
     },
     back: (page) => openRow(page, "Section 1"),
   },
@@ -304,7 +298,7 @@ const PLACES: Record<string, { out(page: Page): Promise<void>; back(page: Page):
 for (const [name, place] of Object.entries(PLACES)) {
   test(`(a) through ${name} and back: the same line and caret`, async ({ page }) => {
     await open(page);
-    await patchStored(page, `p.research = { sources: [{ id: "s1", kind: "book", title: "Coastal Methods", authors: ["Tunde Okafor"], publisher: "Harbor Press", year: "2019" }], footnotes: [], notes: [] };`);
+    await patchStored(page, WITH_SOURCE);
     if (name === "a saved version") {
       await page.getByRole("button", { name: "Snapshot", exact: true }).click();
       await page.getByLabel("Snapshot name").fill("Keep this");
@@ -438,8 +432,7 @@ test("(g) a comment's jump wins over the place the section was left at", async (
     await back(page);
     await leaveAt(page, "Alpha 3", 0.05, "Alpha 50");
     if (from === "another section") await away(page);
-    await goToComments(page);
-    await page.locator("article.feature-item").getByRole("button", { name: "Go to passage" }).click();
+    await goToPassage(page, "Look here");
     await expect(editorOf(page)).toContainText("Alpha 1 ");
     await settle(page);
     const now = await see(page);
@@ -522,14 +515,15 @@ test("a second click, or a dialog, before a slow section has been put back: its 
   expect.soft([now.from, now.to]).toEqual([was.from, was.to]);
 });
 
-test("Scroll through sections waiting behind a split: a row pressed on the Comments page gives the line, the caret and the keyboard back", async ({ page }) => {
+test("Scroll through sections waiting behind a split: a row pressed on the Bibliography page gives the line, the caret and the keyboard back", async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1440 });
   await seedSections(page, { count: 3, scroll: true, blocks: (i) => chapter(["Alpha", "Beta", "Gamma"][i]) });
+  await patchStored(page, WITH_SOURCE);
   await row(page, "Section 2").click({ modifiers: ["ControlOrMeta"] });
   await expect(page.locator(".split-pane")).toHaveCount(2);
   await settle(page);
   const was = await leaveAt(page, "Beta 30", 0.5, "Beta 30", 1);
-  await goToComments(page);
+  await openRow(page, "Bibliography");
   await expect(page.locator(".writer")).toHaveCount(0);
   await openRow(page, "Section 2");
   await expect(editorOf(page, 1)).toContainText("Beta 1 ");

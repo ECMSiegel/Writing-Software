@@ -9,6 +9,7 @@ import { hasStoredSetting, onSettingsChange, resetSetting, useSetting, type Sett
 
 /** Whether a setting draws a row at all: a custom control that renders nothing is declared only. */
 export function drawsRow(def: SettingDef<any>): boolean {
+  if (def.available && !def.available()) return false;
   if (def.control.kind !== "custom") return true;
   return def.control.render({ value: def.default, set: () => {} }) != null;
 }

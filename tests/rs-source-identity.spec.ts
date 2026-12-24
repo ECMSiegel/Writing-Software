@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { backTabKey } from "./helpers/tab";
 
 // RS-12 (RS-D20): while the open source's own row has scrolled out above the Research body, the panel's title becomes a
 // button naming that source ("Go to source: <summary>") that scrolls back to the row; otherwise it reads "Research".
@@ -101,7 +102,7 @@ test("the open source's name replaces the title while its row is scrolled away, 
   await page.mouse.move(5, 5);
   await expect.poll(shadow).toBe("none");
   await page.getByRole("button", { name: "Close research" }).focus();
-  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press(backTabKey(page));
   await expect(identity(page)).toBeFocused();
   await expect.poll(shadow, { message: "focus emphasis" }).not.toBe("none");
   await page.keyboard.press("Escape");
@@ -175,7 +176,7 @@ for (const [fontName, stack] of [["System", null], ["Futura", FUTURA]] as const)
     await expect(tip).toHaveCount(0);
     // Keyboard focus: at once.
     await page.getByRole("button", { name: "Close research" }).focus();
-    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press(backTabKey(page));
     await expect(identity(page)).toBeFocused();
     await expect(tip).toBeVisible({ timeout: 300 });
     expect(await insideWindow(), "tip inside the window (focus)").toBe(true);

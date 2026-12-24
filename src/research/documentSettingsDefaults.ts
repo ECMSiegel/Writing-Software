@@ -15,10 +15,6 @@ export const editorSettings = (stored?: StoredDocumentSettings): DocumentSetting
 /** What the PDF/Word export and the Export panel use for unstored settings. */
 export const exportSettings = editorSettings;
 
-/** Whether section titles are included in exports; absent means on. */
-export const sectionHeadingsOn = (settings?: Partial<DocumentSettings>): boolean =>
-  settings?.sectionHeadings !== false;
-
 /** Only the keys of `next` whose value differs from `before`. */
 export function changedSettings(
   before: DocumentSettings,

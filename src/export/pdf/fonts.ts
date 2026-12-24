@@ -9,7 +9,7 @@ import {
   type PdfFontShard,
   type PdfFontStyle,
 } from "../fonts";
-import type { ExportFontSource, ResolvedFont } from "../fontSource";
+import type { ExportFontSource } from "../fontSource";
 import { primaryFamily } from "../../fonts/names";
 
 export type PdfFontBytes = Partial<Record<PdfFontKey, Uint8Array>>;
@@ -85,7 +85,9 @@ export async function loadFonts(
   }
   const shapeError = () =>
     new Error(
-      "PDF export currently supports Latin, Greek, and Cyrillic text. This text needs script shaping or a font glyph the bundled fonts do not provide; export it as DOCX, or choose Typst under PDF engine in Settings > Writing.",
+      "PDF export currently supports Latin, Greek, and Cyrillic text. This text needs script shaping or a font glyph the bundled fonts do not provide; export it as DOCX" +
+        // The web version has no other engine to choose.
+        (import.meta.env.VITE_FOLIO_HOME === "web" ? "." : ", or choose Typst under PDF engine in Settings > Writing."),
     );
   // A bundled file, read the first time a letter is looked for in it.
   const fontOf = (key: PdfFontKey) => {
@@ -175,22 +177,7 @@ export async function loadFonts(
   return { segment, shapeError, embeddedFonts, font, embedUsed };
 }
 
-export type TypefaceVerdict =
-  | { ok: true; family: string }
-  | { ok: false; family: string; reason: string };
-
-/** Whether a chosen font can be embedded in the PDF. A failed verdict carries the reason, which the preview shows. */
-export function pdfTypefaceVerdict(family: string, resolved: ResolvedFont | null): TypefaceVerdict {
-  if (!resolved)
-    return {
-      ok: false,
-      family,
-      reason: `${family} is not installed as a single font file (it may be a font collection)`,
-    };
-  if (resolved.embedding === "restricted")
-    return { ok: false, family, reason: `${family}'s licence does not allow embedding` };
-  return { ok: true, family };
-}
+export { pdfTypefaceVerdict } from "./typeface";
 
 /** The run in the document font, unless it has a font of its own or nothing to draw. */
 export const inFamily = (run: Inline, family: string): Inline =>

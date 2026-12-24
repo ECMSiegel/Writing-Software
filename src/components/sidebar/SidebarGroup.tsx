@@ -55,7 +55,6 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
   const {
     props,
     project,
-    mode,
     active,
     collapsed,
     toggleFold,
@@ -86,13 +85,13 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
   const row = rowById.get(id);
   const commentView = useCommentView();
   const customTint = custom ? project.groups?.find((g) => g.id === id)?.colour : undefined;
-  // Read and Settings open a page of their own and Comments is a switch: none lists anything under itself.
-  const collection = ms || (!!row && !row.toggles && id !== "read" && id !== "settings");
+  // Settings opens a popover and Comments is a switch: neither lists anything under itself.
+  const collection = ms || (!!row && !row.toggles && id !== "settings");
   const RowIcon = ms ? FileText : row?.icon;
   const press = () => {
     if (!row?.toggles) return selectDestination(ms ? "manuscript" : id);
-    // From Read, Bibliography, History or the old page, the click comes back to the manuscript with the view on.
-    const away = mode === "read" || ["bibliography", "comments", "history"].includes(props.activeDestination ?? "");
+    // From Bibliography, Contents or History, the click comes back to the manuscript with the view on.
+    const away = ["bibliography", "contents", "history"].includes(props.activeDestination ?? "");
     setCommentView(away || !commentView.on);
     if (away) selectDestination("manuscript");
   };
@@ -118,8 +117,7 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
   // (below), so a stale destination cannot light it over a fragment on screen (T244).
   // The floating citation card lights no heading (SB-1).
   const titleSelected =
-    (props.activeDestination === id && !ms && !(id === "research" && props.cardOpen) && id !== props.stoodAside) ||
-    (id === "read" && mode === "read");
+    props.activeDestination === id && !ms && !(id === "research" && props.cardOpen) && id !== props.stoodAside;
   // A section is lit when it is the open destination or holds an open entry
   // (search and collapse do not change that). Bottom groups keep their own look.
   const open =
@@ -142,18 +140,13 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
           id: e.id,
           title: e.title,
           state:
-            (mode === "read"
-              ? ms && props.readActiveId === e.id
-              : active === e.id && (!props.openIds || props.openIds.has(e.id)))
+            active === e.id && (!props.openIds || props.openIds.has(e.id))
               ? "active"
               : props.openIds?.has(e.id)
                 ? "open"
                 : "idle",
           progress: props.spyProgress,
-          onActivate: (event: React.MouseEvent) => {
-            if (mode === "read" && ms) props.onScrollToSection?.(e.id, event.detail === 0);
-            else onSelect(e.id);
-          },
+          onActivate: () => onSelect(e.id),
         }));
   /** The only open section is the one already shown: "Open beside" has nothing to put beside it. */
   const onlyOpen = (id: string) => props.openIds?.size === 1 && props.openIds.has(id);
@@ -235,7 +228,7 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
               key={e.id}
               className={
                 "entry-row " +
-                (active === e.id && mode === "write" &&
+                (active === e.id &&
                 (!props.openIds || props.openIds.has(e.id))
                   ? "selected"
                   : "")
@@ -256,7 +249,7 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
                 } : undefined}
                 onMouseDown={(event) => {
                   // A pick leaves focus where it is, and no row moves.
-                  if (ms && mode === "write" && event.shiftKey) event.preventDefault();
+                  if (ms && event.shiftKey) event.preventDefault();
                 }}
                 onClick={(event) => clickEntry(event, e.id, entries.map((item) => item.id), ms)}
                 onDoubleClick={() => onRename(e)}

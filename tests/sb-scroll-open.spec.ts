@@ -138,11 +138,11 @@ for (const size of [{ width: 862, height: 682 }, { width: 1240, height: 840 }]) 
     await page.keyboard.press("Alt+ArrowDown");
     await expectTop(page, "(e) Option+Down on the row");
 
-    await mouseAt(page, '.sidebar-bottom-groups .sidebar-group[data-group="read"] .group-title');
+    await mouseAt(page, '.sidebar-bottom-groups .sidebar-group[data-group="history"] .group-title');
     await park(page);
-    await expectTop(page, "(b) a click on Read");
+    await expectTop(page, "(b) a click on History");
     await page.emulateMedia({ colorScheme: "dark" });
-    await page.screenshot({ path: testInfo.outputPath(`sb3-read-dark-${size.width}x${size.height}.png`) });
+    await page.screenshot({ path: testInfo.outputPath(`sb3-history-dark-${size.width}x${size.height}.png`) });
   });
 }
 

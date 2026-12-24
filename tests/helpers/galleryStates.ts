@@ -3,7 +3,6 @@ import { openProjectWithEntry } from "../layout-helpers";
 import { setPageView } from "../pages-helpers";
 import { showTuckedSidebar } from "./settings";
 import { insertAction } from "./toolbarMenus";
-import { goToComments } from "./goToComments";
 
 // The layout gallery's list of states (moved out of tests/layout-gallery.spec.ts; same states, same
 // order). Shared by the gallery and by tests/fp-parity.spec.ts. Isolated browser storage only:
@@ -97,7 +96,6 @@ export const SURFACES: Surface[] = [
     ["popover-paragraph-style", "Paragraph style"],
     ["popover-font", "Font family"],
     ["popover-line-spacing", "Line and paragraph spacing"],
-    ["popover-page-setup", "Page setup"],
     ["popover-prose-check", "Prose check"],
   ].map(
     ([name, button]): Surface => ({
@@ -163,14 +161,6 @@ export const SURFACES: Surface[] = [
     },
   },
   {
-    name: "comments-panel",
-    run: async (page) => {
-      await openProjectWithEntry(page, "Gallery project");
-      await showTuckedSidebar(page);
-      await goToComments(page);
-    },
-  },
-  {
     name: "research-source",
     run: async (page) => {
       await openProjectWithEntry(page, "Gallery project");
@@ -193,14 +183,6 @@ export const SURFACES: Surface[] = [
       await showTuckedSidebar(page);
       await groupTitle(page, "Fragments").click();
       await expect(page.locator(".fragment-library")).toBeVisible();
-    },
-  },
-  {
-    name: "read-manuscript",
-    run: async (page) => {
-      await richProject(page);
-      await showTuckedSidebar(page);
-      await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
     },
   },
   {

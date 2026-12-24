@@ -4,20 +4,15 @@ type InsertName = "Insert image" | "Insert table" | "Add link" | "Insert page br
 type ListName = "Bullet list" | "Numbered list" | "Block quote";
 
 /**
- * The formatting control with this name, opening whatever holds it. Where there is a button (on the bar, in More
- * formatting, or for the page break in Page setup) it is that button; otherwise it is the row of the Insert or
- * Lists menu.
+ * The formatting control with this name, opening whatever holds it. Where there is a button (on the bar or in More
+ * formatting) it is that button; otherwise it is the row of the Insert or Lists menu.
  */
 export async function toolbarControl(page: Page, name: InsertName | ListName): Promise<Locator> {
   const bar = page.getByRole("toolbar", { name: "Formatting" });
   const button = page.getByRole("button", { name, exact: true });
   const menu = ["Bullet list", "Numbered list", "Block quote"].includes(name) ? "Lists" : "Insert";
   const trigger = bar.getByRole("button", { name: menu, exact: true });
-  const setup = bar.getByRole("button", { name: "Page setup", exact: true });
-  const reachable = async () =>
-    (await button.isVisible()) ||
-    (await trigger.isVisible()) ||
-    (name === "Insert page break" && (await setup.isVisible()));
+  const reachable = async () => (await button.isVisible()) || (await trigger.isVisible());
 
   await expect(bar).toBeVisible();
   if (!(await reachable())) {
@@ -26,12 +21,8 @@ export async function toolbarControl(page: Page, name: InsertName | ListName): P
     await expect(panel).toBeVisible();
   }
   if (await button.isVisible()) return button;
-  if (await trigger.isVisible()) {
-    await trigger.click();
-    return page.getByRole("menuitem", { name, exact: true }).or(page.getByRole("menuitemradio", { name, exact: true }));
-  }
-  await setup.click();
-  return button;
+  await trigger.click();
+  return page.getByRole("menuitem", { name, exact: true }).or(page.getByRole("menuitemradio", { name, exact: true }));
 }
 
 export async function insertAction(page: Page, name: InsertName) {

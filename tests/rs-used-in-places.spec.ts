@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
-import { showTuckedSidebar } from "./helpers/settings";
+import { chooseCitationStyle } from "./helpers/research";
 
 // RS-13 (RS-D21): a source cited three times in one section is told apart in its Used in. Each place line reads
 // "in Main text -- note 2 of 3" (Chicago notes, APA footnotes) or "-- citation 2 of 3" (APA in-text citations), and its
@@ -12,16 +12,7 @@ const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing edit
 const sectionRow = (page: Page, title: string) => page.locator(".sidebar .entry-main").filter({ hasText: new RegExp("^" + title) });
 const places = (page: Page) => panelOf(page).locator(".used-in .footnote-where");
 
-async function useApa(page: Page) {
-  await showTuckedSidebar(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Writing", exact: true }).click();
-  const row = page.locator('[data-setting="research.citationStyle"]');
-  await row.scrollIntoViewIfNeeded();
-  await row.getByRole("button", { name: "Citation style" }).click();
-  await page.getByRole("option", { name: "APA 7", exact: true }).click();
-  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close", exact: true }).click();
-}
+const useApa = (page: Page) => chooseCitationStyle(page, "APA 7");
 
 async function addSection(page: Page, title: string) {
   await page.getByRole("button", { name: "New section", exact: true }).click();

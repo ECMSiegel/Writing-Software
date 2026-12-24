@@ -8,7 +8,7 @@ const prose = "The last ferry left the harbour just before dusk.";
 for (const look of ["paper", "sepia", "night", "high-contrast", "default"]) {
   for (const scheme of ["light", "dark"] as const) {
     for (const palette of ["plain", "color"]) {
-      test(`one desk through Read, editor and Bibliography: ${look} ${scheme} ${palette}`, async ({ page }, info) => {
+      test(`one desk through the editor and Bibliography: ${look} ${scheme} ${palette}`, async ({ page }, info) => {
         test.setTimeout(120_000);
         const wide = { width: 2560, height: 1415 };
         await page.setViewportSize(wide);
@@ -37,9 +37,7 @@ for (const look of ["paper", "sepia", "night", "high-contrast", "default"]) {
         await editor.fill(prose);
         const desk = page.locator(".writer .is-paged");
         const original = await background(desk);
-        const read = page.getByRole("button", { name: "Read manuscript", exact: true });
         const section = page.locator('[data-group="manuscript"] .entry-main').first();
-        const pane = page.locator(".manuscript-read.is-page-view");
         const shots = async (view: string, control: Locator) => {
           for (const [width, height] of sizes) {
             await page.setViewportSize({ width, height });
@@ -62,26 +60,14 @@ for (const look of ["paper", "sepia", "night", "high-contrast", "default"]) {
           }
           await page.setViewportSize(wide);
         };
-        await read.click();
-        await expect(pane).toContainText(prose);
-        const colour = await background(pane);
-        expect.soft(colour, "Read pane vs desk").toBe(await background(pane.locator(".is-paged")));
-        expect.soft(colour, "Read vs editor").toBe(original);
+        await page.locator('[data-group="research"] .entry-main').filter({ hasText: "Bibliography" }).first().click({ timeout: 10000 });
+        const bib = page.locator(".bibliography-page.is-page-view");
+        expect.soft(await background(bib), "Bibliography vs editor").toBe(original);
+        expect.soft(await background(bib), "Bibliography pane vs desk").toBe(await background(bib.locator(".is-paged")));
+        if (info.errors.length) return;
         await section.click();
         await expect(editor).toContainText(prose);
         expect(await background(desk)).toBe(original);
-        await read.click();
-        await expect(pane).toContainText(prose);
-        expect(await background(pane)).toBe(colour);
-        await page.locator('[data-group="research"] .entry-main').filter({ hasText: "Bibliography" }).first().click({ timeout: 10000 });
-        const bib = page.locator(".bibliography-page.is-page-view");
-        expect.soft(await background(bib), "Bibliography pane vs desk").toBe(await background(bib.locator(".is-paged")));
-        if (info.errors.length) return;
-        await read.click();
-        await expect(pane).toContainText(prose);
-        await shots("read", pane.getByRole("checkbox", { name: "Page view" }));
-        await section.click();
-        await expect(editor).toContainText(prose);
         await shots("editor", editor);
       });
     }

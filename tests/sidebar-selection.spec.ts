@@ -1,6 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
-import { goToComments } from "./helpers/goToComments";
 import { backTabKey, tabKey } from "./helpers/tab";
 
 async function createProject(page: Page, title: string, template = "Blank") {
@@ -338,7 +337,6 @@ test("bottom rows keep their default order and carry no hover actions", async ({
   await expect(
     page.locator(".sidebar-bottom-groups .group-label"),
   ).toHaveText([
-    "Read manuscript",
     "Comments",
     "Snapshots & history",
     "Settings",
@@ -350,7 +348,7 @@ test("bottom rows keep their default order and carry no hover actions", async ({
   await expect(page.getByRole("button", { name: "New comment" })).toHaveCount(0);
   await expect(
     page.locator('.sidebar-bottom-groups [data-group="comments"]'),
-  ).toHaveAttribute("data-drag-index", "1");
+  ).toHaveAttribute("data-drag-index", "0");
   // A top group still offers its add button (no move arrows since wave 5 A2; no view toggle since FP37).
   await page
     .locator('.sidebar-groups [data-group="manuscript"] .group-heading')
@@ -542,24 +540,6 @@ test("W7 Plain: active heading is bold normal text; rows stay regular and reveal
   await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
   await expectHeader(page, "manuscript", true);
 });
-
-for (const [label, heading] of [
-  ["Comments", /^Comments/],
-  ["Read manuscript", /^Read manuscript/],
-] as const)
-  test(`W7 Plain: nothing in the three sections is lit while ${label} is on screen`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme: "light" });
-    await createProject(page, "Nothing lit " + label, "Chicago");
-    await addSection(page, "Second section");
-    await page.locator('.sidebar-group[data-group="manuscript"] .entry-main').first().click();
-    await expectHeader(page, "manuscript", true);
-    if (label === "Comments") await goToComments(page);
-    else await page.locator(".group-title").filter({ hasText: heading }).click();
-    await expectHeader(page, "manuscript", false);
-    await expectHeader(page, "fragments", false);
-    await expectHeader(page, "research", false);
-    await expectEntry(page, "Second section", false);
-  });
 
 test("W7 Plain: a clicked Bibliography row goes dim once the pointer leaves, and nothing in the three sections is lit", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
@@ -825,8 +805,8 @@ test.describe("sidebar row and header geometry (W7 T247)", () => {
         };
       }),
     );
-    expect(rows.length, "four bottom rows").toBe(4);
-    // Each divider is the top border (1 px) of rows 2 to 4. Gap above = previous text to line;
+    expect(rows.length, "three bottom rows").toBe(3);
+    // Each divider is the top border (1 px) of rows 2 and 3. Gap above = previous text to line;
     // gap below = line to this row's text. Both must be equal, at every divider.
     const gaps: number[] = [];
     for (let i = 1; i < rows.length; i++) {

@@ -42,16 +42,6 @@ test("eyebrow labels share the Sort by group label look", async ({ page }) => {
   await expect(inText).toHaveCSS("font-weight", expected.fontWeight);
   await expect(inText).toHaveCSS("color", expected.color);
   await expect(inText).toHaveCSS("font-size", expected.fontSize);
-
-  await page.getByRole("button", { name: "Group label project", exact: true }).first().click();
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-  const readLabel = page.locator(".manuscript-read .eyebrow").first();
-  await expect(readLabel).toBeVisible();
-  await expect(readLabel).toHaveCSS("text-transform", "uppercase");
-  await expect(readLabel).toHaveCSS("letter-spacing", expected.letterSpacing);
-  await expect(readLabel).toHaveCSS("font-weight", expected.fontWeight);
-  await expect(readLabel).toHaveCSS("color", expected.color);
-  await expect(readLabel).toHaveCSS("font-size", expected.fontSize);
 });
 
 /** The Sort menu wholly open: its last row visible and its opening animation finished (review item 3). */
@@ -71,7 +61,7 @@ const sizes = [
   { width: 850, height: 600 },
 ];
 
-test("pictures: Sort menu, library In the text and Read, four sizes, light and dark", async ({ page }) => {
+test("pictures: Sort menu and library In the text, four sizes, light and dark", async ({ page }) => {
   await page.setViewportSize(sizes[0]);
   await page.goto("/");
   await create(page, "Group label project");
@@ -92,10 +82,6 @@ test("pictures: Sort menu, library In the text and Read, four sizes, light and d
       await expect(page.locator(".library-text-search .eyebrow")).toBeVisible();
       await page.screenshot({ path: test.info().outputPath(`in-the-text-${tag}.png`) });
       await page.getByRole("button", { name: "Group label project", exact: true }).first().click();
-      if (!(await page.locator(".manuscript-read").isVisible()))
-        await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-      await expect(page.locator(".manuscript-read .eyebrow").first()).toBeVisible();
-      await page.screenshot({ path: test.info().outputPath(`read-${tag}.png`) });
     }
   }
 });

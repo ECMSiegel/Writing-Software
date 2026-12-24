@@ -106,7 +106,7 @@ describe("scrollSections (SC-5)", () => {
 describe("scrollState (SC-5)", () => {
   // The review's precedence table; the first row that matches wins:
   //   1. not wanted (or the definition withdrawn: scrollWanted is false)        -> "off"
-  //   2. not writing (Read, Comments, Bibliography), or a version shown/compared -> "inactive"
+  //   2. not writing (Comments, Bibliography), or a version shown/compared -> "inactive"
   //   3. two or more writing panes                                               -> "paused"
   //   4. the sole writer holds a fragment                                        -> "inactive"
   //   5. otherwise: one manuscript writer, alone or with History, Research,
@@ -121,7 +121,7 @@ describe("scrollState (SC-5)", () => {
     const stored = { id: "P", entries: [], order: [], settings: { [SCROLL_SETTING_ID]: true } } as unknown as Project;
     expect(at({ wanted: scrollWanted(stored, []) })).toBe("off");
   });
-  it("row 2: Read, Comments or Bibliography (not writing) is inactive, even with two writing panes", () => {
+  it("row 2: Comments or Bibliography (not writing) is inactive, even with two writing panes", () => {
     expect(at({ writing: false })).toBe("inactive");
     expect(at({ writing: false, writingPanes: 2 })).toBe("inactive");
   });

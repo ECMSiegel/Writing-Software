@@ -1,8 +1,9 @@
 import { test, expect } from "@playwright/test";
+import { chooseSetup, closeDocumentSetup, openDocumentSetup, setupRow } from "./helpers/documentSetup";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
-test("Page setup: page numbers toggle and Top centre position persist", async ({
+test("Document setup: page numbers toggle and Top centre position persist", async ({
   page,
 }) => {
   await page.goto("/");
@@ -10,39 +11,18 @@ test("Page setup: page numbers toggle and Top centre position persist", async ({
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("HS8 numbers");
   await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  const bar = page.getByRole("toolbar", { name: "Formatting" });
-  await expect(bar).toBeVisible();
+  await expect(page.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
 
-  const openSetup = async () => {
-    const direct = bar.getByRole("button", { name: "Page setup", exact: true });
-    if (await direct.isVisible().catch(() => false)) await direct.click();
-    else {
-      await bar.getByRole("button", { name: "More formatting", exact: true }).click();
-      await page
-        .getByRole("button", { name: "Page setup", exact: true })
-        .last()
-        .click();
-    }
-    const dialog = page.getByRole("dialog", { name: "Page setup" });
-    await expect(dialog).toBeVisible();
-    return dialog;
-  };
-
-  let dialog = await openSetup();
-  const checkbox = dialog.getByRole("checkbox", { name: "Page numbers" });
+  await openDocumentSetup(page, "page-numbers");
+  const checkbox = setupRow(page, "pageNumbers").getByRole("checkbox");
   await expect(checkbox).toBeChecked();
-  await expect(dialog.getByText("Shown in PDF and Word exports.")).toBeVisible();
   // Off hides the position; on shows it again.
   await checkbox.uncheck();
-  await expect(dialog.getByRole("button", { name: "Page number position" })).toHaveCount(0);
+  await expect(setupRow(page, "pageNumberPosition")).toHaveCount(0);
   await checkbox.check();
-  await dialog.getByRole("button", { name: "Page number position" }).click();
-  await page.getByRole("option", { name: "Top centre" }).click();
-  await page.keyboard.press("Escape");
+  await chooseSetup(page, "pageNumberPosition", "Top centre");
+  await closeDocumentSetup(page);
 
-  dialog = await openSetup();
-  await expect(
-    dialog.getByRole("button", { name: "Page number position" }),
-  ).toContainText("Top centre");
-  await page.keyboard.press("Escape");
+  await openDocumentSetup(page, "page-numbers");
+  await expect(setupRow(page, "pageNumberPosition").getByRole("button")).toContainText("Top centre");
 });

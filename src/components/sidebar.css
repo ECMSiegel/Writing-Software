@@ -361,7 +361,7 @@
   color: var(--muted);
   font-weight: 400;
 }
-/* Read, Comments and History: their dividers and labels both start at --edge. */
+/* Comments and History: their dividers and labels both start at --edge. */
 .sidebar-bottom-groups .sidebar-group:not(:last-child) {
   margin-inline: var(--edge);
 }

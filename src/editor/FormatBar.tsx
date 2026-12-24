@@ -50,7 +50,6 @@ export interface FormatBarProps {
   fitScale: number;
   setLayout: (patch: Partial<PageLayout>) => void;
   documentSettings?: Partial<DocumentSettings>;
-  onDocumentSettingsChange?: (patch: Partial<DocumentSettings>) => void;
   onInsertImage?: (file: File) => Promise<{
     assetId: string;
     alt: string;
@@ -75,9 +74,6 @@ export interface FormatBarProps {
   proseUnavailable: boolean;
   prosePage: number;
   setProsePage: Dispatch<SetStateAction<number>>;
-  rulerShown: boolean;
-  sideRulerShown: boolean;
-  toggleRuler: (which: "top" | "side") => void;
   panel: ToolbarPanel | null;
   setPanel: Dispatch<SetStateAction<ToolbarPanel | null>>;
   savedToolbarOrder: string[];
@@ -104,7 +100,6 @@ export function FormatBar({
   fitScale,
   setLayout,
   documentSettings,
-  onDocumentSettingsChange,
   onInsertImage,
   editImageAltRef,
   documentFontOptions,
@@ -122,9 +117,6 @@ export function FormatBar({
   proseUnavailable,
   prosePage,
   setProsePage,
-  rulerShown,
-  sideRulerShown,
-  toggleRuler,
   panel,
   setPanel,
   savedToolbarOrder,
@@ -480,7 +472,6 @@ export function FormatBar({
         fitScale,
         setLayout,
         documentSettings,
-        onDocumentSettingsChange,
         paragraphValue,
         paragraphAttrs,
         setParagraphFormat,
@@ -512,9 +503,6 @@ export function FormatBar({
         proseUnavailable,
         prosePage,
         setProsePage,
-        rulerShown,
-        sideRulerShown,
-        toggleRuler,
       };
       return def.render(t);
     }

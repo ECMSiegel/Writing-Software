@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { setPageView } from "./pages-helpers";
 
 // Page view stacks pages vertically (wave 3, P2). Letter paper at 100%:
 // 1056 px pages, 96 px margins, 32 px gaps, so page p's text starts at
@@ -59,17 +60,6 @@ async function seed(page: Page) {
   });
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
-}
-
-async function setPageView(page: Page, on: boolean) {
-  // New projects open in Page view, so state the wanted view instead of clicking blindly.
-  let button = page.getByRole("button", { name: "Page view", exact: true });
-  if (!(await button.count())) {
-    await page.getByRole("button", { name: "More formatting" }).click();
-    button = page.getByRole("button", { name: "Page view", exact: true });
-  }
-  if ((await button.getAttribute("aria-pressed")) !== String(on)) await button.click();
-  await page.keyboard.press("Escape");
 }
 
 async function settle(page: Page) {

@@ -182,7 +182,6 @@ function panelOf(page: Page, name: string) {
 }
 
 for (const { name, control } of [
-  { name: "Page setup", control: "Ruler" },
   { name: "Text colour and highlight", control: "Text colour red" },
   { name: "Line and paragraph spacing", control: "Double" },
 ])
@@ -206,30 +205,21 @@ for (const { name, control } of [
     expect(await selected(page)).toBe("four");
   });
 
-test("a panel's boxes, lists and number fields still take their keys", async ({ page }) => {
+test("a panel's boxes and number fields still take their keys", async ({ page }) => {
   await create(page, "Menu keys");
   await selectFour(page);
-  const setup = panelOf(page, "Page setup");
-  await setup.open();
+  const prose = panelOf(page, "Prose check");
+  await prose.open();
   // Space ticks a box; a letter on it does nothing.
-  const box = setup.panel.getByRole("checkbox", { name: "Link margins" });
+  const box = prose.panel.getByRole("checkbox", { name: "On", exact: true });
   await box.focus();
   const ticked = await box.isChecked();
   await page.keyboard.press("q");
   await page.keyboard.press("Space");
   await expect(box).toBeChecked({ checked: !ticked });
   await expect(editorOf(page)).toHaveText(WORDS);
-  // A list opens with Enter, goes to a row by its letter and takes it with Enter.
-  const paper = setup.panel.getByRole("button", { name: "Paper size" });
-  await paper.focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("option", { name: "Letter", exact: true })).toBeVisible();
-  await page.keyboard.press("e");
-  await page.keyboard.press("Enter");
-  await expect(paper).toHaveText("Executive");
-  await expect(editorOf(page)).toHaveText(WORDS);
   await page.keyboard.press("Escape");
-  await expect(setup.panel).toHaveCount(0);
+  await expect(prose.panel).toHaveCount(0);
 
   await selectFour(page);
   const spacing = panelOf(page, "Line and paragraph spacing");
@@ -324,7 +314,7 @@ test("a panel unfolded inside More scrolls once for one key", async ({ page }) =
 
 test("a panel that fits stays still", async ({ page }) => {
   await create(page, "Menu keys");
-  const { panel, open } = panelOf(page, "Page setup");
+  const { panel, open } = panelOf(page, "Line and paragraph spacing");
   await selectFour(page);
   await open();
   for (const key of ["ArrowDown", "ArrowUp", "Home", "End", "PageDown", "PageUp", "Space", "Meta+ArrowUp"]) await scrolls(page, panel, key, 0);
@@ -342,8 +332,8 @@ test("More, itself the box that scrolls, scrolls from its frame and from a panel
   expect(most).toBeGreaterThan(0);
   for (const [key, to] of [["PageDown", most], ["PageUp", 0], ["Space", most], ["Shift+Space", 0]] as const) await scrolls(page, more, key, to);
 
-  await more.getByRole("button", { name: "Page setup", exact: true }).click();
-  const panel = more.getByRole("dialog", { name: "Page setup", exact: true });
+  await more.getByRole("button", { name: "Line and paragraph spacing", exact: true }).click();
+  const panel = more.getByRole("dialog", { name: "Line and paragraph spacing", exact: true });
   await expect(panel).toBeFocused();
   await more.evaluate((el) => { el.scrollTop = 0; });
   const end = await endOf(more);

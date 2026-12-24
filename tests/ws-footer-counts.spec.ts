@@ -1,6 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
 import { create } from "./pages-helpers";
-import { goToComments } from "./helpers/goToComments";
 import { seedComments } from "./helpers/commentFixtures";
 
 const manuscript = Array.from({ length: 107 }, (_, i) => `word${i}`).join(" ");
@@ -10,7 +9,7 @@ async function expectNoSectionCounts(footer: Locator) {
   await expect(footer.locator(".pane-footer-words")).toHaveCount(0);
 }
 
-test("section counts stay with sections, Read and non-section pages use their own rule", async ({ page }, testInfo) => {
+test("section counts stay with sections; other pages show none", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 2560, height: 1415 });
   await create(page, "Footer counts");
   const editor = page.getByRole("textbox", { name: "Writing editor", exact: true }).first();
@@ -34,10 +33,6 @@ test("section counts stay with sections, Read and non-section pages use their ow
 
   await page.setViewportSize({ width: 1240, height: 840 });
   await page.screenshot({ path: testInfo.outputPath("bibliography-1240-light.png") });
-  await goToComments(page);
-  await expect(page.getByRole("heading", { name: "Comments", exact: true })).toBeVisible();
-  await expectNoSectionCounts(footer);
-
   await page.getByRole("button", { name: "Opening", exact: true }).click();
   await expect(editor).toContainText("word0");
   await expect(footer).toContainText("107 words");

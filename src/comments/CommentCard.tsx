@@ -38,10 +38,11 @@ export type CommentBodyProps = {
 export const commentName = (quote: string) => (quote ? `Comment on “${quote}”` : "Comment on the whole section");
 
 const onSelection = (changed: () => void) => {
-  // After the editor has read the same event.
+  // After the editor has read the same event. In a split the keyboard's pane says whose words count: focus tells too.
   const later = () => setTimeout(changed);
-  document.addEventListener("selectionchange", later);
-  return () => document.removeEventListener("selectionchange", later);
+  const events = ["selectionchange", "focusin"];
+  for (const name of events) document.addEventListener(name, later);
+  return () => events.forEach((name) => document.removeEventListener(name, later));
 };
 
 function Attach({ id, act }: Pick<CommentBodyProps, "id" | "act">) {

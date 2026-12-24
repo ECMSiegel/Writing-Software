@@ -515,75 +515,15 @@ for (const width of [800, 1440]) {
   }
 }
 
-// FP31 (owner pick b-2): no Page tab, no Sidebar tab; Theme sits in Look; Writing ends with "This document".
-test("Writing ends with This document under three small headings, and its rows still change their setting", async ({ page }) => {
-  await openSettings(page, "This document");
+// FP31 (owner pick b-2): no Page tab, no Sidebar tab; Theme sits in Look. 0.8.0 (F10): what belongs to one project's
+// pages is in Document setup, Research and the Export box, so Writing has no such rows.
+test("Settings Writing has no Page rows", async ({ page }) => {
+  await openSettings(page, "No page rows");
   await page.getByRole("tab", { name: "Writing", exact: true }).click();
   const panel = page.getByRole("tabpanel");
-  const h2 = await panel.getByRole("heading", { level: 2 }).allTextContents();
-  expect(h2.at(-1)).toBe("This document");
-  await expect(panel.getByRole("heading", { level: 3 })).toHaveText(["Type", "Page numbers and notes", "Contents"]);
-  for (const id of ["page.screenTypeface", "page.exportTypeface", "page.paragraphLook", "page.hyphenate", "pageLayout.lineLength", "page.footerText", "page.numberStyle", "page.frontMatterEnd", "page.notes", "page.noteNumbering", "page.toc"])
-    await expect(panel.locator(`[data-setting="${id}"]`), id).toHaveCount(1);
-  const toc = panel.locator('[data-setting="page.toc"]').getByRole("checkbox", { name: "Table of contents" });
-  await toc.check();
-  await expect(toc).toBeChecked();
+  await expect(panel.getByRole("heading", { level: 2 })).toHaveText(["Focus mode", "Toolbar and strip", "PDF", "Prose check"]);
+  await expect(panel.locator('[data-setting^="page."], [data-setting^="pageLayout."], [data-setting="research.citationStyle"], [data-setting="writing.scrollThroughSections"]')).toHaveCount(0);
 });
-
-test("Writing can scroll to the end of This document at compact window sizes", async ({ page }) => {
-  await page.setViewportSize({ width: 1240, height: 840 });
-  await openSettings(page, "Writing end");
-  await page.getByRole("tab", { name: "Writing", exact: true }).click();
-  const panel = page.getByRole("tabpanel");
-  for (const size of [{ width: 1240, height: 840 }, { width: 862, height: 682 }]) {
-    await page.setViewportSize(size);
-    await panel.evaluate((el) => { el.scrollTop = el.scrollHeight; });
-    // ST-1 step 3: the panel's measures, for the record (an h2 whose top is below scrollHeight means a layout rule,
-    // an absent h2 a render fault).
-    const measures = await panel.evaluate((el) => {
-      const box = el.getBoundingClientRect();
-      const h2 = [...el.querySelectorAll("h2")].find((h) => h.textContent === "This document");
-      const toc = el.querySelector('[data-setting="page.toc"]');
-      const rel = (node: Element | null | undefined) => {
-        if (!node) return null;
-        const r = node.getBoundingClientRect();
-        return { top: Math.round(r.top - box.top), bottom: Math.round(r.bottom - box.top) };
-      };
-      return { scrollTop: Math.round(el.scrollTop), scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, h2: rel(h2), toc: rel(toc) };
-    });
-    console.log(`ST1-MEASURE ${size.width}x${size.height} ${JSON.stringify(measures)}`);
-    // At the end the last row is in view and nothing is left to scroll. The group is taller than the panel, so its
-    // heading has scrolled above the panel's top by then: it must be drawn inside the scroll range (its top at or
-    // below the content's top) and come into view when scrolled to.
-    await expect(panel.locator('[data-setting="page.toc"]')).toBeInViewport();
-    await expect.poll(() => panel.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(1);
-    expect(measures.h2, "This document is drawn").not.toBeNull();
-    expect(measures.scrollTop + measures.h2!.top, "the heading's top lies inside the scroll range").toBeGreaterThanOrEqual(0);
-    expect(measures.scrollTop + measures.h2!.bottom, "the heading ends above the scroll range's end").toBeLessThanOrEqual(measures.scrollHeight);
-    const heading = panel.getByRole("heading", { level: 2, name: "This document" });
-    await heading.scrollIntoViewIfNeeded();
-    await expect(heading).toBeInViewport();
-  }
-});
-
-// ST-1 pictures: Settings > Writing scrolled to its end, light and dark. Question: is "This document" there, with
-// Type, Page numbers and notes, and Contents under it?
-for (const [width, height] of [[2560, 1415], [1240, 840], [862, 682], [850, 600]] as const) {
-  test(`ST-1 shots: Settings > Writing scrolled to its end at ${width} x ${height}, light and dark`, async ({ page }, testInfo) => {
-    // Opened at 1240 x 840 first (below that the sidebar, which holds Settings, is tucked), then the window is set.
-    await page.setViewportSize({ width: 1240, height: 840 });
-    await openSettings(page, "Writing end shots");
-    await page.getByRole("tab", { name: "Writing", exact: true }).click();
-    await page.setViewportSize({ width, height });
-    const panel = page.getByRole("tabpanel");
-    await panel.evaluate((el) => { el.scrollTop = el.scrollHeight; });
-    await expect(panel.locator('[data-setting="page.toc"]')).toBeInViewport();
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: testInfo.outputPath(`st1-writing-end-${width}-${scheme}.png`) });
-    }
-  });
-}
 
 /** Every group of the shown panel, with its rows in order: a setting by its id, a block's row by its name. */
 const groupsDrawn = (panel: Locator) =>
@@ -605,9 +545,6 @@ const WRITING: [string, string[]][] = [
   ["Toolbar and strip", ["toolbar.order", "footer.items"]],
   ["PDF", ["export.pdfEngine"]],
   ["Prose check", ["prose.rules", "prose.longSentence", "prose.ignore", "prose.projectIgnore"]],
-  // Held over until F10 and I6 take them away.
-  ["Page", ["writing.scrollThroughSections"]],
-  ["Reading", ["read.sectionHeadings"]],
 ];
 
 test("Appearance and Writing list their groups and rows in the agreed order", async ({ page }) => {
@@ -615,18 +552,11 @@ test("Appearance and Writing list their groups and rows in the agreed order", as
   const panel = page.getByRole("tabpanel");
   await page.getByRole("tab", { name: "Appearance", exact: true }).click();
   expect(await groupsDrawn(panel)).toEqual(APPEARANCE);
-  // The two app-wide ticks, then this project's six.
-  await expect(panel.locator('[data-group="appearance:Sidebar"] input[type="checkbox"]')).toHaveCount(8);
+  // The two app-wide ticks, then this project's five.
+  await expect(panel.locator('[data-group="appearance:Sidebar"] input[type="checkbox"]')).toHaveCount(7);
   await page.getByRole("tab", { name: "Writing", exact: true }).click();
   const writing = await groupsDrawn(panel);
-  expect(writing.slice(0, -1)).toEqual(WRITING);
-  const [last, rows] = writing.at(-1)!;
-  expect(last).toBe("This document");
-  expect([...(rows as string[])].sort()).toEqual([
-    "page.copyScreenTypeface", "page.exportTypeface", "page.footerText", "page.frontMatterEnd",
-    "page.hyphenate", "page.noteNumbering", "page.notes", "page.numberStyle", "page.paragraphLook", "page.screenTypeface",
-    "page.toc", "pageLayout.lineLength", "research.citationStyle",
-  ]);
+  expect(writing).toEqual(WRITING);
   await page.getByRole("tab", { name: "General", exact: true }).click();
   expect((await groupsDrawn(panel)).find(([name]) => name === "My setup")![1]).toEqual(["setup.file", "newProject.defaults", "template.file"]);
   await expect(page.getByRole("tab", { name: "Page", exact: true })).toHaveCount(0);
@@ -685,12 +615,11 @@ test("a group folded under its old name leaves the renamed groups open", async (
   expect(errors).toEqual([]);
 });
 
-test("searching for hyphen lands on the row under Writing", async ({ page }) => {
+test("searching for hyphen points to the row in Document setup", async ({ page }) => {
   await openSettings(page, "Hyphen search");
   await page.getByRole("searchbox", { name: "Search settings" }).fill("hyphen");
   const results = page.getByRole("region", { name: "Search results" });
-  await expect(results.getByRole("heading", { name: "Writing", exact: true })).toBeVisible();
-  await expect(results.locator('[data-setting="page.hyphenate"]')).toBeVisible();
+  await expect(results.getByRole("button", { name: "Hyphenate words -- in Document setup", exact: true })).toBeVisible();
 });
 
 for (const scheme of ["light", "dark"] as const) {
@@ -701,7 +630,7 @@ for (const scheme of ["light", "dark"] as const) {
       await openSettings(page, "Settings pictures");
       for (const name of ["Appearance", "Writing"]) {
         await page.getByRole("tab", { name, exact: true }).click();
-        // Writing ends with "This document": show that end.
+        // Show the end of the tab.
         await page.getByRole("tabpanel").evaluate((el) => { el.scrollTop = el.scrollHeight; });
         await page.waitForTimeout(250);
         await page.screenshot({ path: testInfo.outputPath(`fp31-${name.toLowerCase()}-${scheme}-${width}.png`) });

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
-import { showTuckedSidebar } from "./helpers/settings";
 import { tabKey } from "./helpers/tab";
+import { chooseCitationStyle } from "./helpers/research";
 
 // RS-5: the open source's form. An author row reads "Author 1 ... Remove" on one line with the two name fields under
 // it (side by side when they fit, stacked at a compact panel); Year and Article number share Volume, Issue and Pages'
@@ -24,16 +24,7 @@ const SOURCES = [
     "container-title": "Collected Essays on the Shore", publisher: "Tidewater", page: "101-130", issued: { "date-parts": [[2015]] } },
 ];
 
-async function useApa(page: Page) {
-  await showTuckedSidebar(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Writing", exact: true }).click();
-  const row = page.locator('[data-setting="research.citationStyle"]');
-  await row.scrollIntoViewIfNeeded();
-  await row.getByRole("button", { name: "Citation style" }).click();
-  await page.getByRole("option", { name: "APA 7", exact: true }).click();
-  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close", exact: true }).click();
-}
+const useApa = (page: Page) => chooseCitationStyle(page, "APA 7");
 
 const panelOf = (page: Page) => page.locator(".research-panel");
 const toggleOf = (page: Page, title: string) => panelOf(page).locator("button.source-toggle.row").filter({ hasText: title });

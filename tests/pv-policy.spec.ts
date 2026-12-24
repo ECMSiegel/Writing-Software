@@ -161,7 +161,7 @@ test("(d) under the policy of tauri.conf.json: no violation, no .wasm, no foreig
   });
 });
 
-test("(e) under the policy of tauri.conf.json a picture in the editor and in Read draws", async ({ page }) => {
+test("(e) under the policy of tauri.conf.json a picture in the editor draws", async ({ page }) => {
   // FX-1: every picture on screen is a blob: address, which the policy's img-src must allow.
   expect(POLICY).toContain("img-src");
   await page.route(

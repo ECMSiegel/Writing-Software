@@ -15,10 +15,10 @@ export const COMMENT_LABELS = {
 
 export function addComment(
   p: Project,
-  { id = crypto.randomUUID(), entryId, quote, text, anchor, kind = "comment" }:
-    { id?: string; entryId: string; quote: string; text: string; anchor?: CommentAnchor; kind?: "comment" | "task" },
+  { id = crypto.randomUUID(), entryId, quote, text, anchor }:
+    { id?: string; entryId: string; quote: string; text: string; anchor?: CommentAnchor },
 ): Project {
-  const comment: Annotation = { id, entryId, quote, text, resolved: false, createdAt: now(), kind, ...(anchor ? { anchor } : {}) };
+  const comment: Annotation = { id, entryId, quote, text, resolved: false, createdAt: now(), kind: "comment", ...(anchor ? { anchor } : {}) };
   return { ...p, annotations: [...(p.annotations ?? []), comment] };
 }
 

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
 import { closeSettings, openSettings, showTuckedSidebar } from "./helpers/settings";
+import { chooseCitationStyle } from "./helpers/research";
 
 // AP-13b: in page view the editor's own page numbers follow the project's layout: an APA paper numbers its title
 // page 1, a Chicago project leaves the first sheet bare (as before).
@@ -17,15 +18,7 @@ async function create(page: Page, title: string, template: string) {
 
 const first = (page: Page) => page.locator('.page-label[data-page="0"]:not([data-footer])');
 
-async function setStyle(page: Page, style: "APA 7" | "Chicago") {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Writing", exact: true }).click();
-  const row = page.locator('[data-setting="research.citationStyle"]');
-  await row.scrollIntoViewIfNeeded();
-  await row.getByRole("button", { name: "Citation style" }).click();
-  await page.getByRole("option", { name: style, exact: true }).click();
-  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close", exact: true }).click();
-}
+const setStyle = (page: Page, style: "APA 7" | "Chicago") => chooseCitationStyle(page, style);
 
 test("APA paper: the first sheet's page label reads 1 in page view", async ({ page }) => {
   await create(page, "APA labels", "APA 7 student paper");

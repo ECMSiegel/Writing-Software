@@ -215,19 +215,17 @@ test("arrows move focus only: the open row, the picked rows and the title stay",
   await expect(title).toHaveText("Beta");
 });
 
-// KB-18: the bottom rows (Read, Comments, History, Settings) are one Tab stop.
+// KB-18: the bottom rows (Comments, History, Settings) are one Tab stop.
 test("the bottom rows are one Tab stop: Up and Down move between them, Alt+Down moves one, Enter presses", async ({ page }) => {
   await create(page, "Bottom rows keys");
   await showTuckedSidebar(page);
   const bottom = ".sidebar-bottom-groups";
   const titles = page.locator(`${bottom} .group-title`);
-  await expect(titles).toHaveCount(4);
+  await expect(titles).toHaveCount(3);
   expect(await titles.evaluateAll((els) => els.filter((e) => (e as HTMLElement).tabIndex === 0).length)).toBe(1);
   const at = () => page.evaluate(() => (document.activeElement?.closest("[data-group]") as HTMLElement | null)?.dataset.group ?? "");
   await page.locator(".add-top-section").focus();
   await page.keyboard.press("Tab");
-  expect(await at()).toBe("read");
-  await page.keyboard.press("ArrowDown");
   expect(await at()).toBe("comments");
   await page.keyboard.press("ArrowDown");
   expect(await at()).toBe("history");
@@ -250,11 +248,10 @@ test("the bottom rows are one Tab stop: Up and Down move between them, Alt+Down 
   // Alt+Down still moves the row and focus stays on it.
   const order = () => page.locator(`${bottom} [data-group]`).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.group));
   await page.keyboard.press("Alt+ArrowDown");
-  await expect.poll(order).toEqual(["read", "comments", "settings", "history"]);
+  await expect.poll(order).toEqual(["comments", "settings", "history"]);
   expect(await at()).toBe("history");
   // Enter switches comment view on.
   await page.keyboard.press("Home");
-  await page.keyboard.press("ArrowDown");
   expect(await at()).toBe("comments");
   await page.keyboard.press("Enter");
   await expect(page.locator(`${bottom} [data-group="comments"] .group-title`)).toHaveAttribute("aria-pressed", "true");
@@ -295,7 +292,7 @@ for (const size of SIZES) {
         await page.keyboard.press("Tab");
         await page.keyboard.press("Home");
         await page.keyboard.press("ArrowDown");
-        await expect(page.locator('.sidebar-bottom-groups [data-group="comments"] .group-title')).toBeFocused();
+        await expect(page.locator('.sidebar-bottom-groups [data-group="history"] .group-title')).toBeFocused();
         await page.screenshot({ path: testInfo.outputPath(`row-${size.width}x${size.height}-${scheme}-${palette}-bottom.png`) });
       }
     }

@@ -1,5 +1,6 @@
 import type { ComponentProps, Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { Project, Version } from "../model";
+import { commentsForDisplay } from "../organization/healComments";
 import { storage } from "../storage";
 import type { HistoryAside } from "../history/HistoryPanel";
 
@@ -44,12 +45,12 @@ export function makeHistoryProps({
         const startedIn = project!.id;
         const loaded = await storage.version(startedIn, v.id, history);
         if (current.current?.id !== startedIn) return; // another project opened during the read
-        setPreview(loaded);
+        setPreview(commentsForDisplay(loaded)); // K7.6: a version is converted where it is shown
         setPreviewName(v.name);
         setPreviewAt(v.createdAt);
       }),
     onRestoreLoaded: (p: Project, name: string) => restoreVersion(p, name),
-    onCompareLoaded: (state: Project, name: string, createdAt: string) => { setPreview(state); setPreviewName(name); setPreviewAt(createdAt); },
+    onCompareLoaded: (state: Project, name: string, createdAt: string) => { setPreview(commentsForDisplay(state)); setPreviewName(name); setPreviewAt(createdAt); },
     loadVersion: (v: Version) => storage.version(project!.id, v.id, true),
   };
 }

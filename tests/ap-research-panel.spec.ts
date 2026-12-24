@@ -2,20 +2,12 @@ import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { showTuckedSidebar } from "./helpers/settings";
 import { tabKey, backTabKey } from "./helpers/tab";
+import { chooseCitationStyle } from "./helpers/research";
 
 // AP-15: in an APA project the Research panel speaks APA (In-text / Narrative / Reference previews, "References",
 // no Citation rules box, an APA help line, no Note form); in a Chicago project everything is as before.
 
-async function useApa(page: Page) {
-  await showTuckedSidebar(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Writing", exact: true }).click();
-  const row = page.locator('[data-setting="research.citationStyle"]');
-  await row.scrollIntoViewIfNeeded();
-  await row.getByRole("button", { name: "Citation style" }).click();
-  await page.getByRole("option", { name: "APA 7", exact: true }).click();
-  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close", exact: true }).click();
-}
+const useApa = (page: Page) => chooseCitationStyle(page, "APA 7");
 
 async function openPanel(page: Page, title: string, apa: boolean) {
   await create(page, title);

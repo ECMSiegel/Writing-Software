@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { seedSections } from "./helpers/sectionScroll";
 import { openSettings } from "./helpers/settings";
 import { editorCaughtUp } from "./editor-sync";
+import { closeDocumentSetup, openDocumentSetup, setupRow } from "./helpers/documentSetup";
 
 // SC-18 / SD15: containment. A build with VITE_SC_DISABLED=1 never registers the setting or the action, so a project
 // that stores `true` opens in today's ordinary writer, with no row, no search hit, no palette row and no shortcut, and
@@ -44,7 +45,8 @@ function digest(lines: string[]): string {
   }
   return `${lines.length}:${h.toString(16)}`;
 }
-const RECORDED = "167:32a4011b";
+// Recorded again 2026-12-24: the same tree as sc-off.spec.ts, line for line; the changes since 0.7.0 are named there.
+const RECORDED = "169:c8c18497";
 
 type Stored = { id: string; title: string; settings?: Record<string, unknown> };
 const storedProjects = (page: Page) =>
@@ -94,7 +96,7 @@ test.describe("withdrawn build", () => {
     // Settings: no row, and search finds nothing, by name, keyword or explanation.
     const dialog = await openSettings(page, "Writing");
     const panel = dialog.getByRole("tabpanel");
-    await expect(panel.getByRole("heading", { name: "This document", exact: true })).toBeVisible();
+    await expect(panel.getByRole("heading", { name: "Prose check", exact: true })).toBeVisible();
     await expect(panel.locator(`[data-setting="${KEY}"]`)).toHaveCount(0);
     await expect(panel).not.toContainText("Scroll through sections");
     const search = dialog.getByRole("searchbox", { name: "Search settings" });
@@ -114,6 +116,11 @@ test.describe("withdrawn build", () => {
     await page.screenshot({ path: testInfo.outputPath("withdrawn-settings.png") });
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
+    // Document setup > Writing view: no row either.
+    await openDocumentSetup(page, "writing-view");
+    await expect(setupRow(page, "rulerTop")).toBeVisible();
+    await expect(setupRow(page, "scrollThroughSections")).toHaveCount(0);
+    await closeDocumentSetup(page);
 
     // An edit and a reload leave the stored true alone.
     const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
@@ -178,11 +185,9 @@ test.describe("enabled build, the withdrawn build's fixture", () => {
     await expect(page.getByRole("textbox", { name: "Writing editor, Section 1", exact: true })).toBeVisible();
     await expect(page.locator(".section-scroll")).toHaveCount(1); // the mode is back
     await expect(page.locator(".section-slot").first()).toContainText("Edited while withdrawn");
-    const dialog = await openSettings(page, "Writing");
-    const row = dialog.getByRole("tabpanel").locator(`[data-setting="${KEY}"]`);
-    await expect(row).toBeVisible();
-    await expect(row.getByRole("checkbox")).toBeChecked();
-    await page.keyboard.press("Escape");
+    await openDocumentSetup(page, "writing-view");
+    await expect(setupRow(page, "scrollThroughSections").getByRole("checkbox")).toBeChecked();
+    await closeDocumentSetup(page);
     await page.keyboard.press("Meta+Shift+p");
     await page.getByRole("combobox", { name: "Search commands" }).fill("Scroll through");
     await expect(palette(page).getByRole("option")).toHaveCount(1);

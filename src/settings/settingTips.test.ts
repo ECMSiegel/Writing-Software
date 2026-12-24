@@ -20,10 +20,10 @@ function approved(): Map<string, string> {
   }
   // The draft's own note to the owner is not part of the line.
   rows.set("currentLine", rows.get("currentLine")!.replace(/ \(With .*$/, ""));
-  // RD-10 and SC-18: the "Section headings" row for Read and the scroll row sit in the "New in 0.7.0" table.
+  // SC-18: the scroll row sits in the "New in 0.7.0" table (beside the "Section headings" row for Read, gone with Read).
   for (const line of TIPS.slice(end).split("\n")) {
     const cells = line.slice(1, -1).split(" | ").map((c) => c.trim());
-    if (line.startsWith("|") && (cells[1] === "read.sectionHeadings" || cells[1] === SCROLL_ID)) rows.set(cells[1], cells[3]);
+    if (line.startsWith("|") && cells[1] === SCROLL_ID) rows.set(cells[1], cells[3]);
   }
   return rows;
 }
@@ -31,8 +31,6 @@ function approved(): Map<string, string> {
 // SC-18: a build with VITE_SC_DISABLED=1 never registers "Scroll through sections", so its approved line has no def to be found on.
 const SCROLL_ID = "writing.scrollThroughSections";
 const WITHDRAWN = import.meta.env.VITE_SC_DISABLED === "1";
-// The owner approved these two lines at three sentences; the wording outranks the count (coordinator ruling, Q066).
-const THREE_SENTENCES = new Set(["page.numberStyle", "pageLayout.lineLength"]);
 const sentences = (text: string) => text.split(/(?<=[.!?])\s+/).length;
 
 describe("setting explanations", () => {
@@ -63,7 +61,7 @@ describe("setting explanations", () => {
     }
     for (const [id, line] of [...lines, ["palette", PALETTE_HELP] as const]) {
       expect(line.length, id).toBeLessThanOrEqual(200);
-      expect(sentences(line), id).toBeLessThanOrEqual(THREE_SENTENCES.has(id) ? 3 : 2);
+      expect(sentences(line), id).toBeLessThanOrEqual(2);
     }
   });
   it("Scroll through sections: its approved line is required word for word, and withdrawn builds hold no def", () => {

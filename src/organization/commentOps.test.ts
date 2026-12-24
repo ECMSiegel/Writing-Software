@@ -49,15 +49,15 @@ const find = (p: Project, id: string) => p.annotations?.find((a) => a.id === id)
 const fields = (patch: Patch) => patch.changes.filter((c) => c.kind === "field").map((c) => c.path).sort();
 
 describe("the five functions", () => {
-  it("adds a comment at the end, a comment unless said otherwise", () => {
+  it("adds a comment at the end, always a comment", () => {
     const anchor = place(base, ...SECOND);
     const added = addComment(book, { id: "n", entryId: section.id, quote: "Echo", text: "New", anchor });
     expect(find(added, "n")).toEqual({ id: "n", entryId: section.id, quote: "Echo", text: "New", resolved: false, createdAt: expect.any(String), kind: "comment", anchor });
     expect(added.annotations!.slice(0, 2)).toEqual([one, two]);
     expect(added.annotations![0]).toBe(one);
     expect(added.entries).toBe(book.entries);
-    const loose = addComment(base, { entryId: section.id, quote: "", text: "T", kind: "task" }).annotations![0];
-    expect(loose.kind).toBe("task");
+    const loose = addComment(base, { entryId: section.id, quote: "", text: "T" }).annotations![0];
+    expect(loose.kind).toBe("comment");
     expect(loose.id).toEqual(expect.any(String));
     expect(loose).not.toHaveProperty("anchor");
   });

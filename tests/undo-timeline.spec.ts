@@ -3,6 +3,7 @@ import type { Editor } from "@tiptap/core";
 import { editorCaughtUp } from "./editor-sync";
 import { create, togglePageView } from "./pages-helpers";
 import { seedSections } from "./helpers/sectionScroll";
+import { chooseSetup, closeDocumentSetup, openDocumentSetup } from "./helpers/documentSetup";
 
 // Card B2: the Undo button and the stored history outlive typing, the Projects page and other projects.
 
@@ -266,20 +267,18 @@ test("a click on the tab of the project on screen keeps its history", async ({ p
 test("Paper changed, Page view turned over, then Cmd+Z: Paper is back and the view stays", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 950 });
   await create(page, "First");
-  await page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name: "Page setup", exact: true }).click();
-  const setup = page.getByRole("dialog", { name: "Page setup" });
-  await setup.getByRole("button", { name: "Paper size" }).click();
-  await page.getByRole("option", { name: "A4" }).click();
-  await page.keyboard.press("Escape");
+  await openDocumentSetup(page, "paper");
+  await chooseSetup(page, "paper", "A4");
+  await closeDocumentSetup(page);
   await expect.poll(async () => (await stored(page, "First"))!.paper).toBe("a4");
-  const view = page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name: "Page view", exact: true });
-  const was = await view.getAttribute("aria-pressed");
+  const view = page.locator(".editor-viewport").first();
+  const was = /is-paged/.test((await view.getAttribute("class"))!);
   await togglePageView(page);
-  await expect(view).toHaveAttribute("aria-pressed", was === "true" ? "false" : "true");
+  await expect(view).toHaveClass(was ? /is-continuous/ : /is-paged/);
   await editorOf(page).click();
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(async () => (await stored(page, "First"))!.paper).toBe("letter");
-  await expect(view).toHaveAttribute("aria-pressed", was === "true" ? "false" : "true");
+  await expect(view).toHaveClass(was ? /is-continuous/ : /is-paged/);
 });
 
 test("two notes deleted within a second are two steps", async ({ page }) => {

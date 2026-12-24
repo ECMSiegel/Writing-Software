@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
-import { goToComments } from "./helpers/goToComments";
+import { goToPassage } from "./helpers/commentView";
+import { chooseCitationStyle } from "./helpers/research";
 
 // C1: Replace in project, citation style switch, and dragging a whole line selected from line start to line start
 // keep comments on their own words (never jumping to another sentence or losing the comment).
@@ -60,17 +61,9 @@ async function addComment(page: Page, ed: Locator, title: string, from: number, 
   await expect.poll(async () => (await saved(page, title))?.notes.length).toBe(count);
 }
 
-async function chooseStyle(page: Page, style: "APA 7" | "Chicago") {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Writing", exact: true }).click();
-  const row = page.locator('[data-setting="research.citationStyle"]');
-  await row.scrollIntoViewIfNeeded();
-  await row.getByRole("button", { name: "Citation style" }).click();
-  await page.getByRole("option", { name: style, exact: true }).click();
-  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close", exact: true }).click();
-}
+const chooseStyle = (page: Page, style: "APA 7" | "Chicago") => chooseCitationStyle(page, style);
 
-test("Replace in project keeps a comment on its own sentence, with Go to passage, Undo and Redo", async ({ page }) => {
+test("Replace in project keeps a comment on its own sentence, with its rail dash, Undo and Redo", async ({ page }) => {
   const title = "Comment places replace";
   const ed = await createBlank(page, title, ["very very very nice. so nice."]);
   await addComment(page, ed, title, 6, 20, 1);
@@ -88,10 +81,7 @@ test("Replace in project keeps a comment on its own sentence, with Go to passage
   const after = (await saved(page, title))!.notes[0];
   expect(after).toMatchObject({ status: "attached", quote: " very nice", at: [3, 13] });
 
-  await goToComments(page);
-  const go = page.getByRole("button", { name: "Go to passage" });
-  await expect(go).toBeEnabled();
-  await go.click();
+  await goToPassage(page, "Note 1");
   await editorCaughtUp(ed);
   const selected = await ed.evaluate((x) => {
     const s = (x as unknown as { editor: { state: { selection: { from: number; to: number } } } }).editor.state.selection;
@@ -166,10 +156,7 @@ test("citation style switch keeps comments on their own words there and back", a
   expect(apa.notes[0].at).toEqual([12, 18]);
   expect(apa.notes[1].at).toEqual([22, 26]);
 
-  await goToComments(page);
-  const go = page.getByRole("button", { name: "Go to passage" }).first();
-  await expect(go).toBeEnabled();
-  await go.click();
+  await goToPassage(page, "Note 1");
   await editorCaughtUp(ed);
   const selected = await ed.evaluate((x) => {
     const s = (x as unknown as { editor: { state: { selection: { from: number; to: number }; doc: { textBetween(a: number, b: number, sep: string): string } } } }).editor.state;

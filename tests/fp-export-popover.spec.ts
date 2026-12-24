@@ -1,6 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { closeSettings, openSettings } from "./helpers/settings";
 import { openExportBox, seedHeadingAndSource } from "./look-surfaces/I1";
 
 // Export is a 320 px popover under the top-bar button (FP34). 0.8.0 (I1): two ticks, Contents and Bibliography, then
@@ -243,25 +242,6 @@ for (const scheme of ["light", "dark"] as const) {
   }
 }
 
-// Card step 6 (hand-test line 127): in Settings the two typeface rows show their whole value.
-for (const width of [900, 1280]) {
-  test(`Settings typeface rows show their whole value at ${width}`, async ({ page }, testInfo) => {
-    // The control column is 300 (FP32); the typeface values, "Serif (Times New Roman)" the longest keyword, fit it.
-    await page.setViewportSize({ width, height: 800 });
-    await createProject(page, "Typeface rows");
-    const dialog = await openSettings(page, "Writing");
-    await page.screenshot({ path: testInfo.outputPath(`fp34-typeface-rows-${width}.png`) });
-    for (const name of ["On-screen typeface", "Document typeface"]) {
-      const button = dialog.getByRole("button", { name, exact: true });
-      await expect(button).toBeVisible();
-      const cut = await button.evaluate((el) =>
-        [el, ...el.querySelectorAll("*")].filter((n) => n.scrollWidth > n.clientWidth + 1).map((n) => `${n.className} ${n.scrollWidth}>${n.clientWidth}: ${n.textContent}`),
-      );
-      expect(cut, `${name} is cut`).toEqual([]);
-    }
-  });
-}
-
 // SHOTS (I1): the box with headings and a source, and on an empty project with a greyed tick under the key focus.
 for (const state of ["full", "empty"] as const) {
   test(`SHOTS: the Export box, ${state} project`, async ({ page }, testInfo) => {
@@ -287,29 +267,3 @@ for (const state of ["full", "empty"] as const) {
     }
   });
 }
-
-// RD-1 Reach, after X6: the export switch is gone, so Settings > Writing has one "Section headings" row, under Reading.
-// At 1280 (the 900 case of this file meets WS-1's tucked sidebar). It is the app's Read setting and keeps its value
-// when Settings is closed and opened again.
-test("Settings > Writing has Section headings under Reading, and it keeps its value", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await createProject(page, "Section headings settings");
-  const rows = async () => {
-    const dialog = await openSettings(page, "Writing");
-    const group = (name: string) =>
-      dialog.locator("section.settings-section", { has: page.getByRole("heading", { name, exact: true, level: 2 }) });
-    const reading = group("Reading").locator('[data-setting="read.sectionHeadings"]').getByRole("checkbox", { name: "Section headings" });
-    await expect(reading).toBeVisible();
-    await expect(dialog.locator('[data-setting="export.sectionHeadings"]')).toHaveCount(0);
-    return reading;
-  };
-
-  let reading = await rows();
-  await expect(reading).toBeChecked();
-  await reading.click();
-  await expect(reading).not.toBeChecked();
-  await closeSettings(page);
-  reading = await rows();
-  await expect(reading).not.toBeChecked();
-  await closeSettings(page);
-});

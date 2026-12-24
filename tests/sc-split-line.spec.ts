@@ -1,9 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { goToComments } from "./helpers/goToComments";
 import { seedSections } from "./helpers/sectionScroll";
 import { showTuckedSidebar } from "./helpers/settings";
 
-// Card A5: leaving "Scroll through sections" (a second writing pane, Bibliography, Read, Comments, Projects, another
+// Card A5: leaving "Scroll through sections" (a second writing pane, Bibliography, Projects, another
 // project) and coming back keeps the line being read and the caret. Every position is read from the drawn text.
 
 const WORDS = "alpha beta gamma delta evidence measure margin".split(" ");
@@ -191,21 +190,6 @@ const ROUTES: Record<string, { out(page: Page): Promise<void>; back(page: Page):
       await showTuckedSidebar(page);
       await page.getByRole("complementary", { name: "Project sidebar" }).getByRole("button", { name: "Bibliography", exact: true }).click();
       await expect(page.locator(".bibliography-page")).toBeVisible();
-    },
-    back: manuscript,
-  },
-  "Read": {
-    out: async (page) => {
-      await showTuckedSidebar(page);
-      await page.getByRole("complementary", { name: "Project sidebar" }).getByRole("button", { name: "Read manuscript", exact: true }).click();
-      await expect(page.locator(".writer")).toHaveCount(0);
-    },
-    back: manuscript,
-  },
-  "the Comments page": {
-    out: async (page) => {
-      await goToComments(page);
-      await expect(page.locator(".writer")).toHaveCount(0);
     },
     back: manuscript,
   },

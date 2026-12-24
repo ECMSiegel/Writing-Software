@@ -2,6 +2,11 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ModalFrame } from "../app/ProjectDialogs";
 import { useAppContext } from "../actions/context";
 import { listTrash, restoreProject, trashNow, type TrashItem } from "../native/trash";
+import { saveEverything } from "../app/saveGate";
+import { describeLastCopy, readLastCopy } from "../carry/lastCopy";
+import { saveCompleteCopy } from "../carry/saveCopy";
+import { wordsOf } from "../save-queue";
+import { capabilities } from "../web/capabilities";
 import { formatDate } from "../dates";
 import "./trash.css";
 
@@ -16,11 +21,14 @@ export function Trash({ onClose }: { onClose: () => void }) {
   const [asking, setAsking] = useState<string | null>(null);
   const focusAfter = useRef<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
+  // Where there is no Trash to hand things to, "Delete" erases for good: the row says what became of the last copy.
+  const forGood = !capabilities.macTrash();
   const questionId = useId();
   const titleId = useId();
   useEffect(() => {
     const which = focusAfter.current;
     focusAfter.current = null;
+    if (forGood) setError(""); // it spoke of the row that asked
     if (which) list.current?.querySelector<HTMLElement>(`[data-ask="${CSS.escape(which)}"]`)?.focus();
   }, [asking]);
   // While a row asks, Escape cancels the question wherever focus is: in macOS WebKit the second click of
@@ -69,9 +77,30 @@ export function Trash({ onClose }: { onClose: () => void }) {
     }
   };
 
+  const copy = async ({ id, title }: TrashItem) => {
+    setBusy(true);
+    setError("");
+    try {
+      const all = await saveEverything();
+      if (!all.saved && all.message.includes(`“${title}”`)) {
+        setError("Your latest changes are not saved yet, so the copy would miss them: " + all.message);
+        return;
+      }
+      const { result, missing } = await saveCompleteCopy({ id, title, record: true });
+      if (result.outcome === "failed") setError(result.message);
+      else if (result.outcome !== "cancelled" && missing.length) setError(`The project itself lacked: ${missing.join(", ")}.`);
+    } catch (reason) {
+      setError("A copy could not be made: " + wordsOf(reason));
+    } finally {
+      // Drawn again, the row reads the last copy again.
+      setBusy(false);
+    }
+  };
+
+  const line = error && <p className="trash-error" role="alert">{error}</p>;
   return (
     <ModalFrame title="Recently deleted" size="medium" busy={busy} onCancel={onClose}>
-      {error && <p className="trash-error" role="alert">{error}</p>}
+      {!(forGood && asking) && line}
       {loading ? (
         <p role="status">Loading Recently deleted…</p>
       ) : items.length === 0 ? (
@@ -87,17 +116,13 @@ export function Trash({ onClose }: { onClose: () => void }) {
           </div>
           {items.map((item) => {
             const asked = asking === item.id;
-            return (
-              <div
-                className="trash-item row gap-3"
-                role="listitem"
-                key={item.id}
-              >
+            const cells = (
+              <>
                 <span className="trash-name trash-item-title" title={item.title} id={asked ? titleId : undefined}>
                   {item.title}
                 </span>
                 {asked ? (
-                  <span className="trash-question" id={questionId}>Send to the Mac's Trash?</span>
+                  <span className="trash-question" id={questionId}>{forGood ? "Delete for good?" : "Send to the Mac's Trash?"}</span>
                 ) : (
                   <>
                     <span className="trash-date trash-item-meta">
@@ -118,6 +143,19 @@ export function Trash({ onClose }: { onClose: () => void }) {
                     <button className="trash-act trash-delete" type="button" data-ask={`delete-now:${item.id}`} disabled={busy} onClick={() => ask(item.id, `cancel:${item.id}`)}>Delete now</button>
                   </>
                 )}
+              </>
+            );
+            if (!asked || !forGood)
+              return <div className="trash-item row gap-3" role="listitem" key={item.id}>{cells}</div>;
+            return (
+              <div className="trash-item stack gap-1" role="listitem" key={item.id}>
+                <div className="row gap-3">{cells}</div>
+                <div className="cluster gap-3">
+                  <span className="quiet-note">{describeLastCopy(readLastCopy(item.id), item.revision!)}</span>
+                  <button type="button" className="settings-text-action cluster" disabled={busy} onClick={() => void copy(item)}>Save a copy</button>
+                </div>
+                {/* Below the buttons: above them it would push Delete to where Save a copy was just pressed. */}
+                {line}
               </div>
             );
           })}

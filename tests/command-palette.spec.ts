@@ -96,12 +96,11 @@ test("Go to opens the entry; New fragment is listed and works", async ({
   await openPalette(page);
   for (const name of [
     "Go to Research",
-    "Go to Comments",
     "Go to Snapshots & history",
     "Go to Settings",
-    "Go to Read",
   ])
     await expect(options(page).filter({ hasText: name })).toHaveCount(1);
+  await expect(options(page).filter({ hasText: "Go to Read" })).toHaveCount(0);
   await page.keyboard.type("go to settings");
   await page.keyboard.press("Enter");
   await expect(

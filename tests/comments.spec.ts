@@ -1,8 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
 import { setPageView } from "./pages-helpers";
-import { showTuckedSidebar as showTuckedSidebarHere } from "./helpers/settings";
-import { goToComments } from "./helpers/goToComments";
+import { commentCard, goToPassage, openCount, showComments } from "./helpers/commentView";
 import { tabKey } from "./helpers/tab";
 
 async function create(page: Page, title: string) {
@@ -88,11 +87,8 @@ test("comment anchors retain the second duplicate, keep what is left of it, deta
     .click();
   const reopenedEditor = page.getByRole("textbox", { name: "Writing editor" });
   await expect(reopenedEditor).toContainText("New Echo gap Echo");
-  await goToComments(page);
-  const comment = page
-    .locator("article.feature-item")
-    .filter({ hasText: "Keep the second passage" });
-  await comment.getByRole("button", { name: "Go to passage" }).click();
+  const comment = commentCard(page, "Keep the second passage");
+  await goToPassage(page, "Keep the second passage");
   await reopenedEditor.focus();
   await expect.poll(() => selectedStartOffset(reopenedEditor)).toBe(13);
   await expect(reopenedEditor).toContainText("New Echo gap Echo");
@@ -106,14 +102,12 @@ test("comment anchors retain the second duplicate, keep what is left of it, deta
   // All of it gone: lost at its spot, and the other "Echo" does not take it.
   for (let index = 0; index < 3; index += 1) await reopenedEditor.press("Backspace");
   await expect.poll(() => savedComment(page)).toEqual({ quote: "E", status: "detached", lost: true, from: 14, to: 14 });
-  await goToComments(page);
-  await expect(comment).toContainText("Detached from text");
+  await expect(comment).toContainText("Its words were deleted");
 
-  await comment.getByRole("button", { name: "Reattach to selection" }).click();
-  await expect(reopenedEditor).toBeVisible();
-  const attach = page.getByRole("button", { name: "Attach comment to selection" });
+  await comment.click();
+  const attach = comment.getByRole("button", { name: "Attach to selection" });
   await expect(attach).toBeDisabled();
-  // Pointer selection is the primary reattachment journey. Keep keyboard-only
+  // Pointer selection is the primary way to attach a lost comment. Keep keyboard-only
   // recent-focus/Home behavior separate from this exact passage check.
   await reopenedEditor.locator("p").first().click();
   await editorCaughtUp(reopenedEditor); // the click gave focus: the editor's own selection is settled before the keys
@@ -129,15 +123,14 @@ test("comment anchors retain the second duplicate, keep what is left of it, deta
   await expect(attach).toBeEnabled();
   await attach.click();
 
-  await expect(comment).not.toContainText("Detached from text");
+  await expect(comment).not.toContainText("Its words were deleted");
   // Returning to Projects flushes the save queue before reopening the persisted
   // project, so the new attachment cannot pass only from the current UI state.
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await page.locator(".project-row").filter({ hasText: title }).locator("button").first().click();
-  if (!(await comment.isVisible()))
-    await goToComments(page);
-  await expect(comment).not.toContainText("Detached from text");
-  await comment.getByRole("button", { name: "Go to passage" }).click();
+  await showComments(page);
+  await expect(comment).not.toContainText("Its words were deleted");
+  await goToPassage(page, "Keep the second passage");
   await reopenedEditor.focus();
   await expect.poll(() => selectedStartOffset(reopenedEditor)).toBe(4);
 });
@@ -208,8 +201,7 @@ test("HS-9: commenting opens the draft card with its Comment field focused and n
   await expect(card.getByLabel("Comment", { exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
-  await goToComments(page);
-  await expect(page.locator("article.feature-item")).toHaveCount(0);
+  await expect(openCount(page)).toHaveText("0");
 });
 
 test("HS-9: a 300-character selection opens a draft card with no dialog", async ({ page }) => {
@@ -258,18 +250,13 @@ test("HS-9: at 850 x 600 with a 300-character selection the draft card's Comment
   expect(reached, "Tab from the field reaches Save").toBe(true);
   await save.click();
   await expect(field).toHaveCount(0);
-  await showTuckedSidebarHere(page);
-  await goToComments(page);
-  await expect(page.locator("article.feature-item")).toHaveCount(1);
+  await expect(openCount(page)).toHaveText("1");
   // Reopened on a selection, Escape closes it and nothing more is saved.
-  await page.locator(".group-title").filter({ hasText: /^Manuscript$/ }).click();
   await open();
   await expect(card.getByLabel("Comment", { exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(card.getByLabel("Comment", { exact: true })).toHaveCount(0);
-  await showTuckedSidebarHere(page);
-  await goToComments(page);
-  await expect(page.locator("article.feature-item")).toHaveCount(1);
+  await expect(openCount(page)).toHaveText("1");
 });
 
 test("HS-9 pictures: the comment draft card with a short and a long selection, light and dark, at 2560 x 1415 and 850 x 600", async ({ page }, testInfo) => {
@@ -287,8 +274,10 @@ test("HS-9 pictures: the comment draft card with a short and a long selection, l
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
         await page.screenshot({ path: testInfo.outputPath(`hs9-${name}-${size.width}x${size.height}-${scheme}.png`) });
       }
+      const words = page.locator(".comment-layer").getByLabel("Comment", { exact: true });
+      await expect(words).toBeFocused(); // else Escape can come before the keyboard is in the card
       await page.keyboard.press("Escape");
-      await expect(page.locator(".comment-layer").getByLabel("Comment", { exact: true })).toHaveCount(0);
+      await expect(words).toHaveCount(0);
     }
   }
 });

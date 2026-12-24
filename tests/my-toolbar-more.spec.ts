@@ -20,8 +20,8 @@ for (const reduced of [true, false]) {
       await page.setViewportSize({ width: 1180, height: 800 });
       await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
       await create(page, "More menu");
-      // Page view starts on; the Page view button, Align and Page setup live in More at this width.
-      await expect(page.getByRole("button", { name: "Page view", exact: true })).toHaveCount(0);
+      // Align, line spacing and Focus mode live in More at this width.
+      await expect(page.getByRole("button", { name: "Focus mode", exact: true })).toHaveCount(0);
     });
 
     test("clicking three More-menu buttons works", async ({ page }) => {
@@ -46,8 +46,8 @@ for (const reduced of [true, false]) {
       await pick("Justify");
       await check("Justify");
       const menu = await openMore(page);
-      await menu.getByRole("button", { name: "Page view", exact: true }).click();
-      await expect(page.locator(".is-continuous").first()).toBeVisible();
+      await menu.getByRole("button", { name: "Focus mode", exact: true }).click();
+      await expect(page.locator(".format-bar[data-focus-hidden]")).toHaveCount(1);
     });
 
     test("pressing Enter on More-menu buttons works", async ({ page }) => {
@@ -73,28 +73,25 @@ for (const reduced of [true, false]) {
       await page.keyboard.press("Escape");
       await expect(page.getByRole("button", { name: "More formatting", exact: true })).toHaveAttribute("aria-expanded", "false");
       menu = await openMore(page);
-      await menu.getByRole("button", { name: "Page view", exact: true }).focus();
+      await menu.getByRole("button", { name: "Focus mode", exact: true }).focus();
       await page.keyboard.press("Enter");
-      await expect(page.locator(".is-continuous").first()).toBeVisible();
+      await expect(page.locator(".format-bar[data-focus-hidden]")).toHaveCount(1);
     });
 
-    test("a Page setup panel row and a bar dropdown still work", async ({ page }) => {
+    test("a More panel row and a bar dropdown still work", async ({ page }) => {
       const menu = await openMore(page);
-      await menu.getByRole("button", { name: "Page setup", exact: true }).click();
-      const setup = page.getByRole("dialog", { name: "Page setup" });
-      await expect(setup).toBeVisible();
-      await setup.getByRole("button", { name: "Paper size" }).click();
-      await page.getByRole("option", { name: "Legal", exact: true }).click();
-      await expect
-        .poll(() => page.locator(".editor-paper").evaluate((el) => getComputedStyle(el).getPropertyValue("--page-width").trim()))
-        .toBe("816px");
+      await menu.getByRole("button", { name: "Line and paragraph spacing", exact: true }).click();
+      const spacing = page.getByRole("dialog", { name: "Line and paragraph spacing" });
+      await expect(spacing).toBeVisible();
+      await spacing.getByRole("button", { name: "Double", exact: true }).click();
+      await expect(page.locator(".ProseMirror p").first()).toHaveAttribute("style", /line-height: 2/);
       await page.keyboard.press("Escape");
       await setZoom(page, 125);
     });
   });
 }
 
-// T469 (owner answer 2026-12-02 (25)): at about 1400 px (1500 before 0.8.0 shortened the bar) with the sidebar pinned, Headings folds into More formatting
+// T469 (owner answer 2026-12-02 (25)): at about 1320 px (1500 before 0.8.0 shortened the bar) with the sidebar pinned, Headings folds into More formatting
 // before Alignment, so Alignment stays on the bar. Where everything fits, both stay on the bar.
 const PINNED_SIDEBAR = { width: 270, pinned: true, hover: true, floating: false };
 
@@ -109,12 +106,11 @@ test.describe("Headings folds before Alignment (T469)", () => {
     }, PINNED_SIDEBAR);
   });
 
-  test("at 1400 px Alignment and Page view stay on the bar and Headings and Text colour are inside More formatting", async ({ page }) => {
-    await page.setViewportSize({ width: 1400, height: 900 });
-    await create(page, "Fold order 1400");
+  test("at 1320 px Alignment stays on the bar and Headings and Text colour are inside More formatting", async ({ page }) => {
+    await page.setViewportSize({ width: 1320, height: 900 });
+    await create(page, "Fold order 1320");
     const bar = page.locator(".format-bar");
     await expect(bar.getByRole("button", { name: "Align", exact: true })).toBeVisible();
-    await expect(bar.getByRole("button", { name: "Page view", exact: true })).toBeVisible();
     await expect(bar.getByRole("button", { name: "Headings", exact: true })).toHaveCount(0);
     await expect(bar.getByRole("button", { name: "Text colour and highlight", exact: true })).toHaveCount(0);
     const menu = await openMore(page);
@@ -123,7 +119,7 @@ test.describe("Headings folds before Alignment (T469)", () => {
 
     const dir = join(process.cwd(), "node_modules/.cache/personal-word-beta/T469-shots");
     mkdirSync(dir, { recursive: true });
-    for (const width of [1500, 1400] as const) {
+    for (const width of [1400, 1320] as const) {
       await page.setViewportSize({ width, height: 900 });
       for (const scheme of ["light", "dark"] as const) {
         await page.keyboard.press("Escape");

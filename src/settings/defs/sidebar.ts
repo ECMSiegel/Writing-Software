@@ -55,7 +55,7 @@ export const sidebarHidden = defineSetting<string[]>({
   label: "Bottom rows hidden",
   tab: "appearance",
   group: "Rows",
-  keywords: ["read", "comments", "history", "hide"],
+  keywords: ["comments", "history", "hide"],
   control: { kind: "custom", render: () => null },
   project: {
     get: (p) => p.sidebarHidden,

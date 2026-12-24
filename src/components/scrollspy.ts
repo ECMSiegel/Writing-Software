@@ -2,10 +2,9 @@
 // Reference: https://kit.cuedesign.space/components/scrollspy-line-navigation
 // Source repo: https://github.com/aloksivastava1025-prog/cue-foundations (README: MIT)
 // owner: free to use (owner statement 2026-10-28: both are free to use). Adapted for Writing Software:
-// the one-third-viewport rule, the "last section at the bottom" rule and the easeInOutQuart
-// scroll are kept; the fixed page-level placement, the tooltip and the viewport hiding are
-// dropped (the lines live inside the sidebar rows). Scripted scroll is requestAnimationFrame
-// on scrollTop, never CSS motion. No new packages.
+// the one-third-viewport rule and the "last section at the bottom" rule are kept; the scripted
+// scroll, the fixed page-level placement, the tooltip and the viewport hiding are dropped (the
+// lines live inside the sidebar rows). No new packages.
 //
 // Wave 5 A3: lines on every Manuscript, Fragments and Research row, magnified by pointer
 // proximity (useSpyDock, the formatting bar's dock curve) and filled by scroll progress.
@@ -14,8 +13,8 @@
 // continuous view, in page view and in each split pane; `.editor-viewport.is-paged` never
 // scrolls (its scrollHeight equals its clientHeight). A single pane also sits inside
 // `.split-pane[data-side="left"]`, so the focused pane's scroller is
-// `.split-pane[data-side=<focused>] .writer-scroll`. Read mode scrolls `.manuscript-read`.
-import { useEffect, useRef, useState, type RefObject } from "react";
+// `.split-pane[data-side=<focused>] .writer-scroll`.
+import { useEffect, useRef, type RefObject } from "react";
 import { DOCK_PEAK, dockScale } from "./dock";
 import { prefersReducedMotion } from "../motion";
 
@@ -59,95 +58,6 @@ export function activeIndex(tops: number[], viewportHeight: number, atBottom: bo
   return found;
 }
 
-/** Ease-in-out quartic: 0 -> 0, 0.5 -> 0.5, 1 -> 1. Input clamped to 0..1. */
-export function quartic(t: number): number {
-  const x = Math.min(1, Math.max(0, t));
-  return x < 0.5 ? 8 * x * x * x * x : 1 - Math.pow(-2 * x + 2, 4) / 2;
-}
-
-/**
- * Scrolls `scroller` to `top` with the quartic ease (600 ms by default). Instant when
- * `opts.instant` or Reduce Motion. Returns a cancel function; `onDone` runs when the scroll finishes on its own; the caller may also cancel
- * on wheel or touch to make the scroll interruptible.
- */
-export function easedScrollTo(
-  scroller: HTMLElement,
-  top: number,
-  opts: { duration?: number; instant?: boolean; onDone?: () => void } = {},
-): () => void {
-  if (opts.instant || prefersReducedMotion()) {
-    scroller.scrollTop = top;
-    opts.onDone?.();
-    return () => {};
-  }
-  const duration = opts.duration ?? 600;
-  const from = scroller.scrollTop;
-  const start = performance.now();
-  let cancelled = false;
-  let handle = 0;
-  const step = (now: number) => {
-    if (cancelled) return;
-    const p = Math.min(1, (now - start) / duration);
-    scroller.scrollTop = p >= 1 ? top : from + (top - from) * quartic(p);
-    if (p < 1) handle = requestAnimationFrame(step);
-    else opts.onDone?.();
-  };
-  handle = requestAnimationFrame(step);
-  return () => {
-    cancelled = true;
-    cancelAnimationFrame(handle);
-  };
-}
-
-/** Active section id and how far the reader is through it while `enabled` (Read mode), from
- *  one passive capture scroll listener and a ResizeObserver. */
-export function useReadSpy(
-  enabled: boolean,
-  ids: string[],
-  getScroller: () => HTMLElement | null,
-): { id: string | undefined; progress: number } {
-  const [active, setActive] = useState<{ id: string | undefined; progress: number }>({ id: undefined, progress: 0 });
-  const key = ids.join("\u0000");
-  useEffect(() => {
-    if (!enabled || ids.length === 0) {
-      setActive({ id: undefined, progress: 0 });
-      return;
-    }
-    const measure = () => {
-      const scroller = getScroller();
-      if (!scroller) return;
-      const base = scroller.getBoundingClientRect().top;
-      const boxes = ids.map((id) => document.getElementById(`read-${id}`)?.getBoundingClientRect());
-      const tops = boxes.map((b) => (b ? b.top - base : Number.POSITIVE_INFINITY));
-      const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 50;
-      const index = activeIndex(tops, scroller.clientHeight, atBottom);
-      const box = boxes[index];
-      // A section runs from its anchor to the next section's anchor (the last: to the end of the
-      // scroller's content). In page view the anchor is only the title, not the whole section.
-      const nextTop = index + 1 < ids.length ? tops[index + 1] : scroller.scrollHeight - scroller.scrollTop;
-      const height = Number.isFinite(nextTop) ? nextTop - tops[index] : box?.height ?? 0;
-      const progress = box
-        ? sectionProgress(tops[index], height, scroller.clientHeight, atBottom && index === ids.length - 1)
-        : 0;
-      const next = ids[index];
-      setActive((prev) =>
-        prev.id === next && Math.abs(prev.progress - progress) < 0.001 ? prev : { id: next, progress },
-      );
-    };
-    measure();
-    document.addEventListener("scroll", measure, { capture: true, passive: true });
-    const scroller = getScroller();
-    const ro = typeof ResizeObserver === "function" && scroller ? new ResizeObserver(measure) : null;
-    if (ro && scroller) ro.observe(scroller);
-    return () => {
-      document.removeEventListener("scroll", measure, { capture: true });
-      ro?.disconnect();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, key]);
-  return enabled ? active : { id: undefined, progress: 0 };
-}
-
 /** The sidebar lines that draw the write progress (SpyRail: the active line of a list group). */
 const FILLED_LINES = '.sidebar .spy-rail > button.spy-line[data-state="active"][data-progress]';
 
@@ -160,7 +70,7 @@ function paintProgress(progress: number): void {
   }
 }
 
-/** Write mode: how far the focused pane's editor is scrolled (scrollProgress). One passive
+/** How far the focused pane's editor is scrolled (scrollProgress). One passive
  *  capture scroll listener, throttled to a frame; content growth (typing, switching entry or
  *  pane) is caught by a ResizeObserver on the scroller's content and a re-measure per render.
  *  SC-8c: scrolling never sets React state (that redrew the whole app every 0.001). Each measure

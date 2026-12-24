@@ -61,7 +61,6 @@ export type SectionPorts = {
     text: string,
     transaction: Transaction,
   ) => void;
-  onSelectionChange?: (editor: Editor) => void;
   focusModeRef: MutableRefObject<boolean>;
   proseCheckRef: MutableRefObject<boolean>;
   itemRef: MutableRefObject<Entry>;
@@ -319,10 +318,7 @@ function sectionCallbacks(get: () => SectionPorts, contentRef: { current: JSONCo
         if (holding) releaseHeld(editor);
       }
     },
-    onSelectionUpdate: ({ editor }: { editor: Editor }) => {
-      get().setTick((x) => x + 1);
-      get().onSelectionChange?.(editor);
-    },
+    onSelectionUpdate: () => get().setTick((x) => x + 1),
     onTransaction: () => get().setTick((x) => x + 1),
   };
 }
@@ -389,7 +385,6 @@ function parkedPorts(last: SectionPorts): SectionPorts {
   return {
     ...last,
     onEdit: () => console.warn("An edit from a section editor out of view was dropped"),
-    onSelectionChange: undefined,
     setTick: none, setTableMenuAt: none, setProseIssues: none, setProsePage: none, setProsePending: none, setProseUnavailable: none,
   };
 }

@@ -2,6 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { addSource } from "./helpers/addSource";
 import { seedComments } from "./helpers/commentFixtures";
+import { seedSections } from "./helpers/sectionScroll";
 
 const group = (page: Page) => page.locator('.sidebar-bottom-groups .sidebar-group[data-group="comments"]');
 const row = (page: Page) => group(page).locator(".group-title");
@@ -81,9 +82,12 @@ test("on Bibliography or History a click goes back to the manuscript with the vi
   }
 });
 
-test("from Read a click goes back to the manuscript with the view on", async ({ page }) => {
-  await seedComments(page);
-  await page.locator('.sidebar-bottom-groups [data-group="read"] .group-title').click();
+test("on Contents a click goes back to the manuscript with the view on", async ({ page }) => {
+  await seedSections(page, { count: 1, blocks: () => [
+    { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "A heading" }] },
+    { type: "paragraph", content: [{ type: "text", text: "Words." }] },
+  ] });
+  await page.locator(".sidebar").getByRole("button", { name: "Contents", exact: true }).click();
   await expect(writer(page)).toHaveCount(0);
   await row(page).click();
   await expect(writer(page)).toBeVisible();

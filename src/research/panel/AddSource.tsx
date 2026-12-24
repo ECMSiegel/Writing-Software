@@ -9,6 +9,7 @@ import { parseEndnoteXml } from "../endnoteImport";
 import { parseEnw } from "../enwImport";
 import type { Source } from "../types";
 import { useResearchPanel } from "./useResearchPanel";
+import { capabilities } from "../../web/capabilities";
 
 const ZOTERO_HINT = "In Zotero, enable the local API in Settings > Advanced before refreshing.";
 const LOOKUP_PRIVACY =
@@ -130,64 +131,66 @@ export function AddSource() {
               void r.onUploadPdf?.(file);
             }}
           >{() => null}</FilePicker>
-          <div className={"zotero-refresh-section" + (openId ? " is-quiet" : "")} style={{ marginTop: 8, position: "relative" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              {!zoteroConnected ? (
-                <button
-                  type="button"
-                  className="settings-text-action"
-                  title={ZOTERO_HINT}
-                  aria-describedby={r.zoteroTipId}
-                  onFocus={() => r.setZoteroTipShown(true)}
-                  onBlur={() => r.setZoteroTipShown(false)}
-                  onClick={() => {
-                    r.setZoteroConnected(true);
-                    r.setZoteroMessage("Local Zotero refresh enabled -- not yet contacted.");
-                  }}
-                >
-                  Connect local Zotero
-                </button>
-              ) : (
-                <>
+          {capabilities.zoteroRefresh() && (
+            <div className={"zotero-refresh-section" + (openId ? " is-quiet" : "")} style={{ marginTop: 8, position: "relative" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                {!zoteroConnected ? (
                   <button
                     type="button"
                     className="settings-text-action"
-                    disabled={zoteroLoading}
-                    onClick={() => void r.refreshZotero(false)}
-                  >
-                    {zoteroLoading ? "Refreshing…" : "Refresh from Zotero"}
-                  </button>
-                  <button type="button" className="settings-text-action" disabled={zoteroLoading} onClick={() => void r.refreshZotero(true)}>Refresh everything</button>
-                  <button
-                    type="button"
-                    className="settings-text-action"
-                    disabled={zoteroLoading}
+                    title={ZOTERO_HINT}
+                    aria-describedby={r.zoteroTipId}
+                    onFocus={() => r.setZoteroTipShown(true)}
+                    onBlur={() => r.setZoteroTipShown(false)}
                     onClick={() => {
-                      r.setZoteroConnected(false);
-                      r.setZoteroMessage("Disconnected from local Zotero.");
+                      r.setZoteroConnected(true);
+                      r.setZoteroMessage("Local Zotero refresh enabled -- not yet contacted.");
                     }}
                   >
-                    Disconnect
+                    Connect local Zotero
                   </button>
-                </>
-              )}
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="settings-text-action"
+                      disabled={zoteroLoading}
+                      onClick={() => void r.refreshZotero(false)}
+                    >
+                      {zoteroLoading ? "Refreshing…" : "Refresh from Zotero"}
+                    </button>
+                    <button type="button" className="settings-text-action" disabled={zoteroLoading} onClick={() => void r.refreshZotero(true)}>Refresh everything</button>
+                    <button
+                      type="button"
+                      className="settings-text-action"
+                      disabled={zoteroLoading}
+                      onClick={() => {
+                        r.setZoteroConnected(false);
+                        r.setZoteroMessage("Disconnected from local Zotero.");
+                      }}
+                    >
+                      Disconnect
+                    </button>
+                  </>
+                )}
+                <span
+                  role="status"
+                  className="zotero-status"
+                  style={{ fontSize: "var(--type-small)", color: "var(--muted)" }}
+                >
+                  {zoteroMessage || (!zoteroConnected ? "Zotero refresh: disabled" : "Local Zotero refresh enabled -- not yet contacted.")}
+                </span>
+              </div>
               <span
-                role="status"
-                className="zotero-status"
-                style={{ fontSize: "var(--type-small)", color: "var(--muted)" }}
+                id={r.zoteroTipId}
+                role="tooltip"
+                className="lookup-tip"
+                data-shown={zoteroTipShown ? "true" : undefined}
               >
-                {zoteroMessage || (!zoteroConnected ? "Zotero refresh: disabled" : "Local Zotero refresh enabled -- not yet contacted.")}
+                {ZOTERO_HINT}
               </span>
             </div>
-            <span
-              id={r.zoteroTipId}
-              role="tooltip"
-              className="lookup-tip"
-              data-shown={zoteroTipShown ? "true" : undefined}
-            >
-              {ZOTERO_HINT}
-            </span>
-          </div>
+          )}
         </div>
       </FoldSection>
       {(data.sources.length > 0 || !!r.draft || (data.pdfs ?? []).length > 0) && <hr className="research-rule" />}

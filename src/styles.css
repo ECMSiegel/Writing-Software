@@ -676,13 +676,6 @@ p {
 .reorder {
   opacity: 0;
 }
-.read-button {
-  font-size: var(--type-small);
-  color: var(--text);
-  justify-content: flex-start;
-  margin: var(--space-2) var(--space-1) 0;
-  padding: var(--space-2);
-}
 .fragment-heading {
   margin-top: 35px;
 }
@@ -700,7 +693,7 @@ p {
   flex-direction: column;
   background: var(--paper);
   overflow: clip;
-  /* Read's controls row measures the pane with 100cqi (organization.css, RD-5). */
+  /* Kept so the pane is laid out as before; nothing measures it with cqi any more. */
   container-type: inline-size;
 }
 .editor-area {
@@ -888,25 +881,6 @@ p {
 }
 :root[data-theme="dark"] [data-setting] .swatch-chip {
   outline: 1px solid var(--muted);
-}
-.reattach-banner {
-  border-top: 1px solid var(--line);
-  margin-top: 36px;
-  padding-top: var(--space-5);
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--type-small);
-  flex-wrap: wrap;
-}
-.reattach-banner > span {
-  width: 100%;
-  color: var(--muted);
-  margin-bottom: var(--space-2);
-}
-.reattach-banner button {
-  padding: var(--space-2);
-  color: var(--text);
 }
 .library {
   --library-column: clamp(800px, calc(100vw - 440px), 1100px);
@@ -1176,12 +1150,6 @@ p {
   flex: 1;
   padding: 55px max(38px, calc((100% - 710px) / 2));
 }
-.manuscript-read:not(.version-pages) h1 {
-  font:
-    38px Futura,
-    sans-serif;
-  letter-spacing: -0.7px;
-}
 .manuscript-read section {
   margin: 45px 0;
 }
@@ -1368,55 +1336,11 @@ button[aria-pressed="true"],
 .read-prose {
   font-family: var(--ui-font, Futura, "Avenir Next", -apple-system, sans-serif);
 }
-.manuscript-read:not(.version-pages) h1,
 .read-title,
 .empty-editor h1,
 .dialog h2,
 .panel-heading h2 {
   font-family: var(--ui-font);
-}
-.proximity-nav {
-  position: absolute;
-  right: 8px;
-  top: 40%;
-  display: flex;
-  flex-direction: column;
-  max-height: 40%;
-  overflow: auto;
-  z-index: 2;
-}
-.proximity-nav button {
-  justify-content: flex-end;
-  min-height: 28px;
-  padding: var(--space-1);
-  gap: var(--space-2);
-}
-.proximity-nav i {
-  width: 14px;
-  height: 2px;
-  background: var(--muted);
-}
-.proximity-nav span {
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  opacity: 0;
-  font-size: var(--type-small);
-  background: var(--paper);
-  padding: 3px var(--space-2);
-}
-.proximity-nav:hover span,
-.proximity-nav:focus-within span {
-  opacity: 1;
-}
-.proximity-nav button[aria-current="location"] i {
-  background: var(--accent);
-}
-.proximity-nav button:hover i,
-.proximity-nav button:focus-visible i {
-  width: 28px;
-  background: var(--accent);
 }
 .workspace {
   position: relative;

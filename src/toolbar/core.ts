@@ -10,7 +10,7 @@ import type { DocumentSettings } from "../research/types";
 import type { Entry } from "../model";
 
 /** The panels a toolbar button can open ("more" is the bar's own overflow menu). */
-export type ToolbarPanel = "spacing" | "setup" | "more" | "aids" | "outline" | "table" | "colour";
+export type ToolbarPanel = "spacing" | "more" | "aids" | "outline" | "table" | "colour";
 
 /** One icon button on the bar (a labelled row inside More). */
 export type IconButtonSpec = {
@@ -63,7 +63,6 @@ export type ToolbarContext = {
   fitScale: number;
   setLayout: (patch: Partial<PageLayout>) => void;
   documentSettings: Partial<DocumentSettings> | undefined;
-  onDocumentSettingsChange?: (patch: Partial<DocumentSettings>) => void;
   paragraphValue: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   paragraphAttrs: Record<string, any>;
@@ -97,9 +96,6 @@ export type ToolbarContext = {
   proseUnavailable: boolean;
   prosePage: number;
   setProsePage: Dispatch<SetStateAction<number>>;
-  rulerShown: boolean;
-  sideRulerShown: boolean;
-  toggleRuler: (which: "top" | "side") => void;
 };
 
 export type ToolbarGroupDef = {

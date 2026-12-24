@@ -1,23 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create, dense, seedBlocks, setPageView, setZoom } from "./pages-helpers";
+import { setRulerBox } from "./helpers/documentSetup";
 
 // MY44f (defect 65): at 150 percent in page view the side ruler was clipped 8 px on its left.
-
-const SIDE = "Side ruler";
-
-async function setSideRuler(page: Page, on: boolean) {
-  const toggle = page.getByRole("button", { name: SIDE, exact: true });
-  let opened = false;
-  if (!(await toggle.isVisible())) {
-    const more = page.getByRole("button", { name: "More formatting", exact: true });
-    if (await more.isVisible()) await more.click();
-    await page.getByRole("button", { name: "Page setup", exact: true }).click();
-    opened = true;
-  }
-  if ((await toggle.getAttribute("aria-pressed")) !== String(on)) await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-pressed", String(on));
-  if (opened) await page.keyboard.press("Escape");
-}
 
 async function leftEdges(page: Page) {
   return page.evaluate(() => ({
@@ -32,7 +17,7 @@ test("page view at 150 percent: the side ruler is not clipped on the left", asyn
   await create(page, "MY44f ruler clip");
   await setPageView(page, true);
   await seedBlocks(page, dense(40));
-  await setSideRuler(page, true);
+  await setRulerBox(page, "rulerSide", true);
   await setZoom(page, 150);
   await expect(page.locator(".side-ruler").first()).toBeVisible();
 
@@ -46,7 +31,7 @@ test("page view at 100 percent: the side ruler left edge is unchanged by the fix
   await create(page, "MY44f ruler 100");
   await setPageView(page, true);
   await seedBlocks(page, dense(40));
-  await setSideRuler(page, true);
+  await setRulerBox(page, "rulerSide", true);
   await setZoom(page, 100);
   await expect(page.locator(".side-ruler").first()).toBeVisible();
 
@@ -63,7 +48,7 @@ for (const scheme of ["light", "dark"] as const) {
       await create(page, `MY44f shot ${scheme} ${zoom}`);
       await setPageView(page, true);
       await seedBlocks(page, dense(40));
-      await setSideRuler(page, true);
+      await setRulerBox(page, "rulerSide", true);
       await setZoom(page, zoom);
       await expect(page.locator(".side-ruler").first()).toBeVisible();
       await page.screenshot({ path: `${SHOTS}/side-ruler-${scheme}-${zoom}.png` });

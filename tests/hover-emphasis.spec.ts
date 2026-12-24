@@ -6,7 +6,7 @@ import { closeSettings } from "./helpers/settings";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { setPageView } from "./pages-helpers";
 import { crawlControls, focusSample, hoverSample, type Control, type HoverSample } from "./hover-helpers";
-import { goToComments } from "./helpers/goToComments";
+import { closeDocumentSetup, openDocumentSetup } from "./helpers/documentSetup";
 
 const OUT = process.env.HOVER_OUT ?? "node_modules/.cache/personal-word-beta/ui4-h1";
 const pdfBytes = Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n", "ascii");
@@ -188,11 +188,10 @@ test("hover inventory: crawl controls across screens", async ({ page }) => {
     await record(page, "Writing (page view)");
     await setPageView(page, false); // back to continuous
   });
-  await step("page setup", async () => {
-    await page.getByRole("button", { name: /Page setup/ }).first().click({ timeout: 5000 });
-    await expect(page.getByRole("dialog")).toBeVisible({ timeout: 5000 });
-    await record(page, "Dialog: Page setup");
-    await page.keyboard.press("Escape");
+  await step("document setup", async () => {
+    await openDocumentSetup(page);
+    await record(page, "Document setup");
+    await closeDocumentSetup(page);
   });
   await step("snapshot dialog", async () => {
     await page.locator(".snapshot-button").click({ timeout: 5000 });
@@ -241,11 +240,10 @@ test("hover inventory: crawl controls across screens", async ({ page }) => {
     await page.getByRole("button", { name: "Close research" }).click();
   });
 
-  // 5. Comments, History, Read
-  for (const [g, label] of [["Comments", "Comments"], ["Snapshots", "History"], ["Read", "Read manuscript"]] as const) {
+  // 5. History
+  for (const [g, label] of [["Snapshots", "History"]] as const) {
     await step(label, async () => {
-      if (g === "Comments") await goToComments(page);
-      else await group(page, g).click({ timeout: 6000 });
+      await group(page, g).click({ timeout: 6000 });
       await page.waitForTimeout(300);
       await record(page, label);
     });

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
 import { seedSections, watchWrites, writeMark, writesSince } from "./helpers/sectionScroll";
+import { togglePageView } from "./pages-helpers";
 
 function blocks(i: number) {
   const count = i === 5 ? 28 : 2 + (i % 4);
@@ -84,7 +85,7 @@ for (const layout of ["pages", "continuous"] as const) {
     await watchWrites(page);
     await seedSections(page, { count: 12, scroll: true, blocks });
     if (layout === "continuous") {
-      await page.getByRole("button", { name: /Page view/ }).click();
+      await togglePageView(page);
     }
     await focusTwo(page);
     await waitForSave(page);
@@ -161,7 +162,7 @@ for (const layout of ["pages", "continuous"] as const) {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 2560, height: 1415 });
     await seedSections(page, { count: 12, scroll: true, blocks });
-    if (layout === "continuous") await page.getByRole("button", { name: /Page view/ }).click();
+    if (layout === "continuous") await togglePageView(page);
     await focusTwo(page);
     await scrollToSix(page);
     await expect(page.locator(".breadcrumb-title")).toHaveText("Section 6");
@@ -182,7 +183,7 @@ for (const layout of ["pages", "continuous"] as const) {
 test("the whole manuscript fits the window: the view names the caret's section", async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1415 });
   await seedSections(page, { count: 12, scroll: true });
-  await page.getByRole("button", { name: /Page view/ }).click();
+  await togglePageView(page);
   await expect(page.locator(".is-continuous").first()).toBeVisible();
   const scroller = page.locator(".writer-scroll");
   await expect.poll(() => scroller.evaluate((el) => el.scrollHeight <= el.clientHeight), { timeout: 15000 }).toBe(true);
@@ -220,7 +221,7 @@ test("a short section clicked in the sidebar is the one named until the reader s
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 2560, height: 1415 });
   await seedSections(page, { count: 12, scroll: true, blocks });
-  await page.getByRole("button", { name: /Page view/ }).click();
+  await togglePageView(page);
   await expect(page.locator(".is-continuous").first()).toBeVisible();
   // Section 2 is short: brought to the top, the top-third line lies in a later section.
   await page.locator(".sidebar .entry-main").filter({ hasText: /^Section 2$/ }).click();

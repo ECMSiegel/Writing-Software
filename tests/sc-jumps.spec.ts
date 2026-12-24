@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
-import { goToComments } from "./helpers/goToComments";
+import { commentCard, goToPassage, savedComments, showComments } from "./helpers/commentView";
 
 const footnote = "00000000-0000-4000-9000-000000000025";
 const editor = (page: Page, n: number) => page.getByRole("textbox", { name: `Writing editor, Section ${n}`, exact: true });
@@ -12,9 +12,6 @@ const top = (page: Page, id: string) => page.evaluate((entryId) => {
   const slot = document.querySelector(`.section-slot[data-entry="${entryId}"]`)!;
   return slot.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
 }, id);
-const openComments = async (page: Page) => {
-  await goToComments(page);
-};
 async function selectText(page: Page, n: number) {
   await editor(page, n).locator("p").first().click();
   await page.keyboard.press("ControlOrMeta+a");
@@ -78,14 +75,12 @@ test("Research Go to selects the marker in Section 25 and typing returns there",
   await expect(page.locator(".breadcrumb-title")).toHaveText("Section 25");
 });
 
-test("a comment's Go to passage selects its text in the right section", async ({ page }) => {
+test("a comment's rail dash selects its text in the right section", async ({ page }) => {
   await seedSections(page, { count: 40, scroll: true });
   await row(page, 25).click();
   await commentOn(page, 25);
   await row(page, 2).click();
-  await openComments(page);
-  await page.locator("article.feature-item").filter({ hasText: "A passage to revisit" })
-    .getByRole("button", { name: "Go to passage" }).click();
+  await goToPassage(page, "A passage to revisit");
   await expect(editor(page, 25)).toBeFocused();
   await expect.poll(() => selected(page)).toBe("Section 25 body text.");
   await expect(page.locator(".breadcrumb-title")).toHaveText("Section 25");
@@ -116,72 +111,22 @@ test("Find in Section 3 searches only its caret's section", async ({ page }) => 
   await expect(page.locator(".breadcrumb-title")).toHaveText("Section 3");
 });
 
-for (const palette of ["plain", "color"] as const) test(`reattachment reaches the comment's live section and attaches its new selection (${palette})`, async ({ page, browserName }, testInfo) => {
-  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab"; // WebKit's plain Tab skips buttons
-  await page.addInitScript((value) => localStorage.setItem("folio.workspace.appearance", JSON.stringify({ palette: value })), palette);
-  const ids = await seedSections(page, { count: 40, scroll: true });
-  if (palette === "color") await expect(page.locator("html")).toHaveAttribute("data-palette", "color");
-  else await expect(page.locator("html")).not.toHaveAttribute("data-palette", "color");
+test("a lost comment of a far section says so on its card and is attached to new words there", async ({ page }) => {
+  await seedSections(page, { count: 40, scroll: true });
   await row(page, 25).click();
   await commentOn(page, 25);
   await selectText(page, 25);
   await page.keyboard.press("Backspace");
   await page.keyboard.insertText("New passage");
-  // A5: Reattach, like a row, goes back to the line left there (noted after 150 ms at rest). Its banner makes the view
-  // shorter, and the line keeps its share of the height.
-  const firstLine = () => editor(page, 25).locator("p").first().evaluate((p) => {
-    const view = p.closest<HTMLElement>(".writer-scroll")!;
-    return { y: p.getBoundingClientRect().top - view.getBoundingClientRect().top, height: view.clientHeight };
-  });
-  await page.waitForTimeout(400);
-  const left = await firstLine();
   await row(page, 2).click();
-  await openComments(page);
-  const comment = page.locator("article.feature-item").filter({ hasText: "A passage to revisit" });
-  await expect(comment).toContainText("Detached from text");
-  await comment.getByRole("button", { name: "Reattach to selection" }).click();
-  const banner = page.getByRole("region", { name: "Reattach comment" });
-  await expect(banner).toBeVisible();
-  await expect(editor(page, 25)).toBeFocused();
-  await expect.poll(() => firstLine().then((now) => Math.abs(now.y - left.y * now.height / left.height))).toBeLessThanOrEqual(2);
-  for (const size of [{ width: 2560, height: 1415 }, { width: 1240, height: 840 }, { width: 862, height: 682 }, { width: 850, height: 600 }]) {
-    await page.setViewportSize(size);
-    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "no-preference" });
-      const cancel = banner.getByRole("button", { name: "Cancel reattachment" });
-      const shot = (state: string) => page.screenshot({
-        animations: "disabled",
-        path: testInfo.outputPath(`sc16-reattach-${size.width}x${size.height}-${palette}-${scheme}-${state}.png`),
-      });
-      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-      await page.mouse.move(size.width - 20, size.height - 20);
-      await shot("rest");
-      await cancel.hover();
-      await shot("hover");
-      await page.mouse.move(size.width - 20, size.height - 20);
-      await cancel.focus();
-      await page.keyboard.press(tab);
-      await page.keyboard.press(`Shift+${tab}`);
-      await expect(cancel).toBeFocused();
-      await shot("focus");
-      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      await shot("reduce-motion");
-    }
-  }
-  await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
-  await page.setViewportSize({ width: 2560, height: 1415 });
-  await row(page, 24).click();
-  await expect(editor(page, 25)).toBeVisible();
-  await expect(banner).toBeVisible();
-  await row(page, 25).click();
-  await editor(page, 25).click();
+  await goToPassage(page, "A passage to revisit");
+  const card = commentCard(page, "A passage to revisit");
+  await expect(card).toContainText("Its words were deleted");
+  await editor(page, 25).locator("p").first().click();
   await page.keyboard.press("ControlOrMeta+a");
-  await expect.poll(() => selected(page).then((s) => s.trim())).toBe("New passage"); // WebKit adds a line break
-  await banner.getByRole("button", { name: "Attach comment to selection" }).click();
-  await expect(banner).toHaveCount(0);
-  await expect(comment).not.toContainText("Detached from text");
+  await expect.poll(() => selected(page).then((t) => t.trim())).toBe("New passage"); // WebKit adds a line break
+  await card.getByRole("button", { name: "Attach to selection" }).click();
+  await expect(card).not.toContainText("Its words were deleted");
 });
 
 test("Research Go to keeps a deep footnote visible in a long section", async ({ page }) => {
@@ -281,41 +226,25 @@ for (const deep of [false, true]) test(`the sidebar's Find in project hit opens 
   })).toBe(true);
 });
 
-// Repair (T1061), finding 2: Attach takes the comment's section's selection, so it is offered only while the caret is
-// in that section.
-test("reattachment: Attach is off while the caret is in another section and takes the new selection in its own", async ({ page }) => {
+// C8 step 8: the card attaches to the words chosen, in whichever section they are.
+test("Attach to selection is off with nothing selected, and words of another section move the comment there", async ({ page }) => {
   await seedSections(page, { count: 40, scroll: true });
   await row(page, 25).click();
   await commentOn(page, 25);
   await selectText(page, 25);
   await page.keyboard.press("Backspace");
   await page.keyboard.insertText("New passage words here");
-  await row(page, 2).click();
-  await openComments(page);
-  const comment = page.locator("article.feature-item").filter({ hasText: "A passage to revisit" });
-  await comment.getByRole("button", { name: "Reattach to selection" }).click();
-  const banner = page.getByRole("region", { name: "Reattach comment" });
-  const attach = banner.getByRole("button", { name: "Attach comment to selection" });
-  await expect(banner).toBeVisible();
-  await editor(page, 25).locator("p").first().dblclick({ position: { x: 10, y: 8 } });
-  await expect.poll(() => selected(page)).toBe("New");
-  await expect(attach).toBeEnabled();
+  await showComments(page);
+  const card = commentCard(page, "A passage to revisit");
+  await card.click();
+  const attach = card.getByRole("button", { name: "Attach to selection" });
+  await expect(attach).toBeDisabled();
   await editor(page, 24).locator("p").first().dblclick({ position: { x: 10, y: 8 } });
   await expect.poll(() => selected(page)).toBe("Section");
-  await expect(editor(page, 24)).toBeFocused();
-  await expect(attach).toBeDisabled();
-  await editor(page, 25).locator("p").first().click();
-  await page.keyboard.press("ControlOrMeta+a");
-  await expect.poll(() => selected(page).then((s) => s.trim())).toBe("New passage words here"); // WebKit adds a line break
   await expect(attach).toBeEnabled();
   await attach.click();
-  await expect(banner).toHaveCount(0);
-  await expect(comment).not.toContainText("Detached from text");
-  await expect.poll(() => page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const p = JSON.parse(localStorage.getItem(key)!);
-    return (p.annotations ?? []).map((a: { entryId: string; quote: string }) => `${a.entryId.slice(-2)}:${a.quote}`);
-  })).toEqual(["25:New passage words here"]);
+  await expect(card).not.toContainText("Its words were deleted");
+  await expect.poll(async () => (await savedComments(page)).map((a) => `${a.entryId.slice(-2)}:${a.quote}`)).toEqual(["24:Section"]);
 });
 
 // Repair (T1061), finding 3: a jump made while the view is still moving (SC-23b's hold) keeps its selection in view.

@@ -333,10 +333,6 @@ test("opt-in Ibid. rules reach the page notes and research preview, persist, and
 });
 
 test("citation rules agree across page notes, preview and reader through section scope, reorder and reload", async ({ page }) => {
-  // This test reads Read's continuous markup (FB12 made page view the default); the Bibliography is always pages.
-  await page.addInitScript(() =>
-    localStorage.setItem("personal-word.reader", JSON.stringify({ font: "var(--ui-font)", size: 18, spacing: 1.6, paged: false })),
-  );
   await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
   await page.goto("/");
   await create(page, "Citation rule renderers");
@@ -461,10 +457,6 @@ test("helper captions are gone; hints live in placeholder and the lookup privacy
 test("Research sidebar lists Bibliography and sources; the Bibliography page orders, persists, matches Markdown and opens sources", async ({
   page,
 }) => {
-  // This test reads Read's continuous markup (FB12 made page view the default); the Bibliography is always pages.
-  await page.addInitScript(() =>
-    localStorage.setItem("personal-word.reader", JSON.stringify({ font: "var(--ui-font)", size: 18, spacing: 1.6, paged: false })),
-  );
   await page.goto("/");
   await create(page, "Bibliography page");
   const editor = page.getByRole("textbox", { name: "Writing editor" });

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
 import { seedSections } from "./helpers/sectionScroll";
-import { goToComments } from "./helpers/goToComments";
+import { commentCard, goToPassage, showComments } from "./helpers/commentView";
 
 // C2: a comment whose words are deleted comes back when they are put back at the same spot, by Undo or by paste.
 
@@ -182,13 +182,13 @@ async function clipboard(ed: Locator, type: "cut" | "paste") {
 }
 
 /** The writer chooses new words for a comment that is off its text, then goes to them. */
-async function attachByHand(page: Page, ed: Locator, from: number, to: number) {
-  await goToComments(page);
-  await page.getByRole("button", { name: "Reattach to selection" }).click();
-  await expect(ed).toBeVisible();
+async function attachOnCard(page: Page, ed: Locator, from: number, to: number) {
+  await showComments(page);
+  const card = commentCard(page, "Check");
+  await card.click();
   await select(ed, from, to);
-  await page.getByRole("button", { name: "Attach comment to selection" }).click();
-  await page.getByRole("button", { name: "Go to passage" }).click();
+  await card.getByRole("button", { name: "Attach to selection" }).click();
+  await goToPassage(page, "Check");
   await expect(ed).toBeVisible();
 }
 
@@ -200,7 +200,7 @@ test("a comment attached by hand to a part of its old word stays on it when the 
   await select(ed, 5);
   await page.keyboard.type("Ec");
   await expectStands(page, ed, "lost at 5");
-  await attachByHand(page, ed, 5, 7);
+  await attachOnCard(page, ed, 5, 7);
   await expectStands(page, ed, "Ec at 5");
   await select(ed, 7);
   await page.keyboard.type("ho");
@@ -215,7 +215,7 @@ test("a comment attached by hand elsewhere does not return when its old word is 
   await expectStands(page, ed, "Ec at 5");
   await backspaces(page, ed, 7, 2);
   await expectStands(page, ed, "lost at 5");
-  await attachByHand(page, ed, 6, 9);
+  await attachOnCard(page, ed, 6, 9);
   await expectStands(page, ed, "now at 6");
   await select(ed, 5);
   await page.keyboard.type("Echo");

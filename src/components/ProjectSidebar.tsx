@@ -46,13 +46,11 @@ export function ProjectSidebar(props: Props) {
   const {
     project,
     active,
-    mode,
     query,
     onQuery,
     onRenameProject,
     hoverReveal,
     onSelect,
-    onRead,
     onVersions,
   } = props;
   // The hooks below run in this order on purpose: the order their effects run in is the order
@@ -193,16 +191,14 @@ export function ProjectSidebar(props: Props) {
     if (isTop(id)) return;
     const next = bottomOrder.filter((x) => x !== id);
     next.splice(Math.max(0, Math.min(bottomOrder.length - 1, to)), 0, id);
-    const hiddenOrder = (project.bottomOrder ?? []).filter(
-      (row) => bottomGroups.includes(row) && hiddenGroups.includes(row) && !next.includes(row),
-    );
-    const saved = [...next, ...hiddenOrder];
+    // Hidden rows stay stored, and so do names this version has no row for, such as the old "read".
+    const kept = (project.bottomOrder ?? []).filter((row) => !next.includes(row));
+    const saved = [...next, ...kept];
     if (props.onBottomOrder) props.onBottomOrder(saved);
     else setLocalBottomOrder(saved);
   };
   const selectDestination = (id: string) => {
     props.onDestination?.(id);
-    if (id === "read") onRead();
     if (id === "history") onVersions();
   };
   /** Shift+Enter picks a range from the anchor and Shift+Cmd+Enter toggles one row, on the
@@ -213,7 +209,7 @@ export function ProjectSidebar(props: Props) {
     groupIds: readonly string[],
     canMultiSelect: boolean,
   ) => {
-    if (event.key !== "Enter" || !event.shiftKey || !canMultiSelect || mode !== "write") return false;
+    if (event.key !== "Enter" || !event.shiftKey || !canMultiSelect) return false;
     event.preventDefault();
     pick(event.metaKey || event.ctrlKey, id, groupIds);
     return true;
@@ -237,7 +233,7 @@ export function ProjectSidebar(props: Props) {
     canMultiSelect: boolean,
   ) => {
     const command = event.metaKey || event.ctrlKey;
-    if (canMultiSelect && mode === "write" && event.shiftKey) {
+    if (canMultiSelect && event.shiftKey) {
       event.preventDefault();
       pick(command, id, groupIds);
       return;
@@ -338,7 +334,7 @@ export function ProjectSidebar(props: Props) {
     rows: ".group-heading, .entry-row",
     preferred: (list) => list.querySelector<HTMLElement>(".entry-row[data-open] .entry-main"),
   });
-  // The bottom rows (Read, Comments, History, Settings): one Tab stop, Up and Down between them.
+  // The bottom rows (Comments, History, Settings): one Tab stop, Up and Down between them.
   const bottomKeys = useRovingLists(bottomRovingRoot, {
     lists: ".sidebar-bottom-groups",
     rows: ".group-heading",
@@ -401,7 +397,6 @@ export function ProjectSidebar(props: Props) {
   const ctx: SidebarCtx = {
     props,
     project,
-    mode,
     active,
     collapsed,
     toggleFold,

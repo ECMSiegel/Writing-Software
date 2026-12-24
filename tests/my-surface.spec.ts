@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create, setPageView } from "./pages-helpers";
 import { closeSettings as closeSettingsDialog, openSettings } from "./helpers/settings";
+import { chooseSetup, closeDocumentSetup, openDocumentSetup, setRulerBox, setupRow } from "./helpers/documentSetup";
 
 // MY56: caret colour and blink, selection colour and the current-line tint are app settings (Appearance tab,
 // group "Caret and selection"). Defaults leave the page as it was.
@@ -61,35 +62,26 @@ async function closeSettings(page: Page) {
   if (await page.getByRole("dialog", { name: "Settings" }).count()) await closeSettingsDialog(page);
   await expect(page.locator(".editor-viewport")).toBeVisible();
 }
-async function pickParagraphLook(page: Page, option: string) {
-  const dialog = await openSettingsTab(page, "Writing");
-  await dialog.getByRole("button", { name: "Paragraph look" }).click();
-  await page.getByRole("option", { name: option, exact: true }).click();
-  await closeSettings(page);
+async function pickParagraphs(page: Page, option: string) {
+  await openDocumentSetup(page, "text");
+  await chooseSetup(page, "paragraphs", option);
+  await closeDocumentSetup(page);
 }
 
-// A serif on-screen typeface too, so the document font is not the interface font (a new project's is).
 async function pickLineLength(page: Page, option: string) {
-  const dialog = await openSettingsTab(page, "Writing");
-  await dialog.getByRole("button", { name: "Line length", exact: true }).click();
-  await page.getByRole("option", { name: option, exact: true }).click();
-  await dialog.getByRole("button", { name: "On-screen typeface", exact: true }).click();
-  await page.getByRole("option", { name: "Serif (Times New Roman)" }).click();
-  await closeSettings(page);
+  await openDocumentSetup(page, "writing-view");
+  await chooseSetup(page, "lineLength", option);
+  await closeDocumentSetup(page);
 }
 
-// The top ruler switch (in Page setup when the toolbar has no room), as tests/of3-rulers.spec.ts does it.
-async function setRuler(page: Page, on: boolean) {
-  const toggle = page.getByRole("button", { name: "Ruler", exact: true });
-  let opened = false;
-  if (!(await toggle.isVisible())) {
-    await page.getByRole("button", { name: "Page setup", exact: true }).click();
-    opened = true;
-  }
-  if ((await toggle.getAttribute("aria-pressed")) !== String(on)) await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-pressed", String(on));
-  if (opened) await page.keyboard.press("Escape");
+// A serif typeface too, so the document font is not the interface font (a new project's is).
+async function pickSerif(page: Page) {
+  await openDocumentSetup(page, "text");
+  await chooseSetup(page, "font", "Serif (Times New Roman)");
+  await closeDocumentSetup(page);
 }
+
+const setRuler = (page: Page, on: boolean) => setRulerBox(page, "rulerTop", on);
 
 const storedPageLayout = (page: Page) =>
   page.evaluate(() => {
@@ -101,10 +93,7 @@ const storedPageLayout = (page: Page) =>
 test("line length sets the continuous column width, and the paper follows it", async ({ page }) => {
   const editor = await start(page, "Surface line length");
   await setPageView(page, false);
-  const dialog = await openSettingsTab(page, "Writing");
-  await dialog.getByRole("button", { name: "Line length", exact: true }).click();
-  await page.getByRole("option", { name: "50 characters", exact: true }).click();
-  await closeSettings(page);
+  await pickLineLength(page, "50 characters");
   await expect.poll(() => viewportStyle(page, "--line-paper-width")).not.toBe("");
   const width = await page.locator(".editor-paper").evaluate((paper) => {
     const probe = document.createElement("div");
@@ -127,10 +116,7 @@ test("line length 110 widens the continuous column past the page width", async (
   await start(page, "Surface line wide");
   await setPageView(page, false);
   const before = await page.locator(".editor-paper").evaluate((el) => el.getBoundingClientRect().width);
-  const dialog = await openSettingsTab(page, "Writing");
-  await dialog.getByRole("button", { name: "Line length", exact: true }).click();
-  await page.getByRole("option", { name: "110 characters", exact: true }).click();
-  await closeSettings(page);
+  await pickLineLength(page, "110 characters");
   await expect.poll(() => page.locator(".editor-paper").evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(before);
 });
 
@@ -149,20 +135,14 @@ test("line length pick stores a value on a project with no page layout", async (
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
   expect(await storedPageLayout(page)).toBeUndefined();
-  const dialog = await openSettingsTab(page, "Writing");
-  await dialog.getByRole("button", { name: "Line length", exact: true }).click();
-  await page.getByRole("option", { name: "50 characters", exact: true }).click();
-  await closeSettings(page);
+  await pickLineLength(page, "50 characters");
   await expect.poll(() => viewportStyle(page, "--line-paper-width")).not.toBe("");
   await expect.poll(async () => ((await storedPageLayout(page)) as { lineLength?: number } | undefined)?.lineLength).toBe(50);
 });
 
 test("paragraph look 'Space between paragraphs' spaces paragraphs by one font size and leaves list items alone", async ({ page }) => {
   const editor = await start(page, "Surface space look");
-  const dialog = await openSettingsTab(page, "Writing");
-  await dialog.getByRole("button", { name: "Paragraph look" }).click();
-  await page.getByRole("option", { name: "Space between paragraphs", exact: true }).click();
-  await closeSettings(page);
+  await pickParagraphs(page, "Space between");
   const p = editor.locator("p").first();
   await expect.poll(() => p.evaluate((el) => {
     const cs = getComputedStyle(el);
@@ -183,15 +163,15 @@ test("paragraph look 'Space between paragraphs' spaces paragraphs by one font si
 test("paragraph look 'First-line indent' indents body paragraphs by half an inch", async ({ page }) => {
   const editor = await start(page, "Surface indent look");
   const p = editor.locator("p").first();
-  await pickParagraphLook(page, "Space between paragraphs");
+  await pickParagraphs(page, "Space between");
   await expect(p).toHaveCSS("text-indent", "0px");
-  await pickParagraphLook(page, "First-line indent");
+  await pickParagraphs(page, "First-line indent");
   await expect(p).toHaveCSS("text-indent", "48px");
 });
 
 test("a paragraph's own space after and first-line indent win over the paragraph look", async ({ page }) => {
   const editor = await start(page, "Surface own attrs");
-  await pickParagraphLook(page, "Space between paragraphs");
+  await pickParagraphs(page, "Space between");
   await editor.evaluate((el) => {
     const ed = (el as HTMLElement & { editor: { commands: { setTextSelection(at: number): boolean; updateAttributes(type: string, attrs: object): boolean } } }).editor;
     ed.commands.setTextSelection(2);
@@ -212,6 +192,7 @@ test("with line length 110 the ruler numbers use the interface font and the tick
   await setPageView(page, false);
   await setRuler(page, true);
   await pickLineLength(page, "110 characters");
+  await pickSerif(page);
   await expect.poll(() => viewportStyle(page, "--line-paper-width")).not.toBe("");
   const m = await page.locator(".document-ruler").evaluate((ruler) => {
     const probe = document.createElement("div");
@@ -240,9 +221,9 @@ test("with line length 110 the ruler numbers use the interface font and the tick
 
 test("hyphenate words switches on hyphens: auto in the editor", async ({ page }) => {
   const editor = await start(page, "Surface hyphenate");
-  const dialog = await openSettingsTab(page, "Writing");
-  await dialog.getByRole("checkbox", { name: "Hyphenate words" }).check();
-  await closeSettings(page);
+  await openDocumentSetup(page, "text");
+  await setupRow(page, "hyphenate").getByRole("checkbox").check();
+  await closeDocumentSetup(page);
   await expect(page.locator(".editor-viewport")).toHaveClass(/hyphenate-on/);
   await expect(editor).toHaveCSS("hyphens", "auto");
 });
@@ -289,6 +270,7 @@ for (const scheme of ["light", "dark"] as const) {
       await setPageView(page, false);
       await setRuler(page, true);
       await pickLineLength(page, `${length} characters`);
+      await pickSerif(page);
       await expect.poll(() => viewportStyle(page, "--line-paper-width")).not.toBe("");
       await page.screenshot({ path: `${process.env.MY_SHOTS}/T408-ruler-${length}-${scheme}.png` });
     });
@@ -312,8 +294,10 @@ for (const scheme of ["light", "dark"] as const) {
     const dialog = await openSettingsTab(page, "Appearance");
     await dialog.getByRole("button", { name: "Caret colour", exact: true }).waitFor();
     await page.screenshot({ path: `${process.env.MY_SHOTS}/T408-settings-writing-${scheme}.png` });
-    await openSettingsTab(page, "Writing");
-    await page.getByRole("button", { name: "Line length", exact: true }).waitFor();
-    await page.screenshot({ path: `${process.env.MY_SHOTS}/T408-settings-page-${scheme}.png` });
+    await closeSettings(page);
+    await setPageView(page, false);
+    await openDocumentSetup(page, "writing-view");
+    await expect(setupRow(page, "lineLength")).toBeVisible();
+    await page.screenshot({ path: `${process.env.MY_SHOTS}/T408-setup-view-${scheme}.png` });
   });
 }

@@ -1,7 +1,7 @@
 import { defineSetting, type SettingDef } from "../store";
 
 // SC-4, SC-18: "Scroll through sections", kept in the project. Only a stored `true` turns it on (compute calls
-// `project.get`, never `parse`). The row sits on Writing > Page (SD1). A build with VITE_SC_DISABLED=1 still
+// `project.get`, never `parse`). Its row is in Document setup > Writing view (F10). A build with VITE_SC_DISABLED=1 still
 // exports the definition but never registers it (SD15): no row, no search hit, and `scrollWanted` reads false,
 // while a stored value is left alone.
 export const scrollThroughSections: SettingDef<boolean> = {

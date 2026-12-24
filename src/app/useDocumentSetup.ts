@@ -17,6 +17,12 @@ const set = (next: DocumentSetupState) => {
 };
 const focused = () => (typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null));
 
+/** A writing editor was redrawn as another one (Scroll through sections, switched in setup or anywhere): the keyboard
+ *  that was to go back to the first goes to the second. */
+export function keyboardMoved(from: HTMLElement, to: HTMLElement) {
+  if (back === from) back = to;
+}
+
 /** Opens setup, at a section and at a row's control when given; open already, it goes there. */
 export function requestDocumentSetup(section?: SetupSection, field?: string) {
   const covers = !state.open && !field && !!focused()?.closest(".research-aside, .citation-card-float");

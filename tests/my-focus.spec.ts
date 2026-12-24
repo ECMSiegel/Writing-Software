@@ -106,19 +106,20 @@ test("sidebar and footer hiding follow their rows only while Focus mode is on", 
   await expect(page.locator(".writer > .format-bar").first()).toHaveCSS("opacity", "1");
 });
 
-test("hiding the sidebar applies only while an editor is on screen, so Read keeps it", async ({ page }) => {
+test("hiding the sidebar applies only while an editor is on screen, so the Contents page keeps it", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "focus.hideSidebar": true, "focus.hideToolbar": false }) }));
   });
-  await start(page, "Focus read");
+  await start(page, "Focus contents");
   await focusOn(page);
   await expect(page.locator(".sidebar-shell").first()).toBeHidden();
-  // The sidebar is hidden by Focus here, so go to Read through the command palette.
+  // The sidebar is hidden by Focus here, so go to Contents (a heading makes it) through the command palette.
   await page.getByRole("textbox", { name: "Writing editor" }).click();
+  await page.keyboard.press("Meta+Alt+1");
   await page.keyboard.press("Meta+Shift+p");
-  await page.getByRole("combobox", { name: "Search commands" }).fill("Go to Read");
-  await page.getByRole("option", { name: "Go to Read", exact: true }).click();
-  await expect(page.locator(".manuscript-read").first()).toBeVisible();
+  await page.keyboard.type("Go to Contents");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".writer")).toHaveCount(0);
   await expect(page.locator(".sidebar-shell").first()).toBeVisible();
 });
 
@@ -204,7 +205,7 @@ for (const scheme of ["light", "dark"] as const) {
   });
 }
 
-// Screenshots for the reviewer: Focus with the sidebar hidden in the editor, and Read with the sidebar showing.
+// Screenshots for the reviewer: Focus with the sidebar hidden in the editor.
 for (const scheme of ["light", "dark"] as const) {
   test(`sidebar screenshots ${scheme}`, async ({ page }) => {
     test.skip(!process.env.MY39_SHOTS, "set MY39_SHOTS=<folder>");
@@ -216,12 +217,6 @@ for (const scheme of ["light", "dark"] as const) {
     await focusOn(page);
     await expect(page.locator(".sidebar-shell").first()).toBeHidden();
     await page.screenshot({ path: `${process.env.MY39_SHOTS}/focus-sidebar-hidden-${scheme}.png` });
-    await page.getByRole("textbox", { name: "Writing editor" }).click();
-    await page.keyboard.press("Meta+Shift+p");
-    await page.getByRole("combobox", { name: "Search commands" }).fill("Go to Read");
-    await page.getByRole("option", { name: "Go to Read", exact: true }).click();
-    await expect(page.locator(".sidebar-shell").first()).toBeVisible();
-    await page.screenshot({ path: `${process.env.MY39_SHOTS}/read-sidebar-shown-${scheme}.png` });
   });
 }
 

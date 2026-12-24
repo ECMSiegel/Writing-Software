@@ -9,8 +9,8 @@ import { SpyRail, type RailItem } from "../components/SpyRail";
 import { tipHost } from "../components/tipPlacement";
 import { drawnIn, lineSpan } from "../editor/restorePlace";
 import { commentHighlightsKey } from "./commentHighlights";
-import { commentsOfDeletedSections, railOrder } from "./commentOrder";
-import { useCommentView } from "./commentViewStore";
+import { commentsOfDeletedSections, onWords, railOrder } from "./commentOrder";
+import { askFocus, useCommentView } from "./commentViewStore";
 import "../components/overflow-tip.css";
 import "./comment-rail.css";
 
@@ -95,7 +95,11 @@ export function CommentRail({ editors, scrollerRef }: {
       id: c.id,
       title: entry.kind === "deleted" ? `comments from deleted sections (${entry.count})` : previewText(c.text, 60) || previewText(c.quote, 60) || "comment",
       state: chosen ? "active" : open.has(c.id) ? "open" : "idle",
-      onActivate: () => ctx.app.goToComment(c.id),
+      onActivate: () => {
+        ctx.app.goToComment(c.id);
+        // Chosen already, and no words to take the caret: its card takes the keyboard.
+        if (chosen && !onWords(project, c)) askFocus(c.id);
+      },
       quote: entry.kind === "deleted" ? `From deleted sections (${entry.count})` : c.quote || "On the whole section",
       text: previewText(c.text, 240),
     };

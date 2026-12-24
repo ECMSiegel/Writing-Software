@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import JSZip from "jszip";
+import { chooseCitationStyle } from "./helpers/research";
 
 // AP-22: a Chicago project never fetches the APA code. The page records every request while a Chicago project is
 // opened, typed in, cited, read, listed (Bibliography page) and exported to Word; none of them names the engine, the
@@ -36,15 +37,7 @@ async function citeBook(page: Page, author: string, title: string, year: string)
   await page.getByRole("button", { name: "Cite here", exact: true }).click();
 }
 
-async function chooseStyle(page: Page, style: "APA 7" | "Chicago") {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Writing", exact: true }).click();
-  const row = page.locator('[data-setting="research.citationStyle"]');
-  await row.scrollIntoViewIfNeeded();
-  await row.getByRole("button", { name: "Citation style" }).click();
-  await page.getByRole("option", { name: style, exact: true }).click();
-  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close", exact: true }).click();
-}
+const chooseStyle = (page: Page, style: "APA 7" | "Chicago") => chooseCitationStyle(page, style);
 
 const side = (page: Page) => page.getByRole("complementary", { name: "Project sidebar" });
 
@@ -92,7 +85,9 @@ test("a Chicago project never fetches the APA engine; switching to APA does", as
   }
 
   // The same project switched to APA fetches the engine (in a worker, or on the main thread if the worker fails).
+  await page.locator(".sidebar .entry-main").first().click();
   await chooseStyle(page, "APA 7");
+  await side(page).getByRole("button", { name: "References", exact: true }).click();
   await expect(page.getByRole("heading", { name: "References", level: 1 })).toBeVisible();
   await expect(page.locator(".bibliography-entries p, .bibliography-page > p").first()).toContainText("Okafor, T.", { timeout: 10000 });
   await expect.poll(matching).not.toEqual([]);

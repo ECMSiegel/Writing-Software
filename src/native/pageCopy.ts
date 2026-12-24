@@ -1,4 +1,4 @@
-/** The pages that show writing and do not edit it: Read, an old version, the bibliography and the contents. */
+/** The pages that show writing and do not edit it: an old version, the bibliography and the contents. */
 const PAGES = ".manuscript-read, .bibliography-page";
 const LINES = "p, h1, h2, h3, h4, h5, h6, figcaption";
 

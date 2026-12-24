@@ -1,4 +1,4 @@
-import { BookMarked, BookOpen, History, Layers, Library, List, MessageSquare, type LucideIcon } from "lucide-react";
+import { BookMarked, History, Layers, Library, List, MessageSquare, type LucideIcon } from "lucide-react";
 import { commentCount } from "../comments/commentOrder";
 import type { Project } from "../model";
 
@@ -23,7 +23,6 @@ export const sidebarRows: SidebarRow[] = [
   { id: "fragments", label: "Fragments", icon: Layers, place: "contents", hideable: true, goLabel: "Fragments" },
   { id: "research", label: "Research", icon: BookMarked, place: "contents", hideable: true, goLabel: "Research" },
   { id: "bibliography", label: "Bibliography", icon: Library, place: "contents", hideable: false, goLabel: "Bibliography" },
-  { id: "read", label: "Read manuscript", icon: BookOpen, place: "bottom", hideable: true, goLabel: "Read" },
   { id: "comments", label: "Comments", icon: MessageSquare, place: "bottom", hideable: true, goLabel: "Comments", count: commentCount, toggles: true },
   { id: "history", label: "Snapshots & history", icon: History, place: "bottom", hideable: true, goLabel: "Snapshots & history" },
   { id: "settings", label: "Settings", icon: null, place: "bottom", hideable: false, goLabel: "Settings" },

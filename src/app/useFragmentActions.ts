@@ -58,14 +58,13 @@ const used = (p: Project, fragmentId: string, sectionId: string): Project => ({
  * or insert one at the caret. Moved out of App.tsx unchanged.
  */
 export function useFragmentActions({
-  mutate, current, editorFor, openEntry, active, mode, setNotice, notifyUndo, pointerInput,
+  mutate, current, editorFor, openEntry, active, setNotice, notifyUndo, pointerInput,
 }: {
   mutate: Mutate;
   current: MutableRefObject<Project | null>;
   editorFor: (entryId: string) => Editor | null;
   openEntry: (id: string) => void;
   active: string;
-  mode: "write" | "read";
   setNotice: (text: string) => void;
   notifyUndo: (text: string, stepId: number | null) => void;
   pointerInput: MutableRefObject<boolean>;
@@ -137,7 +136,7 @@ export function useFragmentActions({
   const appendFragment = (fragment: Entry, target: string, open = true) => {
     // Neither the page nor the project takes it while edits are held.
     if (editsHeld()) return noteRefusedEdit();
-    const editor = mode === "write" ? editorFor(target) : null;
+    const editor = editorFor(target);
     if (editor) {
       // The open editor (either pane) owns this section's content; append
       // through it so its next save cannot overwrite the appended text.

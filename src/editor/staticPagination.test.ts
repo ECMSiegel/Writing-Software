@@ -307,7 +307,7 @@ describe("a sup at the start of the line that moves (D2)", () => {
     return { p, sup };
   };
 
-  it("Read's and History's note number carries no class, and is passed over", () => {
+  it("History's note number carries no class, and is passed over", () => {
     const html = renderToStaticMarkup(createElement(ReadDocument, {
       content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "footnoteReference", attrs: { id: "a" } }] }] },
       numbers: { a: 1 },

@@ -12,7 +12,7 @@ import { closeDocumentSetup, isDocumentSetupOpen, requestDocumentSetup, toggleDo
 
 describe("what the slot draws", () => {
   it("is setup while setup is open, whatever was asked for", () => {
-    for (const shown of ["research", "fragments", "manuscript", "read"] as const)
+    for (const shown of ["research", "fragments", "manuscript", "bibliography"] as const)
       expect(slotOccupant(shown, true, false)).toBe("setup");
     expect(slotOccupant("research", true, true)).toBe("setup");
   });

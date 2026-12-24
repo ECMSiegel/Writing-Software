@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { showTuckedSidebar } from "./helpers/settings";
+import { closeSettings, showTuckedSidebar } from "./helpers/settings";
+import { chooseCitationStyle } from "./helpers/research";
 import { openPreview, savedPdfText, thumbCaptions } from "./helpers/previewPdf";
 
 // AP-12: a project made from "APA 7 student paper" is an APA project; the sidebar row, the list page and the PDF
@@ -15,24 +16,7 @@ async function create(page: Page, title: string, template: string) {
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 }
 
-async function styleRow(page: Page) {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Writing", exact: true }).click();
-  const row = page.locator('[data-setting="research.citationStyle"]');
-  await row.scrollIntoViewIfNeeded();
-  return row;
-}
-
-async function closeSettings(page: Page) {
-  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close", exact: true }).click();
-}
-
-async function chooseStyle(page: Page, style: "APA 7" | "Chicago") {
-  const row = await styleRow(page);
-  await row.getByRole("button", { name: "Citation style" }).click();
-  await page.getByRole("option", { name: style, exact: true }).click();
-  await closeSettings(page);
-}
+const chooseStyle = (page: Page, style: "APA 7" | "Chicago") => chooseCitationStyle(page, style);
 
 async function openResearch(page: Page) {
   const panel = page.locator(".research-panel");
@@ -78,9 +62,9 @@ const side = (page: Page) => page.getByRole("complementary", { name: "Project si
 
 test("APA template: References everywhere, APA preview, Chicago gives Bibliography back", async ({ page }, testInfo) => {
   await create(page, "APA references", "APA 7 student paper");
-  const row = await styleRow(page);
-  await expect(row.getByRole("button", { name: "Citation style" })).toContainText("APA 7");
-  await closeSettings(page);
+  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+  await expect(page.locator('.research-panel [data-fold="citations"]').getByRole("button", { name: "Citation style", exact: true })).toHaveText("APA 7");
+  await page.getByRole("button", { name: "Close research" }).click();
   await page.getByRole("button", { name: "Introduction", exact: true }).first().click();
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.click();
@@ -164,6 +148,7 @@ test("RD-8: the APA References page has a centred bold heading and the paper's t
   const entry = sheet.locator(".bibliography-entries p").first();
   await expect(entry).toContainText("Adler, A.");
   expect(await entry.evaluate((el) => getComputedStyle(el).fontFamily)).toBe(editorFont);
+  await page.locator(".sidebar .entry-main").first().click();
   await chooseStyle(page, "Chicago");
   await side(page).getByRole("button", { name: "Bibliography", exact: true }).click();
   const chicagoH1 = page.locator(".bibliography-page.is-page-view h1");

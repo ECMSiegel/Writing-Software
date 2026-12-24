@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
+import { chooseSetup, closeDocumentSetup, openDocumentSetup, setupRow } from "./helpers/documentSetup";
 
 // ED-9: Shift+Cmd+Z and the toolbar Redo redo a project change, and Cmd+Z works from a sidebar row.
 async function createProject(page: Page) {
@@ -138,18 +139,6 @@ async function cycle(page: Page, change: () => Promise<void>, read: () => Promis
   await expect.poll(read).toEqual(original);
 }
 
-async function openSetup(page: Page) {
-  const bar = page.getByRole("toolbar", { name: "Formatting" });
-  const direct = bar.getByRole("button", { name: "Page setup", exact: true });
-  if (await direct.isVisible().catch(() => false)) await direct.click();
-  else {
-    await bar.getByRole("button", { name: "More formatting", exact: true }).click();
-    await page.getByRole("button", { name: "Page setup", exact: true }).last().click();
-  }
-  const dialog = page.getByRole("dialog", { name: "Page setup" });
-  await expect(dialog).toBeVisible();
-  return dialog;
-}
 const cssOf = (page: Page, prop: string) => () => page.locator(".editor-paper").evaluate((el, p) => getComputedStyle(el).getPropertyValue(p).trim(), prop);
 
 test.describe("ED-10 redo for every kind of project change", () => {
@@ -169,14 +158,9 @@ test.describe("ED-10 redo for every kind of project change", () => {
 
   test("(b) a ruler margin drag", async ({ page }) => {
     await createProject(page);
-    const toggle = page.getByRole("button", { name: "Ruler", exact: true });
-    if (!(await toggle.isVisible())) {
-      const more = page.getByRole("button", { name: "More formatting", exact: true });
-      if (await more.isVisible()) await more.click();
-      await page.getByRole("button", { name: "Page setup", exact: true }).click();
-    }
-    if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
-    await page.keyboard.press("Escape");
+    await openDocumentSetup(page, "writing-view");
+    await setupRow(page, "rulerTop").getByRole("checkbox").check();
+    await closeDocumentSetup(page);
     const left = page.getByRole("slider", { name: "Adjust left page margin" });
     await expect(left).toBeVisible();
     await cycle(
@@ -192,28 +176,27 @@ test.describe("ED-10 redo for every kind of project change", () => {
     );
   });
 
-  test("(c) a margin changed in the Page setup rows", async ({ page }) => {
+  test("(c) a margin changed in Document setup", async ({ page }) => {
     await createProject(page);
     await cycle(
       page,
       async () => {
-        const dialog = await openSetup(page);
-        await dialog.getByLabel("left page margin in inches").fill("2");
-        await page.keyboard.press("Escape");
+        await openDocumentSetup(page, "paper");
+        await chooseSetup(page, "margins", "2 in");
+        await closeDocumentSetup(page);
       },
       cssOf(page, "--page-margin-left"),
     );
   });
 
-  test("(d) the paper size in Page setup", async ({ page }) => {
+  test("(d) the paper size in Document setup", async ({ page }) => {
     await createProject(page);
     await cycle(
       page,
       async () => {
-        const dialog = await openSetup(page);
-        await dialog.getByRole("button", { name: "Paper size" }).click();
-        await page.getByRole("option", { name: "Legal", exact: true }).click();
-        await page.keyboard.press("Escape");
+        await openDocumentSetup(page, "paper");
+        await chooseSetup(page, "paper", "Legal");
+        await closeDocumentSetup(page);
       },
       cssOf(page, "--page-height"),
     );

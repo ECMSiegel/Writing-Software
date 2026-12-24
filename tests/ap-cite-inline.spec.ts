@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
 import { showTuckedSidebar } from "./helpers/settings";
+import { chooseCitationStyle } from "./helpers/research";
 
 // AP-10: under APA a citation is drawn in the sentence ("(Okafor, 2019)") before the full stop, only free
 // footnotes are numbered, and switching style never re-creates the editor (its undo history stays).
@@ -14,16 +15,7 @@ async function create(page: Page, title: string) {
   await setPageView(page, false);
 }
 
-async function chooseStyle(page: Page, style: "APA 7" | "Chicago") {
-  await showTuckedSidebar(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Writing", exact: true }).click();
-  const row = page.locator('[data-setting="research.citationStyle"]');
-  await row.scrollIntoViewIfNeeded();
-  await row.getByRole("button", { name: "Citation style" }).click();
-  await page.getByRole("option", { name: style, exact: true }).click();
-  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close", exact: true }).click();
-}
+const chooseStyle = (page: Page, style: "APA 7" | "Chicago") => chooseCitationStyle(page, style);
 
 async function openResearch(page: Page) {
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();

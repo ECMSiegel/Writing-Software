@@ -1,22 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create, dense, seedBlocks, setZoom, togglePageView } from "./pages-helpers";
+import { closeDocumentSetup, openDocumentSetup, setRulerBox, setupRow } from "./helpers/documentSetup";
 
 // W9 C5: a vertical ruler left of each page in page view.
 
 /** Switches the top Ruler and the Side ruler together (OF3 made them two toggles). */
 async function setRuler(page: Page, on: boolean) {
-  const names = ["Ruler", "Side ruler"];
-  let opened = false;
-  if (!(await page.getByRole("button", { name: "Ruler", exact: true }).isVisible())) {
-    await page.getByRole("button", { name: "Page setup", exact: true }).click();
-    opened = true;
-  }
-  for (const name of names) {
-    const toggle = page.getByRole("button", { name, exact: true });
-    if ((await toggle.getAttribute("aria-pressed")) !== String(on)) await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", String(on));
-  }
-  if (opened) await page.keyboard.press("Escape");
+  await setRulerBox(page, "rulerTop", on);
+  await setRulerBox(page, "rulerSide", on);
 }
 
 async function pageView(page: Page, on: boolean) {
@@ -94,11 +85,9 @@ test("side ruler: one per page, shaded margins, drag and keys change the margin"
   await expect.poll(() => margin(page, "left")).toBe(96);
 
   // Unlinked, a marker moves only its own side.
-  const more = page.getByRole("button", { name: "More formatting", exact: true });
-  if (await more.isVisible()) await more.click();
-  await page.getByRole("button", { name: "Page setup", exact: true }).click();
-  await page.getByRole("dialog", { name: "Page setup" }).getByLabel("Link margins").uncheck();
-  await page.keyboard.press("Escape");
+  await openDocumentSetup(page, "paper");
+  await setupRow(page, "marginsLinked").getByRole("checkbox").uncheck();
+  await closeDocumentSetup(page);
   await leftMarker.focus();
   await page.keyboard.press("ArrowRight");
   await expect.poll(() => margin(page, "left")).toBe(102);

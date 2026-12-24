@@ -25,7 +25,7 @@ export function panelReducer(state: PanelState, event: PanelEvent): PanelState {
 }
 
 /** The pages that take the whole main pane: a panel waits while one is open. */
-const PAGES = ["contents", "bibliography", "comments", "read"];
+const PAGES = ["contents", "bibliography"];
 
 /** What is on screen: a page, else the panel asked for beside the text. */
 export function shownDestination({ destination, request }: PanelState): Destination {

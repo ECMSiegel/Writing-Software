@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
 import { seedSections, watchWrites, writeKind, writeMark, writesSince } from "./helpers/sectionScroll";
+import { togglePageView } from "./pages-helpers";
 
 // SC-24: in the scrolling view the caret's section and the viewed section are different things. Settings keeps the
 // caret's section (and writes nothing); the title's Rename and trash act on the section the title names.
@@ -95,7 +96,7 @@ async function atTwoSix(page: Page, layout: "pages" | "continuous", pdf: boolean
   await watchWrites(page);
   await seedSections(page, { count: 12, scroll: true, blocks });
   if (layout === "continuous") {
-    await page.getByRole("button", { name: /Page view/ }).click();
+    await togglePageView(page);
     await expect(page.locator(".is-continuous").first()).toBeVisible();
   }
   if (pdf) await besidePdf(page);
@@ -233,7 +234,7 @@ for (const command of ["rename", "trash"] as const) {
     await page.setViewportSize({ width: 2560, height: 1415 });
     await watchWrites(page);
     await seedSections(page, { count: 12, scroll: true, blocks });
-    await page.getByRole("button", { name: /Page view/ }).click();
+    await togglePageView(page);
     await expect(page.locator(".is-continuous").first()).toBeVisible();
     await page.getByRole("textbox", { name: "Writing editor, Section 2" }).locator("p").first().click({ position: { x: 60, y: 5 } });
     await waitForSave(page);

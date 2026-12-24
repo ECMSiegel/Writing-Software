@@ -167,16 +167,22 @@ for (const spacing of ["1", "1.15", "1.5"]) {
   });
 }
 
-test("Read's pages start at the same place too", async ({ page }) => {
+test("an old version's pages start at the same place too", async ({ page }) => {
   test.setTimeout(120_000);
-  await create(page, "Raised page ends in Read");
+  await create(page, "Raised page ends in an old version");
+  await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
+  let kept = 0;
   const show = async (content: unknown) => {
+    const name = `Kept ${++kept}.`;
     await editorOf(page).evaluate((el: any, value) => el.editor.commands.setContent(value), { type: "doc", content: [content] });
-    await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-    await expect(page.locator(".manuscript-read .page-spacer").first()).toBeAttached();
+    await page.getByRole("button", { name: "Snapshot", exact: true }).click();
+    await page.getByLabel("Snapshot name").fill(name);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.locator(".versions").getByRole("button", { name }).click();
+    await expect(page.locator(".version-pages .page-spacer").first()).toBeAttached();
     await settle(page);
-    const lines = await linesOf(page, ".manuscript-read .writing-surface");
-    await page.getByRole("button", { name: "Opening", exact: true }).click();
+    const lines = await linesOf(page, ".version-pages .read-prose");
+    await page.getByRole("button", { name: "Back to the manuscript" }).click();
     return lines;
   };
   const twin = await show(marked("1.5", () => false, "middle"));

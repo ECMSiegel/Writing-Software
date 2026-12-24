@@ -72,7 +72,7 @@ describe("hover emphasis consistency", () => {
     expect(shadow.map((r) => `${r.file}: ${r.selector}`)).toEqual([]);
   });
 
-  it("(c2) the document is excluded: links inside the editor, Read view and preview are never emphasised", () => {
+  it("(c2) the document is excluded: links inside the editor, a saved version and preview are never emphasised", () => {
     const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
     const heads = css.match(/:is\(button, a\[href\][^{]*\{/g) ?? [];
     const withExclusions = heads.filter((h) => h.includes(":not(:is("));

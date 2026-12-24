@@ -16,11 +16,10 @@ const surfaces: LookSurface[] = [
       // The label on the bottom rows' left edge, the count on the right edge where their dividers end.
       { kind: "edge", side: "left", of: "ink", items: [
         `${COMMENTS} .group-title > svg`,
-        '.sidebar-bottom-groups [data-group="read"] .group-title > svg',
         '.sidebar-bottom-groups [data-group="history"] .group-title > svg',
       ] },
       { kind: "edge", side: "right", of: "box", items: [
-        `${COMMENTS} .row-value`, '.sidebar-bottom-groups [data-group="read"]', '.sidebar-bottom-groups [data-group="history"]',
+        `${COMMENTS} .row-value`, '.sidebar-bottom-groups [data-group="history"]',
       ] },
       { kind: "rows", height: "control", items: [`${COMMENTS} .group-heading`, '.sidebar-bottom-groups [data-group="history"] .group-heading'] },
       { kind: "apart", items: [`${COMMENTS} .group-title`, `${COMMENTS} .row-value`] },

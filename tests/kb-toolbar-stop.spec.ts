@@ -273,12 +273,12 @@ for (const size of MORE_SIZES) {
   }
 }
 
-test("(g) with Page setup open, Tab moves inside the panel as before", async ({ page }) => {
+test("(g) with the spacing panel open, Tab moves inside the panel as before", async ({ page }) => {
   await open(page, "plain", WIDE);
   await enterBar(page);
-  await arrowTo(page, "Page setup");
+  await arrowTo(page, "Line and paragraph spacing");
   await page.keyboard.press("Enter");
-  const panel = page.getByRole("dialog", { name: "Page setup" });
+  const panel = page.getByRole("dialog", { name: "Line and paragraph spacing" });
   await expect(panel).toBeVisible();
   await page.keyboard.press("Tab");
   expect(await panel.evaluate((el) => el.contains(document.activeElement) && el !== document.activeElement)).toBe(true);
@@ -543,7 +543,7 @@ test("(n3) for every bar button that opens a panel or menu: leaving the bar from
     }
   }
   console.log(`(n3) triggers: ${triggers.join(", ")}; folded and checked: ${folded.join(", ")}`);
-  expect(folded, "at least Headings and Page setup fold").toEqual(expect.arrayContaining(["Headings", "Page setup"]));
+  expect(folded, "at least Headings and spacing fold").toEqual(expect.arrayContaining(["Headings", "Line and paragraph spacing"]));
 });
 
 /** Controls in the bar holding tabindex 0, greyed ones included (outside open panels). */

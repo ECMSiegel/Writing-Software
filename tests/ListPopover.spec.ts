@@ -183,7 +183,7 @@ test("the toolbar and the footer change at once, by a tick and by a drag", async
 
 // The list is whole, and every row can be reached: in a low window, in the window at its least height, on a big
 // screen, at the largest text and with Compact on; with the button near the panel's top and near its bottom.
-const FOLDED = ["Focus mode", "PDF", "Prose check", "Page", "Reading", "This document"];
+const FOLDED = ["Focus mode", "PDF", "Prose check"];
 const CASES = [
   { name: "1440x700", size: { width: 1440, height: 700 }, settings: {}, folded: [] },
   { name: "1440x700 largest text, Compact", size: { width: 1440, height: 700 }, settings: { "text.scale": 1.2, "appearance.density": "compact" }, folded: [] },

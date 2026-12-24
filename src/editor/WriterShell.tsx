@@ -100,7 +100,6 @@ export type WriterProps = {
   onDocumentSettingsChange?: (patch: Partial<DocumentSettings>) => void;
   onPageCountChange?: (count: number) => void;
   onPageStatus?: (status: { current: number; total: number }) => void;
-  onSelectionChange?: (editor: Editor) => void;
   header?: ReactNode;
   footer?: ReactNode;
   /** The user's rebound chords; empty means the defaults. */
@@ -143,7 +142,6 @@ export function WriterShell({
   onPageStatus,
   onEditorReady,
   onWriterCommands,
-  onSelectionChange,
   documentSettings,
   templateId,
   layoutTraits,
@@ -227,7 +225,7 @@ export function WriterShell({
     ...defaultPageLayout,
     margin: editorLook.marginInches * 96,
   });
-  const { rulerShown, sideRulerShown, toggleRuler } = useRulerPrefs();
+  const { rulerShown, sideRulerShown } = useRulerPrefs();
   const [rulerPreview, setRulerPreview] = useState<RulerDrag | null>(null);
   const layout = controlledLayout ?? localLayout;
   const setLayout = (patch: Partial<PageLayout>) => {
@@ -397,7 +395,7 @@ export function WriterShell({
   // What every body shares (the one body off the mode, each section's body in it).
   const bodyBase: SlotBase = {
     layout, geometry, paperStyle: pageStyle, fitScale, documentSettings, templateId, layoutTraits, footnoteNumbers,
-    inlineCitations, footnotes, onFootnote, onDocumentSettingsChange, focusMode, proseCheck, shortcuts, onSelectionChange, onPageCountChange,
+    inlineCitations, footnotes, onFootnote, onDocumentSettingsChange, focusMode, proseCheck, shortcuts, onPageCountChange,
     actionCtxRef, writerRootRef, setTableMenuAt, setTick,
     // SC-22: every body in the mode holds its repairs on load; off the mode the prop is absent, as before.
     holdMountRepair: scroll ? true : undefined,
@@ -424,7 +422,6 @@ export function WriterShell({
           fitScale={layout.mode === "pages" ? fitScale : 1}
           setLayout={setLayout}
           documentSettings={documentSettings}
-          onDocumentSettingsChange={onDocumentSettingsChange}
           onInsertImage={onInsertImage}
           editImageAltRef={editImageAltRef}
           documentFontOptions={documentFontOptions}
@@ -443,9 +440,6 @@ export function WriterShell({
           proseUnavailable={proseUnavailable}
           prosePage={prosePage}
           setProsePage={setProsePage}
-          rulerShown={rulerShown}
-          sideRulerShown={sideRulerShown}
-          toggleRuler={toggleRuler}
           panel={panel}
           setPanel={setPanel}
           savedToolbarOrder={savedToolbarOrder}

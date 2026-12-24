@@ -9,11 +9,11 @@ import { textPdf } from "../src/research/pdf/testPdfs";
 // Writing Software 0.7.0, card W0-B: the before-pictures and the counts of the untouched tree.
 // Only runs with W07_BASELINE=1 (the other runs skip every case):
 //   W07_BASELINE=1 PLAYWRIGHT_PREVIEW=1 npm run test:e2e -- tests/w07-baseline.spec.ts --trace off --output <folder>
-// Writes into this test's own output folder: <scene>-<w>x<h>-<scheme>.png (72), manifest.json (one record
+// Writes into this test's own output folder: <scene>-<w>x<h>-<scheme>.png (60), manifest.json (one record
 // per picture, setup apart from observations) and measures.json (tab stops, formatting bar width).
 // Every picture gets its own browser context, so no setting is inherited. Isolated browser storage only.
 
-const SURFACE_SCENES = ["projects", "editor-sidebar", "read-manuscript", "split-view"];
+const SURFACE_SCENES = ["projects", "editor-sidebar", "split-view"];
 const SURFACE_SIZES: [number, number][] = [
   [850, 600],
   [900, 700],
@@ -325,7 +325,7 @@ test.describe("W0-B baseline", () => {
   test.skip(!process.env.W07_BASELINE, "baseline pictures and counts: run with W07_BASELINE=1");
   test.use({ reducedMotion: "reduce" });
 
-  test("the 72 before-pictures, the manifest and the counts", async ({ browser }, testInfo: TestInfo) => {
+  test("the 60 before-pictures, the manifest and the counts", async ({ browser }, testInfo: TestInfo) => {
     test.setTimeout(45 * 60_000);
     const baseURL = testInfo.project.use.baseURL!;
     const manifest: Record<string, Record_> = {};
@@ -411,7 +411,7 @@ test.describe("W0-B baseline", () => {
     const { writeFileSync } = await import("node:fs");
     writeFileSync(testInfo.outputPath("measures.json"), JSON.stringify(measures, null, 2));
     writeFileSync(testInfo.outputPath("manifest.json"), JSON.stringify(manifest, null, 2));
-    expect(Object.keys(manifest)).toHaveLength(72);
+    expect(Object.keys(manifest)).toHaveLength(60);
     expect(failures).toEqual([]);
   });
 });
