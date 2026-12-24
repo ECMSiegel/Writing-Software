@@ -40,7 +40,7 @@ test("an open source reads Source, Citation, More details, Used in", async ({ pa
 
   const panel = page.locator(".research-panel");
   // (a) three headings, in order.
-  const heads = await panel.locator("h4.research-subhead").allTextContents();
+  const heads = await panel.locator("h4.research-subhead, section.used-in h3").allTextContents();
   const picked = heads.filter((t) => ["Source", "Citation", "Used in"].includes(t));
   expect(picked).toEqual(["Source", "Citation", "Used in"]);
   for (const name of ["Source", "Citation", "Used in"]) {
@@ -81,14 +81,14 @@ test("an open source reads Source, Citation, More details, Used in", async ({ pa
   });
   expect(geo.labelBottom).toBeLessThanOrEqual(geo.inputTop);
 
-  // (f) the repeat-citation boxes live in a collapsed Citation rules row below the list.
-  const rules = panel.locator("details.citation-rules");
-  await expect(rules.locator("summary")).toHaveText("Citation rules");
-  await expect(rules).not.toHaveAttribute("open", "");
+  // (f) the repeat-citation boxes live in a folded Citation rules section below the list.
+  const rules = panel.locator(".citation-rules");
+  const rulesHead = rules.getByRole("button", { name: "Citation rules", exact: true });
+  await expect(rulesHead).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByLabel("Use repeat citation rules", { exact: true })).toBeHidden();
   const listBottom = (await panel.locator(".source-list").boundingBox())!.y + (await panel.locator(".source-list").boundingBox())!.height;
   expect((await rules.boundingBox())!.y).toBeGreaterThanOrEqual(listBottom - 1);
-  await rules.locator("summary").click();
+  await rulesHead.click();
   await expect(page.getByLabel("Use repeat citation rules", { exact: true })).toBeVisible();
 
   // Used in: count line, the footnote's section, and Go to (G1 supplies the locations).

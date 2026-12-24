@@ -235,9 +235,10 @@ type Look = { layout: Layout; seeded: Stored; mark: number; counts: { mutate: nu
 /**
  * One stage of looking: a whole save interval later (the queue's 250 ms wait and its 2 s longest, and some), nothing
  * written since the mark, nothing counted, the stored project and section as seeded, the status never other than
- * "Saved", and Undo greyed. Writes are checked first: they are what this card guards.
+ * "Saved", and Undo greyed: nothing on the page can be taken back (`undo`: something can, in whatever section; CONTRACTS
+ * K6.3). Writes are checked first: they are what this card guards.
  */
-async function stage(page: Page, look: Look, name: string) {
+async function stage(page: Page, look: Look, name: string, undo: "greyed" | "lit" = "greyed") {
   await page.waitForTimeout(2_600);
   const s = await stored(page);
   const entry = s.entries.find((e) => e.id === ID)!;
@@ -256,7 +257,7 @@ async function stage(page: Page, look: Look, name: string) {
   expect({ content: entry.content, contentRevision: entry.contentRevision }, `${name}: Section ${N} as saved`)
     .toEqual({ content: was.content, contentRevision: was.contentRevision });
   expect(statuses, `${name}: the save status never left "Saved"`).toEqual([]);
-  expect(undoDisabled, `${name}: Undo greyed`).toBe(true);
+  expect(undoDisabled, `${name}: Undo ${undo}`).toBe(undo === "greyed");
 }
 
 /**
@@ -457,11 +458,12 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
       await expect.poll(() => isPlaceholder(page, N), { message: `second eviction of Section ${N}` }).toBe(true);
       await stage(page, second, "second eviction (Home)");
       await wheelUntil(page, 800, () => liveInView(page, N), `Section ${N} back after the second eviction`);
-      await stage(page, second, "second return (wheel)");
+      await stage(page, second, "second return (wheel)", "lit"); // the paste is on the page again
+      expect(await editorOf(page, N).evaluate((el) => el.contains(document.activeElement)), "the keyboard is not in it").toBe(false);
       expect(await editorOf(page, N).evaluate((el) => (el as unknown as { editor: { getJSON(): unknown } }).editor.getJSON())).toEqual(entry.content);
 
-      // Its own Undo takes the paste back with what TrailingNode appended; the repair stays. Then a reload.
-      await caretIn(page, N);
+      // One list for the project: Cmd+Z from another section takes the paste back in its own, with what TrailingNode
+      // appended; the repair stays. Then a reload.
       await page.keyboard.press("Meta+z");
       await expect.poll(async () => (await shown(page)).types, { message: "Undo takes back the paste and its appended paragraph" }).toEqual(REPAIRED);
       await expect(page.locator(".save-status.saved")).toBeVisible({ timeout: 30_000 });

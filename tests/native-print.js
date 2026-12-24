@@ -4,7 +4,7 @@
 // decisions are made by scripts/native-print-smoke.py against the fixtures' expectations.
 (async () => {
   const steps = [];
-  const invoke = (command, args = {}) => window.__TAURI_INTERNALS__.invoke(command, args);
+  const invoke = (command, args = {}, options) => window.__TAURI_INTERNALS__.invoke(command, args, options);
   const mark = (message) => {
     try {
       void invoke("smoke_progress", { message: `native-print ${Math.round(performance.now())}ms ${message}` });
@@ -48,7 +48,7 @@
         const rendered = await invoke("render_pdf", { request });
         const bytes = fromBase64(rendered.bytesBase64);
         const path = `${runDir}/${fixture.name}.pdf`;
-        await invoke("export_bytes", { path, data: Array.from(bytes) });
+        await invoke("export_bytes", bytes, { headers: { path: btoa(String.fromCharCode(...new TextEncoder().encode(path))) } });
         results.push({
           name: fixture.name,
           ok: true,

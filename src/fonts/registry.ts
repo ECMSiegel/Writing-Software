@@ -56,12 +56,23 @@ export async function refreshFonts(): Promise<void> {
   notify();
 }
 
+/** An added file wins over the app's own face of that name (bundledFaces.css), as it does in an export. */
+function dropDeclaredFaces(family: string): void {
+  for (const sheet of Array.from(document.styleSheets)) {
+    for (let i = sheet.cssRules.length - 1; i >= 0; i--) {
+      const rule = sheet.cssRules[i];
+      if (rule instanceof CSSFontFaceRule && sameFont(rule.style.getPropertyValue("font-family"), family)) sheet.deleteRule(i);
+    }
+  }
+}
+
 async function loadFaces(available: UserFont[]): Promise<void> {
   for (const font of available) {
     const weight = font.style === "bold" || font.style === "boldItalic" ? "700" : "400";
     const style = font.style === "italic" || font.style === "boldItalic" ? "italic" : "normal";
-    if (Array.from(document.fonts).some((face) => face.family === font.family && face.weight === weight && face.style === style)) continue;
     try {
+      dropDeclaredFaces(font.family);
+      if (Array.from(document.fonts).some((face) => face.family === font.family && face.weight === weight && face.style === style)) continue;
       const bytes = await userFontBytes(font.id);
       const face = new FontFace(font.family, new Uint8Array(bytes).buffer, { weight, style });
       await face.load();

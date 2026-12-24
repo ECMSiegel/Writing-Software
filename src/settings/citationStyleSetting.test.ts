@@ -138,6 +138,7 @@ describe("switching the citation style through the setting", () => {
         if (undo?.undo) app.undo.push(undo);
         app.log.push(`mutate ${citationStyleOf(app.current.research)}`);
         if (app.rebind) bindProject(app.current, app.mutate, app.snapshot, app.notify);
+        return null;
       }) as ProjectMutate,
       snapshot: async (name: string) => {
         app.log.push(`snapshot ${name}`);
@@ -154,7 +155,7 @@ describe("switching the citation style through the setting", () => {
 
   it("with no open project bound, a write changes nothing (no route around the move)", async () => {
     let calls = 0;
-    bindProject(null, () => void calls++);
+    bindProject(null, () => (calls++, null));
     writeSetting(citationStyleSetting, "apa");
     resetSetting(citationStyleSetting);
     await settle();

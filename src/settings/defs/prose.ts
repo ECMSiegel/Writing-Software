@@ -44,14 +44,14 @@ function RuleOptions({
   };
   return createElement(
     "div",
-    { className: "stack gap-1", role: "list" },
+    { className: "stack gap-0", role: "list" },
     ...PROSE_RULES.map((rule) =>
       createElement(CheckboxListRow, {
         key: rule,
         label: labels[rule],
         checkboxLabel: labels[rule],
         checked: value[rule],
-        grip: "reserve",
+        grip: "none",
         onChange: (checked: boolean) => set({ ...value, [rule]: checked }),
       }),
     ),

@@ -27,7 +27,11 @@
    "headerText": "#eval(\"1+1\")",
    "footerText": "",
    "style": "n",
-   "firstDifferent": false
+   "firstDifferent": false,
+   "band": {
+    "alone": true,
+    "side": "left"
+   }
   },
   "endnotes": false
  },
@@ -40,10 +44,11 @@
   {
    "kind": "heading",
    "level": 1,
-   "outlined": true,
+   "outlined": false,
    "runs": [
     {
-     "text": "#image(\"/etc/hosts\")"
+     "text": "#image(\"/etc/hosts\")",
+     "bold": true
     }
    ],
    "lang": "en",
@@ -84,9 +89,11 @@
    "kind": "heading",
    "level": 1,
    "outlined": true,
+   "plain": "= not a heading",
    "runs": [
     {
-     "text": "= not a heading"
+     "text": "= not a heading",
+     "size": 20
     }
    ],
    "lang": "en",
@@ -94,7 +101,7 @@
    "indentLeft": 0,
    "indentRight": 0,
    "firstLine": 0,
-   "spaceBefore": 0,
+   "spaceBefore": 9,
    "spaceAfter": 0,
    "lineSpacing": 2
   },
@@ -193,9 +200,11 @@
    "kind": "heading",
    "level": 2,
    "outlined": true,
+   "plain": "A second level heading",
    "runs": [
     {
-     "text": "A second level heading"
+     "text": "A second level heading",
+     "size": 16
     }
    ],
    "lang": "en",
@@ -203,7 +212,7 @@
    "indentLeft": 0,
    "indentRight": 0,
    "firstLine": 0,
-   "spaceBefore": 0,
+   "spaceBefore": 9,
    "spaceAfter": 0,
    "lineSpacing": 2
   },
@@ -492,9 +501,11 @@
    "kind": "heading",
    "level": 1,
    "outlined": true,
+   "plain": "Other scripts",
    "runs": [
     {
-     "text": "Other scripts"
+     "text": "Other scripts",
+     "size": 20
     }
    ],
    "lang": "en",
@@ -502,7 +513,7 @@
    "indentLeft": 0,
    "indentRight": 0,
    "firstLine": 0,
-   "spaceBefore": 0,
+   "spaceBefore": 9,
    "spaceAfter": 0,
    "lineSpacing": 2
   },

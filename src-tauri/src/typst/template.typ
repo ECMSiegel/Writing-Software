@@ -9,8 +9,8 @@
 // `labels.ts`). Pages are counted by the page's own place in the file, so nothing depends on a
 // counter being updated before a header runs: the pages before the one that holds the
 // `<body-start>` marker are the front matter (roman numerals), the body restarts at 1, and a
-// Chicago-style title page is not counted. A label is the header text, a space and the number
-// ("page 3 of 12" counts body pages and ends at the number the last page shows).
+// Chicago-style title page is not counted. A label is the number ("page 3 of 12" counts body pages
+// and ends at the number the last page shows). The header words are at the top of the page.
 #let N = S.numbers
 #let title-first = doc.layout.titlePageFirst
 #let show-number = N.at("show")
@@ -34,25 +34,27 @@
 // The first page carries no label and no footer text on a title-page layout or when the writer asks.
 #let unlabelled(p) = p == 1 and (title-first or N.firstDifferent)
 #let page-label(p) = {
-  let head = N.headerText.trim()
-  if (not show-number and head == "") or unlabelled(p) { return none }
+  if not show-number or unlabelled(p) { return none }
   let front = front-pages()
   let here = page-number(p, front)
-  let number = ""
-  if show-number {
-    number = here.n
-    if N.style == "n-of-total" and here.body {
-      number = "page " + here.n + " of " + page-number(counter(page).final().first(), front).n
-    }
+  if N.style == "n-of-total" and here.body {
+    "page " + here.n + " of " + page-number(counter(page).final().first(), front).n
+  } else {
+    here.n
   }
-  let parts = (head, number).filter(x => x != "")
-  if parts.len() == 0 { none } else { parts.join(" ") }
 }
-// The label sits in the top or bottom margin at one of the three places; 10 pt, on the line today's
-// exporter uses (half way down the margin).
+// Labels sit in the top or bottom margin at one of the three places; 10 pt, on the line today's
+// exporter uses (half way down the margin). The header words are at the top wherever the number is:
+// one line with a number that is at the top, otherwise alone at `band.side`.
 #let header-content() = context {
-  let l = page-label(here().page())
-  if v-pos == "top" and l != none { place(bottom + h-align, text(size: 10pt, l)) }
+  let p = here().page()
+  let words = if unlabelled(p) { "" } else { N.headerText.trim() }
+  let number = if v-pos == "top" { page-label(p) }
+  let parts = (words, number).filter(x => x != none and x != "")
+  let side = N.at("band", default: (side: if v-pos == "top" { h-pos } else { "left" })).side
+  if parts.len() > 0 {
+    place(bottom + (left: left, center: center, right: right).at(side), text(size: 10pt, parts.join(" ")))
+  }
 }
 // Footer text: bottom margin, at the left, or at the right when the number is at the bottom left; it
 // may use 40% of the line when the number is below too, and wraps instead of being cut short.
@@ -160,11 +162,20 @@
     if "highlight" in r { c = highlight(fill: rgb(r.highlight), c) }
     if "color" in r { c = text(fill: rgb(r.color), c) }
     if "font" in r { c = text(font: (r.font, ..chain(b)), c) }
-    // The raised mark goes inside the size, so a raised run with its own size is shrunk too.
+    // The raised and lowered marks go inside the size, so a run with its own size is shrunk too.
     if r.at("sup", default: false) {
       c = text(size: 0.7em, baseline: -0.33em, top-edge: 0.6em, bottom-edge: -0.2em, c)
     }
-    if "size" in r { c = text(size: r.size * 1pt, c) }
+    if r.at("sub", default: false) {
+      c = text(size: 0.7em, baseline: 0.2em, top-edge: 0.6em, bottom-edge: 0em, c)
+    }
+    // A line is as tall as its biggest letters ask and never shorter than a body line. What a tall line has beyond
+    // the body's leading (`para` adds that) stands half above its letters and half below, as on the page.
+    if "size" in r {
+      let tall = calc.max(r.size * 1pt, size)
+      let extra = calc.max(0pt, (b.at("lineSpacing", default: 1) - 1) * (tall - size)) / 2
+      c = text(size: r.size * 1pt, top-edge: 0.8 * tall + extra, bottom-edge: -0.2 * tall - extra, c)
+    }
     c
   }
 }
@@ -172,26 +183,28 @@
 // The runs of a block as one piece of content.
 #let runs(rs, b) = rs.map(r => run-content(r, b)).join()
 
-// A heading draws only its words, bold at body size; the block around it (made by `para`) holds the
-// spacing, the indents and the "stays with the next block" rule.
-// APA (AP-21): level 3 and deeper are bold italic; level 1 is centred in `para`.
+// A heading draws only its words; the block around it (made by `para`) holds the spacing, the
+// indents and the "stays with the next block" rule. Typst's own heading size and weight are taken
+// off: both come from the runs, as the data gives them.
+// APA (AP-21): level 3 and deeper are italic; level 1 is centred in `para`.
 #show heading: it => {
-  let c = text(weight: "bold", size: size, it.body)
-  if apa and it.level >= 3 { text(style: "italic", c) } else { c }
+  set text(size: size, weight: "regular")
+  if apa and it.level >= 3 { text(style: "italic", it.body) } else { it.body }
 }
 
 // One text block: a paragraph, a heading or a code block, with indents, first-line indent,
 // alignment, language, direction and spacing. Space before and after are added as fixed gaps, as
 // today's exporter adds them as blank height. The outer block carries the indents as its inset (a
 // `pad` would hide the block from the page flow, and `sticky` only works on a flow child).
-#let para(b) = {
+#let para(b, in-cell: false) = {
   let lead = calc.max(0pt, (b.lineSpacing - 1) * size)
   let a = b.at("align", default: none)
   if apa and a == none and b.kind == "heading" and b.at("level", default: 1) == 1 { a = "center" }
   let aligned = if a == "center" { center } else if a == "right" { right } else if a == "left" { left } else { start }
   let marker = b.at("marker", default: none)
-  // A heading, or a block marked "keep with next", never ends a page.
-  let keep = b.kind == "heading" or b.at("keepNext", default: false)
+  // A heading, or a block marked "keep with next", never ends a page. (Not in a table cell: there such a block never
+  // splits, and one taller than the page would run off it.)
+  let keep = not in-cell and (b.kind == "heading" or b.at("keepNext", default: false))
   if b.spaceBefore > 0 { v(b.spaceBefore * 1pt) }
   if b.kind == "paragraph" and b.runs.len() == 0 and marker == none {
     // An empty paragraph keeps one line.
@@ -235,7 +248,8 @@
             if b.kind == "heading" {
               // A heading with no words is not listed in the contents (as `tocEntries`).
               let blank = b.runs.all(r => r.at("text", default: "").trim() == "")
-              heading(level: b.at("level", default: 1), outlined: b.at("outlined", default: true) and not blank, runs(b.runs, b))
+              // The supplement carries the plain words to the contents.
+              heading(level: b.at("level", default: 1), outlined: b.at("outlined", default: true) and not blank, supplement: b.at("plain", default: ""), runs(b.runs, b))
             } else {
               runs(b.runs, b)
             }
@@ -321,7 +335,7 @@
     below: 6pt,
     inset: (left: if it.level == 2 { 36pt } else { 0pt }),
     par(hanging-indent: 36pt, first-line-indent: 0pt, justify: false, {
-      it.element.body
+      it.element.supplement
       if number != "" {
         [ ]
         box(width: 1fr, repeat[.])
@@ -340,10 +354,10 @@
 
 // Dispatches on the block kind. Cards TY-9 to TY-11 add the notes, the bibliography, the page
 // numbers and the contents page.
-#let blocks(bs) = {
+#let blocks(bs, in-cell: false) = {
   for b in bs {
     if b.kind == "paragraph" or b.kind == "heading" or b.kind == "code" {
-      para(b)
+      para(b, in-cell: in-cell)
     } else if b.kind == "pageBreak" {
       pagebreak()
     } else if b.kind == "bodyStart" {
@@ -355,7 +369,7 @@
     } else if b.kind == "image" {
       picture(b)
     } else if b.kind == "table" {
-      draw-table(b, blocks)
+      draw-table(b, blocks.with(in-cell: true))
     }
   }
 }
@@ -370,7 +384,9 @@
   let b = (lang: "en", dir: "ltr")
   // APA: the title is centred, and the entries sit at body line spacing with no space after.
   let lead = if apa { calc.max(0pt, (S.lineSpacing - 1) * size) } else { 0pt }
-  block(width: 100%, sticky: true, below: lead, align(if apa { center } else { start }, text(weight: "bold", doc.bibliography.title)))
+  // A heading, so that a contents block lists it.
+  let title = doc.bibliography.title
+  block(width: 100%, sticky: true, below: lead, align(if apa { center } else { start }, heading(level: 1, outlined: true, supplement: title, text(weight: "bold", title))))
   for e in doc.bibliography.entries {
     block(width: 100%, par(
       hanging-indent: 36pt,

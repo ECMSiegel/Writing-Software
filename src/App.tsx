@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Editor } from "@tiptap/react";
+import { closeHistory } from "@tiptap/pm/history";
 import { invoke } from "@tauri-apps/api/core";
 import {
   entry,
-  now,
   validateProject,
   words,
   type Project,
@@ -18,20 +18,22 @@ import { saveFile } from "./native/saveFile";
 import { desktop, storage } from "./storage";
 import {
   DamagedJournal,
-  discardJournal,
-  journalKey,
-  RecoveryConflict,
+  recover,
+  sameStored,
   SaveQueue,
   scanJournals,
   type SaveStatus,
+  wordsOf,
 } from "./save-queue";
+import { keepStrayEntries, recoveryChoice, setAsideFromLibrary, trashedJournal, trashedNotice, type Stopped } from "./app/recoveryChoices";
 import "./components/split.css";
 import "./components/pane-footer.css";
 import { PaneFooter } from "./components/PaneFooter";
 import { useSidebarSpy } from "./app/useSidebarSpy";
 import { useFloatLayout } from "./app/useFloatLayout";
-import { FLOAT_GAP } from "./components/floating";
+import { FLOAT_GAP, type Room } from "./components/floating";
 import { emptyResearch } from "./research/types";
+import { rideWith, type ProjectRider } from "./editor/projectRider";
 import {
   activeOf,
   closePane,
@@ -45,6 +47,8 @@ import {
 import { useGoals } from "./app/useGoals";
 import { useProjectAssets } from "./app/useProjectAssets";
 import { useProjectMutation } from "./app/useProjectMutation";
+import { editsHeld, noteRefusedEdit, registerSaveSource } from "./app/saveGate";
+import { makeQuit } from "./app/quit";
 import { useGlobalKeys } from "./app/useGlobalKeys";
 import { usePointerInput } from "./app/usePointerInput";
 import { useTabSync } from "./app/useTabSync";
@@ -59,6 +63,7 @@ import { useEntryActions } from "./app/useEntryActions";
 import { renderPaneWriter } from "./app/paneWriter";
 import { useSectionScroll, type KeptHistory } from "./app/useSectionScroll";
 import { useSectionJumps, type PendingReveal } from "./app/useSectionJumps";
+import { useContents } from "./app/useContents";
 import { makeCommentJump, resolvePendingJump } from "./app/commentJump";
 import { claimSlot, type MountToken } from "./app/mountRegistry";
 import type { ScrollProps } from "./editor/WriterShell";
@@ -79,10 +84,13 @@ import { trashInOrder } from "./actions/trashOrder";
 import { projectSelectionLabels } from "./actions/defs/projectSelection";
 import { restoreProject, setAsideProject } from "./native/trash";
 import { AppContextProvider, type AppContext, type WriterCommands } from "./actions/context";
-import Notice, { type NoticeAction } from "./components/Notice";
-import { clearUndo, pushUndo } from "./undo/stack";
+import type { NoticeAction } from "./components/Notice";
+import NoticeSlot from "./components/NoticeSlot";
+import { clearNotice, current as noticeNow, dropUndo, postNotice, subscribe as onNotices, type UndoFor } from "./components/noticeQueue";
+import { adoptTimeline, dropTimeline, redoAvailable, setUndoProject, undoAvailable } from "./undo/timeline";
 import { OverlayHost } from "./app/OverlayHost";
 import { CommandPalette } from "./components/CommandPalette";
+import { landEditor, requestArrival } from "./editor/arrival";
 import { positionAfterOuterQuote } from "./editor/insertQuote";
 import { buildQuoteInsertion, createCommentAnchor } from "./editor/commentAnchors";
 import type { SourceFieldUpdate } from "./research/CslImportPreview";
@@ -94,7 +102,12 @@ import { ProjectTabs } from "./components/ProjectTabs";
 import { AsideHost } from "./app/AsideHost";
 import type { ResearchMemory } from "./app/ResearchAside";
 import { isAside } from "./app/destinations";
-import { usePanels, type Panel } from "./app/panelRequest";
+import { usePanels, useStepAside, type Panel } from "./app/panelRequest";
+import { clampAside, useDividerDrag } from "./app/asideResizer";
+import { CARD_NEED } from "./app/workspaceFit";
+import { useCommentView } from "./comments/commentViewStore";
+import { addComment, COMMENT_LABELS, reattachComment } from "./organization/commentOps";
+import { forget } from "./editor/commentMemory";
 import { exportSettings } from "./research/documentSettingsDefaults";
 import type { WritingTemplate } from "./templates";
 import type { ManuscriptPreview } from "./import/manuscript";
@@ -121,7 +134,6 @@ import {
   appStorage, forgetLastProject, hasJournal, lastProject, loadSplit, readTabs,
   readTemplates, recoveryEntries, rememberLastProject, saveSplit, writeTabs, writeTemplates,
 } from "./app/sessionState";
-import { clampAside } from "./app/asideResizer";
 import { panesOf, useWorkspaceFit } from "./app/useWorkspaceFit";
 import { useOpenBeside } from "./app/useOpenBeside";
 import { readSidebarPreferences } from "./sidebarPreferences";
@@ -133,7 +145,6 @@ import { showBibliography } from "./research/showBibliography";
 import { sidebarCollections } from "./organization/sidebarCollections";
 import { researchPdfHolderIds, standalonePdfSource } from "./research/pdfHolders";
 import { selectFootnoteMarker } from "./editor/selectFootnoteMarker";
-import { useResearchAsideEntrance } from "./research/asideMotion";
 import { useProjectSwapMotion } from "./research/pageMotion";
 import { useFragmentActions } from "./app/useFragmentActions";
 
@@ -155,7 +166,7 @@ export default function App() {
     setEditorEpoch(editorEpochRef.current);
     keptHistory.current?.remounted(editorEpochRef.current);
   };
-  const { destination, setDestination, closePanel, resetPanels } = usePanels();
+  const { destination, request, shown: wanted, setDestination: go, closePanel, resetPanels } = usePanels();
   const [researchEpoch, setResearchEpoch] = useState(0);
   const [researchTab, setResearchTab] = useState<
     "sources" | "notes" | "footnotes"
@@ -170,7 +181,6 @@ export default function App() {
   const [fullResearch, setFullResearch] = useState(false);
   const [cardFootnote, setCardFootnote] = useState<string>();
   const [cardEpoch, setCardEpoch] = useState(0);
-  const [cardAnimate, setCardAnimate] = useState(false);
   const cardReturn = useRef<Element | null>(null);
   const cardBox = useRef<HTMLDivElement>(null);
   const opening = useRef(false);
@@ -223,28 +233,18 @@ export default function App() {
   const [splitToolbar, setSplitToolbar] = useState<HTMLElement | null>(null);
   const paneEditors = useRef<Record<string, Editor | null>>({});
   const focusedEntry = useRef("");
-  // After an undo remounts the editors, the pane the person pressed Cmd+Z in gets focus back.
-  const pendingUndoFocus = useRef<{ id: string; pos: number } | null>(null);
   const paneTokens = useRef(new Map<string, MountToken>()); // SC-7: which mount registered each entry's editor
   const registerEditor = useCallback(
     (id: string, editor: Editor | null, token?: MountToken) => {
       if (!claimSlot(paneEditors.current, paneTokens.current, id, editor, token)) return;
-      if (id === focusedEntry.current) editorReady(editor, id);
-      if (editor && pendingUndoFocus.current?.id === id) {
-        const { pos } = pendingUndoFocus.current;
-        pendingUndoFocus.current = null;
-        // SC-10: in the mode the view stays where the writer was (the scroller's anchor); the caret's section
-        // gets focus and its selection back without being scrolled into view.
-        const keepView = sectionScrollRef.current?.state === "on";
-        requestAnimationFrame(() => {
-          if (editor.isDestroyed) return;
-          const at = Math.min(pos, editor.state.doc.content.size);
-          // SC-12: in the mode, focus at once; tiptap's focus command focuses again a frame later in WebKit, which
-          // would pull back a caret an arrow has carried into the next section meanwhile.
-          if (keepView && editor.commands.setTextSelection(at)) editor.view.focus();
-          else editor.commands.focus(at, { scrollIntoView: !keepView });
+      // Back to its place, or to the caret after an undo. In Scroll through sections the window places the view (SC-10).
+      if (editor && current.current)
+        landEditor(editor, current.current.id, id, {
+          jump: [pendingJump, pendingFootnote, pendingReveal].some((ref) => ref.current?.entryId === id),
+          returns: sectionScrollRef.current?.state !== "on",
+          focused: id === focusedEntry.current,
         });
-      }
+      if (id === focusedEntry.current) editorReady(editor, id);
     },
     [editorReady],
   );
@@ -277,22 +277,25 @@ export default function App() {
   const workspaceRef = useRef<HTMLElement | null>(null);
   const appRef = useRef<HTMLDivElement | null>(null); // the row the workspace fit measures (WS-1)
   const [dock, setDock] = useState(() => ({ pinned: readSidebarPreferences(localStorage).pinned, width: readSidebarPreferences(localStorage).width }));
-  const [customTemplates, setCustomTemplates] = useState<WritingTemplate[]>(
+  const [customTemplates, setTemplates] = useState<WritingTemplate[]>(
     () => readTemplates<WritingTemplate>(),
   );
+  // Stored before the next draw: the template file row in Settings reads the stored list as it draws.
+  const setCustomTemplates = (change: (items: WritingTemplate[]) => WritingTemplate[]) => setTemplates((items) => {
+    const next = change(items);
+    writeTemplates(next);
+    return next;
+  });
   const locations = useRef<
     Record<
       string,
-      { active: string; mode: "write" | "read"; destination: string }
+      { active: string; mode: "write" | "read"; destination: string; panel: Panel | null }
     >
   >({});
   const [reader, setReader] = useSetting(readerSetting);
   useEffect(() => {
     writeTabs(tabs);
   }, [tabs]);
-  useEffect(() => {
-    writeTemplates(customTemplates);
-  }, [customTemplates]);
   useEffect(() => {
     const add = (e: Event) => {
       setCustomTemplates((items) => [...items, (e as CustomEvent<WritingTemplate>).detail]);
@@ -303,6 +306,12 @@ export default function App() {
   }, []);
   const [appearance, setAppearance] = useSetting(appearanceSetting);
   const [project, setProject] = useState<Project | null>(null);
+  const { stoodAside, stepAside, bringBack } = useStepAside(project?.id);
+  // Asking for a panel shows it, also when it had stepped aside.
+  const setDestination = useCallback<typeof go>((to) => {
+    go(to);
+    if (typeof to === "string" && isAside(to)) bringBack();
+  }, [bringBack]);
   // Header tints follow the open project (T12): its own built-in header colours, else the
   // app-wide legacy value, which nothing writes any more.
   const headerColours = project?.headerColours;
@@ -334,6 +343,7 @@ export default function App() {
   const activeRef = useRef("");
   activeRef.current = active;
   const [mode, setMode] = useState<"write" | "read">("write");
+  const shown = mode === "read" && isAside(wanted) ? "read" : wanted; // History can open beside Read: the panel still waits
   const [status, setStatus] = useState<SaveStatus>({ state: "saved" });
   // Page status of each open pane, by the entry it shows.
   const [pageStatus, setPageStatus] = useState<Record<string, { current: number; total: number }>>({});
@@ -342,12 +352,11 @@ export default function App() {
   const [error, setError] = useState("");
   const { resolveAsset, onInsertImage } = useProjectAssets(current, project, setError);
   const [mirrorError, setMirrorError] = useState("");
-  const [notice, setNoticeState] = useState<{ text: string; action?: NoticeAction } | null>(null);
-  const undoNoticeRevision = useRef<number | null>(null);
-  const setNotice = (text: string, action?: NoticeAction) => {
-    if (!action) undoNoticeRevision.current = null;
-    setNoticeState(text ? { text, action } : null);
-  };
+  const notice = useSyncExternalStore(onNotices, noticeNow);
+  const setNotice = (text: string, action?: NoticeAction, opts?: { undoFor?: UndoFor; first?: boolean }) =>
+    text ? postNotice({ text, action, ...opts }) : clearNotice();
+  // The notice of an undo step goes when its project is left.
+  useEffect(() => dropUndo((u) => u.scope === "library" || u.scope === project?.id), [project?.id]);
   const [nameDialog, setNameDialog] = useState<NameDialog | null>(null);
   const [query, setQuery] = useState("");
   const [versions, setVersions] = useState<Version[] | null>(null);
@@ -355,7 +364,6 @@ export default function App() {
   const [preview, setPreview] = useState<Project | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
-  const [paletteAnimate, setPaletteAnimate] = useState(false);
   const [previewName, setPreviewName] = useState("");
   const [previewAt, setPreviewAt] = useState<string | undefined>(); // the shown version's own date (names repeat)
   const [path, setPath] = useState("");
@@ -363,17 +371,17 @@ export default function App() {
   const [queue] = useState(
     () => new SaveQueue((p) => storage.save(p), appStorage(), setStatus),
   );
-  const { apply, mutate, notifyUndo } = useProjectMutation({
-    current, queue, setProject, setActive, setSplit, setReattachment, setNoticeState, setNotice,
+  const { apply, mutate, performUndo, performRedo, undoStep, notifyUndo } = useProjectMutation({
+    current, queue, setProject, setActive, setSplit, setReattachment, setNotice,
     remountEditors, sectionScrollRef, keptHistory, splitRef, activeRef, structuralSelect, paneEditors,
-    pendingUndoFocus, pendingJump, pendingContentChange, undoNoticeRevision,
+    pendingJump, pendingContentChange,
   });
   const run = useCallback(async (action: () => Promise<void>) => {
     setError("");
     try {
       await action();
     } catch (e) {
-      setError(String(e));
+      setError(wordsOf(e));
     }
   }, []);
   const { attachPdf, uploadPdf } = makePdfUploads({ run, current, mutate });
@@ -386,6 +394,12 @@ export default function App() {
     if (current.current) await storage.flushMirrors(current.current.id);
     setMirrorError("");
   }, [queue]);
+  // What saveEverything() asks (K2): this queue, about every open tab.
+  useLayoutEffect(() => registerSaveSource({
+    queue,
+    open: () => tabsRef.current,
+    refused: () => setNotice("A change made while your writing was being saved was not applied."),
+  }), [queue]);
   const refreshLibrary = useCallback(async () => {
     const { projects, damaged } = await storage.list();
     const scan = scanJournals(recoveryEntries());
@@ -399,11 +413,15 @@ export default function App() {
   }, []);
   const enter = useCallback(
     (p: Project, pending: boolean, sectionId: string | null = null) => {
-      clearUndo();
+      adoptTimeline(p);
+      setUndoProject(p.id);
       pendingJump.current = null;
       pendingContentChange.current = null;
       setReattachment(null);
+      const shown = current.current;
       current.current = p;
+      // The project on screen, opened in another state (a newer recovery copy): its editors still hold the old words.
+      if (shown && shown !== p && shown.id === p.id && (shown.revision !== p.revision || !sameStored(shown, p))) remountEditors();
       startSession(p);
       setProject(p);
       const location = locations.current[p.id];
@@ -425,7 +443,7 @@ export default function App() {
               ? location.active
               : (p.order[0] ?? p.entries[0]?.id ?? "")),
       );
-      resetPanels(linkedSection || location?.destination === "settings" ? "manuscript" : (location?.destination ?? "manuscript"));
+      resetPanels(linkedSection || location?.destination === "settings" ? "manuscript" : (location?.destination ?? "manuscript"), location?.panel);
       setTabs((tabs) =>
         tabs.some((t) => t.id === p.id)
           ? tabs.map((t) => (t.id === p.id ? { id: p.id, title: p.title } : t))
@@ -444,7 +462,7 @@ export default function App() {
     [queue],
   );
   const open = useCallback(
-    async (id: string, sectionId: string | null = null) => {
+    async (id: string, sectionId: string | null = null, before?: Stopped): Promise<void> => {
       if (opening.current) return;
       opening.current = true;
       try {
@@ -468,87 +486,44 @@ export default function App() {
         };
         // OW-7: queue.open cleans unsafe font values in place; `saved` stays exactly as stored for the kept original.
         const disk = damaged ? structuredClone(saved) : saved;
+        const tables = damaged ? storage.repairable : undefined;
         let p: Project | null;
         try {
-          p = queue.open(id, disk, damaged ? storage.repairable : undefined);
+          // After a choice that stopped, only look: nothing is opened without the writer asking again.
+          p = before ? recover(disk, appStorage(), id, tables) : queue.open(id, disk, tables);
         } catch (e) {
-          if (e instanceof RecoveryConflict) {
-            setChoice({
-              title: "Two copies of this project disagree.",
-              body:
-                "The saved copy and the recovery journal are both at revision " +
-                e.disk.revision +
-                " but hold different writing. Choose which to keep. Exporting the journal first saves it as a file you can import later.",
-              actions: [
-                {
-                  label: "Export journal first",
-                  keep: true,
-                  run: () =>
-                    download(
-                      e.journal.title + " (recovery journal).json",
-                      JSON.stringify(e.journal, null, 2),
-                      "application/json",
-                    ),
-                },
-                {
-                  label: "Keep disk copy",
-                  run: async () => {
-                    if (await settle(e.disk, false)) return;
-                    discardJournal(appStorage(), id);
-                    queue.open(id, e.disk);
-                    enter(e.disk, false, sectionId);
-                  },
-                },
-                {
-                  label: "Keep journal copy",
-                  primary: true,
-                  run: async () => {
-                    const kept = { ...e.journal, revision: e.disk.revision + 1, updatedAt: now() };
-                    if (await settle(kept, true)) return;
-                    discardJournal(appStorage(), id);
-                    queue.open(id, e.disk);
-                    enter(kept, true, sectionId);
-                  },
-                },
-              ],
-            });
-            return;
-          }
-          if (e instanceof DamagedJournal && saved) {
-            const disk = saved;
-            setChoice({
-              title: "The recovery journal for this project is damaged.",
-              body: "The saved copy opens fine. Export the journal's raw text if you want to look at it, or discard it and open the saved copy.",
-              actions: [
-                {
-                  label: "Export journal",
-                  keep: true,
-                  run: () => download(e.key + ".txt", e.raw, "text/plain"),
-                },
-                {
-                  label: "Discard and open",
-                  primary: true,
-                  destructive: true,
-                  run: async () => {
-                    if (await settle(disk, false)) return;
-                    discardJournal(appStorage(), id);
-                    queue.open(id, disk);
-                    enter(disk, false, sectionId);
-                  },
-                },
-              ],
-            });
-            return;
-          }
+          // E4: see src/app/recoveryChoices.ts. Both copies are kept before either choice does anything.
+          const ask = saved && disk && recoveryChoice(e, {
+            saved, disk, refusal: damaged, journal: appStorage(), before, download,
+            opened: ({ project, notice }) => {
+              queue.open(id, project);
+              enter(project, false, sectionId);
+              setChoice(null);
+              setNotice(notice.text, notice.action);
+            },
+            stopped: (s) => open(id, sectionId, s).catch((err) => {
+              setChoice(null);
+              setError(`${s.why} ${String(err)}`);
+            }),
+          });
+          if (ask) return setChoice(ask);
           throw saved ? e : failure;
+        }
+        if (before) {
+          setChoice(null);
+          setNotice(`${before.why} Open the project again.`);
+          return;
         }
         if (!p) throw failure;
         if (damaged && (await settle(p, p !== disk))) return;
+        const strays = keepStrayEntries(id); // read before the writer can type; kept while they do
         enter(p, p !== saved || hasJournal(id), sectionId);
         if (!saved)
           setNotice(
             "Opened a local recovery copy. Review your writing, then retry saving.",
           );
+        const said = await strays;
+        if (said) setNotice(said.text, said.action);
       } finally {
         opening.current = false;
       }
@@ -580,6 +555,13 @@ export default function App() {
       window.removeEventListener("beforeunload", unload);
     };
   }, [queue, status.state]);
+  const [quit] = useState(() => makeQuit({
+    save: () => queue.flush(),
+    backup: () => backupOpenProjectsOnQuit(tabsRef.current, readSetting(backupFolderSetting), readSetting(backupKeepSetting)),
+    finish: () => invoke("finish_quit"),
+    setBusy,
+    setError,
+  }));
   useEffect(() => {
     if (!desktop) return;
     let disposed = false;
@@ -588,16 +570,7 @@ export default function App() {
       const window = getCurrentWindow();
       const off = await window.onCloseRequested(async (event) => {
         event.preventDefault();
-        setBusy(true);
-        try {
-          await queue.flush();
-          await quitBackup.current();
-
-          await invoke("finish_quit");
-        } catch (e) {
-          setError("Close stopped because saving failed. " + String(e));
-          setBusy(false);
-        }
+        await quit("Close stopped because saving failed. ");
       });
       if (disposed) off();
       else unlisten = off;
@@ -606,28 +579,13 @@ export default function App() {
       disposed = true;
       unlisten?.();
     };
-  }, [queue]);
-  // Read by the quit listener below, so it sees the current tabs without re-subscribing.
-  const quitBackup = useRef(() => Promise.resolve());
-  quitBackup.current = () => backupOpenProjectsOnQuit(
-    tabs,
-    readSetting(backupFolderSetting),
-    readSetting(backupKeepSetting),
-  );
+  }, [quit]);
   useEffect(() => {
     if (!desktop) return;
     let disposed = false;
     let off: (() => void) | undefined;
     void import("@tauri-apps/api/event").then(async ({ listen }) => {
-      const unlisten = await listen("folio:quit-requested", () => {
-        setBusy(true);
-        void run(async () => {
-          await queue.flush();
-          await quitBackup.current();
-
-          await invoke("finish_quit");
-        }).finally(() => setBusy(false));
-      });
+      const unlisten = await listen("folio:quit-requested", () => void quit());
       if (disposed) unlisten();
       else off = unlisten;
     });
@@ -635,7 +593,7 @@ export default function App() {
       disposed = true;
       off?.();
     };
-  }, [queue, run]);
+  }, [quit]);
   useEffect(() => {
     if (!desktop) return;
     let disposed = false;
@@ -664,10 +622,14 @@ export default function App() {
       value: "",
       action: (title) => {
         const item = entry(kind, title);
-        mutate((p) =>
-          kind === "section"
-            ? addSectionEntry(p, item, group, after)
-            : { ...p, entries: [...p.entries, item] },
+        if (kind === "section" && current.current) requestArrival({ projectId: current.current.id, entryId: item.id, from: "open", focus: true });
+        mutate(
+          (p) =>
+            kind === "section"
+              ? addSectionEntry(p, item, group, after)
+              : { ...p, entries: [...p.entries, item] },
+          undefined,
+          { label: kind === "section" ? "Add section" : "Add fragment", undo: true, discrete: true },
         );
         openEntry(item.id);
         if (kind === "section") sectionScrollRef.current?.afterStructure(item.id, "start"); // shown, the caret in it (SC-13)
@@ -682,15 +644,15 @@ export default function App() {
       value: "",
       action: (name) => snapshotNow(name),
     });
-  useGlobalKeys({ shortcuts, getCtx: () => appCtx(), editorRef, current, active });
-  useTabSync({ project, active, mode, destination, locations, setTabs });
+  useGlobalKeys({ shortcuts, getCtx: () => appCtx(), editorRef, current });
+  useTabSync({ project, active, mode, destination, request, locations, setTabs });
   useEffect(() => {
     if (project && destination === "bibliography" && !showBibliography(project))
       setDestination("manuscript");
   }, [project, destination]);
   const item = project?.entries.find((e) => e.id === active);
   const { bibliography, footnoteNumbers, inlineCitations, apa, citationContext, peekNote, insertFootnote, writerFootnotes } =
-    useCitations({ project, projectSummary, destination, mode, editorRef, latestProject: current });
+    useCitations({ project, projectSummary, destination: shown, mode, editorRef, latestProject: current });
   useEffect(() => {
     if (project) saveSplit(project.id, split);
   }, [split, project?.id]);
@@ -795,6 +757,8 @@ export default function App() {
     const before = current.current;
     const latestRecord = before?.research?.footnotes.find((n) => n.id === footnoteId);
     if (!before || before.id !== starting.id || !latestRecord || latestRecord.sourceId) return;
+    // A hold may have begun during the two waits above: the editors must not lose a marker the project keeps.
+    if (editsHeld()) return noteRefusedEdit();
     const open = new Set<string>();
     for (const e of before.entries) {
       if (removeFootnoteMarkers(e.content, footnoteId) === e.content) continue;
@@ -805,53 +769,65 @@ export default function App() {
         if (node.type.name === "footnoteReference" && String(node.attrs.id) === footnoteId)
           ranges.push({ from: pos, to: pos + node.nodeSize });
       });
-      const chain = editor.chain();
+      const chain = editor.chain().command(({ tr }) => { closeHistory(tr); return true; });
       for (const r of ranges.reverse()) chain.deleteRange(r);
       chain.run();
       open.add(e.id);
     }
-    mutate((p) => removeTextOnlyFootnote(p, footnoteId, open) ?? p);
-    pushUndo({ label: `Delete footnote: ${footnoteId}`, before, after: current.current?.revision ?? before.revision, at: Date.now() });
-    notifyUndo("Deleted footnote");
+    // `from`: the step also takes back the markers the editors removed just above. Never folded with another note's.
+    const step = mutate((p) => removeTextOnlyFootnote(p, footnoteId, open) ?? p, undefined,
+      { label: "Delete footnote", undo: true, discrete: true, from: before });
+    notifyUndo("Deleted footnote", step);
   });
   const writing =
     !!item &&
     mode !== "read" &&
     destination !== "comments" &&
-    destination !== "bibliography";
+    destination !== "bibliography" &&
+    destination !== "contents";
   // Rename, delete, reorder and header actions: see src/app/useEntryActions.ts.
   const {
     rename, remove, removeMany, reorder, addTopSection, renameTopSection, colourHeader,
     deleteTopSection, deleteSource, reorderFragment, reorderResearch,
   } = useEntryActions({
-    current, queue, mutate, notifyUndo, run, setError, setNotice, setNameDialog, sectionScrollRef,
+    current, queue, mutate, notifyUndo, run, setNotice, setNameDialog, sectionScrollRef,
     splitRef, setSplit, setActive, activeRef, survivingEntry,
   });
   // One Trash path: save first, snapshot, set aside with its date, and only then tidy up.
   // Returns whether the deletion date was saved. Shared by one project and a selection (MY58b).
-  const setAsideOne = (id: string) => trashInOrder(id, {
-    flush: () => (current.current?.id === id ? saveAll() : queue.flush()),
-    snapshot: (pid, name) => storage.snapshot(pid, name),
-    setAside: setAsideProject,
-    afterSetAside: () => {
-      discardJournal(appStorage(), id);
-      forgetLastProject(id);
-      if (tabsRef.current.some((t) => t.id === id)) markSetAside(id);
-      setTabs((tabs) => tabs.filter((t) => t.id !== id));
-      if (current.current?.id === id) {
-        clearUndo();
-        current.current = null;
-        setProject(null);
-        resetPanels("manuscript");
-      }
-    },
-  });
+  // `copies` gathers where a journal the project left behind is now kept, for the notice.
+  const setAsideOne = (id: string, copies: string[]) => {
+    const leftover = trashedJournal(); // E4: a journal left behind is kept before anything is set aside
+    return trashInOrder(id, {
+      flush: () => (current.current?.id === id ? saveAll() : queue.flush()),
+      snapshot: async (pid, name) => {
+        await storage.snapshot(pid, name);
+        await leftover.keep(pid);
+      },
+      setAside: setAsideProject,
+      afterSetAside: () => {
+        const copy = leftover.clear();
+        if (copy) copies.push(copy);
+        forgetLastProject(id);
+        if (tabsRef.current.some((t) => t.id === id)) markSetAside(id);
+        setTabs((tabs) => tabs.filter((t) => t.id !== id));
+        dropTimeline(id);
+        if (current.current?.id === id) {
+          setUndoProject(null);
+          current.current = null;
+          setProject(null);
+          resetPanels("manuscript");
+        }
+      },
+    });
+  };
   const trashProject = async (id: string) => {
     setError("");
     try {
-      const dated = await setAsideOne(id);
+      const copies: string[] = [];
+      const dated = await setAsideOne(id, copies);
       await refreshLibrary();
-      setNotice(dated ? "Moved to Recently deleted" : "Moved to Recently deleted, but the deletion date could not be saved.", {
+      setNotice(trashedNotice(dated ? "Moved to Recently deleted" : "Moved to Recently deleted, but the deletion date could not be saved.", copies), {
         label: "Undo",
         run: async () => {
           setNotice("");
@@ -867,11 +843,12 @@ export default function App() {
   const trashProjects = async (ids: string[]) => {
     setError("");
     const done: string[] = [];
+    const copies: string[] = [];
     let undated = false;
     let failure = "";
     for (const id of ids) {
       try {
-        if (!(await setAsideOne(id))) undated = true;
+        if (!(await setAsideOne(id, copies))) undated = true;
         done.push(id);
       } catch (e) {
         failure = e instanceof Error ? e.message : String(e);
@@ -884,7 +861,7 @@ export default function App() {
       failure ||= e instanceof Error ? e.message : String(e);
     }
     if (done.length) {
-      setNotice(undated ? projectSelectionLabels.trashedUndated(done.length) : projectSelectionLabels.trashed(done.length), {
+      setNotice(trashedNotice(undated ? projectSelectionLabels.trashedUndated(done.length) : projectSelectionLabels.trashed(done.length), copies), {
         label: "Undo",
         // Each project in its own try: one that cannot come back stays in the Trash and the rest still do.
         run: async () => {
@@ -927,12 +904,12 @@ export default function App() {
       if (result.outcome === "failed") throw result.message;
       if (result.outcome === "saved") setNotice("Export saved.");
     });
-  const { exportCompleteProject, importProject } = makeCarryFile({ queue, current, project, download, enter });
+  const { exportCompleteProject, importProject } = makeCarryFile({ queue, current, project, setNotice, enter });
   const goLibrary = () =>
     void run(async () => {
       await saveAll();
       await refreshLibrary();
-      clearUndo();
+      setUndoProject(null);
       current.current = null;
       setProject(null);
       resetPanels("manuscript");
@@ -959,24 +936,12 @@ export default function App() {
       value: "",
       quote,
       action: (text) =>
-        mutate((p) => {
+        void mutate((p) => {
           const live = p.entries.find((e) => e.id === entryId);
           if (p.id !== projectId || (capturedAnchor && (!live || (live.contentRevision ?? 0) !== capturedAnchor.entryRevision)))
             throw new Error("The passage changed while this comment was open. Select it again before adding a comment.");
-          return { ...p, annotations: [
-            ...(p.annotations ?? []),
-            {
-              id: crypto.randomUUID(),
-              entryId,
-              quote,
-              text,
-              resolved: false,
-              createdAt: now(),
-              kind,
-              ...(capturedAnchor ? { anchor: capturedAnchor } : {}),
-            },
-          ] };
-        }),
+          return addComment(p, { entryId, quote, text, kind, anchor: capturedAnchor ?? undefined });
+        }, undefined, { label: COMMENT_LABELS.add, undo: true, discrete: true }),
     });
   };
   const startReattachment = (annotation: Annotation) => {
@@ -1004,7 +969,12 @@ export default function App() {
     if (!quote) return;
     const anchor = createCommentAnchor(editor.state.doc, from, to, entry.contentRevision ?? 0);
     if (!anchor) return;
-    mutate((project) => ({ ...project, annotations: project.annotations?.map((a) => a.id === reattachment.annotationId ? { ...a, quote, anchor } : a) }));
+    const oldSection = p.annotations?.find((a) => a.id === reattachment.annotationId)?.entryId;
+    mutate((project) => {
+      // The writer chose new words: what was remembered of the old ones goes (K7.2), unless a hold refused the change.
+      if (oldSection) forget(project.id, oldSection, reattachment.annotationId);
+      return reattachComment(project, reattachment.annotationId, entry.id, quote, anchor);
+    }, undefined, { label: COMMENT_LABELS.attach, undo: true, discrete: true });
     setReattachment(null);
     setDestination("comments");
     setNotice("Comment attached to the selected passage.");
@@ -1058,7 +1028,7 @@ export default function App() {
         throw new Error("The safety snapshot did not match the current writing. No sources were updated.");
       unchanged();
     }
-    mutate((project) => { unchanged(); return { ...project, research: nextResearch }; });
+    mutate((project) => { unchanged(); return { ...project, research: nextResearch }; }, undefined, { undo: true, label: "Import sources", discrete: true });
     // Once applied, close the review even if persistence fails: retrying the
     // save queue must not apply the source additions a second time.
     setCslImportPreview(null);
@@ -1090,41 +1060,30 @@ export default function App() {
     });
   const insertResearchNote = (note: { kind: string; text: string; sourceId?: string; locator?: string }) => {
     const editor = editorRef.current;
-    if (!editor) return;
+    if (!editor || !current.current) return;
+    // The project would refuse the record, and the mark would stand in the text without one.
+    if (editsHeld()) return noteRefusedEdit();
     const id = crypto.randomUUID();
-    const project = current.current;
-    if (!project) return;
     const insertion = buildQuoteInsertion(note, note.sourceId ? id : undefined);
-    const amendment = note.sourceId ? {
-      projectId: project.id,
-      entryId: active,
-      amend: (p: Project): Project => {
-        const research = p.research ?? { sources: [], notes: [], footnotes: [] };
-        return {
-          ...p,
-          research: {
-            ...research,
-            footnotes: [...research.footnotes, {
-              id, text: "", sourceId: note.sourceId, locator: note.locator, form: "auto",
-            }],
-          },
-        };
+    // The record rides on the words, so both are one step and a refused change writes neither.
+    const rider: ProjectRider = {
+      label: "Insert quote",
+      amend: (p) => {
+        if (!note.sourceId) return p;
+        const research = p.research ?? emptyResearch();
+        return { ...p, research: { ...research, footnotes: [...research.footnotes, { id, text: "", sourceId: note.sourceId, locator: note.locator, form: "auto" }] } };
       },
-    } : null;
-    pendingContentChange.current = amendment;
-    try {
-      const after = positionAfterOuterQuote(editor.state.doc, editor.state.selection.from, insertion);
-      if (after === null) editor.chain().focus().insertContent(insertion).run();
-      else editor.chain().focus().insertContentAt(after, insertion).run();
-    } finally {
-      if (pendingContentChange.current === amendment) pendingContentChange.current = null;
-    }
+    };
+    const chain = editor.chain().command(({ tr }) => { rideWith(tr, rider); return true; }).focus();
+    const after = positionAfterOuterQuote(editor.state.doc, editor.state.selection.from, insertion);
+    if (after === null) chain.insertContent(insertion).run();
+    else chain.insertContentAt(after, insertion).run();
   };
   const sections =
     project?.order
       .map((id) => project.entries.find((e) => e.id === id)!)
       .filter(Boolean) ?? [];
-  const { goalScope, goalMode, goalDay, goalBaseline, scopedWords, goals, hasGoals, patchGoal, patchGoalPreference } =
+  const { goalScope, goalDay, goalBaseline, scopedWords, goals, hasGoals, patchGoal, patchGoalPreference } =
     useGoals({ project, projectSummary, mutate, setNotice, setError });
   const goalsNode = <WritingGoals goals={goals} />;
   const paneFooter = (entry: Entry, side: PaneName, first: boolean) => (
@@ -1134,7 +1093,7 @@ export default function App() {
       words={words(entry.text)}
       characters={entry.text.length}
       goals={first && hasGoals ? goalsNode : undefined}
-      items={footerChoice}
+      items={footerChoice} paused={first && sectionScroll.state === "paused"}
       sessionWords={sessionWordsOf(project)}
     />
   );
@@ -1171,28 +1130,39 @@ export default function App() {
     const editor = paneEditors.current[focusedEntryId] ?? null;
     if (editorRef.current !== editor) editorReady(editor, focusedEntryId);
   }, [focusedEntryId, editorReady]);
+  const { on: comments } = useCommentView();
+  const held = useDividerDrag();
+  const cardRoom = useRef<Room["cards"]>(undefined);
   const { floatFitRaw, floatFit, cardFits, showCard, setCardLow, noticeClear } = useFloatLayout({
-    workspaceRef, mode, writing, versions, project, destination, active, focusMode, split, floating, asideWidth, fullResearch,
-    sidebarMax: SIDEBAR_MAX, sidebarPinned: dock.pinned,
+    workspaceRef, mode, writing, preview: !!preview, historyOpen: !!versions, project, shown, stoodAside, active, focusMode, split, floating, asideWidth, fullResearch,
+    sidebarMax: SIDEBAR_MAX, sidebarPinned: dock.pinned, comments, cardRoom, held,
   });
   const pageLayout = project?.pageLayout ?? defaultPageLayout;
   const workspace = useWorkspaceFit({
-    rowRef: appRef, dock, floatFits: floating && floatFit.fits, panes: panesOf(split),
-    pageWidth: paperGeometry(pageLayout).width, zoom: pageLayout.zoom, panelWidth: destination === "fragments" || (destination === "research" && !showCard) ? asideWidth : null,
+    rowRef: appRef, workspaceRef, dock, floatFits: floating && floatFit.fits, panes: panesOf(split),
+    pageWidth: paperGeometry(pageLayout).width, zoom: pageLayout.zoom, panelWidth: isAside(shown) && !showCard && !stoodAside ? asideWidth : null, stoodAside,
+    onPage: writing && !preview, cards: comments ? CARD_NEED : null, held,
   });
-  const { openPdfBeside, refuseThirdPane } = useOpenBeside({ splitRef, workspaceRef, appRef, active, splitRatio, dock, floating, floatFits: floatFit.fits, asideWidth, destination, workspace, setNotice, changeSplit, setDestination, setMode });
+  cardRoom.current = (floatLeft, card) => {
+    const panel = isAside(shown) && !(card && shown === "research" && !fullResearch) ? asideWidth : null;
+    const { cards } = workspace.predict(panesOf(null), panel, dock.pinned && !floatLeft);
+    return cards === "wide" || cards === "slim" ? CARD_NEED[cards] : 0;
+  };
+  const { openPdfBeside, refuseThirdPane } = useOpenBeside({ splitRef, active, splitRatio, panelWidth: request && !showCard ? asideWidth : null, stoodAside, stepAside, bringBack, workspace, setNotice, changeSplit, setPreview, setDestination, setMode });
   const panelWidth = workspace.panelWidth ?? asideWidth;
   const pointerInput = usePointerInput();
   const { newFragmentId, extract, appendFragment, insertFragment } = useFragmentActions({
-    mutate, current, editorFor, openEntry, active, mode, setNotice, pointerInput,
+    mutate, current, editorFor, openEntry, active, mode, setNotice, notifyUndo, pointerInput,
   });
   const sectionScroll = useSectionScroll({ project, item, settingsOpen, writing, preview: !!preview, split, splitOn, editorEpoch, setActive: openEntry, setPageStatus,
     bridge: { current, editorEpochRef, pendingContentChange, pointerInput, mutate, notifyUndo }, registerEditor, editors: paneEditors, kept: keptHistory });
   sectionScrollRef.current = sectionScroll;
   const visitSection = useSectionJumps(project, pendingReveal, sectionScroll, openEntry, editorFor);
+  const contents = useContents({ project, destination, setDestination, visit: visitSection });
   const commentJump = makeCommentJump({ pendingJump, pendingFootnote, visitSection, editorReady, setMode, setDestination, setNotice });
+  const paletteWasOpen = useRef(false);
+  useLayoutEffect(() => { paletteWasOpen.current = paletteOpen; }, [paletteOpen]);
   const researchAside = useRef<HTMLElement>(null);
-  useResearchAsideEntrance(researchAside, destination === "research" && !showCard, () => pointerInput.current);
   useProjectSwapMotion(!!project, () => pointerInput.current);
   // SC-11: in the scrolling view the viewed section (not the caret's) is the one the top bar, the lit row and the
   // footer name; beside a PDF its `pdf:` row stays lit too.
@@ -1205,7 +1175,6 @@ export default function App() {
   // RS-10: `from` is the control that opened the card; a click in WebKit does not focus it, so activeElement is not enough.
   const openCard = (footnoteId?: string, from?: Element) => {
     cardReturn.current = from ?? document.activeElement;
-    setCardAnimate(pointerInput.current);
     setCardFootnote(footnoteId);
     setFullResearch(false);
     setCardEpoch((n) => n + 1);
@@ -1232,10 +1201,10 @@ export default function App() {
     if (id === "bibliography") { setDestination("bibliography"); setMode("write"); }
     else goToDestination(id);
   };
-  const snapshotNow = async (name: string) => {
+  const snapshotNow = async (name: string, opts?: { quiet?: boolean }) => {
     await queue.flush();
     await storage.snapshot(current.current!.id, name);
-    setNotice(`Snapshot “${name}” saved.`);
+    if (!opts?.quiet) setNotice(`Snapshot “${name}” saved.`);
     if (versions) setVersions(await storage.versions(current.current!.id, history));
   };
   const appCommands = {
@@ -1283,7 +1252,6 @@ export default function App() {
     togglePalette: () => {
       if (paletteOpen) setPaletteOpen(false);
       else if (!modalOpen) {
-        setPaletteAnimate(pointerInput.current);
         setPaletteOpen(true);
       }
     },
@@ -1296,6 +1264,9 @@ export default function App() {
     get writer() { return paneWriters.current[focusedEntry.current] ?? undefined; },
     onProjects: !project,
     mutate: (change, opts) => mutate(change, undefined, opts),
+    performUndo, performRedo, undoStep,
+    undoAvailable: () => undoAvailable(current.current?.id),
+    redoAvailable: () => redoAvailable(current.current?.id),
     select: (entryId) => { selectEntry(entryId, false, false); if (structuralSelect.current) sectionScroll.afterStructure(entryId, "keep"); structuralSelect.current = false; },
     go: goTo,
     canGo: (id) => id !== "bibliography" || (!!project && showBibliography(project)),
@@ -1304,6 +1275,7 @@ export default function App() {
       if (tab) openSettingsTab(tab);
     },
     notify: (text, action) => setNotice(text, action),
+    notifyUndo,
     snapshot: snapshotNow,
     refreshLibrary,
     app: appCommands,
@@ -1342,20 +1314,16 @@ export default function App() {
       shortcuts={shortcuts}
       onShortcuts={changeShortcuts}
       onRowHidden={(id) => {
-        if ((destination as string) === id) {
-          if (isAside(id)) closePanel(id as Panel);
-          else setDestination("manuscript");
-          setMode("write");
-        }
+        if (isAside(id)) closePanel(id as Panel); // on screen or not: a hidden row's panel must not come back
+        else if (destination === id) setDestination("manuscript");
+        if (shown === id || destination === id) setMode("write");
       }}
       goalScope={goalScope}
-      goalMode={goalMode}
       goalDay={goalDay}
       baselineWords={goalBaseline?.words ?? scopedWords}
       onPatchGoal={patchGoal}
       onPatchGoalPreference={patchGoalPreference}
       customTemplates={customTemplates}
-      onChooseTemplate={(id) => create(id)}
       onSaveTemplate={saveTemplate}
       onDeleteTemplate={(id) => setCustomTemplates((items) => items.filter((t) => t.id !== id))}
     />
@@ -1374,9 +1342,10 @@ export default function App() {
           void run(async () => {
             await queue.flush();
             setTabs((t) => t.filter((x) => x.id !== id));
+            dropTimeline(id);
             if (project?.id === id) {
               await refreshLibrary();
-              clearUndo();
+              setUndoProject(null);
               current.current = null;
               setProject(null);
             }
@@ -1410,11 +1379,12 @@ export default function App() {
             path={path}
             onDiscardJournal={(d) =>
               void run(async () => {
-                discardJournal(
-                  appStorage(),
-                  d.key.slice(journalKey("").length),
-                );
-                await refreshLibrary();
+                try {
+                  const said = await setAsideFromLibrary(d); // E4: both copies are kept before the journal goes
+                  if (said) setNotice(said.text, said.action);
+                } finally {
+                  await refreshLibrary(); // after a stop too: the row shows what is there now
+                }
               })
             }
             onSetAside={(id) =>
@@ -1431,16 +1401,16 @@ export default function App() {
               onGoToFootnote={goToFootnote}
               newFragmentId={newFragmentId}
               project={project}
-              activeDestination={destination} cardOpen={showCard}
+              activeDestination={destination === "history" && versions ? destination : shown} cardOpen={showCard} stoodAside={stoodAside && isAside(shown) ? shown : undefined}
               openIds={openIds}
               readActiveId={readActiveId}
-              {...makeSidebarHandlers({ project, preview, setPreview, scrollToSection, selectEntry, revealSection: sectionScroll.state === "on" ? sectionScroll.revealSection : null, setSettingsOpen, openCard: () => openCard(undefined, document.querySelector('.group-title[data-row-id="research"]') ?? undefined), setDestination, setFocusSource, setMode, setFullResearch, setResearchTab, setFocusFootnote, setResearchEpoch, addAnnotation, snapshot, mutate })}
+              {...makeSidebarHandlers({ project, preview, setPreview, scrollToSection, selectEntry, revealSection: sectionScroll.state === "on" ? sectionScroll.openSection : null, setSettingsOpen, openCard: () => openCard(undefined, document.querySelector('.group-title[data-row-id="research"]') ?? undefined), setDestination, setFocusSource, setMode, setFullResearch, setResearchTab, setFocusFootnote, setResearchEpoch, addAnnotation, snapshot, mutate })}
               spyProgress={spyProgress}
-              activeResearchId={destination === "research" ? focusSource : undefined}
+              activeResearchId={shown === "research" ? focusSource : undefined}
               groupOrder={project.sidebarOrder}
               hiddenGroups={project.sidebarHidden ?? []}
               onGroupOrder={(sidebarOrder) =>
-                mutate((p) => ({ ...p, sidebarOrder }))
+                mutate((p) => ({ ...p, sidebarOrder }), undefined, { label: "Reorder sidebar groups", undo: true, discrete: true })
               }
               onBottomOrder={(bottomOrder) =>
                 mutate((p) => ({ ...p, bottomOrder }), undefined, {
@@ -1453,12 +1423,13 @@ export default function App() {
               mode={mode}
               query={query}
               onQuery={setQuery}
-              onRenameProject={(title) => mutate((p) => ({ ...p, title }))}
+              onRenameProject={(title) => mutate((p) => ({ ...p, title }), undefined, { label: "Rename project", undo: true, discrete: true })}
               hoverReveal={hoverReveal}
               floating={floating}
               floatFit={floatFit}
               tucked={workspace.tucked}
               onBringBack={workspace.bringBack}
+              sidebarMax={workspace.sidebarMax}
               onDock={setDock}
               onAdd={add}
               onOpenBeside={(target) => {
@@ -1472,11 +1443,11 @@ export default function App() {
               onReorder={reorder}
               onAddGroup={addTopSection}
               onRenameGroup={renameTopSection}
-              onResetGroupName={(id) => mutate((p) => renameGroup(p, id, ""))}
+              onResetGroupName={(id) => mutate((p) => renameGroup(p, id, ""), undefined, { label: "Reset header name", undo: true, discrete: true })}
               headerColours={appearance.palette === "color" ? effectiveSections : undefined}
               onHeaderColour={colourHeader}
               onDeleteGroup={deleteTopSection}
-              onMoveToGroup={(entryId, groupId) => mutate((p) => moveEntryToGroup(p, entryId, groupId))}
+              onMoveToGroup={(entryId, groupId) => mutate((p) => moveEntryToGroup(p, entryId, groupId), undefined, { label: "Move section", undo: true })}
               onReorderFragment={reorderFragment}
               onReorderResearch={reorderResearch}
               onRead={() => {
@@ -1486,7 +1457,7 @@ export default function App() {
               }}
               onVersions={() => showVersions()}
             />
-            <main className="workspace" aria-busy={busy} ref={workspaceRef}>
+            <main className="workspace" aria-busy={busy} ref={workspaceRef} style={workspace.style}>
               <Topbar
                 writing={writing}
                 item={viewedItem}
@@ -1518,6 +1489,7 @@ export default function App() {
                 setPreview={setPreview}
                 destination={destination}
                 bibliography={bibliography}
+                contents={contents}
                 reader={reader}
                 setReader={setReader}
                 mutate={mutate}
@@ -1552,7 +1524,7 @@ export default function App() {
                 splitSources={splitSources}
                 add={add}
                 onCommentJump={commentJump}
-                onResearchChange={(update) => { if (current.current?.id !== project.id) return; mutate((p) => ({ ...p, research: update(p.research ?? emptyResearch()) })); }}
+                onResearchChange={(update, label) => { if (current.current?.id !== project.id) return; mutate((p) => ({ ...p, research: update(p.research ?? emptyResearch()) }), undefined, { undo: true, label, discrete: true }); }}
               />
               {!(splitOn && item && mode !== "read") && (
                 <PaneFooter
@@ -1567,35 +1539,40 @@ export default function App() {
                   sessionWords={sessionWordsOf(project)}
                 />
               )}
-              {showCard && (
-                <CitationCardFloat
-                  cardBox={cardBox}
-                  cardEpoch={cardEpoch}
-                  project={project}
-                  currentRef={current}
-                  mutate={mutate}
-                  onInsertFootnote={editorRef.current ? insertFootnote : undefined}
-                  cardFootnote={cardFootnote}
-                  citationContext={citationContext}
-                  width={floatFitRaw.right.width}
-                  animateIn={cardAnimate}
-                  setFocusSource={setFocusSource}
-                  setFocusFootnote={setFocusFootnote}
-                  setResearchTab={setResearchTab}
-                  setResearchEpoch={setResearchEpoch}
-                  setFullResearch={setFullResearch}
-                  onClose={closeCard}
-                />
-              )}
+              <CitationCardFloat
+                open={showCard}
+                instant={paletteWasOpen.current || (!showCard && isAside(shown))}
+                cardBox={cardBox}
+                cardEpoch={cardEpoch}
+                project={project}
+                currentRef={current}
+                mutate={mutate}
+                onInsertFootnote={editorRef.current ? insertFootnote : undefined}
+                cardFootnote={cardFootnote}
+                citationContext={citationContext}
+                width={floatFitRaw.right.width}
+                setFocusSource={setFocusSource}
+                setFocusFootnote={setFocusFootnote}
+                setResearchTab={setResearchTab}
+                setResearchEpoch={setResearchEpoch}
+                setFullResearch={setFullResearch}
+                onClose={closeCard}
+              />
             </main>
             <AsideHost
-              destination={destination}
+              palette={paletteWasOpen.current}
+              destination={shown}
+              standing={!stoodAside}
               showCard={showCard}
               closePanel={closePanel}
               asideWidth={panelWidth}
               onWidth={(width) => {
-                workspace.choosePanel(); // a deliberate width holds until the next window resize (W22)
-                setAsideWidth(clampAside(width));
+                workspace.choosePanel(true); // a deliberate width holds until the next window resize (W22)
+                setAsideWidth(Math.min(clampAside(width), workspace.panelMax));
+              }}
+              holdWidth={() => () => {
+                workspace.choosePanel(workspace.panelChosen);
+                setAsideWidth(storedAsideWidth);
               }}
               historyProps={historyProps}
               appendFragment={appendFragment}
@@ -1623,13 +1600,11 @@ export default function App() {
               reorderResearch={reorderResearch}
               researchEpoch={researchEpoch}
               researchTab={researchTab}
-              run={run}
               sections={sections}
               setCslImportPreview={setCslImportPreview}
               setDestination={setDestination}
               setFullResearch={setFullResearch}
               setMode={setMode}
-              setNotice={setNotice}
               split={split}
               uploadPdf={uploadPdf}
             />
@@ -1638,18 +1613,10 @@ export default function App() {
         {(error || status.state === "error" || mirrorError) && (
           <ErrorBanner error={error} status={status} mirrorError={mirrorError} run={run} saveAll={saveAll} refreshLibrary={refreshLibrary} setError={setError} />
         )}
-        {notice && (
-          <Notice
-            text={notice.text}
-            action={notice.action}
-            style={noticeClear(panelWidth) ? { right: `calc(${noticeClear(panelWidth)}px + var(--space-4))` } : undefined}
-            onDismiss={() => setNotice("")}
-          />
-        )}
+        <NoticeSlot style={noticeClear(panelWidth) ? { right: `calc(${noticeClear(panelWidth)}px + var(--space-4))` } : undefined} />
         <CommandPalette
           open={paletteOpen}
           commands={paletteCommands}
-          animateIn={paletteAnimate}
           onClose={() => setPaletteOpen(false)}
         />
         {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)}>{settingsPage}</SettingsDialog>}

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { tabKey } from "./helpers/tab";
 
 // TB-1: inside More, Align's menu and the Text colour panel unfold in the list; More is the one list that scrolls.
 
@@ -38,7 +39,7 @@ const focusedLabel = (page: Page) =>
 
 /** Tab from More's own frame to the row with this name, as a keyboard user does (More has no arrow keys between rows). */
 async function tabTo(page: Page, row: Locator) {
-  for (let i = 0; i < 60 && !(await row.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+  for (let i = 0; i < 60 && !(await row.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press(tabKey(page));
   await expect(row).toBeFocused();
 }
 
@@ -46,12 +47,12 @@ async function tabTo(page: Page, row: Locator) {
 // sidebar shown (0.6.0 pictures L046, L047).
 const PINNED_SIDEBAR = { width: 270, pinned: true, hover: true, floating: false };
 
-/** The widest window, in 20 px steps from 1500, where Align has just folded into More: More holds the fewest rows. */
+/** The widest window, in 20 px steps from 1400 (More is still empty at 1500), where Align has just folded into More: More holds the fewest rows. */
 async function shortMore(page: Page) {
   await page.addInitScript((sidebar) => localStorage.setItem("folio.workspace.sidebar", JSON.stringify(sidebar)), PINNED_SIDEBAR);
-  await start(page, { width: 1500, height: 900 });
+  await start(page, { width: 1400, height: 900 });
   const barAlign = page.locator(".format-bar").getByRole("button", { name: "Align", exact: true });
-  let width = 1500;
+  let width = 1400;
   while (width > 850 && (await barAlign.count())) {
     width -= 20;
     await page.setViewportSize({ width, height: 900 });
@@ -118,7 +119,7 @@ test("850 x 600: keyboard into Text colour and Align, the parent row and the foc
   const count = await swatches.count();
   expect(count).toBeGreaterThan(1);
   for (let i = 0; i < count; i++) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey(page));
     await expect(swatches.nth(i)).toBeFocused();
     await settled(page);
     const where = JSON.stringify({ swatch: await swatches.nth(i).boundingBox(), more: await more.boundingBox(), scrollTop: await more.evaluate((el) => el.scrollTop) });

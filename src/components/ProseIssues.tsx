@@ -11,6 +11,7 @@ export function ProseIssues({
   issues,
   pending,
   unavailable,
+  off,
   page,
   excerpt,
   onPageChange,
@@ -22,6 +23,7 @@ export function ProseIssues({
   issues: ProseIssue[];
   pending: boolean;
   unavailable: boolean;
+  off?: boolean;
   page: number;
   excerpt: (issue: ProseIssue) => string;
   onPageChange: (page: number) => void;
@@ -44,25 +46,25 @@ export function ProseIssues({
   // Reopened, the list returns to where it was once its rows are drawn (there and back, TB-7).
   const restored = useRef(false);
   useLayoutEffect(() => {
-    if (restored.current || !list.current || pending || rows.length === 0) return;
+    if (restored.current || off || !list.current || pending || rows.length === 0) return;
     restored.current = true;
     if (scrollTop) list.current.scrollTop = scrollTop;
-  }, [pending, rows.length, scrollTop]);
+  }, [off, pending, rows.length, scrollTop]);
 
   return <section className="prose-issues-panel stack" aria-label="Prose issues">
     <div className="toolbar-field-title row" aria-live="polite">
-      {unavailable ? "Prose check is unavailable in this browser." : pending ? "Analysing prose…" : visible.length === 1 ? "1 issue" : `${visible.length.toLocaleString()} issues`}
+      {off ? "Prose check is off." : unavailable ? "Prose check is unavailable in this browser." : pending ? "Analysing prose…" : visible.length === 1 ? "1 issue" : `${visible.length.toLocaleString()} issues`}
     </div>
     <div className="prose-issues stack gap-0" aria-busy={pending} ref={listRef} onScroll={onScroll && (e => onScroll(e.currentTarget.scrollTop))}>
-      {!unavailable && !pending && rows.map(issue => <div className="row gap-1 prose-issue-row" key={issue.id ?? `${issue.from}-${issue.kind}`}>
+      {!off && !unavailable && !pending && rows.map(issue => <div className="row gap-1 prose-issue-row" key={issue.id ?? `${issue.from}-${issue.kind}`}>
         <button type="button" className="row prose-issue-select" title={issue.message} onClick={() => onSelect(issue)}>
           <span>{excerpt(issue)}</span><span>{issue.message}</span>
         </button>
         <button type="button" className="prose-issue-dismiss" aria-label="Dismiss this issue once" title="Dismiss this issue once" onClick={() => onDismiss(issue)}>Dismiss once</button>
       </div>)}
-      {!unavailable && !pending && visible.length === 0 && <span className="toolbar-field-title">No issues found.</span>}
+      {!off && !unavailable && !pending && visible.length === 0 && <span className="toolbar-field-title">No issues found.</span>}
     </div>
-    {!unavailable && pageCount > 1 && <div className="prose-issue-pagination">
+    {!off && !unavailable && pageCount > 1 && <div className="prose-issue-pagination">
       <button type="button" className="toolbar-text-button" aria-label="Previous issue page" disabled={currentPage === 0} onClick={() => onPageChange(currentPage - 1)}>Previous</button>
       <span aria-live="polite">Page {currentPage + 1} of {pageCount}</span>
       <button type="button" className="toolbar-text-button" aria-label="Next issue page" disabled={currentPage + 1 >= pageCount} onClick={() => onPageChange(currentPage + 1)}>Next</button>

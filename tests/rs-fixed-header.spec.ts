@@ -146,6 +146,22 @@ test("closing and reopening the panel shows the title; the body's scroll comes b
   expect(head.every((el) => el.inView)).toBe(true);
 });
 
+// L1: a blank new source is dropped by the close. Its going must not take the place with it.
+test("reopening after closing on a blank new source still comes back to the place", async ({ page }) => {
+  await page.goto("/");
+  await create(page, "Reopen on a draft");
+  await openResearch(page);
+  await addSources(page, 30);
+  await page.getByRole("button", { name: "Enter manually" }).click();
+  await expect(page.getByLabel("Title", { exact: true })).toBeVisible();
+  await scrollTo(page, 200);
+  await page.getByRole("button", { name: "Close research" }).click();
+  await expect(page.locator(".research-panel")).toHaveCount(0);
+  await openResearch(page);
+  await expect(page.locator(".source-item")).toHaveCount(30);
+  await expect.poll(() => page.locator(SCROLLER).evaluate((el) => el.scrollTop)).toBe(200);
+});
+
 // SHOTS (Decision 8): the Fragment library, Sources scrolled to the end (and at the top with a source focused by
 // keyboard), Notes and PDFs, at 2560 x 1415 first, then 1240 x 840, 862 x 682 and 850 x 600, light and dark.
 // It also logs whether a focus ring at the body's left edge has room, and checks no direct child of the

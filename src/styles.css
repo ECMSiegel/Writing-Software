@@ -20,6 +20,7 @@
   /* The two large dialogs (layout.css): their distance from the window's edge, height cap and widths. */
   --dialog-edge: 80px;
   --dialog-cap: min(800px, calc(100vh - var(--dialog-edge)));
+  --dialog-least: min(480px, var(--dialog-cap));
   --dialog-grand: clamp(920px, calc(50vw - 100px), 1180px);
   --dialog-preview: min(1500px, calc(100vw - 120px));
   /* Comment highlights, under the words. */
@@ -99,6 +100,8 @@
     --accent-plain: #64a8ff;
     --project-start-fill: #0069d9;
     --selection: #263e5d;
+    --page: #232327;
+    --desk: #161618;
     --danger-plain: #ff958d;
     --prose-repeat: #ff8178;
     --prose-passive: #f0bd55;
@@ -120,6 +123,8 @@
   --accent-plain: #64a8ff;
   --project-start-fill: #0069d9;
   --selection: #263e5d;
+  --page: #232327;
+  --desk: #161618;
   --danger-plain: #ff958d;
   --prose-repeat: #ff8178;
   --prose-passive: #f0bd55;
@@ -436,11 +441,10 @@ button:focus-visible {
     .outline-resize,
     .topbar > div:first-child > button,
     .toolbar-icon:not([data-popover-item]),
-    .format-bar .extract,
     .group-chevron,
     .library-search-field > button,
     .research-aside > header > button,
-    .notice button,
+    .notice button[aria-label],
     .spy-line,
     .panel-heading > button,
     .ProseMirror a,
@@ -470,11 +474,10 @@ button:focus-visible {
     .outline-resize,
     .topbar > div:first-child > button,
     .toolbar-icon:not([data-popover-item]),
-    .format-bar .extract,
     .group-chevron,
     .library-search-field > button,
     .research-aside > header > button,
-    .notice button,
+    .notice button[aria-label],
     .spy-line,
     .panel-heading > button,
     .ProseMirror a,
@@ -851,14 +854,6 @@ p {
 .writing-surface p {
   margin: 0 0 1em;
 }
-.writing-surface h1 {
-  font-size: 30px;
-  line-height: 1.3;
-}
-.writing-surface h2 {
-  font-size: 25px;
-  line-height: 1.4;
-}
 .writing-surface blockquote {
   border-left: 2px solid var(--muted);
   margin-left: 0;
@@ -1038,12 +1033,12 @@ p {
   font-size: var(--type-small);
   color: var(--text);
 }
-.dialog input:not([type="checkbox"], [type="file"], :where(.pdf-page-input, .pdf-find-input)) {
+.dialog input:not([type="checkbox"], [type="file"], [type="color"], :where(.pdf-page-input, .pdf-find-input)) {
   display: block;
   width: 100%;
   font-size: var(--type-large);
 }
-.dialog input:not([type="checkbox"], [type="file"], :where(.pdf-page-input, .pdf-find-input)),
+.dialog input:not([type="checkbox"], [type="file"], [type="color"], :where(.pdf-page-input, .pdf-find-input)),
 .dialog :is(select, textarea),
 .dialog .property-editor-type .dropdown-button {
   padding: var(--space-3);
@@ -1181,7 +1176,7 @@ p {
   flex: 1;
   padding: 55px max(38px, calc((100% - 710px) / 2));
 }
-.manuscript-read h1 {
+.manuscript-read:not(.version-pages) h1 {
   font:
     38px Futura,
     sans-serif;
@@ -1216,14 +1211,6 @@ p {
 }
 @media (max-width: 1000px) {  .breadcrumb {
     max-width: 190px;
-  }
-  .versions {
-    position: absolute;
-    right: 0;
-    top: 66px;
-    bottom: 37px;
-    box-shadow: -12px 0 40px var(--shadow);
-    z-index: 3;
   }
 }
 
@@ -1381,7 +1368,7 @@ button[aria-pressed="true"],
 .read-prose {
   font-family: var(--ui-font, Futura, "Avenir Next", -apple-system, sans-serif);
 }
-.manuscript-read h1,
+.manuscript-read:not(.version-pages) h1,
 .read-title,
 .empty-editor h1,
 .dialog h2,

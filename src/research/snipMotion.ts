@@ -1,4 +1,4 @@
-// Keep as Fragment, made visible on a pointer click only: the scissors icon
+// Move to Fragments, made visible on a pointer click only: the button's icon
 // turns -12 degrees and back (two press beats), and the new Fragments row (or,
 // when that group is collapsed, its heading) slides in with the shared stagger.
 import { useLayoutEffect, useRef, type RefObject } from "react";

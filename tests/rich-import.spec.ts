@@ -187,3 +187,21 @@ test("External-image case: the off-origin watcher is live (an in-page request is
   });
   await expect.poll(() => off.length).toBe(1);
 });
+
+test("HTML import says that a note has no marker, and the writer finds that note under Research", async ({ page }) => {
+  await page.goto("/");
+  await chooseImportFile(page, {
+    name: "witness.html",
+    mime: "text/html",
+    buffer: Buffer.from('<p>Evidence<sup><a href="#fn1a">1</a></sup></p><section class="footnotes"><ol><li id="fn1a">Witness corrected the date.</li></ol></section>'),
+  });
+  await expect(page.locator(".import-warnings")).toContainText("1 note has no marker in the text. It is kept with the project, but exports leave it out.");
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Writing editor" })).toContainText("Evidence1");
+
+  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+  const panel = page.locator(".research-panel");
+  await panel.getByRole("navigation", { name: "Research sections" }).getByRole("button", { name: "Notes", exact: true }).click();
+  await expect(panel.getByRole("heading", { name: "Text-only notes" })).toBeVisible();
+  await expect.poll(() => panel.locator("textarea").evaluateAll((all) => all.map((one) => (one as HTMLTextAreaElement).value))).toContain("Witness corrected the date.");
+});

@@ -116,7 +116,8 @@ for (const [width, height] of [[2560, 1415], [1440, 900]] as const) {
   });
 }
 
-test("SHOTS: the reading line at 2560 x 1415 and 1440 x 900, light", async ({ page }, testInfo) => {
+test("SHOTS: the reading line at 2560 x 1415 and 1440 x 900, light", async ({ page, browserName }, testInfo) => {
+  test.skip(browserName !== "chromium", "slows the processor through the Chrome DevTools Protocol, which only Chromium has");
   test.setTimeout(120_000);
   for (const [width, height] of [[2560, 1415], [1440, 900]] as const) {
     await page.setViewportSize({ width, height });

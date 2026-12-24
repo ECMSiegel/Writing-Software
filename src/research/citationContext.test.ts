@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { footnoteIdsInOrder, resolveCitationContext, resolveNoteForms } from "./noteForms";
 import { footnoteText } from "./citations";
-import { importFragment } from "../organization/operations";
 import type { Project } from "../model";
 import type { Footnote, ResearchData } from "./types";
 
@@ -107,19 +106,6 @@ describe("citation policy", () => {
     const research = data([note("a1", "a"), note("a2", "a"), note("a3", "a")], { citationPolicy: { scope: "manuscript", repeats: "ibid" } });
     expect(forms(project([["a2", "a1"]], research))).toEqual({ a2: "full", a1: "ibid" });
     expect(forms(project([["a1", "a3"]], research))).toEqual({ a1: "full", a3: "ibid" });
-  });
-  it("treats an imported fragment's remapped source as a separate source, never Ibid.", () => {
-    const policy = { scope: "manuscript", repeats: "ibid" } as const;
-    const target = project([["a1"]], data([note("a1", "a", { locator: "4" })], { citationPolicy: policy })) as unknown as Project;
-    const other = project([], data([note("a1", "a", { locator: "4" })]), [["a1"]]) as unknown as Project;
-    const imported = importFragment(target, other, other.entries[0]);
-    const fragment = imported.entries.at(-1)!;
-    const newNote = imported.research!.footnotes.at(-1)!;
-    expect(newNote.id).not.toBe("a1");
-    expect(newNote.sourceId).not.toBe("a");
-    expect(Object.keys(resolveCitationContext(imported))).toEqual(["a1"]);
-    const promoted = { ...imported, entries: imported.entries.map((e) => e === fragment ? { ...e, kind: "section" as const } : e), order: [...imported.order, fragment.id] };
-    expect(resolveCitationContext(promoted)[newNote.id]).toMatchObject({ number: 2, form: "full" });
   });
   it("stores prototype-named note ids as own properties", () => {
     const research = data([note("__proto__", "a"), note("constructor", "a")], { citationPolicy: { scope: "manuscript", repeats: "ibid" } });

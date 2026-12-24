@@ -59,6 +59,8 @@ export type Props = {
   activeDestination?: string;
   /** True while the floating citation card is on screen (lights no sidebar heading, SB-1). */
   cardOpen?: boolean;
+  /** The panel ("research" or "fragments") that steps aside while three panes need its room. */
+  stoodAside?: string;
   /** Ids open on screen: the main pane's entry, or both split panes' entries
       (a source PDF as `pdf:<sourceId>`). Their rows and section headers are lit. */
   openIds?: ReadonlySet<string>;
@@ -89,6 +91,8 @@ export type Props = {
   tucked?: boolean;
   /** WS-1 (W3): Toggle sidebar, the reveal key and the pin button bring a tucked sidebar back, docked for the session. */
   onBringBack?: () => void;
+  /** A7: how wide the docked sidebar may be dragged. */
+  sidebarMax?: number;
   /** WS-1: the stored dock (pin and width), sent whenever it changes. */
   onDock?: (dock: { pinned: boolean; width: number }) => void;
 };
@@ -112,7 +116,7 @@ export type SidebarCtx = {
   mode: "write" | "read";
   active: string;
   collapsed: Record<string, boolean>;
-  setCollapsed: Dispatch<SetStateAction<Record<string, boolean>>>;
+  toggleFold: (id: string) => void;
   selectedIds: string[];
   setSelectedIds: Dispatch<SetStateAction<string[]>>;
   selectionAnchor: MutableRefObject<string | null>;
@@ -133,6 +137,7 @@ export type SidebarCtx = {
   menu: ReturnType<typeof useSidebarMenu>;
   msGroups: string[];
   selectDestination: (id: string) => void;
+  openCollectionItem: (group: string, item: CollectionRow) => void;
   collectionRailItem: (group: string, item: CollectionRow) => RailItem;
   keyPick: (event: React.KeyboardEvent, id: string, groupIds: readonly string[], canMultiSelect: boolean) => boolean;
   clickEntry: (event: React.MouseEvent<HTMLButtonElement>, id: string, groupIds: readonly string[], canMultiSelect: boolean) => void;

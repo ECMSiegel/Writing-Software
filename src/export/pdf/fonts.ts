@@ -30,12 +30,13 @@ export async function loadFonts(
       : r.italic
         ? "italic"
         : "regular";
-  const fontAssets = new Map<
-    PdfFontKey,
-    { bytes: Uint8Array; font: ReturnType<typeof fontkit.create> }
-  >();
+  // Parsed font files: what each one holds.
+  const parsed = new Map<PdfFontKey, ReturnType<typeof fontkit.create>>();
   const customKeys = new Map<string, PdfFontKey>();
   const embeddedFonts = new Map<PdfFontKey, PDFFont>();
+  const bytesOf = (key: PdfFontKey) =>
+    injectedFontBytes?.[key] ??
+    (bundledFontDataUrls[key] ? decodeFontDataUrl(bundledFontDataUrls[key]!) : undefined);
   const shards: PdfFontShard[] = [
     "latin",
     "latin-ext",
@@ -44,15 +45,6 @@ export async function loadFonts(
     "cyrillic",
     "cyrillic-ext",
   ];
-  for (const shard of shards) {
-    const key = `${family}:regular:${shard}` as PdfFontKey;
-    const bytes =
-      injectedFontBytes?.[key] ??
-      (bundledFontDataUrls[key]
-        ? decodeFontDataUrl(bundledFontDataUrls[key]!)
-        : undefined);
-    if (bytes) fontAssets.set(key, { bytes, font: fontkit.create(bytes) });
-  }
   const tripleKey = (family: string, bold: boolean, italic: boolean) =>
     JSON.stringify([family, bold, italic]);
   const requested = new Map<string, { family: string; bold: boolean; italic: boolean }>();
@@ -60,7 +52,7 @@ export async function loadFonts(
     for (const run of block.runs) {
       if (!run.fontFamily) continue;
       const familyName = primaryFamily(run.fontFamily);
-      const requestBold = !!run.bold || bold || block.kind === "heading";
+      const requestBold = !!run.bold || bold;
       const requestKey = tripleKey(familyName, requestBold, !!run.italic);
       requested.set(requestKey, {
         family: familyName,
@@ -84,7 +76,7 @@ export async function loadFonts(
       const key = `custom:${customKeys.size}` as PdfFontKey;
       const font = fontkit.create(resolved.bytes);
       const embedded = await pdf.embedFont(resolved.bytes, { subset: true });
-      fontAssets.set(key, { bytes: resolved.bytes, font });
+      parsed.set(key, font);
       customKeys.set(requestKey, key);
       embeddedFonts.set(key, embedded);
     } catch {
@@ -93,19 +85,35 @@ export async function loadFonts(
   }
   const shapeError = () =>
     new Error(
-      "PDF export currently supports Latin, Greek, and Cyrillic text. This text needs script shaping or a font glyph the bundled fonts do not provide; export it as DOCX, or choose Typst under PDF engine in the Export menu.",
+      "PDF export currently supports Latin, Greek, and Cyrillic text. This text needs script shaping or a font glyph the bundled fonts do not provide; export it as DOCX, or choose Typst under PDF engine in Settings > Writing.",
     );
-  const selectShard = (cluster: string): PdfFontShard => {
-    if (
-      /\p{L}/u.test(cluster) &&
-      !/[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]/u.test(cluster)
-    )
-      throw shapeError();
-    const cp = cluster.codePointAt(0)!;
-    for (const shard of shards) {
-      const entry = fontAssets.get(`${family}:regular:${shard}` as PdfFontKey);
-      if (entry && entry.font.characterSet.includes(cp)) return shard;
-    }
+  // A bundled file, read the first time a letter is looked for in it.
+  const fontOf = (key: PdfFontKey) => {
+    const bytes = parsed.has(key) ? undefined : bytesOf(key);
+    if (bytes) parsed.set(key, fontkit.create(bytes));
+    return parsed.get(key);
+  };
+  // The file a character is drawn from: the chosen family's, else Arimo's, then Tinos's (Mono lacks several
+  // hundred letters), in the run's style or the nearest one that face has.
+  const keyFor = (character: string, r: Inline): PdfFontKey => {
+    const cp = character.codePointAt(0)!;
+    for (const face of [family, "sans", "serif"] as const)
+      for (const shard of shards) {
+        if (!fontOf(`${face}:regular:${shard}`)?.characterSet.includes(cp)) continue;
+        const styled = `${face}:${styleFor(r)}:${shard}` as PdfFontKey;
+        const key =
+          bundledFontDataUrls[styled] || injectedFontBytes?.[styled]
+            ? styled
+            : (`${face}:${r.bold ? "bold" : "regular"}:${shard}` as PdfFontKey);
+        // fontkit cannot measure some blank glyphs (Arimo's non-breaking space): the next face draws those.
+        if (character !== " " && /\s/.test(character))
+          try {
+            void fontOf(key)!.layout(character).glyphs[0].advanceWidth;
+          } catch {
+            continue;
+          }
+        return key;
+      }
     throw shapeError();
   };
   const segment = (r: Inline, useCustomFont = true): Inline[] => {
@@ -116,8 +124,8 @@ export async function loadFonts(
           tripleKey(primaryFamily(r.fontFamily), !!r.bold, !!r.italic),
         )
       : undefined;
-    // A tab is drawn as four spaces: no font has a glyph for it.
-    for (const character of Array.from(r.text.replace(/\t/g, "    "))) {
+    // A tab is drawn as four spaces: no font has a glyph for it. Zero-width spaces and marks draw nothing.
+    for (const character of Array.from(r.text.replace(/\t/g, "    ").replace(/[\u200B\uFEFF]/g, ""))) {
       // A line end inside the text (a code block) is never drawn: wrap() ends the line there. It needs no glyph.
       if (character === "\n") {
         const before = chunks.at(-1);
@@ -127,19 +135,14 @@ export async function loadFonts(
       }
       if (
         requestedKey &&
-        fontAssets.get(requestedKey)?.font.characterSet.includes(character.codePointAt(0)!)
+        parsed.get(requestedKey)?.characterSet.includes(character.codePointAt(0)!)
       ) {
         const previous = chunks.at(-1);
         if (previous?.fontFamily === requestedKey) previous.text += character;
         else chunks.push({ ...r, text: character, fontFamily: requestedKey });
         continue;
       }
-      const shard = selectShard(character);
-      const key = `${family}:${styleFor(r)}:${shard}` as PdfFontKey;
-      const actualKey =
-        bundledFontDataUrls[key] || injectedFontBytes?.[key]
-          ? key
-          : (`${family}:${r.bold ? "bold" : "regular"}:${shard}` as PdfFontKey);
+      const actualKey = keyFor(character, r);
       const previous = chunks.at(-1);
       if (previous?.fontFamily === actualKey) previous.text += character;
       else chunks.push({ ...r, text: character, fontFamily: actualKey });
@@ -158,12 +161,7 @@ export async function loadFonts(
     ];
     for (const key of usedKeys) {
       if (embeddedFonts.has(key)) continue;
-      const injected = injectedFontBytes?.[key];
-      const bytes =
-        injected ??
-        (bundledFontDataUrls[key]
-          ? decodeFontDataUrl(bundledFontDataUrls[key]!)
-          : undefined);
+      const bytes = bytesOf(key);
       if (!bytes) throw shapeError();
       embeddedFonts.set(key, await pdf.embedFont(bytes, { subset: true }));
     }
@@ -181,7 +179,7 @@ export type TypefaceVerdict =
   | { ok: true; family: string }
   | { ok: false; family: string; reason: string };
 
-/** Whether a chosen font can be embedded in the PDF. A failed verdict gives the reason the Export panel shows. */
+/** Whether a chosen font can be embedded in the PDF. A failed verdict carries the reason, which the preview shows. */
 export function pdfTypefaceVerdict(family: string, resolved: ResolvedFont | null): TypefaceVerdict {
   if (!resolved)
     return {
@@ -194,13 +192,15 @@ export function pdfTypefaceVerdict(family: string, resolved: ResolvedFont | null
   return { ok: true, family };
 }
 
-/** Gives every body run without its own font the document font; notes and bibliography keep the bundled fonts. */
+/** The run in the document font, unless it has a font of its own or nothing to draw. */
+export const inFamily = (run: Inline, family: string): Inline =>
+  run.fontFamily || run.lineBreak || !run.text ? run : { ...run, fontFamily: family };
+
+/** Gives every run of these blocks without its own font the document font. */
 export function withDocumentFont(blocks: Block[], family: string): Block[] {
   return blocks.map((block) => ({
     ...block,
-    runs: block.runs.map((run) =>
-      run.fontFamily || run.lineBreak || !run.text ? run : { ...run, fontFamily: family },
-    ),
+    runs: block.runs.map((run) => inFamily(run, family)),
     ...(block.table
       ? {
           table: {

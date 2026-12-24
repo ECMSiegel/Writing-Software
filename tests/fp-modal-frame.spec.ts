@@ -30,15 +30,32 @@ async function expectOneCloseX(page: Page, dialog: Locator, width: number, shot?
   return close;
 }
 
-test("Settings: the X, wide width, Escape, and a click close it", async ({ page }, testInfo) => {
+// Settings is the large frame: its X ends the header row, on the title's centre line and the content's edge.
+async function expectHeaderCloseX(dialog: Locator, width: number) {
+  await expect(dialog).toBeVisible();
+  const close = dialog.getByRole("button", { name: "Close", exact: true });
+  await expect(close).toHaveCount(1);
+  const d = (await dialog.boundingBox())!;
+  expect(Math.round(d.width), "dialog width").toBe(width);
+  const b = (await close.boundingBox())!;
+  const title = (await dialog.locator(".dialog-head > h2").boundingBox())!;
+  const edge = await dialog.locator(".dialog-head").evaluate((el) => el.getBoundingClientRect().right);
+  expect(Math.abs(b.y + b.height / 2 - (title.y + title.height / 2)), "X on the title's line").toBeLessThanOrEqual(2);
+  expect(Math.abs(b.x + b.width - edge), "X ends the header row").toBeLessThanOrEqual(8);
+  expect(Math.min(b.width, b.height), "X hit area at least 24 x 24").toBeGreaterThanOrEqual(24);
+  return close;
+}
+
+test("Settings: the X, large width, Escape, and a click close it", async ({ page }, testInfo) => {
   await page.goto("/");
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await page.locator(".library-display > .library-settings").click();
-  await expectOneCloseX(page, dialog, 920, [testInfo, "settings"]);
+  await expectHeaderCloseX(dialog, 920);
+  await page.screenshot({ path: testInfo.outputPath("settings.png") });
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await page.locator(".library-display > .library-settings").click();
-  const close = await expectOneCloseX(page, dialog, 920);
+  const close = await expectHeaderCloseX(dialog, 920);
   await close.click();
   await expect(dialog).toHaveCount(0);
 });

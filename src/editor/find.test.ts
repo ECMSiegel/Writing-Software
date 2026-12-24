@@ -5,6 +5,8 @@ import { runAction } from "../actions/registry";
 import type { AppContext } from "../actions/context";
 import { Find, closeFind, findNext, findPrevious, findKey, getFind, openFind, replaceAll, replaceAllPending, clearReplaceAllPending, replaceCurrent, requestFind, setFind, setReplacement, showReplace, takePendingFind } from "./find";
 
+vi.mock("./restorePlace", () => ({ followCaret: () => {} })); // a headless editor has no page to scroll
+
 const editors: Editor[] = [];
 function make(content: JSONContent) {
   const editor = new Editor({ element: null, content, extensions: [...documentExtensions(), Find] });

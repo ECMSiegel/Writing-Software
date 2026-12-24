@@ -221,7 +221,8 @@ test("Settings > Updates: What's new opens this version's notes over Settings", 
   const [a, b] = [(await check.boundingBox())!, (await button.boundingBox())!];
   expect(Math.abs(a.y - b.y), "same line as Check for updates").toBeLessThan(2);
   const notes = page.getByRole("dialog", { name: `What's new in Writing Software ${VERSION}` });
-  await button.click();
+  // By key, so the button has the keyboard to give back: WebKit does not focus a clicked button.
+  await button.press("Enter");
   await expect(notes).toBeVisible();
   // Drawn on top of Settings, not behind it.
   const onTop = await notes.evaluate((el) => {

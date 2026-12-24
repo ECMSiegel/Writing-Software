@@ -89,10 +89,13 @@ export function placePopover(input: {
   const fitsStart = (box?.left ?? 0) + MARGIN; // left edge of the room the menu may use
   const fitsEnd = (box?.right ?? viewport.width) - MARGIN;
 
+  // Neither way fits inside a boundary: open into the wider side and be no wider than it.
+  const roomStart = fitsEnd - trigger.left;
+  const roomEnd = trigger.right - fitsStart;
+  const tight = !!box && align === "start" && popupWidth > roomStart && popupWidth > roomEnd;
   const end =
     align === "end" ||
-    (trigger.left + popupWidth > fitsEnd &&
-      trigger.right - popupWidth >= (box ? fitsStart : MARGIN));
+    (tight ? roomEnd > roomStart : trigger.left + popupWidth > fitsEnd && trigger.right - popupWidth >= fitsStart);
 
   const below = (box?.bottom ?? viewport.height) - trigger.bottom - gap - MARGIN;
   const above = trigger.top - (box?.top ?? 0) - gap - MARGIN;
@@ -101,7 +104,7 @@ export function placePopover(input: {
   return {
     end,
     up,
-    maxWidth: box ? box.width - BOUNDARY_INSET : null,
+    maxWidth: box ? Math.min(box.width - BOUNDARY_INSET, tight ? Math.max(roomStart, roomEnd) : Infinity) : null,
     maxHeight: Math.max(0, Math.min(popupHeight, up ? above : below)),
   };
 }

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { labelledPdf, textPdf } from "../src/research/pdf/testPdfs";
+import { tabKey } from "./helpers/tab";
 
 // PV-9: capture a quote from a selection in the PDF pane, with the printed page number filled in.
 // Test PDFs are made here with pdf-lib; no file in the repository and none of the owner's PDFs.
@@ -156,7 +157,7 @@ test("(g) keyboard only: find a phrase, Tab to Capture quote, Enter", async ({ p
   await find.fill("archive is open");
   await find.press("Enter");
   await expect(find).toHaveAccessibleDescription("1 of 1");
-  for (let i = 0; i < 6 && (await page.evaluate(() => document.activeElement?.textContent)) !== "Capture quote"; i++) await page.keyboard.press("Tab");
+  for (let i = 0; i < 6 && (await page.evaluate(() => document.activeElement?.textContent)) !== "Capture quote"; i++) await page.keyboard.press(tabKey(page));
   await expect(captureButton(page)).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(dialog(page).getByLabel("Quotation")).toHaveValue("archive is open");
@@ -170,6 +171,7 @@ test("(h) with the PDF reader unavailable there is no Capture quote button", asy
   await expect(page.locator("iframe.pdf-pane-frame")).toBeVisible({ timeout: 15000 });
   await expect(page.locator(".pdf-viewer")).toHaveAttribute("data-pdf-worker-mode", "none");
   await expect(captureButton(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Close research", exact: true }).click(); // it has a Capture quote of its own
   await expect(page.getByRole("button", { name: /capture quote/i })).toHaveCount(0);
 });
 

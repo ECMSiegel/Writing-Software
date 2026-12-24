@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
-import { closeSettings, openSettings } from "./helpers/settings";
+import { closeSettings, openSettings, openList } from "./helpers/settings";
 
 // MY55b: the footer items in Settings > Writing > Footer can be put in order, by drag or by keyboard.
 // The footer shows them in that order, and the order survives a reload.
@@ -14,6 +14,13 @@ const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor
 
 async function openFooterSettings(page: Page) {
   await openSettings(page, "Writing");
+  await openList(page, "footer.items");
+}
+
+/** The list is shut first: a press outside it, the X too, only shuts the list. */
+async function closeFooterSettings(page: Page) {
+  await page.keyboard.press("Escape");
+  await closeSettings(page);
 }
 
 async function shot(page: Page, name: string) {
@@ -56,7 +63,7 @@ test("dragging a footer item in Settings changes the footer order", async ({ pag
 
   await expect(footer).toHaveText(/2 min read\s*251 words/);
   expect(await page.locator(".pane-footer > *").filter({ hasNotText: /page \d+ of \d+/i }).allInnerTexts()).toEqual(["2 min read", "251 words"]);
-  await closeSettings(page);
+  await closeFooterSettings(page);
   await expect(footer).toHaveText(/2 min read\s*251 words/);
   await shot(page, "footer-order");
 });
@@ -73,7 +80,7 @@ test("Alt+Arrow on a footer item in Settings changes the footer order from the k
   await box.focus();
   await page.keyboard.press("Alt+ArrowUp");
   await expect(page.locator('[data-footer-item="readingTime"] input')).toBeFocused();
-  await closeSettings(page);
+  await closeFooterSettings(page);
   await expect(footer).toHaveText(/2 min read\s*251 words/);
 });
 
@@ -86,7 +93,7 @@ test("the footer order survives a reload", async ({ page }) => {
   await page.getByLabel("Reading time (250 words a minute)").check();
   await page.getByLabel("Reading time (250 words a minute)").focus();
   await page.keyboard.press("Alt+ArrowUp");
-  await closeSettings(page);
+  await closeFooterSettings(page);
 
   await page.reload();
   await page.getByText("Footer reload order", { exact: true }).first().click();

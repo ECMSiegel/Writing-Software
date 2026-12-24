@@ -153,14 +153,6 @@ test("Chicago -> APA -> Chicago: the saved project comes back the same, and APA 
   await expect(editor.locator("[data-footnote-id]:not(.cite-inline)")).toHaveText(["1", "2"]);
   await page.screenshot({ path: testInfo.outputPath("apa-editor.png") });
 
-  // Read: the same citations and the heading References.
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-  const reader = page.locator(".manuscript-read");
-  await expect(reader).toContainText("(Okafor, 2019, p. 42)");
-  await expect(reader).toContainText("(Adler, 2021; Okafor, 2019)");
-  await expect(reader.getByRole("heading", { name: "References", exact: true })).toBeVisible();
-  await expect(reader.getByRole("heading", { name: "Bibliography", exact: true })).toHaveCount(0);
-
   // The References page lists both sources in APA order.
   await side(page).getByRole("button", { name: "References", exact: true }).click();
   await expect(page.getByRole("heading", { name: "References", level: 1 })).toBeVisible();
@@ -306,7 +298,7 @@ for (const palette of ["Plain", "Color"] as const) {
         // WS-17: at 900 the shown sidebar slides away (focus out, then the pointer leaves) before the picture.
         await editorOf(page).focus();
         await page.mouse.move(width - 20, 500);
-        await page.waitForTimeout(200);
+        await page.waitForTimeout(500);
         await page.screenshot({ path: testInfo.outputPath(`apa-editor-${palette}-${scheme}-${width}.png`) });
         await showTuckedSidebar(page);
         await side(page).getByRole("button", { name: "References", exact: true }).click();

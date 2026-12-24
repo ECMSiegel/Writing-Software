@@ -35,7 +35,9 @@ test("BibTeX file import displays 'Import sources' and loads sources cleanly", a
   await expect(page.getByText("5 sources to add")).toBeVisible();
   const dialog = page.getByRole("dialog", { name: "Import sources" });
   await expect(dialog).not.toContainText("Field updates change only the fields you choose");
-  await expect(dialog).toContainText("Review each record before adding. Matches start unchecked.");
+  const matchSentence = "Review each record before adding. Records that match one you already have by identifier start unchecked; records that only look like one stay checked.";
+  await expect(dialog).toContainText(matchSentence);
+  await expect(dialog.locator("p.quiet-note")).toHaveText(matchSentence);
 
   // Add all sources
   await page.getByRole("button", { name: "Add sources", exact: true }).click();
@@ -44,6 +46,54 @@ test("BibTeX file import displays 'Import sources' and loads sources cleanly", a
   await expect(page.locator(".source-item")).toHaveCount(5);
   await expect(page.locator(".source-item").filter({ hasText: "The TeXbook" })).toBeVisible();
   await expect(page.locator(".source-item").filter({ hasText: "A Mathematical Theory of Communication" })).toBeVisible();
+});
+
+test("identifier match starts unchecked and possible match starts checked", async ({ page }) => {
+  await start(page, "Import match defaults");
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
+    const project = JSON.parse(localStorage.getItem(key)!);
+    project.research.sources = [
+      { id: "s-doi", kind: "journal", title: "Existing DOI Paper", authors: ["Ada Lovelace"], journal: "Journal A", year: "2020", doi: "10.1000/exact.1" },
+      { id: "s-look", kind: "book", title: "Shared Title", authors: ["Grace Hopper"], publisher: "Press", year: "2021" },
+    ];
+    localStorage.setItem(key, JSON.stringify(project));
+  });
+  await page.reload();
+  await page.getByText("Import match defaults").first().click();
+  await showTuckedSidebar(page);
+  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+  await expect(page.locator(".source-item")).toHaveCount(2);
+
+  const bib = `@article{exactdoi,
+  author = {Ada Lovelace},
+  title = {Existing DOI Paper},
+  journal = {Journal A},
+  year = {2020},
+  doi = {10.1000/exact.1}
+}
+
+@book{possiblelook,
+  author = {Grace Hopper},
+  title = {Shared Title},
+  year = {2021},
+  publisher = {Other Press}
+}`;
+  await page.getByLabel(/Zotero CSL JSON file/).setInputFiles({
+    name: "matches.bib",
+    mimeType: "text/x-bibtex",
+    buffer: Buffer.from(bib),
+  });
+  const dialog = page.getByRole("dialog", { name: "Import sources" });
+  await expect(dialog).toBeVisible();
+  const matchSentence = "Review each record before adding. Records that match one you already have by identifier start unchecked; records that only look like one stay checked.";
+  await expect(dialog.locator("p.quiet-note")).toHaveText(matchSentence);
+  const records = dialog.locator('ol[aria-label="Source preview"] > li');
+  await expect(records).toHaveCount(2);
+  await expect(records.nth(0)).toContainText("Identifier match");
+  await expect(records.nth(0).getByRole("checkbox").first()).not.toBeChecked();
+  await expect(records.nth(1)).toContainText("Possible match");
+  await expect(records.nth(1).getByRole("checkbox").first()).toBeChecked();
 });
 
 const bibSizes = [{ width: 2560, height: 1415 }, { width: 1240, height: 840 }, { width: 862, height: 682 }, { width: 850, height: 600 }];

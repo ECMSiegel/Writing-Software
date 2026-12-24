@@ -212,22 +212,28 @@ export function usePresence(
   open: boolean,
   ref: RefObject<HTMLElement | null>,
   hidden: Keyframe | (() => Keyframe),
-  opts?: Parameters<typeof presence>[2],
+  opts?: Parameters<typeof presence>[2] & { animate?: () => boolean },
 ): { mounted: boolean; closing: boolean } {
   const reduced = prefersReducedMotion();
   const [exiting, setExiting] = useState(false);
   const [prevOpen, setPrevOpen] = useState(open);
+  // Asked once for each opening or closing (`animate` says whether this one moves), then held.
+  const [animates, setAnimates] = useState(() => opts?.animate?.() ?? true);
   // Derived during render so the closing render still mounts the element.
   if (open !== prevOpen) {
+    const next = opts?.animate?.() ?? true;
     setPrevOpen(open);
-    setExiting(!open && !reduced);
+    setAnimates(next);
+    setExiting(!open && !reduced && next);
   }
+  // A change that does not move is handled exactly as under Reduce Motion.
+  const still = reduced || !animates;
   const ctl = useRef<{ el: HTMLElement; p: Presence; hiding: boolean } | null>(null);
   const latest = useRef({ hidden, opts });
   latest.current = { hidden, opts };
 
   useLayoutEffect(() => {
-    if (reduced) {
+    if (still) {
       ctl.current?.p.cancel();
       ctl.current = null;
       return;
@@ -247,6 +253,11 @@ export function usePresence(
       return;
     }
     if (!exiting) return;
+    // An opening that did not move left no controller: a closing that does needs one.
+    if (!ctl.current && el && latest.current.opts?.animate) {
+      const h = latest.current.hidden;
+      ctl.current = { el, p: presence(el, typeof h === "function" ? h() : h, latest.current.opts), hiding: false };
+    }
     const c = ctl.current;
     if (!c || !el || c.el !== el) {
       setExiting(false);
@@ -262,7 +273,7 @@ export function usePresence(
     return () => {
       live = false;
     };
-  }, [open, exiting, reduced, ref]);
+  }, [open, exiting, still, ref]);
 
   useLayoutEffect(
     () => () => {
@@ -272,7 +283,7 @@ export function usePresence(
     [],
   );
 
-  if (reduced) return { mounted: open, closing: false };
+  if (still) return { mounted: open, closing: false };
   return { mounted: open || exiting, closing: !open && exiting };
 }
 

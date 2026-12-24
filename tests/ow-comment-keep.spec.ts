@@ -53,14 +53,15 @@ const LAST: Record<string, { block: unknown; words: string }> = {
   rule: { block: { type: "horizontalRule" }, words: "" },
 };
 
-// Undo depth in the normal view, recorded on the untouched tree (OW-1 base, 2026-12-16): after a click, and after
-// two typed steps. The fix must not change it.
+// Undo depth in the normal view: after a click, and after two typed steps. Only what the writer did counts. The empty
+// last paragraph the editor adds after a table, list, heading or rule is nobody's step (B3, src/undo/editorMarks.ts),
+// so every ending counts the same: 0, then the 2 typed. (Until B3 that paragraph was a step, and they counted 1 and 3.)
 const UNDO: Record<string, { clicked: number; typed: number }> = {
   paragraph: { clicked: 0, typed: 2 },
-  table: { clicked: 1, typed: 3 },
-  "bullet list": { clicked: 1, typed: 3 },
-  heading: { clicked: 1, typed: 3 },
-  rule: { clicked: 1, typed: 3 },
+  table: { clicked: 0, typed: 2 },
+  "bullet list": { clicked: 0, typed: 2 },
+  heading: { clicked: 0, typed: 2 },
+  rule: { clicked: 0, typed: 2 },
 };
 
 /** The position of `words` (first match) in `doc`, inside the page. */
@@ -195,7 +196,7 @@ for (const kind of Object.keys(LAST)) {
       for (const a of commented.annotations!) await expectAttached(box, after, entry, a.id, a.quote);
     });
 
-    test("Undo depth is today's, and a comment whose words are typed over still detaches", async ({ page }) => {
+    test("Undo depth counts only what was typed, and a comment whose words are typed over still detaches", async ({ page }) => {
       await watchWrites(page);
       const { id, box, before, words } = await fixture(page, kind);
       await box.getByText("Intro one.").click({ position: { x: 1, y: 5 } });
@@ -340,7 +341,7 @@ test.describe("OW-4: the last paragraph becomes a heading, list or quote", () =>
     ]);
   });
 
-  test("Keep as fragment as the first edit in a section ending in a table keeps the comments outside the cut", async ({ page }) => {
+  test("Move to Fragments as the first edit in a section ending in a table keeps the comments outside the cut", async ({ page }) => {
     await watchWrites(page);
     const { box, before } = await fixture(page, "table");
     await box.evaluate((el) => {
@@ -349,7 +350,7 @@ test.describe("OW-4: the last paragraph becomes a heading, list or quote", () =>
       editor.commands.focus();
     });
     await expect.poll(() => box.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("Intro one.");
-    await page.keyboard.press("ControlOrMeta+Shift+x");
+    await page.keyboard.press("ControlOrMeta+Shift+m");
     await expect(box).not.toContainText("Intro one.");
     await settle(page, 1_000);
     const after = await stored(page);

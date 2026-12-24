@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { showTuckedSidebar } from "./helpers/settings";
+import { tabKey } from "./helpers/tab";
 
 // RS-5: the open source's form. An author row reads "Author 1 ... Remove" on one line with the two name fields under
 // it (side by side when they fit, stacked at a compact panel); Year and Article number share Volume, Issue and Pages'
@@ -167,9 +168,9 @@ function checkJournal(g: Geometry, width: number, tag: string) {
 
 /** Tab from the Used in toggle until Delete source has focus (at most 20 presses). */
 async function tabToDelete(page: Page) {
-  await panelOf(page).locator(".used-in .research-collapse-toggle").focus();
+  await panelOf(page).locator("section.used-in").getByRole("button", { name: "Used in", exact: true }).focus();
   for (let i = 0; i < 20; i++) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey(page));
     if (await page.evaluate(() => document.activeElement?.textContent?.trim() === "Delete source")) return true;
   }
   return false;
@@ -210,7 +211,7 @@ for (const style of ["Chicago", "APA"] as const) {
         checkJournal(g, width, tag);
         // (d) Delete source is reachable by keyboard with Used in open and collapsed.
         expect.soft(await tabToDelete(page), `${tag}: Tab reaches Delete source with Used in open`).toBe(true);
-        const usedInToggle = panelOf(page).locator(".used-in .research-collapse-toggle");
+        const usedInToggle = panelOf(page).locator("section.used-in").getByRole("button", { name: "Used in", exact: true });
         await usedInToggle.click();
         await expect(usedInToggle).toHaveAttribute("aria-expanded", "false");
         expect.soft(await tabToDelete(page), `${tag}: Tab reaches Delete source with Used in collapsed`).toBe(true);

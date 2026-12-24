@@ -11,6 +11,8 @@ import { useApaFormatted } from "../research/apa/useApaFormatted";
 import type { ApaFormatted } from "../research/apa/types";
 import type { PeekNote } from "../research/NotePeek.tsx";
 import { insertFootnoteMarker } from "./citationInsert";
+import { editsHeld, noteRefusedEdit } from "./saveGate";
+import type { ProjectRider } from "../editor/projectRider";
 import { resolveCitationContext, type CitationContext, type SectionReferences } from "../research/noteForms";
 
 /** The footnote numbers a project shows: the first appearance order of its notes, counted from 1. */
@@ -54,7 +56,7 @@ export function useCitations({ project, projectSummary, destination, mode, edito
   apa: ApaFormatted | undefined;
   citationContext: CitationContext;
   peekNote: PeekNote;
-  insertFootnote: (id: string) => void;
+  insertFootnote: (id: string, rider: ProjectRider) => boolean;
   writerFootnotes: () => FootnoteNote[];
 } {
   // APA: the engine formats the whole paper off the typing path; Chicago never builds an input.
@@ -79,15 +81,18 @@ export function useCitations({ project, projectSummary, destination, mode, edito
         : [],
     [project, showsBibliography, apa],
   );
-  const insertFootnote = (id: string) => {
+  const insertFootnote = (id: string, rider: ProjectRider) => {
     const editor = editorRef.current;
-    if (!editor) return;
+    if (!editor) return false;
+    // The project would refuse the record, and the mark would stand in the text without one.
+    if (editsHeld()) return noteRefusedEdit(), false;
     // Focus now, not through chain().focus(): that waits a frame, and on a slow frame it would
     // pull focus out of the note field the writer is already typing in.
     editor.view.focus();
-    const research = latestProject.current?.research;
+    // The record is not in the project yet: its kind is read off what the rider is about to write.
+    const research = latestProject.current && rider.amend(latestProject.current, (pos) => pos).research;
     const inline = !!research && markKind(research.footnotes.find((n) => n.id === id), research) === "inline";
-    insertFootnoteMarker(editor, id, inline);
+    return insertFootnoteMarker(editor, id, inline, rider);
   };
   // Only notes take a number: under APA an in-text citation is drawn as the citation itself.
   const noteResearch = isApa ? project?.research : undefined;

@@ -10,12 +10,14 @@ import { useSetting } from "./store";
 export const PALETTE_HELP =
   "Color gives each sidebar header its own icon colour and colours a few status marks and buttons. Plain keeps one accent colour throughout.";
 
-// The blocks of Settings that are not plain registered settings: Theme and Palette (stored
-// together as one setting), and the storage location. Persistence stays with the caller.
+// The blocks of Settings that are not plain registered settings: Appearance and Palette (stored
+// together as one setting), the interface font, and the storage location. Persistence stays with the caller.
 export function ThemeSettings({
+  part,
   appearance,
   onAppearance,
 }: {
+  part: "theme" | "font";
   appearance: Appearance;
   onAppearance: (appearance: Appearance) => void;
 }) {
@@ -23,6 +25,7 @@ export function ThemeSettings({
   const [chosenLook] = useSetting(lookId);
   const look = resolveLook(chosenLook);
   const fixed = lookSetsTheme(look);
+  if (part === "font") return <AppearanceSettings />;
   return (
     <>
       <div className="settings-field settings-field--dimmed row gap-3" inert={fixed} aria-disabled={fixed || undefined}>
@@ -55,7 +58,6 @@ export function ThemeSettings({
           onChange={(palette) => onAppearance({ ...appearance, palette })}
         />
       </div>
-      <AppearanceSettings />
     </>
   );
 }
@@ -68,20 +70,17 @@ export function StorageSettings({
   onShowPath?: (path: string) => void;
 }) {
   return (
-    <section className="settings-section stack gap-4">
-      <h2>Storage</h2>
-      <div className="settings-form stack gap-3">
-        <div className="settings-field row gap-3">
-          <span className="settings-label">Storage location</span>
-          <button
-            className="settings-button"
-            title={storagePath ?? undefined}
-            onClick={() => storagePath && onShowPath?.(storagePath)}
-          >
-            Show path
-          </button>
-        </div>
+    <div className="settings-form stack gap-1">
+      <div className="settings-field row gap-3">
+        <span className="settings-label">Storage location</span>
+        <button
+          className="settings-button"
+          title={storagePath ?? undefined}
+          onClick={() => storagePath && onShowPath?.(storagePath)}
+        >
+          Show path
+        </button>
       </div>
-    </section>
+    </div>
   );
 }

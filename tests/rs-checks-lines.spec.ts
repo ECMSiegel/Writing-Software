@@ -291,3 +291,127 @@ for (const cfg of [
     });
   }
 }
+
+test("Citation check dialog place lines name section, note index, and APA citation wording", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await create(page, "Place lines Chicago");
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
+    const project = JSON.parse(localStorage.getItem(key)!);
+    const sources = [
+      { id: "s1", kind: "book", title: "Alpha Book", authors: ["Ada"], year: "2020" },
+      { id: "s2", kind: "book", title: "Beta Book", authors: ["Ben"], year: "2021" },
+      { id: "s3", kind: "book", title: "Gamma Book", authors: ["Cam"], year: "2022" },
+    ];
+    const footnotes = [
+      { id: "f1", text: "", sourceId: "s1", form: "auto" },
+      { id: "f2", text: "", sourceId: "s2", form: "auto" },
+      { id: "f3", text: "", sourceId: "s3", form: "auto" },
+    ];
+    const section = project.entries.find((e: { kind: string }) => e.kind === "section");
+    section.content = {
+      type: "doc",
+      content: footnotes.map((f, i) => ({
+        type: "paragraph",
+        content: [{ type: "text", text: `Line ${i + 1}.` }, { type: "footnoteReference", attrs: { id: f.id } }],
+      })),
+    };
+    project.research = { ...project.research, sources, footnotes };
+    localStorage.setItem(key, JSON.stringify(project));
+  });
+  await page.reload();
+  await page.getByText("Place lines Chicago").first().click();
+  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("menuitem", { name: "PDF", exact: true }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Check citations before export" });
+  await expect(dialog).toBeVisible();
+  const rows = dialog.locator("ul > li").filter({ has: page.getByRole("button", { name: "Go to citation" }) });
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0).locator(".quiet-note")).toHaveText("in Opening -- note 1 of 3");
+  await expect(rows.nth(2).locator(".quiet-note")).toHaveText("in Opening -- note 3 of 3");
+  await expect(rows.nth(0).getByRole("button", { name: "Go to citation" })).toHaveAccessibleDescription(/in Opening -- note 1 of 3/);
+  await expect(rows.nth(2).getByRole("button", { name: "Go to citation" })).toHaveAccessibleDescription(/in Opening -- note 3 of 3/);
+
+  const geometry = await rows.evaluateAll((items) =>
+    items.map((li) => {
+      const btn = li.querySelector("button")!;
+      const br = btn.getBoundingClientRect();
+      const lineHeight = parseFloat(getComputedStyle(btn).lineHeight) || 20;
+      return { left: br.left, height: br.height, lineHeight };
+    }),
+  );
+  for (const g of geometry) {
+    expect(Math.abs(g.left - geometry[0].left)).toBeLessThanOrEqual(1);
+    expect(g.height).toBeLessThanOrEqual(g.lineHeight * 1.9);
+  }
+});
+
+test("Citation check dialog single note omits count and APA uses citation", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await create(page, "Place lines APA");
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
+    const project = JSON.parse(localStorage.getItem(key)!);
+    const sources = [
+      { id: "s1", kind: "book", title: "", authors: [], year: "2020" },
+      { id: "s2", kind: "book", title: "", authors: [], year: "2021" },
+      { id: "s3", kind: "book", title: "", authors: [], year: "2022" },
+    ];
+    const footnotes = [
+      { id: "f1", text: "", sourceId: "s1", form: "auto" },
+      { id: "f2", text: "", sourceId: "s2", form: "auto" },
+      { id: "f3", text: "", sourceId: "s3", form: "auto" },
+    ];
+    const section = project.entries.find((e: { kind: string }) => e.kind === "section");
+    section.content = {
+      type: "doc",
+      content: footnotes.map((f, i) => ({
+        type: "paragraph",
+        content: [{ type: "text", text: `APA ${i + 1}.` }, { type: "footnoteReference", attrs: { id: f.id } }],
+      })),
+    };
+    project.research = { ...project.research, citationStyle: "apa", sources, footnotes };
+    localStorage.setItem(key, JSON.stringify(project));
+  });
+  await page.reload();
+  await page.getByText("Place lines APA").first().click();
+  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("menuitem", { name: "PDF", exact: true }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Check citations before export" });
+  await expect(dialog).toBeVisible();
+  const rows = dialog.locator("ul > li").filter({ has: page.getByRole("button", { name: "Go to citation" }) });
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(2).locator(".quiet-note")).toHaveText("in Opening -- citation 3 of 3");
+  await expect(rows.nth(2).getByRole("button", { name: "Go to citation" })).toHaveAccessibleDescription(/in Opening -- citation 3 of 3/);
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  // Single note omits "of" count
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
+    const project = JSON.parse(localStorage.getItem(key)!);
+    project.research.citationStyle = "chicago";
+    project.research.sources = [{ id: "s1", kind: "book", title: "Only Book", authors: ["Ada"], year: "2020" }];
+    project.research.footnotes = [{ id: "f1", text: "", sourceId: "s1", form: "auto" }];
+    const section = project.entries.find((e: { kind: string }) => e.kind === "section");
+    section.content = {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "One." }, { type: "footnoteReference", attrs: { id: "f1" } }] }],
+    };
+    localStorage.setItem(key, JSON.stringify(project));
+  });
+  await page.reload();
+  await page.getByText("Place lines APA").first().click();
+  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("menuitem", { name: "PDF", exact: true }).click();
+  const singleRow = dialog.locator("ul > li").filter({ has: page.getByRole("button", { name: "Go to citation" }) });
+  await expect(singleRow).toHaveCount(1);
+  await expect(singleRow.locator(".quiet-note")).toHaveText("in Opening");
+  await expect(singleRow.getByRole("button", { name: "Go to citation" })).toHaveAccessibleDescription(/in Opening$/);
+});

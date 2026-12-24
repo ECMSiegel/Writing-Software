@@ -1,7 +1,12 @@
 import { getSchema, type JSONContent } from "@tiptap/react";
-import { Fragment, Slice } from "@tiptap/pm/model";
+import { Fragment, Slice, type Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { StepMap } from "@tiptap/pm/transform";
+import { besideChange, createCommentAnchor, matchingRanges, resolveCommentAnchor, stretchOf, touches, withoutLost, wordsLeft } from "../editor/commentAnchors";
+import { mapAt, mapPieces } from "../editor/commentMapping";
+import { recall } from "../editor/commentMemory";
+import { reattachAt } from "../editor/commentReattach";
 import { documentExtensions } from "../editor/extensions";
-import { textOf, type Entry, type Project } from "../model";
+import { textOf, type Annotation, type CommentAnchor, type Entry, type Project } from "../model";
 
 const schema = getSchema(documentExtensions());
 const MAX_BLOCKS = 400;
@@ -311,6 +316,56 @@ function nodeSize(node: JSONContent): number {
   return schema.nodeFromJSON(node).nodeSize;
 }
 
+/**
+ * A comment of the section whose passage is restored (K7). With all its words beside what really differs, it moves
+ * along. Else it keeps the words it has outside the restored blocks, or is lost where its words were; a lost one gets
+ * them back when they are written there again. `revision`: the section's, after the restore.
+ */
+function restoredComment(projectId: string, a: Annotation, doc: ProseMirrorNode, nextDoc: ProseMirrorNode, patch: RestorePatch, revision: number): Annotation {
+  const { anchor } = a;
+  if (!anchor || (!anchor.lost && anchor.status !== "attached")) return a;
+  const { from, to } = patch;
+  const size = to - from + nextDoc.content.size - doc.content.size;
+  const stretch = stretchOf(doc.content.cut(from, to), nextDoc.content.cut(from, from + size), from)!;
+  const detached: Annotation = { ...a, anchor: { ...withoutLost(anchor), entryRevision: revision, status: "detached" } };
+  const lostAt = (at: number): Annotation => ({ ...a, anchor: { ...anchor, from: at, to: at, entryRevision: revision, status: "detached", lost: true } });
+  const current = anchor.entryRevision === revision - 1;
+  // Its words, or all it had before its first letter went (K7.2), written back at its spot by this restore.
+  const back = (at: number, quote: string, whole: CommentAnchor) => {
+    const spot = mapAt(at, stretch.map);
+    const at1 = (at: number) => reattachAt({ ...a, quote, anchor: { ...whole, from: at, to: at, status: "detached", lost: true } }, nextDoc, revision);
+    let put: { from: number; to: number } | undefined;
+    stretch.map.forEach((_from, _to, start, end) => void (put = { from: stretch.unsure?.from ?? start, to: end }));
+    if (!put || spot >= put.to || spot + quote.length <= put.from) return null;
+    const here = at1(spot);
+    if (here) return here;
+    // The words went with more around them: found with their text before and after, once, in what came back.
+    const found = matchingRanges(nextDoc, quote).flatMap((s) => (s.from >= put!.from && s.to <= put!.to && at1(s.from)) || []);
+    return found.length === 1 ? found[0] : null;
+  };
+  const memory = current ? recall(projectId, a.entryId, a.id) : undefined;
+  const whole = memory && back(memory.at, memory.quote, memory.anchor);
+  if (whole) return whole;
+  if (anchor.lost) {
+    if (!current) return a; // a spot nothing has carried: the boundary drops it
+    const own = back(anchor.from, a.quote, anchor);
+    if (own) return own;
+    // Strictly inside the uncertain part, the spot could be its twin's.
+    if (stretch.unsure && anchor.from > stretch.unsure.from && anchor.from < stretch.unsure.to) return detached;
+    return lostAt(mapAt(anchor.from, stretch.map));
+  }
+  const span = current ? resolveCommentAnchor(a, doc) : null;
+  if (!span) return detached;
+  let kept = besideChange(span, doc, nextDoc, stretch);
+  if (!kept) {
+    const outside = mapPieces(span, new StepMap([from, to - from, size]));
+    kept = "lost" in outside ? null : wordsLeft(nextDoc, outside, a.quote);
+  }
+  const placed = kept && createCommentAnchor(nextDoc, kept.from, kept.to, revision);
+  if (placed) return { ...a, quote: nextDoc.textBetween(placed.from, placed.to, "\n"), anchor: placed };
+  return touches(span, stretch.unsure) ? detached : lostAt(mapAt(span.from, stretch.map));
+}
+
 export function applyRestorePatch(project: Project, patch: RestorePatch): Project {
   if (project.revision !== patch.expectedProjectRevision) throw new Error("The project changed. Compare the passage again before restoring it.");
   const entry = project.entries.find((item) => item.id === patch.entryId);
@@ -332,13 +387,14 @@ export function applyRestorePatch(project: Project, patch: RestorePatch): Projec
   const doc = schema.nodeFromJSON(entry.content);
   if (patch.from >= doc.content.size || patch.to > doc.content.size) throw new Error("The passage no longer has a valid location.");
   const nextDoc = doc.replace(patch.from, patch.to, new Slice(Fragment.from(patch.slice.map((node) => schema.nodeFromJSON(node))), 0, 0));
+  if (nextDoc.eq(doc)) return project;
   const content = nextDoc.toJSON() as JSONContent;
   const nextEntry = { ...entry, content, text: textOf(content), contentRevision: (entry.contentRevision ?? 0) + 1, updatedAt: new Date().toISOString() };
   return {
     ...project,
     entries: project.entries.map((item) => item.id === entry.id ? nextEntry : item),
-    annotations: project.annotations?.map((annotation) => annotation.entryId === entry.id && annotation.anchor?.status === "attached"
-      ? { ...annotation, anchor: { ...annotation.anchor, entryRevision: nextEntry.contentRevision!, status: "detached" } }
+    annotations: project.annotations?.map((annotation) => annotation.entryId === entry.id
+      ? restoredComment(project.id, annotation, doc, nextDoc, patch, nextEntry.contentRevision)
       : annotation),
   };
 }

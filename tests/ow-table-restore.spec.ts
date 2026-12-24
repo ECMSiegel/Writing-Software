@@ -123,7 +123,8 @@ test("restoring the kept original repairs its table again, says so, and keeps th
   // The way back is the safety snapshot: restoring it brings back exactly what was there, with today's notice only.
   await openVersion(page, "Snapshots", /Before restoring Before repairing a table/);
   await page.getByRole("button", { name: "Restore this version" }).click();
-  await expect(notice).toHaveText(RESTORED);
+  // It waits for the notice ahead of it to leave (M2).
+  await expect(notice).toHaveText(RESTORED, { timeout: 15_000 });
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   const back = await stored(page);
   expect(back.entries.map((e) => e.content)).toEqual(repaired.entries.map((e) => e.content));

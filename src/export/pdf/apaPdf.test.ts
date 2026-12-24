@@ -8,7 +8,7 @@ import { defaultDocumentSettings, type ResearchData } from "../../research/types
 // The real APA engine runs here (no Worker in unit tests: the runner loads it on the main thread).
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
-type Drawn = { page: number; text: string; x: number; y: number };
+type Drawn = { page: number; text: string; x: number; y: number; face: string };
 
 // Every piece of text drawn on the PDF, with its page (0 based) and place.
 async function drawn(project: ExportProject): Promise<Drawn[]> {
@@ -17,7 +17,7 @@ async function drawn(project: ExportProject): Promise<Drawn[]> {
   const real = PDFPage.prototype.drawText;
   const spy = vi.spyOn(PDFPage.prototype, "drawText").mockImplementation(function (this: PDFPage, value, options) {
     if (!pages.includes(this)) pages.push(this);
-    out.push({ page: pages.indexOf(this), text: value, x: options?.x ?? 0, y: options?.y ?? 0 });
+    out.push({ page: pages.indexOf(this), text: value, x: options?.x ?? 0, y: options?.y ?? 0, face: options?.font?.name ?? "" });
     return real.call(this, value, options);
   });
   try {
@@ -104,13 +104,11 @@ describe("APA PDF export (today's exporter)", () => {
     expect(two.x).toBeLessThan(100);
   });
 
-  // RD-2: "Method" and "Sample" above are headings the writer typed; the section title is the fixture's "Opening".
-  it("draws a section title centred, as Heading 1 (RD-2)", async () => {
+  it("takes a heading's size and bold from its runs, and prints no section name", async () => {
     const all = await drawn(project("apa"));
-    const title = all.find((d) => d.text === "Opening")!;
-    expect(title.page).toBe(0);
-    expect(title.x).toBeGreaterThan(200);
-    expect(title.x).toBeLessThan(306);
+    for (const word of ["Method", "Sample", "Detail"]) expect(all.find((d) => d.text === word)!.face, word).toMatch(/Bold/);
+    expect(all.find((d) => d.text === "Detail")!.face).toMatch(/BoldItalic/);
+    expect(all.some((d) => d.text === "Opening")).toBe(false);
   });
 
   it("leaves a Chicago project alone: Bibliography, headings on the left", async () => {
@@ -119,6 +117,5 @@ describe("APA PDF export (today's exporter)", () => {
     expect(joined).toContain("Bibliography");
     expect(joined).not.toContain("References");
     expect(all.find((d) => d.text === "Method")!.x).toBeLessThan(100);
-    expect(all.find((d) => d.text === "Opening")!.x).toBeLessThan(100);
   });
 });

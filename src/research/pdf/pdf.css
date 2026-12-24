@@ -34,6 +34,12 @@
   inset: 0;
   display: block;
 }
+.pdf-viewer[data-dimmed] .pdf-page-draw canvas {
+  filter: brightness(var(--pdf-brightness));
+}
+.pdf-viewer[data-dimmed] .pdf-brightness {
+  color: var(--accent);
+}
 .textLayer {
   position: absolute;
   inset: 0;

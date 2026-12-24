@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import "./registry";
-import { SETTINGS_MAP_KEY, readSetting, resetSetting, useStorage, writeSetting } from "./store";
+import { SETTINGS_MAP_KEY, hasStoredSetting, readSetting, resetSetting, useStorage, writeSetting } from "./store";
 import { launch } from "./defs/launch";
 import { focusHideToolbar as hideToolbarSetting } from "./defs/focus";
 import { exportSetup, importSetup, loadSetup, makeUndo } from "./setupFile";
@@ -8,8 +9,10 @@ import { customLooks, saveCustomLook } from "../looks/looks";
 import { exportLookFile, loadLookFile, readLookFile } from "../looks/lookFile";
 import { getShortcutOverrides, setShortcutOverrides } from "../shortcuts/store";
 import { applyNewProjectDefaults, newProjectDefaults, saveProjectAsDefaults } from "./defs/defaults";
+import { scrollThroughSections } from "./defs/scrollThroughSections";
 import { newProject } from "../model";
 import { lookId } from "./defs/look";
+import { backupFolder } from "./defs/backup";
 
 function fakeStorage(initial: Record<string, string> = {}): Storage & { data: Map<string, string> } {
   const data = new Map(Object.entries(initial));
@@ -293,6 +296,50 @@ describe("undo a setup load", () => {
   });
 });
 
+describe("the backup folder never travels in a setup file", () => {
+  const stored = () => store.data.get("folio.workspace.settings");
+
+  it("is left out of an export, chosen or turned off", () => {
+    for (const folder of ["/Mine", ""]) {
+      writeSetting(backupFolder, folder);
+      expect(Object.keys(JSON.parse(exportSetup()).settings)).not.toContain("backup.folder");
+    }
+  });
+
+  it.each(["/Somewhere", "", null])("accepts %j and changes nothing", (value) => {
+    expect(importSetup(file({ settings: { "backup.folder": value } }))).toEqual({ ok: true, applied: 0 });
+    expect(hasStoredSetting(backupFolder)).toBe(false);
+    writeSetting(backupFolder, "/Mine");
+    const before = stored();
+    expect(importSetup(file({ settings: { "backup.folder": value } }))).toEqual({ ok: true, applied: 0 });
+    expect(stored()).toBe(before);
+  });
+
+  it("refuses a value that is not a folder", () => {
+    expect(importSetup(file({ settings: { "backup.folder": 7 } }))).toEqual({
+      ok: false,
+      reason: "The value for Automatic backups (backup.folder) is not usable.",
+    });
+  });
+
+  it("loads a setup saved by 0.7.0 and leaves the stored folder alone", () => {
+    const old = readFileSync("tests/fixtures/before-rename/setup.pwsetup", "utf8");
+    expect(JSON.parse(old).settings["backup.folder"]).toBe("");
+    writeSetting(backupFolder, "/Mine");
+    expect(importSetup(old)).toMatchObject({ ok: true });
+    expect(readSetting(backupFolder)).toBe("/Mine");
+  });
+
+  it("is as it was after a load and its Undo", () => {
+    writeSetting(backupFolder, "/Mine");
+    const r = loadSetup(file({ settings: { "backup.folder": "/Theirs", "general.launch": "tabs" } }));
+    if (!r.ok) throw new Error(r.reason);
+    expect(readSetting(backupFolder)).toBe("/Mine");
+    expect(r.undo()).toEqual({ ok: true });
+    expect(readSetting(backupFolder)).toBe("/Mine");
+  });
+});
+
 describe("use this project's settings for new projects", () => {
   const layout = { mode: "pages" as const, paper: "letter", margin: 96, zoom: 100 };
   it("writes nothing and says why when the margin is out of range", () => {
@@ -322,6 +369,35 @@ describe("setup file saved before general.launch (legacy general.restoreTabs)", 
     expect(readSetting(launch)).toBe("tabs");
     expect(importSetup(file({ settings: { "general.restoreTabs": false } }))).toMatchObject({ ok: true });
     expect(readSetting(launch)).toBe("projects");
+  });
+});
+
+describe("new project defaults never carry header words, and keep the Scroll choice", () => {
+  const layout = { mode: "pages" as const, paper: "letter", margin: 96, zoom: 100 };
+  it("saving from a project with header, footer and front-matter words stores none of them", () => {
+    const r = saveProjectAsDefaults(
+      { lineSpacing: 1, pageHeaderText: "Siegel", pageFooterText: "Draft", frontMatterEnd: "Contents", screenFont: "Georgia" } as never,
+      layout as never,
+    );
+    expect(r.ok).toBe(true);
+    expect(readSetting(newProjectDefaults).documentSettings).toEqual({ lineSpacing: 1 });
+  });
+  it("an old saved value that still holds header words is read without them", () => {
+    const got = newProjectDefaults.parse({ documentSettings: { lineSpacing: 1, pageHeaderText: "Siegel", frontMatterEnd: "Contents" } });
+    expect(got?.documentSettings).toEqual({ lineSpacing: 1 });
+  });
+  it("saving stamps the Scroll choice; a Scroll value that is not a boolean is refused", () => {
+    expect(saveProjectAsDefaults({ lineSpacing: 1 }, layout as never, true)).toMatchObject({ ok: true });
+    expect(readSetting(newProjectDefaults)).toMatchObject({ scrollThroughSections: true });
+    expect(newProjectDefaults.parse({ scrollThroughSections: "yes" })).toBeUndefined();
+  });
+  it("a Blank project starts with the saved Scroll choice, and a project with none saved is left alone", () => {
+    writeSetting(newProjectDefaults, { scrollThroughSections: true });
+    const blank = applyNewProjectDefaults({ ...newProject("A"), templateId: "blank" });
+    expect(scrollThroughSections.project!.get(blank)).toBe(true);
+    writeSetting(newProjectDefaults, {});
+    const plain = newProject("B");
+    expect(applyNewProjectDefaults(plain)).toEqual(plain);
   });
 });
 

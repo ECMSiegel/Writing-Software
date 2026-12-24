@@ -3,6 +3,7 @@ import MarkdownIt, { type Token } from "markdown-it";
 import { newProject, textOf, validateProject } from "../model";
 import { emptyResearch } from "../research/types";
 import { prepareMarkdownNotes } from "../import/markdownNotes";
+import { oneScript, pairedTags, readScriptTags, scriptMark } from "../import/scriptTags";
 import { projectMarkdown } from "./textExport";
 import type { ExportProject } from "./document";
 import {
@@ -55,7 +56,9 @@ export async function exportMarkdownBundle(
   project: ExportProject,
   assets?: Map<AssetId, PendingAsset>,
 ): Promise<Blob> {
-  const referencedIds = collectAssetIds(project);
+  // Only the manuscript's pictures: manuscript.md names no other.
+  const sections = project.entries.filter((e) => e.kind === "section");
+  const referencedIds = collectAssetIds({ type: "doc", content: sections.map((e) => e.content) });
   const resolvedAssets = new Map<AssetId, PendingAsset>();
 
   for (const id of referencedIds) {
@@ -187,11 +190,12 @@ function parseInlineTokens(
       result.push({
         type: "text",
         text: value,
-        marks: [...active, ...(extra ? [extra] : [])],
+        marks: oneScript([...active, ...(extra ? [extra] : [])]),
       });
     }
   };
 
+  const paired = pairedTags(tokens);
   for (const t of tokens) {
     const kind = t.type.replace(/_(open|close)$/, "");
     if (marksMap[kind] && t.nesting) {
@@ -201,6 +205,10 @@ function parseInlineTokens(
         const at = lastIndexWhere(active, (type) => type === marksMap[kind]);
         if (at >= 0) active.splice(at, 1);
       }
+    } else if (t.type === "script_tag") {
+      if (!paired.has(t)) pushText(t.content);
+      else if (t.content[1] !== "/") active.push({ type: scriptMark(t.content) });
+      else active.splice(lastIndexWhere(active, (type) => type === scriptMark(t.content)), 1);
     } else if (t.type === "link_open") {
       const href = String(t.attrGet("href") ?? "");
       if (/^(https?:|mailto:)/i.test(href)) {
@@ -717,11 +725,11 @@ export async function importMarkdownBundle(
   const preparedNotes = prepareMarkdownNotes(manuscriptText);
 
   // Parse markdown AST
-  const md = new MarkdownIt({
+  const md = readScriptTags(new MarkdownIt({
     html: false,
     linkify: false,
     typographer: false,
-  });
+  }));
   const tokens = md.parse(preparedNotes.markdown, {});
   const document = parseTokensToDocument(tokens, stagedAssets, warnings);
 

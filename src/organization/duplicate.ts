@@ -1,6 +1,7 @@
 import { projectAssetRefs } from "../assets/refs";
 import type { PendingAsset } from "../assets/types";
 import type { PendingPdf } from "../assets/pdf";
+import { mapReferences } from "../carry/idmap";
 import type { JSONContent } from "@tiptap/react";
 import type { Entry, Project } from "../model";
 
@@ -91,39 +92,22 @@ export function duplicateEntry(project: Project, entryId: string): Project {
 }
 
 /**
- * A deep copy of `project` under `newProjectId` in which every entry (section and fragment)
- * has a new id, and every reference to an old entry id is rewritten: order, annotation
- * entryId, fragment origin.sectionId, fragment uses (projectId and sectionId together, only when
- * the section is in this project) and documentSettings.frontMatterEnd. An id that names no entry
- * here (a deleted section) is left as it is. Header ids (Entry.group), footnote ids, annotation
- * ids, content and every other field, unknown ones included, are copied unchanged. Never changes
- * its argument. A new field that stores an entry id must be added here.
+ * `project` as `newProjectId`, its entry ids renewed through `ids`; an id not in `ids` (a deleted section) is left
+ * as it is. Which fields hold references is `mapReferences`' to say: a new one belongs there. Header ids
+ * (Entry.group), footnote ids, annotation ids, content and every other field, unknown ones included, are copied
+ * unchanged. A fragment's use moves to the new project when it names this project or one of its entries.
+ * Never changes its argument.
  */
-export function renewEntryIds(project: Project, newProjectId: string): Project {
-  const copy = structuredClone(project);
-  const ids = new Map(copy.entries.map((entry) => [entry.id, crypto.randomUUID()] as const));
-  const to = (id: string) => ids.get(id) ?? id;
+export function renewWith(project: Project, ids: ReadonlyMap<string, string>, newProjectId: string): Project {
+  const copy = mapReferences(project, (id) => ids.get(id) ?? id, newProjectId);
   copy.id = newProjectId;
-  copy.order = copy.order.map(to);
-  for (const entry of copy.entries) {
-    entry.id = ids.get(entry.id)!;
-    if (entry.origin)
-      entry.origin = { ...entry.origin, sectionId: to(entry.origin.sectionId) };
-    if (entry.uses)
-      entry.uses = entry.uses.map((use) =>
-        ids.has(use.sectionId)
-          ? { ...use, projectId: newProjectId, sectionId: ids.get(use.sectionId)! }
-          : use,
-      );
-  }
-  if (copy.annotations)
-    copy.annotations = copy.annotations.map((annotation) => ({
-      ...annotation,
-      entryId: to(annotation.entryId),
-    }));
-  if (typeof copy.documentSettings?.frontMatterEnd === "string")
-    copy.documentSettings.frontMatterEnd = to(copy.documentSettings.frontMatterEnd);
   return copy;
+}
+
+/** A deep copy of `project` under `newProjectId` in which every entry (section and fragment) has a new id. */
+export function renewEntryIds(project: Project, newProjectId: string): Project {
+  const ids = new Map(project.entries.map((entry) => [entry.id, crypto.randomUUID()] as const));
+  return renewWith(project, ids, newProjectId);
 }
 
 /** The project an imported archive becomes: new project and entry ids, "(recovered)" title, revision 1. */
@@ -142,9 +126,12 @@ export function duplicateProject(
   assets: PendingAsset[],
 ): { project: Project; assets: PendingAsset[] } {
   const timestamp = new Date().toISOString();
+  // A duplicate begins its own line: elsewhere it is not taken for the original.
+  const copy = renewEntryIds(project, crypto.randomUUID());
+  delete copy.originId;
   return {
     project: {
-      ...renewEntryIds(project, crypto.randomUUID()),
+      ...copy,
       title: `${project.title} copy`,
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -166,7 +153,7 @@ const NOT_STORED_MESSAGES = [
 ];
 
 /** True only for a genuine "not stored" error; any other read failure must stop the copy. */
-function isNotStored(error: unknown): boolean {
+export function isNotStored(error: unknown): boolean {
   const text = error instanceof Error ? error.message : String(error);
   return NOT_STORED_MESSAGES.includes(text);
 }

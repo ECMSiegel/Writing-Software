@@ -1728,7 +1728,7 @@
       getSelection().addRange(range);
       document.dispatchEvent(new Event("selectionchange"));
       await delay(100);
-      await click("Keep as fragment");
+      await click("Move to Fragments");
       await wait(
         () => !editor()?.textContent.includes("Original prose"),
         "cut",
@@ -1752,7 +1752,7 @@
       );
       await saved();
       step("fragment extraction and restoration");
-      await click("Snapshot");
+      (await wait(() => document.querySelector('button[aria-label="Snapshot"]'), "Snapshot")).click();
       await input("Snapshot name", "Native milestone");
       await click("Save");
       await wait(

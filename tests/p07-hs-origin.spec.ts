@@ -57,7 +57,7 @@ async function seedProject(page: Page, title: string, paged: boolean) {
 async function keepAndOpen(page: Page) {
   await page.locator(".ProseMirror").first().click();
   await page.keyboard.press("ControlOrMeta+a");
-  await page.getByRole("button", { name: "Keep as fragment", exact: true }).click();
+  await page.getByRole("button", { name: "Move to Fragments", exact: true }).click();
   await openRow(page, WORDS);
 }
 

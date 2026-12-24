@@ -1,6 +1,7 @@
 import type { Project } from "../../model";
 import type { AssetId, PendingAsset } from "../../assets/types";
-import { projectLayout } from "../../layoutTraits";
+import { printsTitleLine, projectLayout } from "../../layoutTraits";
+import { headingStyleOf } from "../../page/headingLook";
 import { paperPt } from "../../page/paper";
 import type { BibliographyItem } from "../../research/bibliography";
 import type { ApaFormatted } from "../../research/apa/types";
@@ -12,12 +13,12 @@ import {
   type DocumentSettings,
   type ResearchData,
 } from "../../research/types";
-import { sectionHeadingsOn } from "../../research/documentSettingsDefaults";
 import { createVisit } from "./blocks";
 import { createImageBlock } from "./images";
 import { createInline } from "./inline";
 import { createFootnotes } from "./notes";
 import { exportMargins } from "../../page/margins";
+import { pageHeaderBand } from "../pageLabel";
 export type ExportProject = Project & {
   research?: ResearchData;
   documentSettings?: Partial<DocumentSettings>;
@@ -31,7 +32,9 @@ export type Inline = {
   underline?: boolean;
   strike?: boolean;
   lineBreak?: boolean;
+  /** Raised: a note number, or the writer's own mark. Like `subscript`, true or absent, never false. */
   superscript?: boolean;
+  subscript?: boolean;
   footnote?: number;
   endnote?: number;
   link?: string;
@@ -82,6 +85,10 @@ export type Block = {
   table?: TableBlockData;
   kind: string;
   level?: number;
+  /** Only on the project-name line: never in a contents list, never a Word heading style. */
+  listed?: false;
+  /** Only on a typed heading: its words for a contents list, read by the Contents page's own rule. The export's own headings have none. */
+  words?: string;
   align?: string;
   style?: string;
   indentLeft?: number;
@@ -92,6 +99,13 @@ export type Block = {
   spaceAfter?: number;
   list?: ListInfo;
 };
+/** The header words at the top of the page. `alone`: without the number, which is at the foot or off. */
+export type HeaderBand = { text: string; alone: boolean; side: "left" | "center" | "right" };
+/** The page's own rule (`pageHeaderBand`) for any page but a bare first one; `alone` is its `withNumber` turned round. */
+export function headerBandOf(s: Pick<DocumentSettings, "pageNumbers" | "pageHeaderText" | "pageNumberPosition">): HeaderBand {
+  const { text, side, withNumber } = pageHeaderBand(s, undefined, 1)!;
+  return { text, alone: !withNumber, side };
+}
 export function documentBlocks(
   project: ExportProject,
   assets: Map<AssetId, PendingAsset> = new Map(),
@@ -117,24 +131,16 @@ export function documentBlocks(
   const textWidth = paperWidth - (margins.left + margins.right) * 72,
     textHeight = paperHeight - (margins.top + margins.bottom) * 72;
   const imageBlock = createImageBlock(assets, textHeight, settings.fontSize, settings.lineSpacing);
-  const visit = createVisit(blocks, textWidth, inline, imageBlock, settings.paragraphLook, settings.fontSize, layout.blockQuote);
-  // Same title set as the Markdown export. The Chicago template leaves the
-  // project title to the writer's own first page; empty titles add nothing.
-  const titleBlock = (title: string, level: number, align?: string): Block[] =>
-    title.trim() ? [{ kind: "heading", level, ...(align ? { align } : {}), runs: [{ text: title }] }] : [];
-  // APA centres each section title like a level 1 heading; it stays level 2 in the contents and Word's styles.
-  const sectionAlign = layout.headingLook === "apa" ? "center" : undefined;
-  if (!layout.titlePage)
-    blocks.push(...titleBlock(project.title, 1));
+  const visit = createVisit(blocks, textWidth, inline, imageBlock, settings.paragraphLook, settings.fontSize, layout.blockQuote, headingStyleOf(project.templateId, layout.headingLook));
+  // The only name a file prints that the writer did not type on the page; section names never print.
+  const titleLine = printsTitleLine(project);
+  if (titleLine) blocks.push({ kind: "heading", level: 1, listed: false, runs: [{ text: project.title, bold: true }] });
   const sections: { id: string; title: string; blocks: Block[] }[] = [];
   let firstSection = true;
   for (const id of project.order) {
     const e = project.entries.find((e) => e.id === id && e.kind === "section");
     const start = firstSection ? 0 : blocks.length;
     if (e) {
-      // On Chicago the first section is the title page, so it carries no heading.
-      if (!(layout.titlePage && id === project.order[0]) && sectionHeadingsOn(project.documentSettings))
-        blocks.push(...titleBlock(e.title, 2, sectionAlign));
       visit(e.content);
       sections.push({ id: e.id, title: e.title, blocks: [] });
     }
@@ -147,6 +153,9 @@ export function documentBlocks(
   }
   return {
     blocks,
+    /** `blocks[0]` is the project-name line. */
+    titleLine,
+    headerBand: headerBandOf(settings),
     ...(settings.noteNumbering === "per-section" ? { sections } : {}),
     notes,
     settings,

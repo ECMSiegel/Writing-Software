@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { ModalFrame } from "../ProjectDialogs";
 import { defineOverlay } from "../overlays";
 import type { AppContext } from "../../actions/context";
-import { undoLast } from "../../undo/stack";
 import { REPLACE_IN_PROJECT_EVENT, replaceInProject } from "../../organization/replaceAll";
 
 function ReplaceInProject({ ctx }: { ctx: AppContext }) {
@@ -12,7 +11,7 @@ function ReplaceInProject({ ctx }: { ctx: AppContext }) {
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [wholeWord, setWholeWord] = useState(false);
   const [titles, setTitles] = useState(false);
-  // The safety snapshot saves first, so the change is applied to the freshest project and undo uses the latest context.
+  // The safety snapshot saves first, so the change is applied to the freshest project.
   const latest = useRef(ctx);
   latest.current = ctx;
 
@@ -35,7 +34,7 @@ function ReplaceInProject({ ctx }: { ctx: AppContext }) {
   const replace = async () => {
     const found = latest.current;
     if (!found.project || !query) return;
-    await found.snapshot(`Before replacing “${query}” in project`);
+    await found.snapshot(`Before replacing “${query}” in project`, { quiet: true });
     const live = latest.current;
     if (!live.project) return;
     const n = replaceInProject(live.project, query, replacement, opts).replaced;
@@ -43,8 +42,9 @@ function ReplaceInProject({ ctx }: { ctx: AppContext }) {
       live.notify("Nothing to replace");
       return;
     }
-    live.mutate((p) => replaceInProject(p, query, replacement, opts).project, { label: `Replace “${query}”`, undo: true });
-    live.notify(`Replaced ${n}`, { label: "Undo", run: () => { undoLast(latest.current); } });
+    const step = live.mutate((p) => replaceInProject(p, query, replacement, opts).project, { label: `Replace “${query}”`, undo: true, keepEditors: true });
+    if (step === null) return; // refused: it says so itself
+    live.notifyUndo(`Replaced ${n}`, step);
     setOpen(false);
   };
 

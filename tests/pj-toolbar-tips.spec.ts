@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { tabKey } from "./helpers/tab";
 
 // PJ-11: Search, Sort, New folder and Settings on the Projects page show the shared tip on keyboard focus.
 
@@ -13,7 +14,7 @@ async function tabTo(page: Page, target: Locator) {
   await page.mouse.move(5, 5);
   for (let i = 0; i < 60; i++) {
     if (await target.evaluate((el) => el === document.activeElement)) return;
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey(page));
   }
   throw new Error("Tab never reached the control");
 }

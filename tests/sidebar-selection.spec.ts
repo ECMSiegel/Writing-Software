@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
+import { backTabKey, tabKey } from "./helpers/tab";
 
 async function createProject(page: Page, title: string, template = "Blank") {
   await page.addInitScript(() =>
@@ -126,7 +127,8 @@ test("search, rename, editor, and prose preview text remain selectable", async (
     );
     const selection = window.getSelection();
     return {
-      text: selection?.toString() ?? "",
+      // WebKit ends a whole paragraph's selection with its line break.
+      text: (selection?.toString() ?? "").replace(/\n$/, ""),
       anchorInside: editorNode?.contains(selection?.anchorNode ?? null) ?? false,
       focusInside: editorNode?.contains(selection?.focusNode ?? null) ?? false,
     };
@@ -441,7 +443,7 @@ async function keepFragment(page: Page, text: string) {
   const editor = page.getByRole("textbox", { name: "Writing editor" }).first();
   await editor.fill(text);
   await editor.press("ControlOrMeta+a");
-  await page.getByRole("button", { name: "Keep as fragment" }).click();
+  await page.getByRole("button", { name: "Move to Fragments" }).click();
 }
 async function addSection(page: Page, title: string) {
   await page.getByRole("button", { name: "New section", exact: true }).click();
@@ -580,8 +582,8 @@ test("W7 resize handles stay unpainted on hover and retain keyboard focus cues",
   await sidebarHandle.hover();
   await expect(sidebarHandle).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await sidebarHandle.focus();
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press(tabKey(page));
+  await page.keyboard.press(backTabKey(page));
   await expect(sidebarHandle).toHaveCSS("outline-style", "solid");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   const panelHandle = page.locator(".aside-resizer");
@@ -589,8 +591,8 @@ test("W7 resize handles stay unpainted on hover and retain keyboard focus cues",
   await panelHandle.hover();
   await expect(panelHandle).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await panelHandle.focus();
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press(tabKey(page));
+  await page.keyboard.press(backTabKey(page));
   await expect(panelHandle).toHaveCSS("outline-style", "solid");
   await page.locator(".group-title").filter({ hasText: /^Manuscript$/ }).click();
   await keepFragment(page, "Resize fragment");
@@ -607,8 +609,8 @@ test("W7 resize handles stay unpainted on hover and retain keyboard focus cues",
   await expect(splitHandle).toHaveCSS("background-image", restingLine);
   await page.mouse.up();
   await splitHandle.focus();
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press(tabKey(page));
+  await page.keyboard.press(backTabKey(page));
   await expect(splitHandle).toHaveCSS("outline-style", "solid");
 });
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, afterAll } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, afterAll } from "vitest";
 import { writeFileSync } from "node:fs";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { CellSelection, TableMap } from "@tiptap/pm/tables";
@@ -6,6 +6,7 @@ import { Slice, Fragment, type Node as PMNode } from "@tiptap/pm/model";
 import { TextSelection, type Transaction } from "@tiptap/pm/state";
 import { dropPoint, ReplaceStep } from "@tiptap/pm/transform";
 import { documentExtensions } from "./extensions";
+import { emptyReport, setPasteReporter, type PasteReport } from "./pasteReport";
 import * as tables from "./tables";
 
 const cell = (text: string, attrs: Record<string, unknown> = {}, type = "tableCell"): JSONContent => ({
@@ -674,6 +675,90 @@ describe("a paste the table library cannot do is taken and does nothing (fourth 
       expect(() => paste(editor, plain2x2(editor))).not.toThrow();
       expect(rustProblem(editor.getJSON() as Json)).toBeNull();
     }
+    editor.destroy();
+  }, 60_000);
+});
+
+describe("what a paste in a table reports (paste-report)", () => {
+  const heard: PasteReport[] = [];
+  beforeEach(() => {
+    heard.length = 0;
+    setPasteReporter((r) => heard.push(r));
+  });
+  afterEach(() => setPasteReporter(null));
+
+  const refused = { ...emptyReport(), refused: true };
+  /** The paste the table library cannot do, ready to run: the caret is in H0 of the rowspan-49 table. */
+  const stuck = () => {
+    const editor = make(reproDoc());
+    editor.commands.setTextSelection(textPos(editor, "H0") + 1);
+    return editor;
+  };
+  /** The guard's handlePaste alone, on a view whose dispatch of the pasted text fails, before or after it lands. */
+  const failingPaste = (editor: Editor, lands: boolean) => {
+    const view = {
+      get state() {
+        return editor.state;
+      },
+      dispatch: (tr: Transaction) => {
+        if (!tr.docChanged || lands) editor.view.dispatch(tr);
+        if (tr.docChanged) throw new Error("dispatch failed");
+      },
+    } as never;
+    const event = { clipboardData: { getData: () => "" } } as unknown as ClipboardEvent;
+    const slice = new Slice(Fragment.from(plain2x2(editor)), 0, 0);
+    return editor.state.plugins.some((plugin) => plugin.props.handlePaste?.call(plugin, view, event, slice));
+  };
+
+  it("says once that a refused paste was refused, and changes nothing", () => {
+    const editor = stuck();
+    const before = editor.state.doc;
+    expect(paste(editor, plain2x2(editor))).toBe("plugin");
+    expect(heard).toEqual([refused]);
+    expect(editor.state.doc.eq(before)).toBe(true);
+    editor.destroy();
+  }, 60_000);
+
+  it("says nothing about a paste that lands", () => {
+    const editor = make(grid(2, 2));
+    caretInCell(editor, 0);
+    const before = editor.state.doc;
+    expect(paste(editor, plain2x2(editor))).toBe("plugin");
+    expect(editor.state.doc.eq(before)).toBe(false);
+    expect(heard).toEqual([]);
+    editor.destroy();
+  }, 60_000);
+
+  it("says a paste that failed before reaching the page was refused", () => {
+    const editor = make(grid(2, 2));
+    caretInCell(editor, 0);
+    const before = editor.state.doc;
+    expect(failingPaste(editor, false)).toBe(true);
+    expect(heard).toEqual([refused]);
+    expect(editor.state.doc.eq(before)).toBe(true);
+    editor.destroy();
+  }, 60_000);
+
+  it("does not say nothing was pasted when the text landed before the failure", () => {
+    const editor = make(grid(2, 2));
+    caretInCell(editor, 0);
+    const before = editor.state.doc;
+    expect(failingPaste(editor, true)).toBe(true);
+    expect(editor.state.doc.eq(before)).toBe(false);
+    expect(heard).toEqual([]);
+    editor.destroy();
+  }, 60_000);
+
+  it("says once when merged cells had to be split to fit", () => {
+    const editor = make(grid(2, 2));
+    caretInCell(editor, 0);
+    const mergedPaste = editor.schema.nodeFromJSON(
+      tableOf([cell("p1"), cell("p2", { rowspan: 2 })], [cell("p3")]),
+    );
+    expect(paste(editor, mergedPaste)).toBe("plugin");
+    expect(heard).toEqual([{ ...emptyReport(), split: true }]);
+    for (const w of ["p1", "p2", "p3"]) expect(words(editor)).toContain(w);
+    expect(rustProblem(editor.getJSON() as Json)).toBeNull();
     editor.destroy();
   }, 60_000);
 });

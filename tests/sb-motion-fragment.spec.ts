@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { installProbe } from "./motion-helpers";
 
-// M3: Keep as Fragment -- the snip is visible. A pointer click on the scissors
+// M3: Move to Fragments -- the snip is visible. A pointer click on the scissors
 // turns the icon and slides the new Fragments row in; every other path is still.
 
 type Anim = { target: string; props: string[]; duration: number; first: Keyframe; last: Keyframe };
@@ -30,7 +30,7 @@ async function watch(page: Page, act: () => Promise<void>): Promise<Anim[]> {
     const seen = new Map<Animation, any>();
     const name = (t: Element | null) => {
       if (!t) return "none";
-      if (t.matches(".extract svg")) return "icon";
+      if (t.matches('[data-toolbar-button="fragments"] svg')) return "icon";
       if (t.matches(".entry-row") && t.closest('[data-group="fragments"]')) return "fragment-row";
       if (t.matches(".group-heading") && t.closest('[data-group="fragments"]')) return "fragments-heading";
       if (t.closest(".writing-surface") || t.matches(".writing-surface, .editor-paper, .writer-scroll")) return "editor";
@@ -65,7 +65,7 @@ async function watch(page: Page, act: () => Promise<void>): Promise<Anim[]> {
   });
 }
 
-const scissors = (page: Page) => page.getByRole("button", { name: "Keep as fragment" });
+const scissors = (page: Page) => page.getByRole("button", { name: "Move to Fragments" });
 
 test("a pointer click turns the icon and slides the new row in, transform only", async ({ page }) => {
   await setup(page, "Fragment motion pointer");
@@ -98,7 +98,7 @@ test("a collapsed Fragments group nudges its heading instead of a row", async ({
 
 test("the shortcut runs no animation on the icon, row or heading", async ({ page }) => {
   const editor = await setup(page, "Fragment motion shortcut");
-  await editor.press("ControlOrMeta+Shift+x");
+  await editor.press("ControlOrMeta+Shift+m");
   await expect(editor).not.toContainText("alpha");
   await expect(page.locator('[data-group="fragments"] .entry-row')).toHaveCount(1);
   await page.waitForFunction(() => document.getAnimations().length === 0);
@@ -106,7 +106,7 @@ test("the shortcut runs no animation on the icon, row or heading", async ({ page
   await editor.fill("one two three");
   await editor.press("ControlOrMeta+a");
   await page.mouse.move(0, 0);
-  const anims = await watch(page, () => editor.press("ControlOrMeta+Shift+x"));
+  const anims = await watch(page, () => editor.press("ControlOrMeta+Shift+m"));
   expect(anims.filter((a) => ["icon", "fragment-row", "fragments-heading", "editor"].includes(a.target))).toHaveLength(0);
   await expect(page.locator('[data-group="fragments"] .entry-row')).toHaveCount(2);
 });

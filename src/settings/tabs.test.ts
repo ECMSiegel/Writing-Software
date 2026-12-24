@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { allSettings } from "./store";
 import "./registry";
+import { drawsRow } from "./SettingRow";
+import { NOT_ROWS } from "./pageConfig";
+import { GROUPS } from "./layout";
 
 // FP31: the Page and Sidebar tabs are gone. Every setting that existed before keeps its id and reach.
 const BEFORE: [string, string][] = [
@@ -87,5 +90,31 @@ describe("settings tabs (FP31)", () => {
       const def = all.find((d) => d.id === id)!;
       expect([def.tab, def.group]).toEqual(["appearance", "Sidebar"]);
     }
+  });
+  // J5: each group of the two tabs, by the ids of its drawn rows. Sorted: the order inside a group is checked on the
+  // built page (a unit test loads the settings in another order than the app).
+  const drawn = (tab: string, group: string) =>
+    all.filter((d) => d.tab === tab && d.group === group && !NOT_ROWS.has(d.id) && drawsRow(d)).map((d) => d.id).sort();
+  it("Writing has twelve rows in four groups, then what is held over", () => {
+    expect(GROUPS.writing).toEqual(["Focus mode", "Toolbar and strip", "PDF", "Prose check", "Page", "Reading", "This document"]);
+    expect(Object.fromEntries(GROUPS.writing.slice(0, 4).map((g) => [g, drawn("writing", g)]))).toEqual({
+      "Focus mode": ["focus.dim", "focus.hideFooter", "focus.hideSidebar", "focus.hideToolbar", "focus.unit"],
+      "Toolbar and strip": ["footer.items", "toolbar.order"],
+      PDF: ["export.pdfEngine"],
+      "Prose check": ["prose.ignore", "prose.longSentence", "prose.projectIgnore", "prose.rules"],
+    });
+    expect(all.find((d) => d.id === "toolbar.hidden")?.tab).toBe("writing");
+  });
+  it("Appearance has its groups in order, and the template file is in General", () => {
+    expect(GROUPS.appearance).toEqual(["Theme", "Sidebar", "Dock", "Font and size", "Page and accent colours", "Caret and selection"]);
+    expect(Object.fromEntries(GROUPS.appearance.map((g) => [g, drawn("appearance", g)]))).toEqual({
+      Theme: ["look.file", "look.id"],
+      Sidebar: ["sidebar.floating", "sidebar.hover"],
+      Dock: ["appIcon"],
+      "Font and size": ["appearance.density", "text.scale"],
+      "Page and accent colours": ["accent", "desk.colour", "page.colour", "page.whiteInDark"],
+      "Caret and selection": ["caret.blink", "caret.colour", "currentLine", "selection.colour"],
+    });
+    expect(drawn("general", "My setup")).toContain("template.file");
   });
 });

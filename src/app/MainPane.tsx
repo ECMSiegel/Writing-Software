@@ -12,6 +12,9 @@ import type { CitationContext } from "../research/noteForms";
 import type { RestorePatch } from "../organization/revisionDiff";
 import { VersionPages } from "../history/VersionPages";
 import { BibliographyPage } from "../research/BibliographyPage";
+import { ContentsPage } from "../research/ContentsPage";
+import { showBibliography } from "../research/showBibliography";
+import type { useContents } from "./useContents";
 import { CommentsPanel } from "../organization/CommentsPanel";
 import { ReadView } from "./ReadView";
 import { EditorArea } from "./EditorArea";
@@ -20,6 +23,8 @@ import { defaultPageLayout } from "../editor/formatting";
 import { exportSettings } from "../research/documentSettingsDefaults";
 import { projectLayout } from "../layoutTraits";
 import { listTitle } from "../research/citationStyle";
+import { projectType } from "../page/headingLook";
+import type { Mutate } from "./useProjectMutation";
 
 export function MainPane({
   preview,
@@ -31,6 +36,7 @@ export function MainPane({
   setPreview,
   destination,
   bibliography,
+  contents,
   reader,
   setReader,
   mutate,
@@ -76,9 +82,10 @@ export function MainPane({
   setPreview: Dispatch<SetStateAction<Project | null>>;
   destination: string;
   bibliography: BibliographyItem[];
+  contents: ReturnType<typeof useContents>;
   reader: ReaderPrefs;
   setReader: (reader: ReaderPrefs) => void;
-  mutate: (change: (p: Project) => Project) => void;
+  mutate: Mutate;
   addAnnotation: () => void;
   startReattachment: (annotation: Annotation) => void;
   mode: "write" | "read";
@@ -117,7 +124,7 @@ export function MainPane({
   splitSources: (content: PaneContent) => Source | undefined;
   add: (kind: Entry["kind"]) => void;
   onCommentJump: (annotation: Annotation) => void;
-  onResearchChange: (update: (research: ResearchData) => ResearchData) => void;
+  onResearchChange: (update: (research: ResearchData) => ResearchData, label: string) => void;
 }) {
   return preview ? (
     <VersionPages
@@ -133,8 +140,7 @@ export function MainPane({
     <BibliographyPage
       items={bibliography}
       settings={project.documentSettings}
-      paged={reader.paged}
-      onPagedChange={(paged) => setReader({ ...reader, paged })}
+      type={projectType(project)}
       layout={project.pageLayout ?? { ...defaultPageLayout, mode: "pages" }}
       pageSettings={exportSettings(project.documentSettings)}
       templateId={project.templateId}
@@ -148,14 +154,33 @@ export function MainPane({
             ...p.documentSettings,
             ...patch,
           },
-        }))
+        }), undefined, { label: "Bibliography setting", undo: true })
       }
+    />
+  ) : destination === "contents" ? (
+    <ContentsPage
+      items={contents.items}
+      tail={[
+        // As a PDF prints them: the endnotes, then the list of sources.
+        ...(exportSettings(project.documentSettings).notes === "end" && Object.keys(footnoteNumbers).length
+          ? [{ id: "notes" as const, text: "Notes" }]
+          : []),
+        ...(showBibliography(project) ? [{ id: "bibliography" as const, text: listTitle(project.research) }] : []),
+      ]}
+      type={projectType(project)}
+      layout={project.pageLayout ?? { ...defaultPageLayout, mode: "pages" }}
+      pageSettings={exportSettings(project.documentSettings)}
+      templateId={project.templateId}
+      traits={projectLayout(project)}
+      revision={`${project.id}|${project.revision}`}
+      onGo={contents.goTo}
+      onGoBibliography={() => setDestination("bibliography")}
     />
   ) : destination === "comments" ? (
     <CommentsPanel
       project={project}
       onChange={(annotations) =>
-        mutate((p) => ({ ...p, annotations }))
+        mutate((p) => ({ ...p, annotations }), undefined, { undo: false })
       }
       onAdd={() => addAnnotation()}
       onReattach={startReattachment}

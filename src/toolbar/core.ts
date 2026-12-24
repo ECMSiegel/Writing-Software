@@ -16,7 +16,13 @@ export type ToolbarPanel = "spacing" | "setup" | "more" | "aids" | "outline" | "
 export type IconButtonSpec = {
   label: string;
   icon: LucideIcon;
-  active: boolean;
+  /** Set on a toggle only: it becomes `aria-pressed`. */
+  active?: boolean;
+  disabled?: boolean;
+  /** The key, shown with the name. */
+  hint?: string;
+  /** Rendered as `data-toolbar-button`, so code can find the button. */
+  id?: string;
   run: () => void;
 };
 
@@ -102,6 +108,10 @@ export type ToolbarGroupDef = {
   order: number;
   /** 1 moves into More first; "always" never moves. */
   overflowRank: number | "always";
+  /** Never hidden and never has a divider before it. */
+  fixed?: true;
+  /** Belongs at the end of the bar: More stands before it and it takes the free space. */
+  end?: true;
   render: (t: ToolbarContext) => ReactNode;
 };
 

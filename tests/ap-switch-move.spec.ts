@@ -130,8 +130,8 @@ async function projectUndo(page: Page) {
 
 /** The saved project without the save counter, the saved-at stamps and the content revisions the save boundary bumps (ruling 58). */
 function stable(project: Stored): Json {
-  const { revision: _r, updatedAt: _u, ...rest } = project;
-  return JSON.parse(JSON.stringify(rest), (key, value) => (key === "contentRevision" || key === "entryRevision" ? undefined : value));
+  const { revision: _r, ...rest } = project;
+  return JSON.parse(JSON.stringify(rest), (key, value) => (["updatedAt", "contentRevision", "entryRevision"].includes(key) ? undefined : value));
 }
 
 test("switching to APA moves each citation before its punctuation; Undo, Read, Word, the snapshot and the way back", async ({ page }, testInfo) => {

@@ -20,7 +20,7 @@ import { textPdf } from "../src/research/pdf/testPdfs";
 //  6 tucked-sidebar (850x600, 900x700), tucked-sidebar-research (1240x840)
 //  7 recently-deleted, recently-deleted-asking             8 settings-general, -appearance, -appearance-color, -shortcuts, -goals, -storage
 //  9 read-continuous   10 read-long (1240x840, 2560x1415)  11 read-font-menu
-// 12 bibliography-page (1240x840, 2560x1415)  13 bibliography-continuous  14 bibliography-empty
+// 12 bibliography-page (1240x840, 2560x1415)  14 bibliography-empty
 // 15 research-top-sources  16 research-notes  17 research-folder  18 research-pdfs-check
 // 19 pdf-damaged  20 pdf-highlight  21 saved-popover (1240x840, 850x600)  22 export-popover (same)  23 whats-new (same)
 // Everything else is 1240x840. All pictures light and dark.
@@ -162,17 +162,13 @@ async function readScene(page: Page, opts: { sections: number; perSection: numbe
   }
 }
 
-async function bibliographyScene(page: Page, opts: { sources: boolean; pageView?: boolean }) {
+async function bibliographyScene(page: Page, opts: { sources: boolean }) {
   await create(page, "Gallery project");
   await seedReadable(page, 3, 6, opts.sources ? "all" : "cited");
   await openBibliography(page);
   const bib = page.getByRole("region", { name: "Bibliography" });
   await expect(bib).toBeVisible();
   if (opts.sources) await expect(bib.locator(".page-sheet").first()).toBeVisible();
-  if (opts.pageView === false) {
-    await bib.getByRole("checkbox", { name: "Page view" }).uncheck();
-    await expect(bib.locator(".page-sheet")).toHaveCount(0);
-  }
 }
 
 // ---------- scenes for the scrolling view and the split ----------
@@ -203,7 +199,7 @@ async function blankProject(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(editorBox(page)).toBeVisible();
 }
 
@@ -461,7 +457,7 @@ const SCENES: Scene[] = [
           await page.getByRole("button", { name: "Start new project" }).click();
           await page.getByRole("button", { name: "Blank", exact: true }).click();
           await page.getByLabel("Project title").fill(title);
-          await page.getByRole("button", { name: "Save", exact: true }).click();
+          await page.getByRole("button", { name: "Create", exact: true }).click();
           await expect(page.getByText("Saved", { exact: true })).toBeVisible();
         }
         await page.getByRole("button", { name: "Projects", exact: true }).click();
@@ -538,15 +534,8 @@ const SCENES: Scene[] = [
     name: "bibliography-page",
     item: 12,
     sizes: [STD, WIDE],
-    what: "Bibliography page, Page view on, twelve sources",
+    what: "Bibliography page, twelve sources",
     run: (page) => bibliographyScene(page, { sources: true }),
-  },
-  {
-    name: "bibliography-continuous",
-    item: 13,
-    sizes: [STD],
-    what: "Bibliography with Page view off",
-    run: (page) => bibliographyScene(page, { sources: true, pageView: false }),
   },
   {
     name: "bibliography-empty",

@@ -1,6 +1,7 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
 import { showTuckedSidebar } from "./helpers/settings";
+import { backTabKey, tabKey } from "./helpers/tab";
 
 // UI wave 4 R1: scrollspy line column in the sidebar's Manuscript rows
 // (docs/agent-work/2026-10-28-ui-wave-4/PLAN.md, R1 and Approach item 8).
@@ -486,6 +487,8 @@ test("(k) Write mode: the active line fills as the open section or fragment scro
   await seed(page, "Spy progress write", 600);
   await setPageView(page, false); // first half is continuous view
   await row(page, "Beta part").locator(".entry-main").click();
+  // The section returns to its last place over a few frames, and only a writer's own key, press or wheel ends that.
+  await page.evaluate(() => new Promise<void>((done) => { let n = 0; const step = () => (++n > 30 ? done() : requestAnimationFrame(step)); step(); }));
   await page.mouse.move(900, 500);
   expect(await writeScroller(page).evaluate((el) => el.scrollHeight > el.clientHeight * 2)).toBe(true);
   await scrollTo(page, "top");
@@ -790,8 +793,8 @@ for (const [width, height] of RD7_SIZES) {
       await page.screenshot({ path: testInfo.outputPath(`${base}-hover.png`) });
       await page.mouse.move(width - 300, height / 2);
       await gamma.focus();
-      await page.keyboard.press("Shift+Tab");
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(backTabKey(page));
+      await page.keyboard.press(tabKey(page));
       await expect(gamma).toBeFocused();
       await page.screenshot({ path: testInfo.outputPath(`${base}-focus.png`) });
     });

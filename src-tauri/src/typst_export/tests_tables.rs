@@ -279,9 +279,22 @@ fn table_in_a_cell() {
 }
 
 #[test]
+fn a_heading_taller_than_a_page_in_a_cell_runs_on() {
+    // 40 words, one to a line at 20 pt in a quarter of the text's width: more than a page. None may fall off the page.
+    let words: Vec<String> = (0..40).map(|i| format!("LONGWORD{i:02}")).collect();
+    let runs = json!([{ "text": words.join(" "), "size": 20 }]);
+    let head = with(paragraph(runs), json!({ "kind": "heading", "level": 1, "outlined": false }));
+    let row = vec![cell_of(vec![head], false, 1, 1), cell("B"), cell("C"), cell("D")];
+    let all = pdf_words(&compile_images(&document(vec![text_paragraph("Before"), table(4, 0, vec![row])]), vec![]));
+    let missing: Vec<&String> = words.iter().filter(|w| !all.iter().any(|x| &x.text == *w && x.y_max < 725.0)).collect();
+    assert!(missing.is_empty(), "off the page: {missing:?}");
+}
+
+#[test]
 fn cell_content() {
     let list_item = with(text_paragraph("ITEM"), json!({ "marker": "• ", "indentLeft": 18 }));
-    let head = with(text_paragraph("HEADIN"), json!({ "kind": "heading", "level": 2, "outlined": false }));
+    let bold = paragraph(json!([{ "text": "HEADIN", "bold": true }]));
+    let head = with(bold, json!({ "kind": "heading", "level": 2, "outlined": false }));
     let blocks = vec![head, list_item, text_paragraph("PARAONE"), text_paragraph("PARATWO")];
     let pdf = compile_images(&document(vec![table(1, 0, vec![vec![cell_of(blocks, false, 1, 1)]])]), vec![]);
     let all = pdf_words(&pdf);

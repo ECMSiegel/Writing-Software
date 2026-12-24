@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { tabKey } from "./helpers/tab";
 
 export async function createProject(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
@@ -429,6 +430,8 @@ test("the drop outline does not flicker over children and clears on dragleave", 
 
 test("a file dropped outside the Projects list does not make the browser open it", async ({ page }) => {
   await page.goto("/");
+  // The screen listens once it is drawn.
+  await expect(page.getByRole("button", { name: "Start new project" })).toBeVisible();
   const prevented = await page.evaluate(() =>
     ["dragover", "drop"].map((type) => {
       const event = new DragEvent(type, { bubbles: true, cancelable: true });
@@ -535,7 +538,8 @@ test("the gear opens Settings from the Projects screen; Dark applies at once and
   await page.goto("/");
   const gear = page.locator(".library-display > .library-settings");
   await expect(gear).toHaveAccessibleName("Settings");
-  await gear.click();
+  // By key, so the gear has the keyboard to get back: WebKit does not focus a clicked button.
+  await gear.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await expect(dialog).toBeVisible();
   // The dialog has the app-wide tabs only: no Goals.
@@ -551,6 +555,7 @@ test("the gear opens Settings from the Projects screen; Dark applies at once and
   await expect(dialog.getByRole("heading", { name: "Sidebar", exact: true })).toBeVisible();
   await expect(dialog.getByRole("heading", { name: "Goals" })).toHaveCount(0);
   await expect(dialog.getByText("Show Read manuscript")).toHaveCount(0);
+  await expect(dialog.getByRole("checkbox", { name: /^Show / })).toHaveCount(0);
   await expect(dialog.getByText("Total word goal")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Dark", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -651,7 +656,7 @@ test("AP-8 pictures: APA 7 student paper in the empty-page row and the create me
         await clip(row, `ap8-empty-row-${name}-hover.png`);
         await page.mouse.move(0, 0);
         await row.getByRole("button", { name: /Chicago/ }).focus();
-        await page.keyboard.press("Tab");
+        await page.keyboard.press(tabKey(page));
         await expect(rowApa).toBeFocused();
         await clip(row, `ap8-empty-row-${name}-focus.png`);
         await rowApa.blur();

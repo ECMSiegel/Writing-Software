@@ -1,6 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
+import { seedHeadingAndSource } from "./look-surfaces/I1";
 
-// ED-12: every control in the Export popover is a Tab stop and Tab wraps inside the popover.
+// ED-12: every control in the Export popover is a Tab stop and Tab wraps inside the popover. A greyed tick is one stop
+// too (its row), never a dead one.
 
 async function createProject(page: Page, title: string) {
   await page.goto("/");
@@ -25,51 +27,52 @@ const focusedName = (page: Page) =>
   });
 
 const ORDER = [
-  "Font size",
-  "Line spacing",
-  "First-line indent",
-  "Include bibliography",
-  // RD-1 (0.7.0): the Section headings row sits between Include bibliography and PDF engine.
-  "Section headings",
-  "PDF engine",
-  "Word (.docx)",
+  "Contents",
+  "Bibliography",
+  "Preview PDF",
   "PDF",
+  "Word (.docx)",
   "Markdown",
   "Markdown with images (.zip)",
   "Plain text",
-  "Preview PDF",
-  "Complete project (.json)",
+  "Complete project (.pwproject)",
 ];
+/** The first tick: its box, or (greyed) its row. */
+const contents = (page: Page, greyed: boolean) =>
+  popover(page).getByRole(greyed ? "group" : "checkbox", { name: "Contents", exact: true });
 
-async function openAndFocusFirstControl(page: Page) {
+async function openAndFocusFirstControl(page: Page, greyed = false) {
   await createProject(page, "Export keys");
+  if (!greyed) await seedHeadingAndSource(page);
   await exportButton(page).click();
   await expect(popover(page)).toBeVisible();
-  // Opening focuses the first export row; wait for that, then move to Font size by click-free focus.
-  await expect.poll(() => focusedName(page)).toBe("Word (.docx)");
-  await popover(page).getByLabel("Font size").focus();
-  await expect.poll(() => focusedName(page)).toBe("Font size");
+  // Opening focuses the first action row; wait for that, then move to Contents by click-free focus.
+  await expect.poll(() => focusedName(page)).toBe("Preview PDF");
+  await contents(page, greyed).focus();
+  await expect.poll(() => focusedName(page)).toBe("Contents");
 }
 
-test("Tab visits every control and every row, then wraps to Font size", async ({ page }) => {
-  await openAndFocusFirstControl(page);
-  const seen: string[] = ["Font size"];
-  for (let i = 0; i < ORDER.length - 1; i++) {
+for (const greyed of [false, true]) {
+  test(`Tab visits every tick and every row, then wraps to Contents (${greyed ? "both ticks greyed" : "both ticks usable"})`, async ({ page }) => {
+    await openAndFocusFirstControl(page, greyed);
+    const seen: string[] = ["Contents"];
+    for (let i = 0; i < ORDER.length - 1; i++) {
+      await page.keyboard.press("Tab");
+      await expect(popover(page)).toBeVisible();
+      seen.push(await focusedName(page));
+    }
+    expect(seen).toEqual(ORDER);
     await page.keyboard.press("Tab");
     await expect(popover(page)).toBeVisible();
-    seen.push(await focusedName(page));
-  }
-  expect(seen.map((s) => s.replace(/\s+/g, " "))).toEqual(ORDER.map((s) => s));
-  await page.keyboard.press("Tab");
-  await expect(popover(page)).toBeVisible();
-  expect(await focusedName(page)).toBe("Font size");
-});
+    await expect(contents(page, greyed)).toBeFocused();
+  });
+}
 
-test("Shift+Tab from Font size lands on the last export row", async ({ page }) => {
+test("Shift+Tab from Contents lands on the last export row", async ({ page }) => {
   await openAndFocusFirstControl(page);
   await page.keyboard.press("Shift+Tab");
   await expect(popover(page)).toBeVisible();
-  expect(await focusedName(page)).toBe("Complete project (.json)");
+  expect(await focusedName(page)).toBe("Complete project (.pwproject)");
 });
 
 test("Escape closes the popover and returns focus to the Export button", async ({ page }) => {
@@ -83,30 +86,4 @@ test("a click outside closes the popover", async ({ page }) => {
   await openAndFocusFirstControl(page);
   await page.mouse.click(5, 400);
   await expect(popover(page)).toHaveCount(0);
-});
-
-// An open Line spacing list holds the focus itself; it still counts as the Line spacing stop.
-const lineSpacingList = (page: Page) => page.getByRole("listbox", { name: "Line spacing" });
-async function openLineSpacingFromKeyboard(page: Page) {
-  await openAndFocusFirstControl(page);
-  await page.keyboard.press("Tab");
-  await expect.poll(() => focusedName(page)).toBe("Line spacing");
-  await page.keyboard.press("ArrowDown");
-  await expect(lineSpacingList(page)).toBeFocused();
-}
-
-test("Tab from an open Line spacing list closes it and goes on to First-line indent", async ({ page }) => {
-  await openLineSpacingFromKeyboard(page);
-  await page.keyboard.press("Tab");
-  await expect(lineSpacingList(page)).toHaveCount(0);
-  await expect(popover(page)).toBeVisible();
-  await expect.poll(() => focusedName(page)).toBe("First-line indent");
-});
-
-test("Shift+Tab from an open Line spacing list closes it and goes back to Font size", async ({ page }) => {
-  await openLineSpacingFromKeyboard(page);
-  await page.keyboard.press("Shift+Tab");
-  await expect(lineSpacingList(page)).toHaveCount(0);
-  await expect(popover(page)).toBeVisible();
-  await expect.poll(() => focusedName(page)).toBe("Font size");
 });

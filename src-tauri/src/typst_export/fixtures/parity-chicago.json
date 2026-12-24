@@ -1,0 +1,336 @@
+{
+ "version": 1,
+ "meta": {
+  "title": "Parity Project"
+ },
+ "settings": {
+  "paper": {
+   "width": 612,
+   "height": 792
+  },
+  "margins": {
+   "top": 72,
+   "right": 72,
+   "bottom": 72,
+   "left": 72
+  },
+  "fontSize": 12,
+  "lineSpacing": 2,
+  "hyphenate": false,
+  "font": {
+   "body": "Times New Roman",
+   "mono": "Courier New"
+  },
+  "numbers": {
+   "show": true,
+   "position": "bottom-right",
+   "headerText": "Siegel",
+   "footerText": "",
+   "style": "n",
+   "firstDifferent": false,
+   "band": {
+    "alone": true,
+    "side": "left"
+   }
+  },
+  "endnotes": true
+ },
+ "layout": {
+  "id": "default",
+  "titlePageFirst": true,
+  "bibliographyTitle": "Bibliography"
+ },
+ "blocks": [
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "A centred first page"
+    }
+   ],
+   "align": "center",
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2
+  },
+  {
+   "kind": "pageBreak"
+  },
+  {
+   "kind": "contents"
+  },
+  {
+   "kind": "heading",
+   "level": 1,
+   "outlined": true,
+   "plain": "Chapter One",
+   "runs": [
+    {
+     "text": "Chapter One",
+     "bold": true
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 9,
+   "spaceAfter": 0,
+   "lineSpacing": 2
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "Water is H"
+    },
+    {
+     "text": "2",
+     "sub": true
+    },
+    {
+     "text": "O and x"
+    },
+    {
+     "text": "2",
+     "sup": true
+    },
+    {
+     "text": "."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 36,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2
+  },
+  {
+   "kind": "heading",
+   "level": 2,
+   "outlined": true,
+   "plain": "Part A",
+   "runs": [
+    {
+     "text": "Part ",
+     "bold": true
+    },
+    {
+     "text": "A",
+     "bold": true
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 9,
+   "spaceAfter": 0,
+   "lineSpacing": 2
+  },
+  {
+   "kind": "heading",
+   "level": 3,
+   "outlined": false,
+   "runs": [
+    {
+     "text": "Detail",
+     "bold": true,
+     "italic": true,
+     "underline": true
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 9,
+   "spaceAfter": 0,
+   "lineSpacing": 2
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "The last line."
+    },
+    {
+     "text": "1",
+     "sup": true
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 36,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2
+  },
+  {
+   "kind": "pageBreak"
+  },
+  {
+   "kind": "heading",
+   "level": 1,
+   "outlined": true,
+   "plain": "Notes",
+   "runs": [
+    {
+     "text": "Notes",
+     "bold": true
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2
+  },
+  {
+   "kind": "paragraph",
+   "runs": [
+    {
+     "text": "1",
+     "sup": true
+    },
+    {
+     "text": ". "
+    },
+    {
+     "text": "Jane Smith, "
+    },
+    {
+     "text": "A Book",
+     "italic": true
+    },
+    {
+     "text": " (Press, 2026)"
+    },
+    {
+     "text": ", 4"
+    },
+    {
+     "text": "."
+    }
+   ],
+   "lang": "en",
+   "dir": "ltr",
+   "indentLeft": 0,
+   "indentRight": 0,
+   "firstLine": 0,
+   "spaceBefore": 0,
+   "spaceAfter": 0,
+   "lineSpacing": 2
+  }
+ ],
+ "notes": [],
+ "bibliography": {
+  "title": "Bibliography",
+  "entries": [
+   {
+    "heading": false,
+    "runs": [
+     {
+      "text": "Smith, Jane. "
+     },
+     {
+      "text": "A Book",
+      "italic": true
+     },
+     {
+      "text": ". Press, 2026"
+     },
+     {
+      "text": "."
+     }
+    ]
+   }
+  ]
+ },
+ "facts": {
+  "titleLine": false,
+  "headings": [
+   {
+    "level": 1,
+    "text": "Chapter One",
+    "sizePt": null,
+    "bold": true,
+    "italic": false,
+    "underline": false,
+    "listed": true
+   },
+   {
+    "level": 2,
+    "text": "Part A",
+    "sizePt": null,
+    "bold": true,
+    "italic": false,
+    "underline": false,
+    "listed": true
+   },
+   {
+    "level": 3,
+    "text": "Detail",
+    "sizePt": null,
+    "bold": true,
+    "italic": true,
+    "underline": true,
+    "listed": false
+   }
+  ],
+  "raised": [
+   {
+    "text": "2",
+    "script": "sub"
+   },
+   {
+    "text": "2",
+    "script": "sup"
+   }
+  ],
+  "contents": [
+   {
+    "level": 1,
+    "text": "Chapter One"
+   },
+   {
+    "level": 2,
+    "text": "Part A"
+   },
+   {
+    "level": 1,
+    "text": "Notes"
+   },
+   {
+    "level": 1,
+    "text": "Bibliography"
+   }
+  ],
+  "headerBand": {
+   "text": "Siegel",
+   "alone": true,
+   "side": "left"
+  },
+  "title": "Parity Project",
+  "sidebar": [
+   "Zebra notes",
+   "Quokka draft"
+  ]
+ }
+}

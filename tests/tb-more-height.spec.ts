@@ -52,7 +52,7 @@ const inside = async (inner: Locator, outer: Locator) => {
 
 for (const size of [
   { width: 862, height: 682 },
-  { width: 850, height: 600 },
+  { width: 700, height: 600 },
 ]) {
   test(`${size.width} x ${size.height}: More ends above the window's bottom, and Down from a mouse open moves at most one row`, async ({ page }) => {
     const more = await openMore(page, size);
@@ -64,7 +64,8 @@ for (const size of [
       states.push(await read(more));
     }
     console.log(`TB-2 ${size.width}x${size.height}: ${states.map((s) => JSON.stringify({ ...s, whole: `${s.whole[0]} .. ${s.whole.at(-1)} (${s.whole.length})` })).join("\n  ")}`);
-    // At 850 x 600 More holds more rows than fit and scrolls; at 862 x 682 all its rows fit (measured: 15 rows, 488 px).
+    // At 700 x 600 More holds more rows than fit and scrolls (490 px of rows in 477); at 862 x 682 all its rows fit. At
+    // 850 x 600 they all fit too since 0.8.0 shortened the bar.
     if (size.height === 600) expect(states[0].scrollHeight, "More holds more rows than fit, so it scrolls").toBeGreaterThan(states[0].clientHeight);
     expect(states[0].bottom, "More's bottom is at least 8 px above the window's bottom").toBeLessThanOrEqual(size.height - 8);
     for (let i = 1; i < states.length; i++) {
@@ -75,8 +76,10 @@ for (const size of [
   });
 }
 
-test("850 x 600: the first and last rows are whole when reached with the keys, Return on the last runs it, and back at the first More's scroll is where it began", async ({ page }) => {
-  const more = await openMore(page, { width: 850, height: 600 });
+test("850 x 420: the first and last rows are whole when reached with the keys, Return on the last runs it, and back at the first More's scroll is where it began", async ({ page }) => {
+  // Short enough that More scrolls: at 850 x 600 all its rows have fitted since 0.8.0 shortened the bar.
+  const more = await openMore(page, { width: 850, height: 420 });
+  expect((await read(more)).scrollHeight, "More scrolls").toBeGreaterThan((await read(more)).clientHeight);
   const rows = more.locator("[data-popover-item]:visible");
   const start = await read(more);
   // Tab from More's own frame to the first row, as a keyboard user does.
@@ -96,7 +99,7 @@ test("850 x 600: the first and last rows are whole when reached with the keys, R
   await settled(page);
   expect(await inside(rows.first(), more), "first row whole again").toBe(true);
   const back = await read(more);
-  console.log(`TB-2 850x600 keys: start ${start.scrollTop}, first ${firstScroll}, back ${back.scrollTop}; ${count} rows`);
+  console.log(`TB-2 850x420 keys: start ${start.scrollTop}, first ${firstScroll}, back ${back.scrollTop}; ${count} rows`);
   expect(Math.abs(back.scrollTop - firstScroll), "back at the first row, More's scroll is where it was").toBeLessThanOrEqual(1);
   // Return on the last row runs it (R8).
   for (let i = 1; i < count; i++) await page.keyboard.press(TAB);

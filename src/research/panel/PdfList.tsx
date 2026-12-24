@@ -16,7 +16,7 @@ export function PdfList() {
               <button
                 type="button"
                 className="is-danger"
-                onClick={() => onChange({ ...data, pdfs: (data.pdfs ?? []).filter((p) => p.id !== pdf.id) })}
+                onClick={() => onChange({ ...data, pdfs: (data.pdfs ?? []).filter((p) => p.id !== pdf.id) }, { label: "Remove PDF", discrete: true })}
               >
                 Remove PDF
               </button>

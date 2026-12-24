@@ -126,6 +126,14 @@ for (const palette of ["plain", "color"] as const) test(`reattachment reaches th
   await selectText(page, 25);
   await page.keyboard.press("Backspace");
   await page.keyboard.insertText("New passage");
+  // A5: Reattach, like a row, goes back to the line left there (noted after 150 ms at rest). Its banner makes the view
+  // shorter, and the line keeps its share of the height.
+  const firstLine = () => editor(page, 25).locator("p").first().evaluate((p) => {
+    const view = p.closest<HTMLElement>(".writer-scroll")!;
+    return { y: p.getBoundingClientRect().top - view.getBoundingClientRect().top, height: view.clientHeight };
+  });
+  await page.waitForTimeout(400);
+  const left = await firstLine();
   await row(page, 2).click();
   await openComments(page);
   const comment = page.locator("article.feature-item").filter({ hasText: "A passage to revisit" });
@@ -134,7 +142,7 @@ for (const palette of ["plain", "color"] as const) test(`reattachment reaches th
   const banner = page.getByRole("region", { name: "Reattach comment" });
   await expect(banner).toBeVisible();
   await expect(editor(page, 25)).toBeFocused();
-  await expect.poll(() => top(page, ids[24]).then(Math.abs)).toBeLessThanOrEqual(2);
+  await expect.poll(() => firstLine().then((now) => Math.abs(now.y - left.y * now.height / left.height))).toBeLessThanOrEqual(2);
   for (const size of [{ width: 2560, height: 1415 }, { width: 1240, height: 840 }, { width: 862, height: 682 }, { width: 850, height: 600 }]) {
     await page.setViewportSize(size);
     await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));

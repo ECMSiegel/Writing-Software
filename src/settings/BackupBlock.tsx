@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { useOptionalAppContext } from "../actions/context";
 import { backupNow, listBackups } from "../native/backup";
 import { revealPath } from "../native/shell";
 import { RESTORE_BACKUP_EVENT } from "../native/restore";
 import { desktop } from "../storage";
-import { backupKeep } from "./defs/backup";
-import { useSetting } from "./store";
+import { backupFolder, backupKeep } from "./defs/backup";
+import { hasStoredSetting, onSettingsChange, useSetting } from "./store";
 import { formatDate } from "../dates";
 
 type Note = { text: string; error?: boolean } | null;
@@ -15,10 +15,14 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : "
 export function BackupBlock({ folder, setFolder }: { folder: string; setFolder: (value: string) => void }) {
   const ctx = useOptionalAppContext();
   const project = ctx?.project ?? null;
+  // Missing and explicitly off both read as "". Subscribe to the presence of the key too.
+  const retry = () => desktop && !hasStoredSetting(backupFolder);
+  const pending = useSyncExternalStore(onSettingsChange, retry, retry);
   const [keep] = useSetting(backupKeep);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Note>(null);
   const [lastBackup, setLastBackup] = useState<string | null>(null);
+  const chooseButton = useRef<HTMLButtonElement>(null);
 
   const refresh = async () => {
     if (!folder || !project) {
@@ -62,6 +66,13 @@ export function BackupBlock({ folder, setFolder }: { folder: string; setFolder: 
     }
   };
 
+  const turnOff = (event: MouseEvent<HTMLButtonElement>) => {
+    // The button takes itself away, so a keyboard that was on it moves to its neighbour.
+    if (document.activeElement === event.currentTarget) chooseButton.current?.focus();
+    setFolder("");
+    setNote(null);
+  };
+
   const makeBackup = async () => {
     if (!project || !folder || busy) return;
     setBusy(true);
@@ -96,9 +107,15 @@ export function BackupBlock({ folder, setFolder }: { folder: string; setFolder: 
 
   return (
     <div className="stack gap-2">
-      <div className="cluster gap-2">
-        <button type="button" className="settings-button" onClick={() => void choose()}>Choose...</button>
-        <span title={folder}>{folder || "Off"}</span>
+      {/* A row: one control height, so the quiet buttons stand on the label's line. */}
+      <div className="row gap-3">
+        {/* A cluster of their own never shrinks, so a long folder name cannot break "Turn off" in two. A row too: with the
+            name under them they still stand on the label's line. */}
+        <div className="row cluster gap-3">
+          <button ref={chooseButton} type="button" className="settings-text-action" onClick={() => void choose()}>Choose...</button>
+          {(folder || pending) && <button type="button" className="settings-text-action" onClick={turnOff}>Turn off</button>}
+        </div>
+        <span title={folder}>{folder || (pending ? "Will try at next launch" : "Off")}</span>
       </div>
       <div className="cluster gap-2">
         <button type="button" className="settings-button" disabled={!project || !folder || busy} onClick={() => void makeBackup()}>

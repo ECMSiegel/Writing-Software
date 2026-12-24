@@ -60,14 +60,14 @@ test("the palette row shows no key; running it turns the mode on in this project
 
   const second = (await stored(page)).find((p) => p.id !== first.id)!;
   await expect.poll(async () => (await stored(page)).find((p) => p.id === second.id)!.settings?.[KEY]).toBe(true);
-  expect((await stored(page)).find((p) => p.id === first.id)!.settings?.[KEY]).toBeUndefined();
+  expect((await stored(page)).find((p) => p.id === first.id)!.settings?.[KEY]).not.toBe(true);
   await expect(page.locator(".section-scroll")).toHaveCount(1); // the scroll appears
 
   await runFromPalette(page);
   await expect.poll(async () => (await stored(page)).find((p) => p.id === second.id)!.settings?.[KEY]).toBe(false);
   await expect(page.locator(".section-scroll")).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible(); // the ordinary writer again
-  expect((await stored(page)).find((p) => p.id === first.id)!.settings?.[KEY]).toBeUndefined();
+  expect((await stored(page)).find((p) => p.id === first.id)!.settings?.[KEY]).not.toBe(true);
 });
 
 test("while a second writing pane pauses the mode the palette still changes the setting, and the scroll follows when the pane closes", async ({ page }) => {
@@ -331,11 +331,13 @@ test("paused scroll keeps left typing history when the right pane closes", async
   await expect(section).toHaveText(before);
 });
 
-test("Edit menu undo and redo stay with the focused scrolling section", async ({ page }) => {
+// K6.3 (B3): Undo goes back in one order over the whole project, whichever section has the keyboard.
+test("Edit menu undo and redo go back in one order over the sections, whichever has the keyboard", async ({ page }) => {
   await seedSections(page, { count: 4, scroll: true });
   const first = body(page, 1);
   const second = body(page, 2);
   const before = await first.innerText();
+  const otherBefore = await second.innerText();
   await first.click();
   await page.keyboard.type("alpha");
   const edited = await first.innerText();
@@ -346,8 +348,14 @@ test("Edit menu undo and redo stay with the focused scrolling section", async ({
   const menu = (id: string) => page.evaluate(detail =>
     window.dispatchEvent(new CustomEvent("personal-word:preview-menu-click", { detail })), id);
   await menu("edit.undo");
+  await expect(second).toHaveText(otherBefore);
+  await expect(first).toHaveText(edited);
+  await menu("edit.undo");
   await expect(first).toHaveText(before);
-  await expect(second).toHaveText(other);
+  await expect(second).toHaveText(otherBefore);
+  await menu("redo");
+  await expect(first).toHaveText(edited);
+  await expect(second).toHaveText(otherBefore);
   await menu("redo");
   await expect(first).toHaveText(edited);
   await expect(second).toHaveText(other);

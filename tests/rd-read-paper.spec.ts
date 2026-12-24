@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { tabKey } from "./helpers/tab";
 
 // RD-3: on the Read paper a section title is a heading or nothing, never a control with an arrow; an empty
 // section shows only its title (Section headings on) or nothing (off), and never "This section is waiting
@@ -368,9 +369,6 @@ test("(2) a long project repaginates when Section headings goes off and back on,
   expect(after.revision, "the project's revision is unchanged").toBe(before.revision);
   expect(after.documentSettings, "documentSettings are unchanged").toBe(before.documentSettings);
   expect(after.sectionHeadings, "the Read setting never writes the export one").toBeUndefined();
-  await page.locator(".topbar").getByRole("button", { name: "Export", exact: true }).click();
-  await expect(page.getByRole("menu", { name: "Export" }).getByRole("checkbox", { name: "Section headings" })).toBeChecked();
-  await page.keyboard.press("Escape");
 });
 
 // Step 8: the page count of tests/fb-paged-read.spec.ts's project (its seed, copied), recorded before and after.
@@ -482,8 +480,8 @@ for (const [w, h] of [[2560, 1415], [1240, 840], [862, 682], [850, 600]] as cons
           await page.mouse.move(0, 0);
           await page.screenshot({ path: testInfo.outputPath(`rd3-${layout}-controls-rest-${w}x${h}-${palette.toLowerCase()}-${scheme}.png`) });
           await read.getByLabel("Reading line spacing").focus();
-          await page.keyboard.press("Tab");
-          await page.keyboard.press("Tab");
+          await page.keyboard.press(tabKey(page));
+          await page.keyboard.press(tabKey(page));
           await expect(headingsBox(read)).toBeFocused();
           await page.screenshot({ path: testInfo.outputPath(`rd3-${layout}-controls-focus-${w}x${h}-${palette.toLowerCase()}-${scheme}.png`) });
           await page.setViewportSize({ width: 1240, height: 840 });

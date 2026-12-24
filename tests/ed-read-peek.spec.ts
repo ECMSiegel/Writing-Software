@@ -27,6 +27,9 @@ async function tabToMarker(page: Page) {
     const on = await page.evaluate(() => !!document.activeElement?.closest?.(".manuscript-read [data-footnote-id]"));
     if (on) return;
     await page.keyboard.press("Tab");
+    // A field the Tab has just left reports its selection a moment later, and that would close the note of the number
+    // reached by the next Tab: a person's presses are never that close.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   }
   throw new Error("Tab never reached the footnote number");
 }
@@ -122,7 +125,8 @@ test("a focused footnote number in Read has the app's own 2 px accent square rin
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("tab", { name: "Appearance", exact: true }).click();
     await page.getByRole("group", { name: "Palette" }).getByRole("button", { name: v.palette, exact: true }).click();
-    await page.getByRole("button", { name: "Look", exact: true }).click();
+    // The dropdown by its row: the group above it is a button named Look too.
+    await page.locator('[data-setting="look.id"] .dropdown-button').click();
     await page.getByRole("listbox").getByRole("option", { name: v.look, exact: true }).click();
     await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);

@@ -1,15 +1,33 @@
-import type { MutableRefObject } from "react";
+import { AsideFrame, useAsidePresence, usePanelLifetime } from "./useAsidePresence";
+import { useLayoutEffect, useRef, type MutableRefObject, type ComponentProps } from "react";
 import { X } from "lucide-react";
 import { now, type Entry, type Project } from "../model";
 import type { Split } from "../split";
-import { storage } from "../storage";
-import { scrollFadeRef } from "../components/scrollFade";
+import { watchScrollFade } from "../components/scrollFade";
 import { FragmentLibrary } from "../organization/FragmentLibrary";
-import { copyFragmentAssets, importFragment } from "../organization/operations";
+import type { Mutate } from "./useProjectMutation";
 
-export function FragmentAside({
+export function FragmentAside({ open, instant, ...props }: ComponentProps<typeof FragmentAsideBody> & { open: boolean; instant: boolean }) {
+  const ref = useRef<HTMLElement>(null);
+  const { mounted, closing } = useAsidePresence(open, ref, "aside", { instant });
+  useLayoutEffect(() => mounted && ref.current ? watchScrollFade(ref.current) : undefined, [mounted]);
+  if (!mounted) return null;
+  return (
+    <aside
+      inert={closing} aria-hidden={closing || undefined}
+      className={closing ? "research-aside fragment-aside out-of-flow" : "research-aside fragment-aside"}
+      ref={ref}
+      style={closing ? undefined : { width: props.asideWidth }}
+    >
+      <AsideFrame shell={ref} closing={closing}>
+        <FragmentAsideBody key={props.project.id} {...props} />
+      </AsideFrame>
+    </aside>
+  );
+}
+
+function FragmentAsideBody({
   appendFragment,
-  asideWidth,
   currentRef,
   insertFragment,
   item,
@@ -19,11 +37,9 @@ export function FragmentAside({
   openEntry,
   project,
   remove,
-  run,
   sections,
   setDestination,
   setMode,
-  setNotice,
   split,
 }: {
   appendFragment: (fragment: Entry, target: string, open?: boolean) => void;
@@ -32,25 +48,20 @@ export function FragmentAside({
   insertFragment: (fragment: Entry) => void;
   item: Entry | undefined;
   mode: "write" | "read";
-  mutate: (change: (p: Project) => Project) => void;
+  mutate: Mutate;
   onClose: () => void;
   openEntry: (id: string) => void;
   project: Project;
   remove: (e: Entry) => void;
-  run: (action: () => Promise<void>) => Promise<unknown> | void;
   sections: Entry[];
   setDestination: (destination: string) => void;
   setMode: (mode: "write" | "read") => void;
-  setNotice: (text: string) => void;
   split: Split | null;
 }) {
+  const live = usePanelLifetime();
   const current = currentRef;
   return (
-    <aside
-      className="research-aside fragment-aside"
-      ref={scrollFadeRef}
-      style={{ width: asideWidth }}
-    >
+    <>
       <header className="bar">
         <strong className="panel-title">Fragment library</strong>
         <button
@@ -73,18 +84,8 @@ export function FragmentAside({
             entries: p.entries.map((e) =>
               e.id === id ? { ...e, tags } : e,
             ),
-          }))
+          }), undefined, { label: "Edit tags", undo: true, discrete: true })
         }
-        onCopy={(source, fragment) => {
-          void run(async () => {
-            const target = current.current;
-            if (!target) return;
-            await copyFragmentAssets(target.id, source.id, fragment, storage);
-            if (current.current?.id !== target.id) return;
-            mutate((p) => importFragment(p, source, fragment));
-            setNotice("Fragment copied with its source references.");
-          });
-        }}
         activeIds={
           mode === "write"
             ? [
@@ -94,14 +95,14 @@ export function FragmentAside({
             : undefined
         }
         onEdit={(id, content, text) =>
-          current.current?.id !== project.id ? undefined : mutate((p) => ({
+          !live() || current.current?.id !== project.id ? undefined : mutate((p) => ({
             ...p,
             entries: p.entries.map((e) =>
               e.id === id
                 ? { ...e, content, text, updatedAt: now() }
                 : e,
             ),
-          }))
+          }), undefined, { undo: false })
         }
         onInsert={insertFragment}
         sections={sections.map((e) => ({ id: e.id, title: e.title }))}
@@ -110,6 +111,6 @@ export function FragmentAside({
         }
         onDelete={remove}
       />
-    </aside>
+    </>
   );
 }

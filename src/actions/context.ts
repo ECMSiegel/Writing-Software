@@ -2,6 +2,10 @@ import { createContext, useContext } from "react";
 import type { Editor } from "@tiptap/react";
 import type { Project } from "../model";
 import type { TabId } from "../settings/store";
+import type { ChangeOptions } from "../undo/stack";
+
+/** Where an undo was asked for. */
+export type UndoSource = "key" | "button" | "menu" | "palette" | "notice";
 
 /** App-level commands an action can call. App.tsx fills this in once. */
 export type AppCommands = {
@@ -47,8 +51,15 @@ export type AppContext = {
   activeEntryId: string | null;
   editor: Editor | null;
   onProjects: boolean;
-  /** Until the undo stack lands, `opts` is accepted and ignored. */
-  mutate: (change: (p: Project) => Project, opts?: { label?: string; undo?: boolean }) => void;
+  /** Answers with the id of the undo step it made (`opts.undo`), else null. */
+  mutate: (change: (p: Project) => Project, opts?: ChangeOptions) => number | null;
+  /** One press of undo or redo in the open project. True: it was answered, if only with the reason why not. */
+  performUndo: (source: UndoSource) => boolean;
+  performRedo: (source: UndoSource) => boolean;
+  /** Takes back exactly this step, if the project is open and the step can still be undone. */
+  undoStep: (projectId: string, stepId: number) => boolean;
+  undoAvailable: () => boolean;
+  redoAvailable: () => boolean;
   select: (entryId: string) => void;
   go: (destination: string) => void;
   /** False when that destination is not on offer for this project (a hidden Bibliography). */
@@ -56,7 +67,10 @@ export type AppContext = {
   openSettings: (tab?: TabId) => void;
   /** Until the undo stack lands, the action button is not shown. */
   notify: (text: string, action?: { label: string; run: () => void }) => void;
-  snapshot: (name: string) => Promise<void>;
+  /** A notice that offers to take back this one step; without a step it only says `text`. */
+  notifyUndo: (text: string, stepId?: number | null) => void;
+  /** `quiet`: the app's own safety copy, kept without a notice. */
+  snapshot: (name: string, opts?: { quiet?: boolean }) => Promise<void>;
   refreshLibrary: () => Promise<void>;
   app: AppCommands;
   writer?: WriterCommands;

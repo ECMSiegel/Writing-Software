@@ -29,7 +29,7 @@ import { paragraphRange } from "./paragraphTarget";
 import { TableContextMenu } from "./TableContextMenu";
 // Here, where the old Writer imported writingAids: SectionBody brings it (and its focus-options stylesheet) in at the same place in the CSS order.
 import { SectionBody } from "./SectionBody";
-import { SectionSlots, type ScrollProps as SlotScrollProps, type SlotBase } from "./SectionSlots";
+import { SectionSlots, type ScrollerApi, type ScrollProps as SlotScrollProps, type SlotBase } from "./SectionSlots";
 import { SectionEdgeContext, type SectionEdge } from "./useSectionEditor";
 import type { BodyMap } from "./bodyRegistry";
 export type { ScrollerApi, SectionBinding, SectionWrite } from "./SectionSlots";
@@ -48,18 +48,19 @@ import {
   type DocumentSettings,
 } from "../research/types";
 import { type Entry } from "../model";
-import { useDocumentFontOptions, useInterfaceFont } from "../fonts/registry";
+import { useDocumentFontOptions } from "../fonts/registry";
 import { documentFontStack } from "./documentFont";
 import { useSetting } from "../settings/store";
 import { caretBlink, caretColour, currentLineSetting, selectionColour } from "../settings/defs/surface";
 import { rulerDragHandlers, type RulerDrag } from "./rulerDrag";
-import { pageVars as buildPageVars } from "./pageVars";
+import { layoutKeyOf, pageVars as buildPageVars } from "./pageVars";
 import { WriterOverlays } from "./WriterOverlays";
 import { RulerStrip } from "./RulerStrip";
 import { useFocusBarReveal } from "./useFocusBarReveal";
 import { usePaneScale } from "./usePaneScale";
 import { useViewedSection } from "./useViewedSection";
 import { FormatBar } from "./FormatBar";
+import { headingStyleOf } from "../page/headingLook";
 import { useRulerPrefs } from "./useRulerPrefs";
 import { toolbarHidden, toolbarOrder as toolbarOrderSetting } from "../settings/defs/toolbar";
 import { focusHideToolbar } from "../settings/defs/focus";
@@ -217,9 +218,8 @@ export function WriterShell({
   const [prosePage, setProsePage] = useState(0);
   const pageStatusRef = useRef(onPageStatus);
   pageStatusRef.current = scroll ? undefined : onPageStatus;
-  const interfaceFont = useInterfaceFont();
   const editorLook = editorSettings(documentSettings);
-  const defaultFont = documentFontStack(editorLook.font, interfaceFont, documentSettings?.screenFont);
+  const defaultFont = documentFontStack(editorLook.font);
   const defaultSize = editorLook.fontSize;
   const defaultLine = editorLook.lineSpacing;
   const [localLayout, setLocalLayout] = useState<PageLayout>({
@@ -313,9 +313,17 @@ export function WriterShell({
     document.dispatchEvent(new Event(MENU_REFRESH));
   }, [layout.mode, focusMode]);
   useViewedSection({ scroller: scrollerRef, scroll, bodies, layout, geometry, fitScale });
+  // The window's scroller, kept for the line hold, which scrolls through it.
+  const scrollerApi = useRef<ScrollerApi | null>(null);
+  const handUpScroller = scroll?.onScroller;
+  const onScroller = useCallback((api: ScrollerApi | null) => {
+    scrollerApi.current = api;
+    handUpScroller?.(api);
+  }, [handUpScroller]);
   usePaneScale({
     editor, viewport, rulerRef, layout, geometry, fitScale, setFitScale, setCurrentPage, rulerShown, focusMode, currentPage, sheets,
     pageStatusRef, hasPageStatus: Boolean(onPageStatus), liveEditors,
+    scrollBy: scroll ? (dy) => scrollerApi.current?.scrollBy(dy) : undefined,
   });
   useEffect(() => {
     if (!panel) return;
@@ -366,8 +374,9 @@ export function WriterShell({
     },
   } : null;
   if (actionCtx) actionCtxRef.current = actionCtx;
-  const pageVars = buildPageVars({ layout, geometry, defaultFont, defaultSize, defaultLine, editorLook, shownTopGap, sheets, fitScale, caretColourValue, selectionColourValue, documentSettings });
-  const layoutKey = [layout.zoom, layout.mode, layout.paper, layout.margin, JSON.stringify(layout.margins), fitScale, defaultFont, defaultSize, defaultLine].join("|");
+  const headings = headingStyleOf(templateId, layoutTraits?.headingLook);
+  const pageVars = buildPageVars({ layout, geometry, defaultFont, defaultSize, headings, shownTopGap, sheets, fitScale, caretColourValue, selectionColourValue, documentSettings });
+  const layoutKey = layoutKeyOf(layout, documentSettings, pageVars, [rulerShown && !focusMode, hidesBar && toolbarTarget === undefined]);
   const pageStyle = {
     ...pageVars,
     zoom: (layout.zoom / 100) * (layout.mode === "pages" ? fitScale : 1),
@@ -409,6 +418,7 @@ export function WriterShell({
           defaultFont={defaultFont}
           defaultSize={defaultSize}
           defaultLine={defaultLine}
+          headingStyle={headings}
           focusMode={focusMode}
           onToggleFocusMode={onToggleFocusMode}
           proseCheck={proseCheck}
@@ -479,7 +489,7 @@ export function WriterShell({
             if (under) blankPageClick(under.view, event.nativeEvent);
           }}
           ref={viewport}
-          className={`editor-viewport ${layout.mode === "pages" ? "is-paged" : "is-continuous"}${currentLineOn ? " show-current-line" : ""}${caretBlinks ? "" : " caret-steady"}${selectionColourValue ? " has-selection-colour" : ""}${documentSettings?.hyphenate ? " hyphenate-on" : ""}`}
+          className={`editor-viewport page-slide ${layout.mode === "pages" ? "is-paged" : "is-continuous"}${currentLineOn ? " show-current-line" : ""}${caretBlinks ? "" : " caret-steady"}${selectionColourValue ? " has-selection-colour" : ""}${documentSettings?.hyphenate ? " hyphenate-on" : ""}`}
         >
           {peekNote && editor && (
             <NotePeekHost
@@ -511,7 +521,7 @@ export function WriterShell({
           )}
           {scroll ? (
             <SectionEdgeContext.Provider value={scroll.onEdge}>
-              <SectionSlots scroll={scroll} scroller={scrollerRef} setBodies={setBodies} isActive={isActive} onSlot={onSlot} base={bodyBase} />
+              <SectionSlots scroll={{ ...scroll, onScroller }} scroller={scrollerRef} setBodies={setBodies} isActive={isActive} onSlot={onSlot} base={bodyBase} />
             </SectionEdgeContext.Provider>
           ) : (
             <SectionBody

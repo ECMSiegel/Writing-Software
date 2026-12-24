@@ -81,7 +81,7 @@ test("APA: one in-text citation reads 1 citation and its row is a Citation", asy
   await panel.getByRole("button", { name: "Cite here" }).click();
   const used = panel.getByLabel("Citations of this source", { exact: true });
   await expect(used).toBeVisible();
-  await expect(panel.locator(".used-in > .research-hint").first()).toHaveText("1 citation, 0 quotes");
+  await expect(panel.locator(".used-in .research-hint").first()).toHaveText("1 citation, 0 quotes");
   await expect(used.locator(".footnote-item > .field-label").first()).toHaveText("Citation");
   await expect(panel.locator(".source-toggle small").first()).toContainText("1 citation, 0 quotes");
 });
@@ -98,7 +98,7 @@ test("APA: a citation and a note with text read 1 citation, 1 footnote", async (
   await page.keyboard.press("End");
   await panel.getByRole("button", { name: "Cite here" }).click();
   const used = panel.getByLabel("Citations of this source", { exact: true });
-  await expect(panel.locator(".used-in > .research-hint").first()).toHaveText("1 citation, 1 footnote, 0 quotes");
+  await expect(panel.locator(".used-in .research-hint").first()).toHaveText("1 citation, 1 footnote, 0 quotes");
   await expect(used.locator(".footnote-item > .field-label")).toHaveText([/^Footnote/, "Citation"]);
   await expect(panel.locator(".source-toggle small").first()).toContainText("1 citation, 1 footnote, 0 quotes");
 });
@@ -109,7 +109,7 @@ test("Chicago: one cited footnote still reads 1 footnote", async ({ page }) => {
   await panel.getByRole("button", { name: "Cite here" }).click();
   const used = panel.getByLabel("Footnotes from this source", { exact: true });
   await expect(used).toBeVisible();
-  await expect(panel.locator(".used-in > .research-hint").first()).toHaveText("1 footnote, 0 quotes");
+  await expect(panel.locator(".used-in .research-hint").first()).toHaveText("1 footnote, 0 quotes");
   await expect(used.locator(".footnote-item > .field-label").first()).toHaveText("Footnote");
   await expect(panel.locator(".source-toggle small").first()).toContainText("1 footnote, 0 quotes");
 });

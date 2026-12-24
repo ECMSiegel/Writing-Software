@@ -5,38 +5,16 @@ import type { ShortcutOverrides } from "../shortcuts/store";
 import { defaultSidebarPreferences, readSidebarPreferences, writeSidebarPreferences } from "../sidebarPreferences";
 import { RESET_LABELS } from "./defs/defaults";
 import { allSettings, readSetting, resetSetting, writeSetting } from "./store";
-import { drawsRow } from "./SettingRow";
-import { EVERYTHING_KEEPS, NOT_ROWS, RESET_ALL_KEEPS } from "./pageConfig";
+import { EVERYTHING_KEEPS } from "./pageConfig";
 
 /** Sent after the sidebar's stored width and pin change, so an open sidebar reads them again. */
 const SIDEBAR_PREFS_EVENT = "personal-word:sidebar-prefs-changed";
 
-/** The Reset state of the Settings page: the two reset actions, the confirm question and the Undo line. */
+/** The Reset state of the Settings page: the reset action, the confirm question and the Undo line. */
 export function useReset({ shortcuts, onShortcuts }: { shortcuts: ShortcutOverrides; onShortcuts: (next: ShortcutOverrides) => void }) {
   const [resetNote, setResetNote] = useState("");
   const [askReset, setAskReset] = useState(false);
   const undo = useRef<(() => void) | null>(null);
-
-  const resetAll = () => {
-    // Only what Settings shows goes back to its default (not the hidden values, not file-button rows). Custom looks
-    // and the saved new-project defaults are saved things, not rows' values: they stay.
-    const defs = allSettings().filter(
-      (def) => def.reach === "app" && !RESET_ALL_KEEPS.has(def.id) && !NOT_ROWS.has(def.id) && !def.buttonsOnly && drawsRow(def),
-    );
-    const before = defs.map((def) => [def, readSetting(def)] as const);
-    const font = document.documentElement.style.getPropertyValue("--ui-font");
-    for (const def of defs) resetSetting(def);
-    setInterfaceFont(DEFAULT_FONT);
-    undo.current = () => {
-      for (const [def, value] of before) {
-        if (value === null) resetSetting(def);
-        else writeSetting(def, value);
-      }
-      if (font) setInterfaceFont(font);
-      setResetNote("");
-    };
-    setResetNote(RESET_LABELS.allDone);
-  };
 
   // Everything the app keeps as a setting (hidden values too) goes back, with the shortcuts; the look the person
   // made, and the writing, projects and templates, are not settings and stay. Undo brings all of it back.
@@ -69,20 +47,18 @@ export function useReset({ shortcuts, onShortcuts }: { shortcuts: ShortcutOverri
     setResetNote(RESET_LABELS.done);
   };
 
-  return { askReset, setAskReset, resetNote, undo, resetAll, resetEverything };
+  return { askReset, setAskReset, resetNote, undo, resetEverything };
 }
 
 export type ResetState = ReturnType<typeof useReset>;
 
-/** The Reset section of General: the two reset buttons and the Undo line after one of them. */
+/** The rows of the Reset group of General: the Reset everything button and the Undo line after it. */
 export function ResetBlock({ reset }: { reset: ResetState }) {
   return (
-    <section className="settings-section stack gap-4">
-      <h2>Reset</h2>
+    <>
       <div className="settings-field row gap-3">
         <span className="settings-label" aria-hidden="true" />
         <div className="settings-actions cluster gap-2">
-          <button type="button" className="settings-button" onClick={reset.resetAll}>{RESET_LABELS.all}</button>
           <button type="button" className="settings-button" onClick={() => reset.setAskReset(true)}>{RESET_LABELS.everything}</button>
         </div>
       </div>
@@ -92,7 +68,7 @@ export function ResetBlock({ reset }: { reset: ResetState }) {
           <button type="button" className="settings-text-action" onClick={() => reset.undo.current?.()}>Undo</button>
         </p>
       )}
-    </section>
+    </>
   );
 }
 

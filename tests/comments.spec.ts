@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
 import { setPageView } from "./pages-helpers";
 import { showTuckedSidebar as showTuckedSidebarHere } from "./helpers/settings";
+import { tabKey } from "./helpers/tab";
 
 async function create(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
@@ -36,7 +37,18 @@ async function moveToTextblockStart(editor: Locator) {
   }))).toEqual({ offset: 0, empty: true, domOffset: 0 });
 }
 
-test("comment anchors retain the second duplicate, detach on deletion, and reattach by selection", async ({
+/** The saved comment, as the browser version keeps it. */
+async function savedComment(page: Page) {
+  return page.evaluate((quote) => {
+    for (const key of Object.keys(localStorage).filter((k) => k.startsWith("folio.preview.project."))) {
+      const found = JSON.parse(localStorage.getItem(key)!).annotations?.find((a: any) => a.text === quote);
+      if (found) return { quote: found.quote, status: found.anchor.status, lost: found.anchor.lost, from: found.anchor.from, to: found.anchor.to };
+    }
+    return null;
+  }, "Keep the second passage");
+}
+
+test("comment anchors retain the second duplicate, keep what is left of it, detach when all of it is deleted, and reattach by selection", async ({
   page,
 }) => {
   const title = "Comment anchor duplicates";
@@ -84,8 +96,15 @@ test("comment anchors retain the second duplicate, detach on deletion, and reatt
   await expect.poll(() => selectedStartOffset(reopenedEditor)).toBe(13);
   await expect(reopenedEditor).toContainText("New Echo gap Echo");
 
+  // One letter less: the comment stays on the letters that remain.
+  await reopenedEditor.press("ArrowRight");
+  await editorCaughtUp(reopenedEditor);
   await reopenedEditor.press("Backspace");
-  await expect(reopenedEditor).toContainText("New Echo gap ");
+  await expect(reopenedEditor).toHaveText("New Echo gap Ech");
+  await expect.poll(() => savedComment(page)).toEqual({ quote: "Ech", status: "attached", from: 14, to: 17 });
+  // All of it gone: lost at its spot, and the other "Echo" does not take it.
+  for (let index = 0; index < 3; index += 1) await reopenedEditor.press("Backspace");
+  await expect.poll(() => savedComment(page)).toEqual({ quote: "E", status: "detached", lost: true, from: 14, to: 14 });
   await page.locator(".group-title").filter({ hasText: /^Comments$/ }).click();
   await expect(comment).toContainText("Detached from text");
 
@@ -234,7 +253,7 @@ test("HS-9: at 850 x 600 with a 300-character selection the quote, the Note fiel
   await field.focus();
   let reached = false;
   for (let i = 0; i < 4 && !reached; i++) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey(page));
     reached = await save.evaluate((el) => el === document.activeElement);
   }
   expect(reached, "Tab from the field reaches Save").toBe(true);

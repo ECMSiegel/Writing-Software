@@ -68,7 +68,7 @@ export function CslImportPreview({ result, busy = false, onCancel, onAdd }: {
   const marks = zotero && zotero.mode !== "unchanged" ? zotero.removedSourceIds.length + zotero.backSourceIds.length : 0;
   return <ModalFrame title={isBibtex ? "Import sources" : isFileImport ? "Import research sources" : "Import Zotero sources"} busy={busy} onCancel={onCancel}>
     <p>{count} sources to add</p>
-    <p>Review each record before adding. Matches start unchecked.</p>
+    <p className="quiet-note">Review each record before adding. Records that match one you already have by identifier start unchecked; records that only look like one stay checked.</p>
     {Object.keys(updates).length > 0 && <p>{chosenUpdates.length} existing sources to update. Manual citation text and unselected fields stay unchanged. A checked safety snapshot is kept first.</p>}
     {gone.length > 0 && <div><p>No longer in Zotero -- kept in your project</p><ul>{gone.map((title, i) => <li key={i}>{title}</li>)}</ul></div>}
     {Object.entries(result.skipped).length > 0 && <div><p>Invalid items skipped:</p><ul>{Object.entries(result.skipped).map(([type, n]) => <li key={type}>{n} {type === "invalid" ? (isBibtex ? "sources" : "CSL items") : type}</li>)}</ul></div>}

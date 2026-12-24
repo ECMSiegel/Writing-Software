@@ -118,7 +118,8 @@ for (const size of [{ width: 862, height: 682 }, { width: 850, height: 600 }]) {
     await page.setViewportSize(size);
     await createProject(page, `Shortcut refusal ${size.width}`);
     const { section, panel } = await openShortcuts(page);
-    const rows = section.locator("li[data-shortcut]");
+    // Only the rows that can be recorded: the last rows of the list are fixed keys ("Not editable"), with no button.
+    const rows = section.locator("li[data-shortcut]").filter({ has: page.getByRole("button") });
     const count = await rows.count();
     expect(count).toBeGreaterThan(6);
     const row = rows.nth(count - 3);

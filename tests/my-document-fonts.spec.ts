@@ -1,10 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
-import { create } from "./pages-helpers";
+import { create, select } from "./pages-helpers";
 import { closeSettings } from "./helpers/settings";
 
-// MY30b: "On screen" and "Exported document" are two named typefaces on the Page tab.
-// A new project stores no export font here, so the export side starts at Sans. The preview offers no installed-font list, so this uses the three built-in faces; the status line for a
-// chosen installed font and Word/PDF naming it need a native run (see notes/MY30b.md).
+// The page shows the Document typeface, the face that prints (G3). The old "On-screen typeface" row moves
+// nothing on the page now and goes with the Page setup popover. A new project here is seeded with Sans, which is Arial. The preview offers
+// no installed-font list, so this uses the three built-in faces; a chosen installed font named by Word/PDF needs a
+// native run.
 
 async function openPageTab(page: Page, title: string) {
   await create(page, title);
@@ -22,49 +23,39 @@ async function pick(page: Page, button: string, option: string) {
   await page.getByRole("option", { name: option }).click();
 }
 
-test("Writing > This document names the two looks, and the defaults leave the editor as it was", async ({ page }) => {
+test("Writing > This document names the two looks, and Sans is Arial on the page", async ({ page }) => {
   await openPageTab(page, "Fonts defaults");
   await expect(group(page, "").getByRole("heading", { name: "Type", exact: true })).toBeVisible();
   await expect(group(page, "").getByText("On-screen typeface", { exact: true })).toBeVisible();
   await expect(group(page, "").getByText("Document typeface", { exact: true })).toBeVisible();
   await expect(group(page, "On screen").getByRole("button", { name: "On-screen typeface" })).toContainText("As before");
-  await expect(group(page, "Exported document").getByRole("button", { name: "Document typeface" })).toContainText("Sans");
+  await expect(group(page, "Exported document").getByRole("button", { name: "Document typeface" })).toContainText("Sans (Arial)");
   await expect(group(page, "Exported document").getByRole("button", { name: "Copy from on screen" })).toBeVisible();
-  // Nothing stored: the editor shows the interface font, as before this task.
-  expect(await editorFont(page)).not.toContain("Times New Roman");
+  expect(await editorFont(page)).toMatch(/^"?Arial/);
 });
 
-test("an on-screen font moves the editor and not the exported typeface", async ({ page }) => {
-  await openPageTab(page, "Fonts screen");
-  await pick(page, "On-screen typeface", "Serif (Times New Roman)");
-  expect(await editorFont(page)).toContain("Times New Roman");
-  await expect(group(page, "Exported document").getByRole("button", { name: "Document typeface" })).toContainText("Sans");
-  await pick(page, "On-screen typeface", "Mono (Courier New)");
-  expect(await editorFont(page)).toContain("Courier New");
-});
-
-test("an exported typeface does not move the editor", async ({ page }) => {
+test("the page follows the Document typeface", async ({ page }) => {
   await openPageTab(page, "Fonts export");
-  const before = await editorFont(page);
   await pick(page, "Document typeface", "Courier New");
-  expect(await editorFont(page)).toBe(before);
+  expect(await editorFont(page)).toMatch(/^"?Courier New/);
+  await pick(page, "Document typeface", "Times New Roman");
+  expect(await editorFont(page)).toMatch(/^"?Times New Roman/);
 });
 
-test("Copy from on screen makes the exported typeface the on-screen one", async ({ page }) => {
+test("Copy from on screen keeps the typeface that prints", async ({ page }) => {
   await openPageTab(page, "Fonts copy");
-  await pick(page, "On-screen typeface", "Mono (Courier New)");
-  await expect(group(page, "Exported document").getByRole("button", { name: "Document typeface" })).toContainText("Sans");
   await group(page, "Exported document").getByRole("button", { name: "Copy from on screen" }).click();
-  await expect(group(page, "Exported document").getByRole("button", { name: "Document typeface" })).toContainText("Courier New");
+  await expect(group(page, "Exported document").getByRole("button", { name: "Document typeface" })).toContainText("Sans (Arial)");
+  expect(await editorFont(page)).toMatch(/^"?Arial/);
 });
 
-test("the exported typeface list says what sans means in an export", async ({ page }) => {
+test("the typeface list names the face each keyword is", async ({ page }) => {
   await openPageTab(page, "Fonts labels");
   await page.getByRole("button", { name: "Document typeface", exact: true }).click();
-  await expect(page.getByRole("option", { name: "Sans (Arial in Word, Noto Sans in PDF)" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Sans (Arial)" })).toBeVisible();
 });
 
-test("a screenplay keeps its Tab and styles dropdown when only the export typeface changes", async ({ page }) => {
+test("a screenplay keeps its Tab and styles dropdown whatever its Document typeface", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Screenplay", exact: true }).click();
@@ -75,10 +66,13 @@ test("a screenplay keeps its Tab and styles dropdown when only the export typefa
   await expect(styles).toBeVisible();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("tab", { name: "Writing", exact: true }).click();
+  // Twice: the second change must not forget what the first one kept.
+  await pick(page, "Document typeface", "Sans (Arial)");
   await pick(page, "Document typeface", "Times New Roman");
   await closeSettings(page);
   // Back to the writing view through the first section in the sidebar.
   await page.getByRole("button", { name: "Scene 1", exact: true }).first().click();
+  expect(await editorFont(page)).toMatch(/^"?Times New Roman/);
   await expect(styles).toBeVisible();
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   const paragraph = editor.locator("p").first();
@@ -86,4 +80,19 @@ test("a screenplay keeps its Tab and styles dropdown when only the export typefa
   await editor.press("Tab");
   // FX-19: the starter line is already a Scene, so Tab takes it to the next style, Action.
   await expect(paragraph).toHaveAttribute("data-paragraph-style", "action");
+});
+
+test("another project set in Courier New gets no screenplay tools: Tab still indents", async ({ page }) => {
+  await openPageTab(page, "Fonts essay");
+  await pick(page, "Document typeface", "Courier New");
+  await closeSettings(page);
+  expect(await editorFont(page)).toMatch(/^"?Courier New/);
+  await expect(page.getByRole("button", { name: "Screenplay paragraph style" })).toHaveCount(0);
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await editor.fill("First words.");
+  await select(editor, 1);
+  await editor.press("Tab");
+  const paragraph = editor.locator("p").first();
+  await expect(paragraph).toHaveCSS("text-indent", "48px");
+  await expect(paragraph).not.toHaveAttribute("data-paragraph-style");
 });

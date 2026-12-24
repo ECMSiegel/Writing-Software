@@ -262,3 +262,34 @@ describe("sameBoundaries with a repeated header row (card RP-11)", () => {
     expect(sameBoundaries(at({ pos: 5, height: 40 }), at({ pos: 9, height: 40 }))).toBe(false);
   });
 });
+
+describe("planPages with a heading under a table", () => {
+  it("a heading under a table keeps both spaces: the table's gap and its own", () => {
+    const box = (pos: number, top: number, height: number, more: Partial<BlockBox> = {}): BlockBox => ({ pos, top, height, mt: 0, mb: 0, spacer: false, pageBreak: false, heading: false, ...more });
+    const plan = planPages([
+      box(0, 0, 20, { row: { columns: 2 }, depth: 1, mb: 12, boxed: 12 }),
+      box(5, 140, 20, { mt: 12, heading: true, spacer: true }),
+      box(9, 160, 40), box(12, 200, 40),
+    ], { pageHeight: 120, gap: 20, margin: 10, reserve: 0 });
+    expect(plan.boundaries.map((b) => [b.pos, b.height])).toEqual([[5, 96]]);
+  });
+  it("so does a heading under a table that is one piece: one row, or rows tied by one cell", () => {
+    const box = (pos: number, top: number, height: number, more: Partial<BlockBox> = {}): BlockBox => ({ pos, top, height, mt: 0, mb: 0, spacer: false, pageBreak: false, heading: false, ...more });
+    const plan = planPages([
+      box(0, 0, 20, { depth: 1, mb: 12, boxed: 12 }),
+      box(5, 140, 20, { mt: 12, heading: true, spacer: true }),
+      box(9, 160, 40), box(12, 200, 40),
+    ], { pageHeight: 120, gap: 20, margin: 10, reserve: 0 });
+    expect(plan.boundaries.map((b) => [b.pos, b.height])).toEqual([[5, 96]]);
+  });
+  it("under a quote that ends in a table, only the table's own gap is added; the quote's space and the heading's merge", () => {
+    const box = (pos: number, top: number, height: number, more: Partial<BlockBox> = {}): BlockBox => ({ pos, top, height, mt: 0, mb: 0, spacer: false, pageBreak: false, heading: false, ...more });
+    // 20 + 12 (the table's) + 16 (the quote's, the larger of 16 and 12) + 20 + 30 = 98: all of it fits the 100.
+    const plan = planPages([
+      box(0, 0, 20, { depth: 1, mb: 28, boxed: 12 }),
+      box(5, 140, 20, { mt: 12, heading: true, spacer: true }),
+      box(9, 160, 30),
+    ], { pageHeight: 120, gap: 20, margin: 10, reserve: 0 });
+    expect(plan.boundaries).toEqual([]);
+  });
+});

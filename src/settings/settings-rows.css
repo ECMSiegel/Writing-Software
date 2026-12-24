@@ -2,18 +2,15 @@
 .project-settings {
   --edge: 0px;
 }
-/* Layout primitives: .settings-section is a .stack.gap-4, .settings-form a .stack.gap-3,
-   .settings-field a .row.gap-3, .settings-checks a .stack.gap-2, .settings-check and
+/* Layout primitives: .settings-section is a .stack.gap-4 (the panel's own gap parts the groups), .settings-form a .stack.gap-1,
+   .settings-field a .row.gap-3, a run of toggles a .stack.gap-0 of tick rows, .settings-checks a .stack.gap-2 and
    .settings-actions .cluster.gap-2 (classes in the JSX). */
 .project-settings .settings-section {
-  margin-top: var(--space-6);
-  padding: var(--space-5) 0 0;
-  border-top: 1px solid var(--line);
   min-width: 0;
 }
 .project-settings .settings-section h2 {
   margin: 0;
-  font-size: var(--type-large);
+  font-size: var(--type-body);
   font-weight: 600;
 }
 .project-settings .settings-help {
@@ -23,11 +20,13 @@
   line-height: 1.6;
   color: var(--muted);
 }
-/* One label column: the label is a fixed 180 px; the control after it is at most 300 px (the longest dropdown value, the exported typeface, needs about 280). */
+/* One label column: the label is a fixed 180 px (181 only for a name that needs it: "When Writing Software opens" is 180.03); the control after it is at most 300 px (the longest dropdown value, the exported typeface, needs about 280). */
 .project-settings .settings-label {
-  flex: 0 0 180px;
-  font-size: var(--type-small);
-  color: var(--muted);
+  flex: 0 0 auto;
+  min-width: 180px;
+  max-width: 181px;
+  font-size: var(--type-body);
+  color: var(--text);
 }
 /* A NumberField carries its own look wherever it stands; the first selector is for the plain number boxes
    of the two word goals. */
@@ -39,7 +38,7 @@ input.number-field.number-field {
   border-radius: 0;
   background: var(--paper);
   color: var(--text);
-  font-size: var(--type-large);
+  font-size: var(--type-body);
   line-height: 1.5;
 }
 /* Dropdowns and the date field fill the 300 px control column. A word-list box takes the rest of its row. */
@@ -56,7 +55,7 @@ input.number-field.number-field {
 }
 /* Every control in a Settings row is one control height, so every row is 32. */
 .project-settings .settings-field > input:not([type="checkbox"]),
-.project-settings .settings-search,
+.settings-search.settings-search,
 .project-settings .settings-field .dropdown-button,
 .project-settings .settings-button,
 .project-settings .segmented,
@@ -66,6 +65,7 @@ input.number-field.number-field {
   box-sizing: border-box;
   min-height: var(--control-height);
   padding-block: 0;
+  font-size: var(--type-body);
 }
 /* A dropdown has no box of its own: these two places give it one, the second in any panel or dialog. */
 .project-settings .settings-field .dropdown-button,
@@ -76,7 +76,7 @@ input.number-field.number-field {
 .project-settings .settings-checks {
   align-items: flex-start;
 }
-.project-settings .settings-check {
+.project-settings .settings-row .tick-label {
   cursor: default;
 }
 .project-settings input[type="checkbox"] {
@@ -128,4 +128,9 @@ input.number-field.number-field {
 input:not([type="checkbox"]):hover:not(:disabled),
 textarea:hover:not(:disabled) {
   border-color: var(--muted);
+}
+/* A number box's own border hides the accent bottom edge a focused field has: put it back, hovered or not. */
+.project-settings .settings-field input[type="number"]:focus-visible,
+input.number-field.number-field:focus-visible {
+  border-bottom-color: var(--accent);
 }

@@ -110,7 +110,7 @@ const COMBINED: Record<string, (page: Page) => Promise<Extra>> = {
     await page.getByRole("button", { name: "Start new project" }).click();
     await page.getByRole("button", { name: "Blank", exact: true }).click();
     await page.getByLabel("Project title").fill("Gallery project");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await showTuckedSidebar(page);
     await groupTitle(page, "Research").click();
     await expect(page.locator(".research-panel")).toBeVisible();

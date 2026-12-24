@@ -6,11 +6,14 @@ import { readSidebarPreferences, writeSidebarPreferences } from "../sidebarPrefe
 import { requestFind } from "../editor/find";
 import { REPLACE_IN_PROJECT_EVENT } from "../organization/replaceAll";
 import { findTextRanges } from "../organization/findCore";
+import { contentsOf } from "../organization/contents";
+import { rowShown } from "../organization/sidebarRows";
 import { type Swatch } from "../appearance";
-import { ContextMenu } from "./ContextMenu";
+import { ContextMenuSlot } from "./ContextMenuSlot";
 import { useClearPicksOnEscape } from "./useClearPicksOnEscape";
 import { useDragReorder } from "./useDragReorder";
-import { bottomRows, groupOf, groupTitle, topGroupOrder, manuscriptGroupOrder } from "../organization/groups";
+import { useFoldSlide } from "./useFoldSlide";
+import { bottomRows, groupOf, groupTitle, shownTopOrder, topGroupOrder, manuscriptGroupOrder } from "../organization/groups";
 import { prune as pruneSelection, range as selectionRange, toggle as toggleSelection } from "../organization/selection";
 import { useSpyDock } from "./scrollspy";
 import { useRovingLists } from "./rovingList";
@@ -22,6 +25,7 @@ import "./floating.css";
 import "./scroll-fade.css";
 import type { RailItem } from "./SpyRail";
 import { BottomRows } from "./sidebar/BottomRows";
+import { ContentsRow } from "./sidebar/ContentsRow";
 import { SidebarGroup } from "./sidebar/SidebarGroup";
 import { useSidebarFind } from "./sidebar/useSidebarFind";
 import { useSidebarMenu } from "./sidebar/useSidebarMenu";
@@ -102,13 +106,18 @@ export function ProjectSidebar(props: Props) {
   const groupsContainer = useRef<HTMLDivElement>(null);
   const bottomGroupsContainer = useRef<HTMLElement>(null);
   const aside = useRef<HTMLElement>(null);
-  const { docked, revealed, setRevealed, expanded, reveal, bringBack, startResize, isFloating, floatWidth } = useSidebarDock({
+  const { docked, revealed, setRevealed, expanded, reveal, bringBack, startResize, isFloating, floatWidth, cancelLeave, scheduleHide } = useSidebarDock({
     props,
     prefs,
     setPrefs,
     aside,
   });
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const foldSlide = useFoldSlide(groupsContainer, collapsed);
+  const toggleFold = (id: string) => {
+    foldSlide.before();
+    setCollapsed((c) => ({ ...c, [id]: !c[id] }));
+  };
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const selectionAnchor = useRef<string | null>(null);
   useClearPicksOnEscape(selectedIds.length, () => {
@@ -153,9 +162,14 @@ export function ProjectSidebar(props: Props) {
   // The three built-in sections plus any custom top-level sections (HS9), in sidebar order.
   // When App owns the order (onGroupOrder given) only the project's saved order counts, so a
   // restored version without one cannot keep a stale session order (HS9 review fix).
-  const topOrder = topGroupOrder({
+  const fullTopOrder = topGroupOrder({
     ...project,
     sidebarOrder: props.onGroupOrder ? props.groupOrder : localOrder,
+  });
+  const topOrder = shownTopOrder({
+    ...project,
+    sidebarOrder: props.onGroupOrder ? props.groupOrder : localOrder,
+    sidebarHidden: hiddenGroups,
   });
   const isTop = (id: string) => topOrder.includes(id);
   const msGroups = manuscriptGroupOrder(project);
@@ -169,7 +183,9 @@ export function ProjectSidebar(props: Props) {
     if (!isTop(id)) return;
     const top = topOrder.filter((x) => x !== id);
     top.splice(Math.max(0, Math.min(topOrder.length - 1, to)), 0, id);
-    const next = [...top, ...bottomGroups];
+    let i = 0;
+    const merged = fullTopOrder.map((x) => (topOrder.includes(x) ? top[i++] : x));
+    const next = [...merged, ...bottomGroups];
     setLocalOrder(next);
     props.onGroupOrder?.(next);
   };
@@ -332,7 +348,8 @@ export function ProjectSidebar(props: Props) {
       props.onOpenBeside?.(item.beside);
       return;
     }
-    selectDestination(group);
+    // Bibliography is a page: it does not ask for the Research panel it is listed under (A7).
+    if (item.id !== "bibliography") selectDestination(group);
     props.onCollectionSelect?.(group, item.id);
   };
   const collectionRailItem = (group: string, item: CollectionRow): RailItem => ({
@@ -387,7 +404,7 @@ export function ProjectSidebar(props: Props) {
     mode,
     active,
     collapsed,
-    setCollapsed,
+    toggleFold,
     selectedIds,
     setSelectedIds,
     selectionAnchor,
@@ -408,10 +425,18 @@ export function ProjectSidebar(props: Props) {
     menu: menuState,
     msGroups,
     selectDestination,
+    openCollectionItem,
     collectionRailItem,
     keyPick,
     clickEntry,
     openCustomColour,
+  };
+  const keepOpen = useRef<() => boolean>(() => false);
+  keepOpen.current = () => {
+    const active = document.activeElement;
+    // A mouse click can leave focus on a row. Only keyboard use or editing needs it kept in view.
+    if (!docked && !isFloating && menu) return true;
+    return !!(active && aside.current?.contains(active) && (docked || isFloating || active.matches(":focus-visible, input, textarea")));
   };
   return (
     <div
@@ -429,12 +454,10 @@ export function ProjectSidebar(props: Props) {
           "--float-width": floatWidth + "px",
         } as React.CSSProperties
       }
+      onMouseEnter={cancelLeave}
       onMouseLeave={(event) => {
-        const active = document.activeElement;
-        // A mouse click can leave focus on a row. Only keyboard use or editing needs it kept in view.
-        if (!docked && !isFloating && (menu || event.buttons)) return;
-        if (active && aside.current?.contains(active) && (docked || isFloating || active.matches(":focus-visible, input, textarea"))) return;
-        setRevealed(false);
+        if (!docked && !isFloating && event.buttons) return;
+        scheduleHide(() => keepOpen.current());
       }}
     >
       {!docked && (
@@ -644,6 +667,9 @@ export function ProjectSidebar(props: Props) {
             });
           }}
         >
+          {rowShown(project, "contents") && (
+            <ContentsRow count={contentsOf(project).length} active={props.activeDestination === "contents"} onOpen={() => selectDestination("contents")} />
+          )}
           {order
             .filter(isTop)
             .map((id) => <SidebarGroup key={id} id={id} index={order.indexOf(id)} ctx={ctx} />)}
@@ -656,18 +682,7 @@ export function ProjectSidebar(props: Props) {
         </div>
         </div>
         <BottomRows ctx={ctx} />
-        {menu && (
-          <ContextMenu
-            key={menu.rowId + ":" + menu.x + ":" + menu.y}
-            x={menu.x}
-            y={menu.y}
-            label={menu.label}
-            items={menu.items}
-            target={menu.target}
-            viaKeyboard={menu.viaKeyboard}
-            onClose={closeMenu}
-          />
-        )}
+        <ContextMenuSlot menu={menu} onClose={closeMenu} />
         <ColourInput ref={customInput} className="visually-hidden" aria-label="Choose custom colour" tabIndex={-1} defaultValue="#000000" />
         <div className="visually-hidden" role="status" aria-live="polite">
           {announcement}

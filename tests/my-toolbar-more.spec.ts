@@ -17,10 +17,10 @@ async function openMore(page: Page) {
 for (const reduced of [true, false]) {
   test.describe(`Reduce Motion ${reduced ? "on" : "off"}`, () => {
     test.beforeEach(async ({ page }) => {
-      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.setViewportSize({ width: 1180, height: 800 });
       await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
       await create(page, "More menu");
-      // Page view starts on; the Page view button and the others live in More at this width.
+      // Page view starts on; the Page view button, Align and Page setup live in More at this width.
       await expect(page.getByRole("button", { name: "Page view", exact: true })).toHaveCount(0);
     });
 
@@ -94,7 +94,7 @@ for (const reduced of [true, false]) {
   });
 }
 
-// T469 (owner answer 2026-12-02 (25)): at about 1500 px with the sidebar pinned, Headings folds into More formatting
+// T469 (owner answer 2026-12-02 (25)): at about 1400 px (1500 before 0.8.0 shortened the bar) with the sidebar pinned, Headings folds into More formatting
 // before Alignment, so Alignment stays on the bar. Where everything fits, both stay on the bar.
 const PINNED_SIDEBAR = { width: 270, pinned: true, hover: true, floating: false };
 
@@ -109,9 +109,9 @@ test.describe("Headings folds before Alignment (T469)", () => {
     }, PINNED_SIDEBAR);
   });
 
-  test("at 1500 px Alignment and Page view stay on the bar and Headings and Text colour are inside More formatting", async ({ page }) => {
-    await page.setViewportSize({ width: 1500, height: 900 });
-    await create(page, "Fold order 1500");
+  test("at 1400 px Alignment and Page view stay on the bar and Headings and Text colour are inside More formatting", async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await create(page, "Fold order 1400");
     const bar = page.locator(".format-bar");
     await expect(bar.getByRole("button", { name: "Align", exact: true })).toBeVisible();
     await expect(bar.getByRole("button", { name: "Page view", exact: true })).toBeVisible();

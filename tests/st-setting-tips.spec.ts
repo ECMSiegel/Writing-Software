@@ -43,7 +43,7 @@ test("resting the pointer on a field row's name shows its explanation", async ({
 
 test("resting the pointer on a toggle row's name shows its explanation", async ({ page }) => {
   await openSettings(page, "Tip toggle", "Appearance");
-  await page.locator('[data-setting="page.whiteInDark"] .settings-check').hover();
+  await page.locator('[data-setting="page.whiteInDark"] label').hover();
   await expect(tip(page)).toHaveText(/stay white with dark text/);
 });
 
@@ -77,7 +77,7 @@ for (const [id, words] of [
     await openSettings(page, "Tip headings", "Writing");
     const row = page.locator(`[data-setting="${id}"]`);
     // (a) the pointer on the name: the tip is inside the dialog and painted over it.
-    await row.locator(".settings-check").hover();
+    await row.locator("label").hover();
     await expect(tip(page)).toHaveText(words);
     const over = await tip(page).evaluate((el) => {
       const box = el.getBoundingClientRect();
@@ -131,7 +131,7 @@ for (const [id, words] of [
 
 test("a row with no explanation shows no tip", async ({ page }) => {
   await openSettings(page, "Tip none", "Appearance");
-  await page.locator('[data-setting="caret.blink"] .settings-check').hover();
+  await page.locator('[data-setting="caret.blink"] label').hover();
   await page.waitForTimeout(900);
   await expect(tip(page)).toHaveCount(0);
 });
@@ -143,19 +143,20 @@ test("Search settings finds a setting by a word of its explanation, and Theme by
   await expect(page.getByRole("region", { name: "Search results" }).locator('[data-setting="focus.unit"]')).toHaveCount(1);
   await search.fill("throughout");
   await expect(page.getByRole("region", { name: "Search results" }).getByRole("button", { name: "Theme" })).toBeVisible();
+  // Found by an explanation alone, it stands under the heading that says so.
+  await expect(page.getByRole("region", { name: "Search results" }).getByRole("heading", { name: "Mentioned in a description" })).toBeVisible();
 });
 
 type Box = { x: number; y: number; width: number; height: number };
 const meets = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-// The boxes of a row's control: everything in the row [data-setting] but its name (a toggle's checkbox sits inside
-// its name, so it is counted on its own).
+// The boxes of a row's control: everything in the row [data-setting] but its name. A toggle is a tick row: its box
+// and what stands at the row's far end.
 async function controlParts(page: Page, id: string): Promise<Box[]> {
   return page.locator(`[data-setting="${id}"]`).evaluate((row) => {
-    const name = row.querySelector(":scope > .settings-label, :scope > .settings-check");
-    const parts = [...row.children].filter((el) => el !== name);
-    const check = name?.querySelector("input");
-    if (check) parts.push(check);
+    const check = row.querySelector(':scope > [role="listitem"] input');
+    const parts = check ? [check, ...row.querySelectorAll(':scope > [role="listitem"] > .row-trail')]
+      : [...row.children].filter((el) => !el.matches(".settings-label"));
     return parts.map((el) => {
       const r = el.getBoundingClientRect();
       return { x: r.x, y: r.y, width: r.width, height: r.height };
@@ -165,11 +166,11 @@ async function controlParts(page: Page, id: string): Promise<Box[]> {
 
 // The review's scene "Settings frame": a row scrolled to the top of the panel, its control focused: the tip clears
 // the fixed controls, lies inside the Settings popover and covers no part of its own row's control (a choice row,
-// a toggle row and the tall Footer items list).
+// a toggle row and the Footer items row).
 const FRAME_ROWS: [string, string, (row: ReturnType<Page["locator"]>) => ReturnType<Page["locator"]>][] = [
   ["choice", "focus.unit", (row) => row.getByRole("button").first()],
   ["toggle", "focus.hideFooter", (row) => row.getByRole("checkbox")],
-  ["custom", "footer.items", (row) => row.getByRole("checkbox").first()],
+  ["custom", "footer.items", (row) => row.getByRole("button", { name: /^Choose/ })],
 ];
 for (const [width, height] of [[1240, 700], [862, 682], [850, 600]] as const) for (const [kind, id, focusable] of FRAME_ROWS) {
   test(`the tip of the first row in view (${kind}) stays under the fixed controls and clear of its row's control at ${width} x ${height}`, async ({ page }) => {
@@ -220,10 +221,10 @@ for (const [width, height] of [[2560, 1415], [1240, 840], [862, 682], [850, 600]
         await page.emulateMedia({ colorScheme: scheme });
         const palRow = () => page.locator(".settings-field", { hasText: "Palette" });
         const shots: [string, string, string | null, () => ReturnType<Page["locator"]>, () => ReturnType<Page["locator"]>][] = [
-          ["Appearance", "toggle", "page.whiteInDark", () => page.locator('[data-setting="page.whiteInDark"]').getByRole("checkbox"), () => page.locator('[data-setting="page.whiteInDark"] .settings-check')],
+          ["Appearance", "toggle", "page.whiteInDark", () => page.locator('[data-setting="page.whiteInDark"]').getByRole("checkbox"), () => page.locator('[data-setting="page.whiteInDark"] label')],
           ["Appearance", "palette", null, () => palRow().locator('button[tabindex="0"]'), () => palRow().locator(".settings-label")],
           ["Writing", "choice", "focus.unit", () => page.locator('[data-setting="focus.unit"]').getByRole("button").first(), () => page.locator('[data-setting="focus.unit"] .settings-label')],
-          ["Writing", "custom", "footer.items", () => page.locator('[data-setting="footer.items"]').getByRole("checkbox").first(), () => page.locator('[data-setting="footer.items"] .settings-label')],
+          ["Writing", "custom", "footer.items", () => page.locator('[data-setting="footer.items"]').getByRole("button", { name: /^Choose/ }), () => page.locator('[data-setting="footer.items"] .settings-label')],
         ];
         for (const [tab, kind, id, control, name] of shots) {
           await page.getByRole("tab", { name: tab, exact: true }).click();

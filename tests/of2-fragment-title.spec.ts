@@ -69,7 +69,7 @@ test.describe("OF2 floating title", () => {
     // Keep the selected text as a fragment: the new fragment opens with the "Kept from" strip.
     await page.locator(".ProseMirror").first().click();
     await page.keyboard.press("ControlOrMeta+a");
-    await page.getByRole("button", { name: "Keep as fragment", exact: true }).click();
+    await page.getByRole("button", { name: "Move to Fragments", exact: true }).click();
     await page.locator("aside.sidebar").getByText("Angela is my best friend").first().click();
     await expect(page.locator(".origin")).toBeVisible();
     await expect(page.locator(".origin")).toContainText(/-- [A-Z][a-z]{2} \d{1,2}, \d{4}$/);

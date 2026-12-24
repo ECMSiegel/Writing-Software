@@ -4,6 +4,7 @@ import { useOptionalAppContext } from "../../actions/context";
 import { FOOTER_TEXT_MAX, type PageNumberStyle } from "../../export/pageLabel";
 import type { Project } from "../../model";
 import { defineSetting } from "../store";
+import { wholeText } from "../../wholeText";
 
 // A value equal to the default removes its key, so a project that never touched these is byte-for-byte what it was.
 const withKey = (
@@ -38,7 +39,7 @@ export const pageFooterText = defineSetting<string>({
       return project.documentSettings?.pageFooterText;
     },
     set: (project, value) => {
-      const text = value.slice(0, FOOTER_TEXT_MAX);
+      const text = wholeText(value.slice(0, FOOTER_TEXT_MAX));
       return withKey(project, "pageFooterText", text, text === "");
     },
   },

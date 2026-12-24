@@ -76,7 +76,8 @@
    "spaceAfter": 0,
    "lineSpacing": 1,
    "level": 1,
-   "outlined": true
+   "outlined": true,
+   "plain": "Preface"
   },
   {
    "kind": "paragraph",
@@ -113,7 +114,8 @@
    "spaceAfter": 0,
    "lineSpacing": 1,
    "level": 1,
-   "outlined": true
+   "outlined": true,
+   "plain": "Chapter One: How the contents page works"
   },
   {
    "kind": "paragraph",
@@ -147,7 +149,8 @@
    "spaceAfter": 0,
    "lineSpacing": 1,
    "level": 2,
-   "outlined": true
+   "outlined": true,
+   "plain": "Section one, a deeper heading"
   },
   {
    "kind": "paragraph",
@@ -218,7 +221,8 @@
    "spaceAfter": 0,
    "lineSpacing": 1,
    "level": 1,
-   "outlined": true
+   "outlined": true,
+   "plain": "Chapter Two has a title that is so long it has to wrap onto a second line of the contents page"
   },
   {
    "kind": "paragraph",
@@ -255,7 +259,8 @@
    "spaceAfter": 0,
    "lineSpacing": 1,
    "level": 1,
-   "outlined": true
+   "outlined": true,
+   "plain": "Chapter Three"
   },
   {
    "kind": "paragraph",

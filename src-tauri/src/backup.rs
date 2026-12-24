@@ -6,7 +6,7 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{Read, Write},
     path::{Component, Path, PathBuf},
-    sync::RwLock,
+    sync::{Condvar, Mutex, MutexGuard},
 };
 use tauri::Manager;
 use uuid::Uuid;
@@ -14,14 +14,61 @@ use uuid::Uuid;
 type Result<T> = std::result::Result<T, String>;
 const MARKER: &str = ".personal-word-backup.json";
 const DEFAULT_FOLDER: &str = "Writing Software Backups";
-/// Read-locked while a backup is being written, so that quitting can wait for it.
-static WRITING: RwLock<()> = RwLock::new(());
+/// How long quitting waits for a running backup. The page's own part of a quit is at most 3 seconds
+/// (QUIT_BACKUP_LIMIT_MS in src/native/backup.ts), so both fit under quit.rs's watchdog with a second
+/// left for the writing's own disk.
+pub const QUIT_WAIT: std::time::Duration = std::time::Duration::from_secs(4);
+
+/// The backups being written now, so that quitting can wait for them.
+struct Running {
+    count: usize,
+    /// Quitting has stopped waiting: a backup that wakes up late removes no older copy.
+    given_up: bool,
+}
+static RUNNING: Mutex<Running> = Mutex::new(Running { count: 0, given_up: false });
+static ONE_ENDED: Condvar = Condvar::new();
+
+fn running() -> MutexGuard<'static, Running> {
+    RUNNING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Held for as long as one backup is being written.
+struct Writing;
+
+impl Writing {
+    fn begin() -> Self {
+        let mut running = running();
+        running.count += 1;
+        // The app is open after all, as when a quit stopped because saving failed.
+        running.given_up = false;
+        Writing
+    }
+}
+
+impl Drop for Writing {
+    fn drop(&mut self) {
+        running().count -= 1;
+        ONE_ENDED.notify_all();
+    }
+}
+
+/// Runs `work` where it may wait on the backup disk: never on the main thread, nor on one of the few
+/// threads that every other command and quit itself need.
+pub(crate) async fn on_worker<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<T> {
+    tauri::async_runtime::spawn_blocking(work).await.map_err(err)?
+}
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct BackupItem {
     pub path: String,
     pub made_at: String,
+    /// The revision inside the newest copy; None for the older ones, and when it cannot be read.
+    pub revision: Option<i64>,
+    /// The edit time inside the newest copy, likewise.
+    pub updated_at: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -39,29 +86,50 @@ pub async fn backup_now(
     folder: String,
     keep: usize,
 ) -> Result<String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let _writing = WRITING.read().map_err(err)?;
+    on_worker(move || {
         let state = app.state::<crate::State>();
-        let parsed = Uuid::parse_str(&id).map_err(|_| "Invalid project identity.".to_string())?;
-        if ![5, 10, 30].contains(&keep) {
-            return Err("Choose to keep 5, 10 or 30 backups.".into());
-        }
-        let id = parsed.to_string();
-
-        // A backup cannot start until SQLite's latest saved state has reached the readable mirrors.
-        crate::sync_mirrors(&state, Some(&id))?;
-        let root = state.0.lock().map_err(|e| e.to_string())?.root.clone();
-        let made = backup_at(&root, &id, Path::new(&folder), keep, Utc::now())?;
+        let made = backup_from(&state, &id, Path::new(&folder), keep, Utc::now())?;
         crate::shell::allow_backup_folder(PathBuf::from(&folder).canonicalize().map_err(err)?);
         Ok(made.display().to_string())
     })
     .await
-    .map_err(err)?
 }
 
-/// Returns once no backup is being written. Quitting asks this, so it cannot cut one off.
-pub fn wait_for_backups() {
-    drop(WRITING.write());
+fn backup_from(
+    state: &crate::State,
+    id: &str,
+    folder: &Path,
+    keep: usize,
+    now: DateTime<Utc>,
+) -> Result<PathBuf> {
+    let parsed = Uuid::parse_str(id).map_err(|_| "Invalid project identity.".to_string())?;
+    if ![5, 10, 30].contains(&keep) {
+        return Err("Choose to keep 5, 10 or 30 backups.".into());
+    }
+    let id = parsed.to_string();
+    let _writing = Writing::begin();
+
+    // A backup cannot start until SQLite's latest saved state has reached the readable mirrors.
+    // No other pass may replace them until all three are read. The lock goes before the backup
+    // folder is touched, so a slow disk there never holds up a pass, a save or quit's own copies.
+    let mirrors = state.1.lock().unwrap_or_else(|e| e.into_inner());
+    crate::store::sync_mirrors_locked(&state.0, &mirrors, Some(&id), false)
+        .into_iter()
+        .map(|(_, result)| result)
+        .collect::<Result<()>>()?;
+    let root = state.0.lock().map_err(|e| e.to_string())?.root.clone();
+    let readable = read_mirrors(&root, &id)?;
+    drop(mirrors);
+    write_backup(&root, &id, readable, folder, keep, now, &|| !running().given_up)
+}
+
+/// Returns once no backup is being written, or after `limit`: a disk that does not answer must not
+/// keep the app from quitting. What such a backup leaves has no marker, so it is never listed.
+pub fn wait_for_backups(limit: std::time::Duration) {
+    let (mut running, _) = ONE_ENDED
+        .wait_timeout_while(running(), limit, |running| running.count > 0)
+        .unwrap_or_else(|e| e.into_inner());
+    running.given_up = running.count > 0;
 }
 
 /// While a rehearsal names its folder, refuses a `path` whose real place is outside it. It is asked
@@ -86,8 +154,12 @@ pub fn inside_rehearsal(root: Option<&OsStr>, path: &Path) -> Result<()> {
 }
 
 /// The folder backups go to until the writer chooses one, made if it is not there yet.
-#[tauri::command(async)]
-pub fn default_backup_folder(app: tauri::AppHandle) -> Result<String> {
+#[tauri::command]
+pub async fn default_backup_folder(app: tauri::AppHandle) -> Result<String> {
+    on_worker(move || default_folder(&app)).await
+}
+
+fn default_folder(app: &tauri::AppHandle) -> Result<String> {
     let root = app.state::<crate::State>().0.lock().map_err(err)?.root.clone();
     // Automated runs get a folder of their own and never touch the real Documents.
     let smoke = cfg!(feature = "native-smoke")
@@ -131,18 +203,21 @@ fn made_folder(root: &Path, folder: &Path, rehearsal: Option<&OsStr>) -> Result<
 }
 
 #[tauri::command]
-pub fn list_backups(
+pub async fn list_backups(
     id: String,
     folder: String,
-    state: tauri::State<'_, crate::State>,
+    app: tauri::AppHandle,
 ) -> Result<Vec<BackupItem>> {
-    let root = state.0.lock().map_err(|e| e.to_string())?.root.clone();
-    let folder_path = checked_folder(&root, Path::new(&folder))?;
-    crate::shell::allow_backup_folder(folder_path.clone());
-    if id.is_empty() {
-        return Ok(Vec::new());
-    }
-    list_backups_at(&root, &id, &folder_path)
+    on_worker(move || {
+        let root = app.state::<crate::State>().0.lock().map_err(err)?.root.clone();
+        let folder_path = checked_folder(&root, Path::new(&folder))?;
+        crate::shell::allow_backup_folder(folder_path.clone());
+        if id.is_empty() {
+            return Ok(Vec::new());
+        }
+        list_backups_at(&root, &id, &folder_path)
+    })
+    .await
 }
 
 /// What a finished backup folder holds that Restore needs: the project's JSON text and the
@@ -162,14 +237,16 @@ pub struct BackupContents {
 }
 
 #[tauri::command]
-pub fn read_backup(folder: String) -> Result<BackupContents> {
-    read_backup_at(Path::new(&folder))
+pub async fn read_backup(folder: String) -> Result<BackupContents> {
+    on_worker(move || read_backup_at(Path::new(&folder))).await
 }
 
 /// Raw bytes of one attachment of a backup, built the way `read_asset` does.
 #[tauri::command]
-pub fn read_backup_file(folder: String, name: String) -> Result<tauri::ipc::Response> {
-    read_backup_file_at(Path::new(&folder), &name).map(tauri::ipc::Response::new)
+pub async fn read_backup_file(folder: String, name: String) -> Result<tauri::ipc::Response> {
+    on_worker(move || read_backup_file_at(Path::new(&folder), &name))
+        .await
+        .map(tauri::ipc::Response::new)
 }
 
 const NOT_A_BACKUP: &str = "This folder is not a finished backup: choose one of the dated folders inside a project's backup folder.";
@@ -268,21 +345,15 @@ fn read_backup_file_at(folder: &Path, name: &str) -> Result<Vec<u8>> {
     read_regular_file(&path)
 }
 
-fn backup_at(
-    root: &Path,
-    id: &str,
-    folder: &Path,
-    keep: usize,
-    now: DateTime<Utc>,
-) -> Result<PathBuf> {
-    if ![5, 10, 30].contains(&keep) {
-        return Err("Choose to keep 5, 10 or 30 backups.".into());
-    }
-    let parsed = Uuid::parse_str(id).map_err(|_| "Invalid project identity.".to_string())?;
-    let id = parsed.to_string();
-    let folder = checked_folder(root, folder)?;
+/// A project's readable files, all of one mirror pass, and the folder its attachments are in.
+struct Readable {
+    source: PathBuf,
+    files: Vec<(&'static str, Vec<u8>)>,
+}
+
+fn read_mirrors(root: &Path, id: &str) -> Result<Readable> {
     let storage = root.canonicalize().map_err(err)?;
-    let source = storage.join(&id);
+    let source = storage.join(id);
     let source_meta = fs::symlink_metadata(&source).map_err(err)?;
     if !source_meta.file_type().is_dir() {
         return Err("Project storage is not a real folder.".into());
@@ -291,7 +362,42 @@ fn backup_at(
     if !source.starts_with(&storage) {
         return Err("Project storage is outside the writing folder.".into());
     }
-    let title = read_title(&source)?;
+    let mut files = Vec::new();
+    for name in ["project.json", "manuscript.txt", "fragments.txt"] {
+        files.push((name, read_regular_file(&source.join(name))?));
+    }
+    Ok(Readable { source, files })
+}
+
+#[cfg(test)]
+fn backup_at(
+    root: &Path,
+    id: &str,
+    folder: &Path,
+    keep: usize,
+    now: DateTime<Utc>,
+) -> Result<PathBuf> {
+    write_backup(root, id, read_mirrors(root, id)?, folder, keep, now, &|| true)
+}
+
+fn write_backup(
+    root: &Path,
+    id: &str,
+    readable: Readable,
+    folder: &Path,
+    keep: usize,
+    now: DateTime<Utc>,
+    // Asked before each older copy is removed.
+    may_prune: &dyn Fn() -> bool,
+) -> Result<PathBuf> {
+    if ![5, 10, 30].contains(&keep) {
+        return Err("Choose to keep 5, 10 or 30 backups.".into());
+    }
+    let parsed = Uuid::parse_str(id).map_err(|_| "Invalid project identity.".to_string())?;
+    let id = parsed.to_string();
+    let folder = checked_folder(root, folder)?;
+    let Readable { source, files } = readable;
+    let title = read_title(&files[0].1)?;
     let project_folder = folder.join(format!("{} ({})", safe_title(&title), &id[..8]));
     ensure_real_directory_tree(&folder, &project_folder)?;
     match fs::symlink_metadata(&project_folder) {
@@ -330,8 +436,8 @@ fn backup_at(
     // across DST changes and for folders created by older UTC-naming builds.
     let made_at = now.to_rfc3339_opts(SecondsFormat::Secs, true);
     let copy_result = (|| {
-        for name in ["project.json", "manuscript.txt", "fragments.txt"] {
-            copy_regular_file(&source.join(name), &target.join(name))?;
+        for (name, bytes) in &files {
+            write_new_file(&target.join(name), bytes)?;
         }
         copy_attachments(&source, &target)?;
         let marker = Marker {
@@ -371,7 +477,11 @@ fn backup_at(
         .collect::<Vec<_>>();
     let remove_count = prior_paths.len().saturating_add(1).saturating_sub(keep);
     for (_, path) in prior_paths.into_iter().take(remove_count) {
-        match fs::remove_dir_all(path) {
+        if !may_prune() {
+            break;
+        }
+        // The marker goes first: an old copy that is only half removed is never listed or restored.
+        match fs::remove_file(path.join(MARKER)).and_then(|()| fs::remove_dir_all(&path)) {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             // The new backup is complete; an old copy that cannot be removed is only logged.
@@ -405,11 +515,32 @@ fn list_backups_at(root: &Path, id: &str, folder: &Path) -> Result<Vec<BackupIte
             out.push(BackupItem {
                 path: path.display().to_string(),
                 made_at,
+                revision: None,
+                updated_at: None,
             });
         }
     }
     out.sort_by(|a, b| a.made_at.cmp(&b.made_at));
+    if let Some(newest) = out.last_mut() {
+        if let Some(copied) = copied_header(Path::new(&newest.path)) {
+            newest.revision = Some(copied.revision);
+            newest.updated_at = Some(copied.updated_at);
+        }
+    }
     Ok(out)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CopiedHeader {
+    revision: i64,
+    updated_at: String,
+}
+
+/// Which state of the project a finished copy holds, if its project.json can be read.
+fn copied_header(copy: &Path) -> Option<CopiedHeader> {
+    let bytes = read_regular_file(&copy.join("project.json")).ok()?;
+    serde_json::from_slice(&bytes).ok()
 }
 
 fn owned_backup_paths(project_folder: &Path, id: &str) -> Result<Vec<(String, PathBuf)>> {
@@ -483,9 +614,8 @@ fn ensure_real_directory_tree(root: &Path, path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn read_title(source: &Path) -> Result<String> {
-    let bytes = read_regular_file(&source.join("project.json"))?;
-    let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(err)?;
+fn read_title(project_json: &[u8]) -> Result<String> {
+    let value: serde_json::Value = serde_json::from_slice(project_json).map_err(err)?;
     value
         .get("title")
         .and_then(serde_json::Value::as_str)
@@ -550,6 +680,10 @@ fn copy_attachments(source: &Path, destination: &Path) -> Result<()> {
     for entry in fs::read_dir(&attachments).map_err(err)? {
         let entry = entry.map_err(err)?;
         let source_file = entry.path();
+        // An attachment another pass is still writing; it can be gone a moment later.
+        if source_file.extension() == Some(OsStr::new("tmp")) {
+            continue;
+        }
         let name = entry.file_name();
         let meta = fs::symlink_metadata(&source_file).map_err(err)?;
         if meta.file_type().is_symlink() || !meta.file_type().is_file() {
@@ -561,13 +695,16 @@ fn copy_attachments(source: &Path, destination: &Path) -> Result<()> {
 }
 
 fn copy_regular_file(source: &Path, destination: &Path) -> Result<()> {
-    let bytes = read_regular_file(source)?;
+    write_new_file(destination, &read_regular_file(source)?)
+}
+
+fn write_new_file(destination: &Path, bytes: &[u8]) -> Result<()> {
     let mut out = OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(destination)
         .map_err(err)?;
-    out.write_all(&bytes).map_err(err)?;
+    out.write_all(bytes).map_err(err)?;
     out.sync_all().map_err(err)
 }
 
@@ -583,6 +720,8 @@ fn read_regular_file(path: &Path) -> Result<Vec<u8>> {
     }
     let mut bytes = Vec::with_capacity(opened.len() as usize);
     file.read_to_end(&mut bytes).map_err(err)?;
+    #[cfg(test)]
+    tests::after_read(path);
     Ok(bytes)
 }
 
@@ -609,8 +748,22 @@ mod tests {
     use super::*;
     use base64::Engine;
     use chrono::TimeZone;
-    use std::sync::Mutex;
     use tempfile::tempdir;
+
+    thread_local! {
+        /// What a test does right after this thread has read one file, in the middle of a copy.
+        static AFTER_READ: std::cell::RefCell<Option<Box<dyn FnMut(&Path)>>> =
+            const { std::cell::RefCell::new(None) };
+    }
+
+    pub(super) fn after_read(path: &Path) {
+        // Taken out while it runs, so it may read files itself.
+        let hook = AFTER_READ.with(|hook| hook.borrow_mut().take());
+        if let Some(mut run) = hook {
+            run(path);
+            AFTER_READ.with(|hook| *hook.borrow_mut() = Some(run));
+        }
+    }
 
     fn project(root: &Path, id: &str, title: &str) -> PathBuf {
         let mut store = crate::Store::new(root.to_path_buf()).unwrap();
@@ -665,7 +818,7 @@ mod tests {
             serde_json::json!({"sources":[{"id":"source","title":"Source","authors":[],"kind":"book","pdf":{"assetId":pdf_id,"name":"source.pdf","byteLength":pdf_bytes.len()}}],"notes":[],"footnotes":[]}),
         );
         store.save(&project).unwrap();
-        let state = crate::State(Mutex::new(store), Mutex::new(()));
+        let state = crate::State(Mutex::new(store), Mutex::new(()), Default::default());
         crate::sync_mirrors(&state, Some(id)).unwrap();
         root.join(id)
     }
@@ -1064,6 +1217,53 @@ mod tests {
 
         let made = result.expect("the backup exists, so it must be reported as made");
         assert!(made.join("project.json").is_file());
+        assert_eq!(read_backup_at(&oldest).unwrap().files.len(), 2, "the old copy was half removed");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_old_copy_that_is_only_half_removed_is_not_listed() {
+        use std::os::unix::ffi::OsStrExt;
+        let storage = tempdir().unwrap();
+        let destination = tempdir().unwrap();
+        let id = Uuid::new_v4().to_string();
+        project(storage.path(), &id, "Project");
+        let oldest = backup_at(storage.path(), &id, destination.path(), 5, at(1)).unwrap();
+        for day in 2..=5 {
+            backup_at(storage.path(), &id, destination.path(), 5, at(day)).unwrap();
+        }
+        // A folder is removed in its own order. Lock what comes just before the marker, with at
+        // least one file before that, so that the removal stops halfway whatever the order is.
+        let names = || -> Vec<_> {
+            fs::read_dir(&oldest).unwrap().map(|entry| entry.unwrap().file_name()).collect()
+        };
+        let locked = (0..200)
+            .find_map(|n| {
+                let names = names();
+                let marker = names.iter().position(|name| name == MARKER).unwrap();
+                if marker >= 2 {
+                    return Some(oldest.join(&names[marker - 1]));
+                }
+                fs::write(oldest.join(format!("note-{n}.txt")), "").unwrap();
+                None
+            })
+            .unwrap();
+        let path = std::ffi::CString::new(locked.as_os_str().as_bytes()).unwrap();
+        let whole = names().len();
+        assert_eq!(unsafe { libc::chflags(path.as_ptr(), libc::UF_IMMUTABLE) }, 0);
+
+        let made = backup_at(storage.path(), &id, destination.path(), 5, at(6));
+        assert_eq!(unsafe { libc::chflags(path.as_ptr(), 0) }, 0);
+
+        let left = names().len();
+        assert!(0 < left && left < whole, "{left} of {whole} left: not a half-removed copy");
+        let listed = list_backups_at(storage.path(), &id, destination.path()).unwrap();
+        assert!(
+            listed.iter().all(|item| Path::new(&item.path) != oldest),
+            "a half-removed copy was listed"
+        );
+        assert_eq!(read_backup_at(&oldest).unwrap_err(), NOT_A_BACKUP);
+        assert!(made.unwrap().join(MARKER).is_file());
     }
 
     /// Every name under `dir` with its size and time, without following links.
@@ -1197,25 +1397,366 @@ mod tests {
     }
 
     #[test]
-    fn quitting_waits_for_a_backup_that_is_being_written() {
+    fn a_save_and_a_mirror_pass_in_the_middle_of_a_copy_never_mix_two_revisions() {
         use std::sync::{
-            atomic::{AtomicBool, Ordering},
-            mpsc,
+            atomic::{AtomicBool, AtomicI64, Ordering},
+            mpsc, Arc,
         };
-        static DONE: AtomicBool = AtomicBool::new(false);
-        let (started, wait_for_start) = mpsc::channel();
-        let writer = std::thread::spawn(move || {
-            let _writing = WRITING.read().unwrap();
-            started.send(()).unwrap();
-            std::thread::sleep(std::time::Duration::from_millis(200));
-            DONE.store(true, Ordering::SeqCst);
+        use std::time::Duration;
+        let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let storage = tempdir().unwrap();
+        let destination = tempdir().unwrap();
+        let id = Uuid::new_v4().to_string();
+        let source = project(storage.path(), &id, "Essay").canonicalize().unwrap();
+        let store = crate::Store::new(storage.path().to_path_buf()).unwrap();
+        let first = store.read(&id).unwrap();
+        let state = Arc::new(crate::State(Mutex::new(store), Mutex::new(()), Default::default()));
+        let revision = Arc::new(AtomicI64::new(first.revision));
+        let save = {
+            let (state, revision) = (state.clone(), revision.clone());
+            move || {
+                let mut next = first.clone();
+                next.revision = revision.fetch_add(1, Ordering::SeqCst) + 1;
+                next.entries[0].text = format!("Words of revision {}.", next.revision);
+                // Held for the save alone: a backup never keeps the store lock while it copies.
+                state.0.lock().unwrap().save(&next).unwrap();
+            }
+        };
+        save();
+        let copied = revision.load(Ordering::SeqCst);
+
+        let passed_during_copy = Arc::new(AtomicBool::new(false));
+        let (done, pass_done) = mpsc::channel();
+        let (hook_state, hook_passed) = (state.clone(), passed_during_copy.clone());
+        let mut passed = false;
+        AFTER_READ.with(|hook| {
+            *hook.borrow_mut() = Some(Box::new(move |path: &Path| {
+                if path == source.join("project.json") {
+                    // The writer's save lands and the 3 second thread starts its pass right here.
+                    save();
+                    let (state, done) = (hook_state.clone(), done.clone());
+                    std::thread::spawn(move || {
+                        crate::sync_mirrors(&state, None).unwrap();
+                        let _ = done.send(());
+                    });
+                    passed |= pass_done.recv_timeout(Duration::from_millis(400)).is_ok();
+                } else if path.starts_with(source.join("attachments")) {
+                    // By now the backup is writing to its own disk, and that must not hold a pass up.
+                    passed = passed || pass_done.recv_timeout(Duration::from_secs(10)).is_ok();
+                    hook_passed.store(passed, Ordering::SeqCst);
+                }
+            }));
         });
-        wait_for_start.recv().unwrap();
+        let made = backup_from(&state, &id, destination.path(), 10, at(1));
+        AFTER_READ.with(|hook| *hook.borrow_mut() = None);
+        let made = made.unwrap();
 
-        wait_for_backups();
+        let json: serde_json::Value =
+            serde_json::from_slice(&fs::read(made.join("project.json")).unwrap()).unwrap();
+        let revision_copied = json["revision"].as_i64().unwrap();
+        let manuscript = fs::read_to_string(made.join("manuscript.txt")).unwrap();
+        assert!(
+            manuscript.contains(&format!("Words of revision {revision_copied}.")),
+            "project.json is revision {revision_copied}, manuscript.txt says: {manuscript}"
+        );
+        assert_eq!(revision_copied, copied);
+        assert!(
+            passed_during_copy.load(Ordering::SeqCst),
+            "a mirror pass waited for the backup's own disk"
+        );
+    }
 
-        assert!(DONE.load(Ordering::SeqCst));
-        writer.join().unwrap();
+    /// Tests that start a backup quit may wait for: there is one such count for the whole app.
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+    /// A project one save ahead of its readable files, and the state the app would hold.
+    fn state_of(root: &Path, id: &str) -> std::sync::Arc<crate::State> {
+        let mut store = crate::Store::new(root.to_path_buf()).unwrap();
+        let mut next = store.read(id).unwrap();
+        next.revision += 1;
+        store.save(&next).unwrap();
+        std::sync::Arc::new(crate::State(Mutex::new(store), Mutex::new(()), Default::default()))
+    }
+
+    fn mirrored_revision(root: &Path, id: &str) -> i64 {
+        copied_header(&root.join(id)).unwrap().revision
+    }
+
+    /// Runs `work` once, on the backup's own thread, when it has read its first attachment.
+    fn backup_in_a_thread(
+        state: &std::sync::Arc<crate::State>,
+        id: &str,
+        folder: &Path,
+        keep: usize,
+        now: DateTime<Utc>,
+        work: impl FnOnce() + Send + 'static,
+    ) -> std::thread::JoinHandle<Result<PathBuf>> {
+        let (state, id, folder) = (state.clone(), id.to_owned(), folder.to_path_buf());
+        std::thread::spawn(move || {
+            let mut work = Some(work);
+            AFTER_READ.with(|hook| {
+                *hook.borrow_mut() = Some(Box::new(move |path: &Path| {
+                    if path.parent().is_some_and(|dir| dir.ends_with("attachments")) {
+                        if let Some(work) = work.take() {
+                            work();
+                        }
+                    }
+                }));
+            });
+            backup_from(&state, &id, &folder, keep, now)
+        })
+    }
+
+    /// Quit's own part, on another thread so that a wait without an end fails instead of hanging.
+    fn quit_within(
+        state: &std::sync::Arc<crate::State>,
+        limit: std::time::Duration,
+        patience: std::time::Duration,
+    ) -> Option<Result<()>> {
+        let (done, answer) = std::sync::mpsc::channel();
+        let state = state.clone();
+        std::thread::spawn(move || {
+            let _ = done.send(crate::finish_writing(&state, limit));
+        });
+        answer.recv_timeout(patience).ok()
+    }
+
+    /// A pipe nobody reads: opening it to write waits for good, as a dead disk does.
+    #[cfg(unix)]
+    fn dead_disk(dir: &Path) -> PathBuf {
+        use std::os::unix::ffi::OsStrExt;
+        let pipe = dir.join("disk");
+        let name = std::ffi::CString::new(pipe.as_os_str().as_bytes()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+        pipe
+    }
+
+    /// The disk answers again, for as long as the answer is kept.
+    #[cfg(unix)]
+    fn disk_answers(pipe: &Path) -> File {
+        use std::os::unix::fs::OpenOptionsExt;
+        OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(pipe).unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_second_start_gets_the_library_while_a_copy_of_the_first_still_hangs() {
+        use std::{os::fd::AsRawFd, time::Duration};
+        let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let storage = tempdir().unwrap();
+        let destination = tempdir().unwrap();
+        let pipes = tempdir().unwrap();
+        let id = Uuid::new_v4().to_string();
+        project(storage.path(), &id, "Project");
+        let state = state_of(storage.path(), &id);
+        let open = || File::create(storage.path().join(".personal-word-instance.lock")).unwrap();
+        let takes = |file: &File| unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0;
+        let first = crate::InstanceLock(open());
+        assert!(takes(&first.0));
+        let second = open();
+        assert!(!takes(&second));
+
+        let pipe = dead_disk(pipes.path());
+        let (reached, stuck) = std::sync::mpsc::channel();
+        let disk = pipe.clone();
+        let backup = backup_in_a_thread(&state, &id, destination.path(), 5, at(1), move || {
+            reached.send(()).unwrap();
+            drop(OpenOptions::new().write(true).open(disk));
+        });
+        stuck.recv_timeout(Duration::from_secs(10)).unwrap();
+        // A save no pass has copied yet, so that a late pass would have something to write.
+        {
+            let mut store = state.0.lock().unwrap();
+            let mut next = store.read(&id).unwrap();
+            next.revision += 1;
+            store.save(&next).unwrap();
+        }
+
+        // While a pass or a save is at work the library is kept, and nobody waits.
+        let pass = state.1.lock().unwrap();
+        crate::close_library(&state, &first);
+        assert!(!takes(&second), "released during a mirror pass");
+        drop(pass);
+        let save = state.0.lock().unwrap();
+        crate::close_library(&state, &first);
+        assert!(!takes(&second), "released during a save");
+        drop(save);
+
+        crate::close_library(&state, &first);
+        assert!(takes(&second), "the library stayed taken");
+        assert!(!backup.is_finished());
+
+        // The first process can write there no more, not even when its disk answers again.
+        let before = tree(storage.path());
+        let (done, wrote) = std::sync::mpsc::channel();
+        let late = state.clone();
+        std::thread::spawn(move || {
+            let _ = done.send(crate::sync_mirrors(&late, None));
+        });
+        let answer = disk_answers(&pipe);
+        backup.join().unwrap().unwrap();
+        drop(answer);
+        assert!(wrote.recv_timeout(Duration::from_millis(500)).is_err(), "a late pass got through");
+        assert_eq!(tree(storage.path()), before, "the first process wrote after the release");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn quitting_goes_on_without_a_backup_whose_disk_never_answers() {
+        use std::time::Duration;
+        let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let storage = tempdir().unwrap();
+        let destination = tempdir().unwrap();
+        let pipes = tempdir().unwrap();
+        let id = Uuid::new_v4().to_string();
+        project(storage.path(), &id, "Project");
+        let older: Vec<PathBuf> = (1..=5)
+            .map(|day| backup_at(storage.path(), &id, destination.path(), 5, at(day)).unwrap())
+            .collect();
+        let before: Vec<_> = older.iter().map(|copy| tree(copy)).collect();
+        let state = state_of(storage.path(), &id);
+
+        let pipe = dead_disk(pipes.path());
+        let (reached, stuck) = std::sync::mpsc::channel();
+        let disk = pipe.clone();
+        let backup = backup_in_a_thread(&state, &id, destination.path(), 5, at(6), move || {
+            reached.send(()).unwrap();
+            drop(OpenOptions::new().write(true).open(disk));
+        });
+        stuck.recv_timeout(Duration::from_secs(10)).unwrap();
+        // One more save, so that quit has readable copies of its own to finish.
+        let last = {
+            let mut store = state.0.lock().unwrap();
+            let mut next = store.read(&id).unwrap();
+            next.revision += 1;
+            store.save(&next).unwrap();
+            next.revision
+        };
+
+        let answer = quit_within(&state, Duration::from_millis(300), Duration::from_secs(3));
+
+        // What the next launch would find.
+        let mirrored = mirrored_revision(storage.path(), &id);
+        let listed = list_backups_at(storage.path(), &id, destination.path()).unwrap();
+        let project_folder = older[0].parent().unwrap();
+        let unfinished = fs::read_dir(project_folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| !older.contains(path))
+            .unwrap();
+        let unfinished_marker = unfinished.join(MARKER).exists();
+        let restored = read_backup_at(&unfinished);
+        let fresh = backup_at(storage.path(), &id, destination.path(), 10, at(6));
+
+        // The disk answers again after quit gave up and before the app is gone.
+        let reader = disk_answers(&pipe);
+        let late = backup.join().unwrap();
+        drop(reader);
+
+        assert_eq!(answer, Some(Ok(())), "quit waited for a disk that never answers");
+        assert_eq!(mirrored, last, "the readable copies were not finished first");
+        let paths: Vec<PathBuf> = listed.iter().map(|item| PathBuf::from(&item.path)).collect();
+        assert_eq!(paths, older, "an unfinished folder was listed");
+        assert!(!unfinished_marker);
+        assert_eq!(restored.unwrap_err(), NOT_A_BACKUP);
+        let fresh = fresh.unwrap();
+        assert_ne!(fresh, unfinished);
+        assert!(fresh.join(MARKER).is_file());
+        assert_eq!(read_backup_at(&late.unwrap()).unwrap().files.len(), 2);
+        let after: Vec<_> = older.iter().map(|copy| tree(copy)).collect();
+        assert_eq!(after, before, "a late backup touched an older copy");
+    }
+
+    #[test]
+    fn quitting_waits_for_a_slow_backup_that_still_answers() {
+        use std::time::{Duration, Instant};
+        let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let storage = tempdir().unwrap();
+        let destination = tempdir().unwrap();
+        let id = Uuid::new_v4().to_string();
+        project(storage.path(), &id, "Project");
+        let state = state_of(storage.path(), &id);
+        let (reached, slow) = std::sync::mpsc::channel();
+        let backup = backup_in_a_thread(&state, &id, destination.path(), 5, at(1), move || {
+            reached.send(()).unwrap();
+            std::thread::sleep(Duration::from_millis(600));
+        });
+        slow.recv_timeout(Duration::from_secs(10)).unwrap();
+
+        let asked = Instant::now();
+        let answer = quit_within(&state, Duration::from_secs(20), Duration::from_secs(15));
+        let waited = asked.elapsed();
+        let listed = list_backups_at(storage.path(), &id, destination.path()).unwrap();
+
+        assert_eq!(answer, Some(Ok(())));
+        assert_eq!(listed.len(), 1, "quit went on without a backup that was still being written");
+        assert!(waited >= Duration::from_millis(300), "{waited:?}");
+        assert!(backup.join().unwrap().is_ok());
+    }
+
+    #[test]
+    fn quitting_stops_when_the_readable_copies_cannot_be_written() {
+        let storage = tempdir().unwrap();
+        let id = Uuid::new_v4().to_string();
+        let dir = project(storage.path(), &id, "Project");
+        let state = state_of(storage.path(), &id);
+        fs::remove_file(dir.join("manuscript.txt")).unwrap();
+        fs::create_dir(dir.join("manuscript.txt")).unwrap();
+
+        let refused = crate::finish_writing(&state, std::time::Duration::from_secs(1));
+
+        assert!(refused.unwrap_err().contains("portable copy failed"));
+    }
+
+    #[test]
+    fn a_listing_says_which_revision_and_edit_the_newest_copy_holds() {
+        let storage = tempdir().unwrap();
+        let destination = tempdir().unwrap();
+        let id = Uuid::new_v4().to_string();
+        project(storage.path(), &id, "Essay");
+        backup_at(storage.path(), &id, destination.path(), 10, at(1)).unwrap();
+        let newest = backup_at(storage.path(), &id, destination.path(), 10, at(2)).unwrap();
+        let revisions = || {
+            list_backups_at(storage.path(), &id, destination.path())
+                .unwrap()
+                .into_iter()
+                .map(|item| (item.revision, item.updated_at))
+                .collect::<Vec<_>>()
+        };
+
+        let edited = "2026-12-01T00:00:00Z".to_string();
+        assert_eq!(revisions(), [(None, None), (Some(3), Some(edited))]);
+        fs::write(newest.join("project.json"), "{ damaged").unwrap();
+        assert_eq!(revisions(), [(None, None), (None, None)]);
+    }
+
+    #[test]
+    fn a_temporary_file_among_the_attachments_is_not_copied() {
+        let storage = tempdir().unwrap();
+        let destination = tempdir().unwrap();
+        let id = Uuid::new_v4().to_string();
+        let source = project(storage.path(), &id, "Essay");
+        let stray = format!("{}.folio-{}.tmp", "a".repeat(64), Uuid::new_v4());
+        fs::write(source.join("attachments").join(&stray), b"%PDF-half").unwrap();
+
+        let made = backup_at(storage.path(), &id, destination.path(), 10, at(1)).unwrap();
+
+        let mut names: Vec<String> = fs::read_dir(made.join("attachments"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names.len(), 2, "{names:?}");
+        assert!(names.iter().all(|name| is_attachment_name(name)), "{names:?}");
+    }
+
+    #[test]
+    fn a_whole_quit_with_a_stuck_backup_ends_before_the_watchdog() {
+        // The page's limit; src/native/backup.test.ts holds it to the same figure.
+        let page = std::time::Duration::from_millis(3_000);
+        let own_disk = std::time::Duration::from_secs(1);
+        let watchdog = std::time::Duration::from_millis(crate::quit::TIMEOUT_MS);
+        assert!(page + QUIT_WAIT + own_disk <= watchdog);
     }
 
     #[test]

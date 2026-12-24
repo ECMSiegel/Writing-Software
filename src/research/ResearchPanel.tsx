@@ -13,7 +13,7 @@ import { ResearchPanelContext, useResearchState, type ResearchPanelProps } from 
 import { AddSource } from "./panel/AddSource";
 import { PdfList } from "./panel/PdfList";
 import { SourceList } from "./panel/SourceList";
-import { CitationRules } from "./panel/CitationRules";
+import { CitationsAndNotes } from "./panel/CitationsAndNotes";
 import { NotesTab } from "./panel/NotesTab";
 import "./research.css";
 import "../components/drag-reorder.css";
@@ -49,7 +49,7 @@ export function ResearchPanel(props: ResearchPanelProps) {
           <button
             key={value}
             type="button"
-            data-label={label}
+            data-label={label} data-tab={value}
             aria-pressed={tab === value}
             onClick={() => setTab(value)}
           >
@@ -65,12 +65,12 @@ export function ResearchPanel(props: ResearchPanelProps) {
           </div>
         </div>
       )}
-      <div className="research-body stack gap-4 has-rail" ref={body}>
+      <div className="research-body panel-body stack gap-4 has-rail" ref={body}>
       {tab === "folder" && project ? (
         <FolderSources
           project={project}
           onAdd={(source) => {
-            onChange({ ...latest.current, sources: [...latest.current.sources, source] });
+            onChange({ ...latest.current, sources: [...latest.current.sources, source] }, { label: "Add source", discrete: true });
             setTab("sources");
             setOpenId(source.id);
           }}
@@ -85,16 +85,15 @@ export function ResearchPanel(props: ResearchPanelProps) {
           <AddSource />
           <PdfList />
           <SourceList />
-          <CitationRules />
           {r.capturingQuote && <CaptureQuote
-            sources={data.sources}
+            sources={r.draft ? [...data.sources, r.draft] : data.sources}
             initialSourceId={r.captureSourceId}
             onCancel={() => r.setCapturingQuote(false)}
             onSave={(quote, insert) => {
               const note: ResearchNote = { id: crypto.randomUUID(), kind: "quote", text: quote.text, sourceId: quote.sourceId, locator: quote.locator };
-              onChange({ ...data, notes: [...data.notes, note] });
-              r.setCapturingQuote(false);
-              if (insert) r.onCaptureQuote?.(note, true);
+              if (r.draft?.id === quote.sourceId) r.commitDraft();
+              onChange({ ...latest.current, notes: [...latest.current.notes, note] }, { label: "Add quote", discrete: true });
+              r.setCapturingQuote(false); if (insert) r.onCaptureQuote?.(note, true);
             }}
           />}
           <hr className="research-rule" />
@@ -124,6 +123,7 @@ export function ResearchPanel(props: ResearchPanelProps) {
       ) : (
         <NotesTab />
       )}
+      <CitationsAndNotes />
       {isApa ? (
         <p className="research-help">
           Citations follow APA 7 (student paper). Instructor requirements take precedence.

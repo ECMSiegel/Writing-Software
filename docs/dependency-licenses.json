@@ -440,27 +440,27 @@
         "direct": false
       },
       {
-        "name": "@fontsource/noto-sans",
-        "install_path": "node_modules/@fontsource/noto-sans",
-        "version": "5.3.0",
+        "name": "@fontsource/arimo",
+        "install_path": "node_modules/@fontsource/arimo",
+        "version": "5.3.1",
         "license": "OFL-1.1",
         "license_metadata_missing": false,
         "dev": false,
         "direct": true
       },
       {
-        "name": "@fontsource/noto-sans-mono",
-        "install_path": "node_modules/@fontsource/noto-sans-mono",
-        "version": "5.3.0",
+        "name": "@fontsource/cousine",
+        "install_path": "node_modules/@fontsource/cousine",
+        "version": "5.3.1",
         "license": "OFL-1.1",
         "license_metadata_missing": false,
         "dev": false,
         "direct": true
       },
       {
-        "name": "@fontsource/noto-serif",
-        "install_path": "node_modules/@fontsource/noto-serif",
-        "version": "5.3.0",
+        "name": "@fontsource/tinos",
+        "install_path": "node_modules/@fontsource/tinos",
+        "version": "5.3.1",
         "license": "OFL-1.1",
         "license_metadata_missing": false,
         "dev": false,

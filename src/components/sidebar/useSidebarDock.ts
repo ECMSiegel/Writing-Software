@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { readSidebarPreferences } from "../../sidebarPreferences";
+import { dragDivider } from "../../app/asideResizer";
 import type { Props } from "./types";
 
+export const SIDEBAR_LEAVE_MS = 300;
 export type SidebarPrefs = { width: number; pinned: boolean };
 
 /** The stored width and pin of the sidebar. Settings "Reset everything" rewrites them and fires one event. */
@@ -44,7 +46,22 @@ export function useSidebarDock({
   const bringBackRef = useRef(props.onBringBack);
   bringBackRef.current = props.onBringBack;
   pinnedRef.current = docked;
+  const leaveTimer = useRef<number | undefined>(undefined);
+  const cancelLeave = () => {
+    window.clearTimeout(leaveTimer.current);
+    leaveTimer.current = undefined;
+  };
+  const scheduleHide = (keepOpen: () => boolean) => {
+    cancelLeave();
+    if (keepOpen()) return;
+    leaveTimer.current = window.setTimeout(() => {
+      leaveTimer.current = undefined;
+      if (!keepOpen()) setRevealed(false);
+    }, SIDEBAR_LEAVE_MS);
+  };
+  useEffect(() => cancelLeave, [docked, revealed]);
   const reveal = (focus = false) => {
+    cancelLeave();
     setRevealed(true);
     if (focus) setFocusKey((n) => n + 1);
   };
@@ -56,17 +73,20 @@ export function useSidebarDock({
   }, [focusKey]);
   // Bring a tucked sidebar back (W3): docked if it fits, else shown as an overlay; nothing is saved.
   const bringBack = () => {
+    cancelLeave();
     bringBackRef.current?.();
     setRevealed(true);
   };
   // A layout effect: the reveal must land before the browser moves focus out of the now-inert sidebar.
   useLayoutEffect(() => {
+    cancelLeave();
     if (!props.tucked) setRevealed(false);
     // A tuck must not hide the control that has keyboard focus: the sidebar stays shown as an overlay.
     else if (aside.current?.contains(document.activeElement) && document.activeElement?.matches(":focus-visible")) setRevealed(true);
   }, [props.tucked]);
   useEffect(() => {
     const toggle = () => {
+      cancelLeave();
       if (tuckedRef.current) return bringBack();
       setPrefs((p) => ({ ...p, pinned: !p.pinned }));
       setRevealed(false);
@@ -89,25 +109,19 @@ export function useSidebarDock({
   const floatWidth = Math.min(prefs.width, props.floatFit?.width ?? prefs.width);
 
   const startResize = (event: React.PointerEvent) => {
-    const handle = event.currentTarget;
-    handle.setPointerCapture(event.pointerId);
     // Floating: the drawn width is capped by the margin, so the drag starts
-    // from it and stops at the margin's room.
+    // from it and stops at the margin's room. Docked in a split it stops where a pane would be too narrow (A7).
     const start = event.clientX,
-      width = isFloating ? floatWidth : prefs.width,
-      max = isFloating ? Math.max(190, floatWidth, props.floatFit!.width) : 520;
-    const move = (e: PointerEvent) =>
-      setPrefs((p) => ({
-        ...p,
-        width: Math.max(190, Math.min(max, width + e.clientX - start)),
-      }));
-    const stop = () => {
-      handle.removeEventListener("pointermove", move as EventListener);
-      handle.removeEventListener("pointerup", stop);
-    };
-    handle.addEventListener("pointermove", move as EventListener);
-    handle.addEventListener("pointerup", stop, { once: true });
+      stored = prefs.width,
+      width = isFloating ? floatWidth : stored,
+      max = isFloating ? Math.max(190, floatWidth, props.floatFit!.width) : Math.min(520, props.sidebarMax ?? 520);
+    const set = (next: number) => setPrefs((p) => ({ ...p, width: next }));
+    dragDivider(
+      event, "sidebar",
+      (e) => set(Math.max(190, Math.min(max, width + e.clientX - start))),
+      () => set(stored),
+    );
   };
 
-  return { docked, revealed, setRevealed, expanded, reveal, bringBack, startResize, isFloating, floatWidth };
+  return { docked, revealed, setRevealed, expanded, reveal, bringBack, startResize, isFloating, floatWidth, cancelLeave, scheduleHide };
 }

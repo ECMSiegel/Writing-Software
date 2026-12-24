@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { showTuckedSidebar } from "./helpers/settings";
+import { tabKey, backTabKey } from "./helpers/tab";
 
 async function createProject(page: Page, title: string) {
   await page.addInitScript(() =>
@@ -265,6 +266,10 @@ test("picked, open and focused rows each look different and none has a fill", as
   await page.mouse.move(700, 500);
   await page.keyboard.press("Shift");
   await main(3).focus(); // keyboard focus
+  // Away and back with the keys: WebKit does not count a focus() after mouse work as keyboard focus.
+  await page.keyboard.press(tabKey(page));
+  await page.keyboard.press(backTabKey(page));
+  await expect(main(3)).toBeFocused();
   expect(await main(3).evaluate((el) => el.matches(":focus-visible"))).toBe(true);
 
   const look = (i: number) =>

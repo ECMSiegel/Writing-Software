@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { closeSettings, openSettings } from "./helpers/settings";
 
 const SHOTS = process.env.MY_SHOTS;
 const SCHEME = process.env.MY_SCHEME === "dark" ? "dark" : "light";
@@ -28,6 +29,65 @@ const bottomRows = (page: Page) =>
   page.locator(".sidebar-bottom-groups > [data-group]").evaluateAll((els) =>
     els.map((el) => el.getAttribute("data-group")),
   );
+
+/** A heading in the first section: the sidebar has a Contents row only while the text has one. */
+async function giveHeading(page: Page) {
+  await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
+    const project = JSON.parse(localStorage.getItem(key)!);
+    const section = project.entries.find((e: any) => e.kind === "section");
+    section.content = { type: "doc", content: [{ type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "One" }] }] };
+    localStorage.setItem(key, JSON.stringify(project));
+    localStorage.setItem("folio.lastProject", project.id);
+  });
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
+}
+
+test("Settings ticks each sidebar row that can be switched off: unticked it is gone, Reset brings it back", async ({ page }) => {
+  await createProject(page);
+  await giveHeading(page);
+  const rows: [string, Locator][] = [
+    ["Show Contents", page.locator(".sidebar").getByRole("button", { name: "Contents", exact: true })],
+    ["Show Fragments", page.locator('.sidebar-groups > [data-group="fragments"]')],
+    ["Show Research", page.locator('.sidebar-groups > [data-group="research"]')],
+    ["Show Read manuscript", page.locator('.sidebar-bottom-groups > [data-group="read"]')],
+    ["Show Comments", page.locator('.sidebar-bottom-groups > [data-group="comments"]')],
+    ["Show Snapshots & history", page.locator('.sidebar-bottom-groups > [data-group="history"]')],
+  ];
+  const dialog = await openSettings(page, "Appearance");
+  const group = dialog.locator('[data-group="appearance:Sidebar"]');
+  expect(await group.getByRole("checkbox").evaluateAll((all) => all.map((box) => box.closest("label")!.textContent)))
+    .toEqual(["Reveal sidebar on hover", "Floating sidebar and research", ...rows.map(([label]) => label)]);
+  await expect(group.getByRole("heading")).toHaveText(["Sidebar"]);
+  for (const [label, inSidebar] of rows) {
+    const tick = group.getByRole("checkbox", { name: label });
+    const line = group.getByRole("listitem").filter({ has: page.getByRole("checkbox", { name: label }) });
+    await expect(line.locator(".settings-reach")).toHaveText("This project");
+    await expect(line.getByRole("button", { name: "Reset" })).toBeDisabled();
+    await expect(inSidebar, label).toHaveCount(1);
+    await tick.uncheck();
+    await expect(inSidebar, label).toHaveCount(0);
+    await line.hover();
+    await line.getByRole("button", { name: "Reset" }).click();
+    await expect(tick).toBeChecked();
+    await expect(inSidebar, label).toHaveCount(1);
+  }
+});
+
+test("unticking Contents while its page is open goes back to the writing", async ({ page }) => {
+  await createProject(page);
+  await giveHeading(page);
+  await page.locator(".sidebar").getByRole("button", { name: "Contents", exact: true }).click();
+  const contents = page.getByRole("region", { name: "Contents", exact: true });
+  await expect(contents).toBeVisible();
+  const dialog = await openSettings(page, "Appearance");
+  await dialog.getByRole("checkbox", { name: "Show Contents" }).uncheck();
+  await closeSettings(page);
+  await expect(contents).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
+});
 
 test("bottom rows reorder by drag and persist for this project", async ({ page }) => {
   await page.emulateMedia({ colorScheme: SCHEME });

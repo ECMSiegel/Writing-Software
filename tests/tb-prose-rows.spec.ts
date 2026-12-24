@@ -124,6 +124,9 @@ test("TB-7: at 850 x 600 in More, the long reason is whole and the list scrolls 
   const lastDismiss = issues.locator(".prose-issue-row").last().getByRole("button", { name: "Dismiss this issue once" });
   await lastDismiss.scrollIntoViewIfNeeded();
   await expect(lastDismiss).toBeInViewport({ ratio: 1 });
+  // Where the list is left: WebKit's scroll into view moves the list too, so this can be short of its end.
+  const left = await list.evaluate((el: HTMLElement) => el.scrollTop);
+  expect(left).toBeGreaterThan(0);
 
   // There and back (R6): close Prose check (its row in More closes More too) and reopen it through More; the
   // list's place and text are as before.
@@ -134,7 +137,7 @@ test("TB-7: at 850 x 600 in More, the long reason is whole and the list scrolls 
   await toggle.click();
   const reopened = page.getByRole("region", { name: "Prose issues" });
   await expect(reopened.locator(".prose-issue-row")).toHaveCount(6);
-  await expect.poll(() => reopened.locator(".prose-issues").evaluate((el: HTMLElement) => el.scrollTop)).toBe(scrollTop);
+  await expect.poll(() => reopened.locator(".prose-issues").evaluate((el: HTMLElement) => el.scrollTop)).toBe(left);
   expect((await rowShapes(reopened)).map((r) => r.text)).toEqual(rows.map((r) => r.text));
 
   // The last issue's own control works (R8).

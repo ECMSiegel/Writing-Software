@@ -270,6 +270,95 @@ describe("motion module", () => {
     }
   });
 
+  it("usePresence asks `animate` once per opening or closing, and a change that does not move is instant", async () => {
+    // The hook is run by hand, as React runs it: a state set during render renders again, and a layout
+    // effect runs again (after its cleanup) only when its dependencies changed.
+    let cells: any[] = [];
+    let at = 0;
+    let again = false;
+    let effects: { i: number; run: () => unknown; deps: unknown[] }[] = [];
+    vi.resetModules();
+    vi.doMock("react", () => ({
+      useState: (first: any) => {
+        const i = at++;
+        if (!(i in cells)) cells[i] = typeof first === "function" ? first() : first;
+        return [cells[i], (next: unknown) => {
+          cells[i] = next;
+          again = true;
+        }];
+      },
+      useRef: (first: unknown) => (cells[at++] ??= { current: first }),
+      useLayoutEffect: (run: () => unknown, deps: unknown[]) => void effects.push({ i: at++, run, deps }),
+    }));
+    const { usePresence } = await import("./motion");
+    vi.doUnmock("react");
+
+    let asked = 0;
+    const yes = () => (asked++, true);
+    const no = () => (asked++, false);
+    const mount = () => {
+      cells = [];
+      const fake = fakeElement();
+      const ref = { current: fake.el };
+      const render = (open: boolean, animate?: () => boolean): { mounted: boolean; closing: boolean } => {
+        let out: { mounted: boolean; closing: boolean };
+        do {
+          again = false;
+          at = 0;
+          effects = [];
+          out = usePresence(open, ref, { opacity: 0 }, animate && { animate });
+        } while (again);
+        for (const { i, run, deps } of effects) {
+          const old = cells[i];
+          if (old && deps.every((d, n) => Object.is(d, old.deps[n]))) continue;
+          old?.cleanup?.();
+          cells[i] = { deps, cleanup: run() };
+        }
+        return again ? render(open, animate) : out;
+      };
+      return { ...fake, render };
+    };
+    const shown = { mounted: true, closing: false };
+    const gone = { mounted: false, closing: false };
+
+    // Opened and closed without movement: there at once, gone at once.
+    const instant = mount();
+    expect(instant.render(false, no)).toEqual(gone);
+    expect(instant.render(true, no)).toEqual(shown);
+    expect(instant.render(false, no)).toEqual(gone);
+    expect(instant.animate).not.toHaveBeenCalled();
+
+    // Opened by a pointer, closed by a key: the running arrival is dropped.
+    const thenKey = mount();
+    thenKey.render(false, yes);
+    expect(thenKey.render(true, yes)).toEqual(shown);
+    expect(thenKey.render(false, no)).toEqual(gone);
+    expect(thenKey.animate).toHaveBeenCalledTimes(1);
+    expect(thenKey.made[0].cancel).toHaveBeenCalled();
+
+    // Opened by a key, closed by a pointer: it still fades out, and a render in between does not ask again.
+    const thenPointer = mount();
+    thenPointer.render(false, no);
+    expect(thenPointer.render(true, no)).toEqual(shown);
+    asked = 0;
+    expect(thenPointer.render(false, yes)).toEqual({ mounted: true, closing: true });
+    expect(thenPointer.render(false, no)).toEqual({ mounted: true, closing: true });
+    expect(asked).toBe(1);
+    expect(thenPointer.animate).toHaveBeenCalledTimes(1);
+    expect(thenPointer.made[0].frames).toEqual([{ opacity: 1 }, { opacity: 0 }]);
+    thenPointer.made[0].finish();
+    await thenPointer.made[0].finished;
+    await Promise.resolve();
+    expect(thenPointer.render(false, no)).toEqual(gone);
+
+    // Without `animate` everything moves, as before.
+    const plain = mount();
+    plain.render(false);
+    plain.render(true);
+    expect(plain.render(false)).toEqual({ mounted: true, closing: true });
+    expect(plain.made[0].reverse).toHaveBeenCalledTimes(1);
+  });
+
   // A fake element that has already moved: its settled box is at `left`, `top`.
   function movedElement(left: number, top: number, onRead: () => void = () => {}) {
     const fake = fakeElement();
@@ -359,7 +448,6 @@ describe("script motion", () => {
   // Found when the guards were written; each goes with the card that rewrites its file.
   const KNOWN: { file: string; guard: keyof typeof GUARDS }[] = [
     { file: "src/app/ReadSectionNav.tsx", guard: "smooth" }, // goes with the Read page (I7)
-    { file: "src/research/pageMotion.ts", guard: "translatePx" }, // no card named yet
   ];
 
   function offences(guard: keyof typeof GUARDS): string[] {

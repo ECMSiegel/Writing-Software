@@ -1,0 +1,24 @@
+/* A key never animates anything that moves or grows (src/inputMode.ts writes data-input
+   on the root): the hidden sidebar is simply there or gone, a chevron is simply turned,
+   the formatting bar is simply away, the search field simply open, a focused icon
+   simply bigger, and the bar's dock and a section rail's lines simply small again when a key
+   leaves them. After a pointer the rules in sidebar.css, floating.css, research.css,
+   toolbar-motion.css (the bar and its dock), scrollspy.css, library.css and icon-magnify.css
+   keep their own times.
+   The time is set to nothing, never `transition: none`: that would also cut off a movement
+   the pointer had already started, and it would jump to its end. */
+:root[data-input="key"] .sidebar-shell.is-overlay .sidebar,
+:root[data-input="key"] .sidebar-shell.is-overlay.is-revealed .sidebar,
+:root[data-input="key"] .sidebar-shell.is-floating.is-overlay .sidebar,
+:root[data-input="key"] .sidebar-shell.is-floating.is-overlay.is-revealed .sidebar,
+:root[data-input="key"] .group-chevron,
+:root[data-input="key"] .source-toggle svg,
+:root[data-input="key"] .research-collapse-toggle svg,
+:root[data-input="key"] .writer > .format-bar[data-focus-hidden],
+:root[data-input="key"] .library-search-field,
+:root[data-input="key"] .writer .format-bar .toolbar-icon:not([data-popover-item]) > svg,
+:root[data-input="key"] .spy-rail > button.spy-line,
+:root[data-input="key"] .spy-rail > button.spy-line::before,
+:root[data-input="key"] :is(.icon-grow, .project-row .delete-entry, .open-beside, .collection-open-beside) > :is(svg, span) {
+  transition-duration: 0s;
+}

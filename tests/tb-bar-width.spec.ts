@@ -6,12 +6,12 @@ import { formatBarContentWidth } from "./helpers/baselineMeasures";
 // The fold order is the groups' overflowRank order (src/toolbar/groups/*.tsx, with marks at rank 14 from TB-4).
 const FOLD_ORDER = [
   "outline", "colour", "align", "view", "aids", "setup", "spacing", "indent",
-  "insert", "lists", "link", "size", "font", "paragraph", "zoom", "marks",
+  "insert", "lists", "size", "font", "paragraph", "zoom", "marks",
 ];
-// The groups left to right on the bar (their `order` numbers), without More, which sits between aids/setup and right.
+// The groups left to right on the bar (their `order` numbers), without More, which sits between aids/setup and comment.
 const BAR_ORDER = [
-  "history", "zoom", "paragraph", "font", "size", "marks", "colour", "align", "link",
-  "insert", "lists", "indent", "spacing", "view", "outline", "aids", "setup", "right",
+  "history", "zoom", "paragraph", "font", "size", "marks", "colour", "align",
+  "insert", "lists", "indent", "spacing", "view", "outline", "aids", "setup", "comment", "fragments",
 ];
 // A doctored list (marks back at rank 9) for showing the order assertion can fail.
 const DOCTORED = [...FOLD_ORDER.filter((id) => id !== "marks")];
@@ -87,7 +87,7 @@ test("the formatting bar's width and what folds into More from 1440 down to 862"
     const now = await barGroups(page);
     const hidden = BAR_ORDER.filter((id) => !now.prints.includes(fingerprint.get(id)!));
     const folded = FOLD_ORDER.filter((id) => hidden.includes(id));
-    // Only groups of the fold list fold (history and right never do), and they fold in rank order from the front.
+    // Only groups of the fold list fold (history, comment and fragments never do), and they fold in rank order from the front.
     expect(hidden.filter((id) => !FOLD_ORDER.includes(id))).toEqual([]);
     expect(hidden.length).toBe(folded.length);
     expect(folded).toEqual(EXPECTED.slice(0, folded.length));
@@ -100,20 +100,15 @@ test("the formatting bar's width and what folds into More from 1440 down to 862"
   const shown = sets.filter((s) => s.shown);
   for (let i = 1; i < shown.length; i++) expect(shown[i].folded.length).toBeGreaterThanOrEqual(shown[i - 1].folded.length);
 
-  // The stop-and-ask case: the whole bar fitting in the 1440 room would be a bug in the bar, not in the table.
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await settled(page);
-  const at1440 = await barGroups(page);
-  expect(at1440.prints.length, "at 1440 with the sidebar shown the whole bar fits: stop and ask").toBeLessThan(BAR_ORDER.length);
-
   // Where nothing folds with the sidebar shown at 270 px: start wide and narrow the window in steps of 6 px until More appears.
   let edge = 0;
-  for (let width = 1700; width >= 1400; width -= 6) {
+  for (let width = 1500; width >= 1240; width -= 6) {
     await page.setViewportSize({ width, height: 900 });
     await settled(page);
     if ((await barGroups(page)).prints.length < BAR_ORDER.length) { edge = width; break; }
   }
   console.log(`nothing folds down to a window of about ${edge + 6} px (sidebar shown at 270 px); the first fold is at ${edge} px`);
-  expect(edge, "More never appeared between 1700 and 1400 px").toBeGreaterThan(0);
-  expect(edge + 6).toBeGreaterThan(1440);
+  expect(edge, "More never appeared between 1500 and 1240 px").toBeGreaterThan(0);
+  // Since 0.8.0 (Insert and Lists are one icon each) the whole bar fits at 1440.
+  expect(edge).toBeLessThan(1440);
 });

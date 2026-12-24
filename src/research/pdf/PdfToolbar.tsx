@@ -1,6 +1,10 @@
-import { useState } from "react";
-import { MoveHorizontal, ZoomIn, ZoomOut } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { MoveHorizontal, Sun, ZoomIn, ZoomOut } from "lucide-react";
+import { RangeField } from "../../components/controls/RangeField";
+import { focusByKey } from "../../components/focusByKey";
+import { keepKeyFromText } from "../../components/keepKeyFromText";
 import { OverflowTip } from "../../components/OverflowTip";
+import { Popover } from "../../components/Popover";
 import { PdfFindBar, type PdfFindBarProps } from "./PdfFindBar";
 import { indexForLabel, pageCaption } from "./pageLabels";
 import type { Variant } from "./pageText";
@@ -18,6 +22,7 @@ export type PdfToolbarProps = {
   onGoToPage: (index: number) => void;
   onZoomBy: (direction: 1 | -1) => void;
   onFitWidth: () => void;
+  brightness: { value: number; onChange: (n: number) => void };
   /** There is a usable selection to highlight. */
   canHighlight: boolean;
   /** A highlight is current (clicked or focused), so it can be removed. */
@@ -35,51 +40,153 @@ export type PdfToolbarProps = {
   find: PdfFindBarProps;
 };
 
-/** The viewer's controls: a page box that takes a printed label or a number, and the zoom buttons. */
-export function PdfToolbar({ pageCount, labels, nearest, percent, onGoToPage, onZoomBy, onFitWidth, canHighlight, canRemove, onCapture, canCapture, onHighlight, onRemoveHighlight, notice, currentHit, find }: PdfToolbarProps) {
+/** The page box and the page count, for one `.cluster`: the pane's toolbar draws it, and so does the PDF preview.
+ *  `value` is what the box says while nothing is typed; `toIndex` turns what was typed into a page, or null.
+ *  With `holdsEscape` (a box inside a dialog) Escape on typed words puts the number back and goes no further. */
+export function PdfPageBox({ pageCount, value, toIndex, onGoToPage, holdsEscape }: { pageCount: number; value: string; toIndex: (typed: string) => number | null; onGoToPage: (index: number) => void; holdsEscape?: boolean }) {
   // While the writer is typing, the box shows what they typed; otherwise it follows the page on screen.
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
-    const index = indexForLabel(labels, (draft ?? "").trim());
+    const index = toIndex((draft ?? "").trim());
     setDraft(null);
     if (index !== null && index >= 0 && index < pageCount) onGoToPage(index);
   };
   return (
+    <>
+      <input
+        className="pdf-page-input"
+        aria-label="Page"
+        autoComplete="off"
+        spellCheck={false}
+        value={draft ?? value}
+        onFocus={(event) => event.currentTarget.select()}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => setDraft(null)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            commit();
+          } else if (event.key === "Escape") {
+            if (holdsEscape && draft !== null) {
+              event.preventDefault();
+              event.stopPropagation();
+            }
+            setDraft(null);
+          }
+        }}
+      />
+      <span className="pdf-page-count">of {pageCount}</span>
+    </>
+  );
+}
+
+/** The three zoom buttons and the percent they set. */
+export function PdfZoomGroup({ percent, onZoomBy, onFitWidth, afterFit, gap = "gap-2" }: { percent: number; onZoomBy: (direction: 1 | -1) => void; onFitWidth: () => void; afterFit?: ReactNode; gap?: "gap-0" | "gap-2" }) {
+  return (
+    <div className={`cluster ${gap}`}>
+      <OverflowTip label="Zoom out" always>
+        <button type="button" className="icon-button icon-grow slot" aria-label="Zoom out" onClick={() => onZoomBy(-1)}><ZoomOut size={16} aria-hidden="true" /></button>
+      </OverflowTip>
+      <OverflowTip label="Zoom in" always>
+        <button type="button" className="icon-button icon-grow slot" aria-label="Zoom in" onClick={() => onZoomBy(1)}><ZoomIn size={16} aria-hidden="true" /></button>
+      </OverflowTip>
+      <OverflowTip label="Fit width" always>
+        <button type="button" className="icon-button icon-grow slot" aria-label="Fit width" onClick={onFitWidth}><MoveHorizontal size={16} aria-hidden="true" /></button>
+      </OverflowTip>
+      {afterFit}
+      <span className="pdf-zoom-percent">{percent}%</span>
+    </div>
+  );
+}
+
+/** The sun button and its brightness popover: dims the PDF canvas only, remembered per PDF. */
+function PdfBrightness({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const sunRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const close = (restore: boolean) => {
+    setOpen(false);
+    if (restore) focusByKey(sunRef.current);
+  };
+  useEffect(() => {
+    if (!open) return;
+    focusByKey(popoverRef.current?.querySelector<HTMLInputElement>('input[type="range"]'));
+    // In WebKit clicking a button ("Original") leaves focus outside the popover, so Escape is caught on document.
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      focusByKey(sunRef.current);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      close(true);
+      return;
+    }
+    if (event.key === "Tab") {
+      const controls = popoverRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled)") ?? [];
+      const at = Array.prototype.indexOf.call(controls, event.target);
+      if ((!event.shiftKey && at === controls.length - 1) || (event.shiftKey && at === 0)) {
+        event.preventDefault();
+        close(true);
+        return;
+      }
+    }
+    keepKeyFromText(event);
+  };
+  return (
+    <span style={{ position: "relative", display: "inline-flex" }}>
+      <OverflowTip label="Brightness -- remembered for this PDF" always closed={open}>
+        <button
+          ref={sunRef}
+          type="button"
+          className="icon-button icon-grow slot pdf-brightness"
+          aria-label="Brightness"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen((was) => !was)}
+        >
+          <Sun size={16} aria-hidden="true" />
+        </button>
+      </OverflowTip>
+      <Popover
+        ref={popoverRef}
+        open={open}
+        anchor={sunRef}
+        align="end"
+        role="dialog"
+        label="Brightness"
+        className="panel"
+        onDismiss={() => close(false)}
+        onKeyDown={onKeyDown}
+      >
+        <div className="row">
+          <button type="button" className="settings-text-action" onClick={() => onChange(100)}>Original</button>
+        </div>
+        <div className="row">
+          <RangeField label="Brightness" value={value / 100} min={0.25} max={1} step={0.05} set={(v) => onChange(Math.round(v * 100))} />
+        </div>
+      </Popover>
+    </span>
+  );
+}
+
+/** The viewer's controls: a page box that takes a printed label or a number, and the zoom buttons. */
+export function PdfToolbar({ pageCount, labels, nearest, percent, onGoToPage, onZoomBy, onFitWidth, brightness, canHighlight, canRemove, onCapture, canCapture, onHighlight, onRemoveHighlight, notice, currentHit, find }: PdfToolbarProps) {
+  return (
     <nav className="stack pdf-toolbar" aria-label="PDF controls">
       <div className="row gap-2 bar-main pdf-toolbar-row">
         <div className="cluster gap-2">
-          <input
-            className="pdf-page-input"
-            aria-label="Page"
-            autoComplete="off"
-            spellCheck={false}
-            value={draft ?? pageCaption(labels, nearest)}
-            onFocus={(event) => event.currentTarget.select()}
-            onChange={(event) => setDraft(event.target.value)}
-            onBlur={() => setDraft(null)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                commit();
-              } else if (event.key === "Escape") {
-                setDraft(null);
-              }
-            }}
-          />
-          <span className="pdf-page-count">of {pageCount}</span>
+          <PdfPageBox pageCount={pageCount} value={pageCaption(labels, nearest)} toIndex={(typed) => indexForLabel(labels, typed)} onGoToPage={onGoToPage} />
         </div>
-        <div className="cluster gap-2">
-          <OverflowTip label="Zoom out" always>
-            <button type="button" className="icon-button icon-grow slot" aria-label="Zoom out" onClick={() => onZoomBy(-1)}><ZoomOut size={16} aria-hidden="true" /></button>
-          </OverflowTip>
-          <OverflowTip label="Zoom in" always>
-            <button type="button" className="icon-button icon-grow slot" aria-label="Zoom in" onClick={() => onZoomBy(1)}><ZoomIn size={16} aria-hidden="true" /></button>
-          </OverflowTip>
-          <OverflowTip label="Fit width" always>
-            <button type="button" className="icon-button icon-grow slot" aria-label="Fit width" onClick={onFitWidth}><MoveHorizontal size={16} aria-hidden="true" /></button>
-          </OverflowTip>
-          <span className="pdf-zoom-percent">{percent}%</span>
-        </div>
+        {/* gap-0: four icon buttons here, so that the find group still fits beside the page box in a narrow pane (two rows, not three). */}
+        <PdfZoomGroup percent={percent} onZoomBy={onZoomBy} onFitWidth={onFitWidth} afterFit={<PdfBrightness {...brightness} />} gap="gap-0" />
         <PdfFindBar {...find} />
         <div className="cluster gap-2">
           {/* mouse down must not move focus or clear the selection that "Highlight" is about to use */}

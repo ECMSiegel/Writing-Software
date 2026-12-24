@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { entry, newProject } from "../model";
-import { footnoteLocations } from "./footnoteLocations";
+import { footnoteLocations, placeLine } from "./footnoteLocations";
 
 function fixture() {
   const p = newProject("Locations");
@@ -46,5 +46,12 @@ describe("footnote locations", () => {
   it("returns the same map object for the same project object", () => {
     const p = fixture();
     expect(footnoteLocations(p)).toBe(footnoteLocations(p));
+  });
+
+  it("formats place lines for single and multiple markers and both words", () => {
+    expect(placeLine({ entryId: "e1", title: "Chapter 2", nth: 1, count: 1 }, "note")).toBe("in Chapter 2");
+    expect(placeLine({ entryId: "e1", title: "Chapter 2", nth: 1, count: 1 }, "citation")).toBe("in Chapter 2");
+    expect(placeLine({ entryId: "e1", title: "Chapter 2", nth: 2, count: 3 }, "note")).toBe("in Chapter 2 -- note 2 of 3");
+    expect(placeLine({ entryId: "e1", title: "Chapter 2", nth: 2, count: 3 }, "citation")).toBe("in Chapter 2 -- citation 2 of 3");
   });
 });

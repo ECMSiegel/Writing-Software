@@ -217,19 +217,20 @@ test("save and load a look; a bad look file is refused", async ({ page }) => {
 
 test("save and load a template", async ({ page }) => {
   await create(page, "Template file");
-  await openTab(page, "Writing");
+  await openTab(page, "General");
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Save template..." }).click();
   expect((await download).suggestedFilename()).toMatch(/\.pwtemplate$/);
   const template = { name: "Thesis", description: "Chapters.", sections: [{ title: "Chapter 1", content: { type: "doc", content: [{ type: "paragraph" }] } }] };
   await chooseFile(page, "Load a template...", "t.pwtemplate", JSON.stringify({ format: "personal-word-template", version: 1, template }));
-  await expect(page.locator(".settings-status")).toContainText("Loaded the Thesis template");
-  // App.tsx's own listener stores it: it lands in saved templates and in the Writing tab's list.
+  const said = page.locator('[data-setting="template.file"] .settings-status');
+  await expect(said).toContainText("Loaded the Thesis template");
+  // App.tsx's own listener stores it: it lands in saved templates and in the list under My setup.
   await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem("personal-word.templates") ?? "[]") as { name: string }[]).map((t) => t.name))).toContain("Thesis");
-  await expect(page.getByText("Thesis", { exact: true }).first()).toBeVisible();
-  await shot(page, "writing-templates");
+  await expect(page.getByRole("button", { name: "Delete template Thesis", exact: true })).toBeVisible();
+  await shot(page, "general-templates");
   await chooseFile(page, "Load a template...", "bad.pwtemplate", JSON.stringify({ format: "personal-word-template", version: 1, template: { ...template, sections: [] } }));
-  await expect(page.locator(".settings-status")).toContainText("Nothing was changed.");
+  await expect(said).toContainText("Nothing was changed.");
 });
 
 // FP17: a loaded look gets a free name; a custom look can be deleted (and Undo brings it back).

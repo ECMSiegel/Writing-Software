@@ -69,7 +69,7 @@ const document = (...content: JSONContent[]) => schema.nodeFromJSON({ type: "doc
 function drawn({ caret, scrollTop }: { caret: number; scrollTop: number }) {
   const scroller = { scrollTop, getBoundingClientRect: () => ({ top: 100, height: 400 }) };
   return {
-    state: { selection: { from: caret, to: caret + 1 }, doc: document(paragraph("x".repeat(198))) },
+    state: { selection: { from: caret, to: caret + 1, toJSON: () => null }, doc: document(paragraph("x".repeat(198))) },
     view: {
       dom: { closest: () => scroller },
       coordsAtPos: (pos: number) => ({ top: 100 + pos * 20 - scrollTop, bottom: 120 + pos * 20 - scrollTop }),
@@ -152,7 +152,7 @@ function laidOut(doc: ReturnType<typeof document>, view: { height: number; scrol
   stack(doc, 0, 0);
   const scroller = { scrollTop: view.scrollTop, getBoundingClientRect: () => ({ top: 100, height: view.height }) };
   const editor = {
-    state: { selection: { from: view.caret ?? 1, to: view.caret ?? 1 }, doc },
+    state: { selection: { from: view.caret ?? 1, to: view.caret ?? 1, toJSON: () => null }, doc },
     view: {
       dom: { closest: () => scroller },
       coordsAtPos: (pos: number, side = 1) => {

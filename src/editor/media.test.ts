@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { Node as PMNode } from "@tiptap/pm/model";
 import { documentExtensions } from "./extensions";
-import { Image, setImageSourceResolver, resizedWidth, steppedWidth, captionText } from "./media";
+import { getImageInserter, Image, setHeldPictures, setImageInserter, setImageSourceResolver, resizedWidth, steppedWidth, captionText } from "./media";
 import * as mediaFunctions from "./media";
 import { paginate, type Line } from "../export/pdf/geometry";
 import { createBlockLines } from "../export/pdf/tables";
@@ -10,6 +10,8 @@ import { createText } from "../export/pdf/text";
 import { createParagraph } from "../export/docx/runs";
 import { defaultDocumentSettings } from "../research/types";
 import { newProject } from "../model";
+import { Fragment, Slice } from "@tiptap/pm/model";
+import { setPasteReporter } from "./pasteReport";
 import { documentBlocks } from "../export/document";
 import { image as exportImage, imageAssets, PNG_ID } from "../export/media-fixtures";
 
@@ -433,5 +435,62 @@ describe("image repairs (T376 review)", () => {
     expect(steppedWidth(580, 1, 600)).toBe(600);
     expect(steppedWidth(30, -1, 600)).toBe(24);
     expect(steppedWidth(200, 1, 555)).toBe(256); // 55.5 rounds to whole pixels
+  });
+});
+
+// region image-inserter
+describe("what a paste needs of the open project (image-inserter)", () => {
+  const HERE = "a".repeat(64);
+  const GONE = "b".repeat(64);
+  afterEach(() => {
+    setImageInserter(null);
+    setHeldPictures(null);
+    setPasteReporter(null);
+  });
+
+  const picture = (assetId: string): JSONContent => ({ type: "image", attrs: { assetId } });
+  /** What ProseMirror hands the editor's `transformPasted` for this content, and what was reported meanwhile. */
+  function pasted(content: JSONContent[], openStart = 0, openEnd = 0) {
+    const editor = make();
+    const lost: number[] = [];
+    setPasteReporter((report) => lost.push(report.pictures));
+    let slice = new Slice(Fragment.from(content.map((node) => editor.schema.nodeFromJSON(node))), openStart, openEnd);
+    for (const plugin of editor.extensionManager.plugins)
+      if (plugin.props.transformPasted) slice = plugin.props.transformPasted.call(plugin, slice, null as never, false);
+    const names: string[] = [];
+    slice.content.descendants((node) => void names.push(node.type.name === "image" ? node.attrs.assetId[0] : node.type.name));
+    return { slice, names, lost };
+  }
+
+  it("keeps the registered inserter until it is taken off", () => {
+    const store = async () => ({ assetId: HERE, alt: "", width: 1, height: 1 });
+    expect(getImageInserter()).toBeNull();
+    setImageInserter(store);
+    expect(getImageInserter()).toBe(store);
+    setImageInserter(null);
+    expect(getImageInserter()).toBeNull();
+  });
+
+  it("leaves out a pasted picture whose file the project does not have, and counts it", () => {
+    setHeldPictures(() => new Set([HERE]));
+    const { names, lost, slice } = pasted([p("One"), picture(GONE), picture(HERE), p("Two")], 1, 1);
+    expect(names).toEqual(["paragraph", "text", "a", "paragraph", "text"]);
+    expect(lost).toEqual([1]);
+    expect([slice.openStart, slice.openEnd]).toEqual([1, 1]);
+  });
+
+  it("leaves nothing of a picture alone, and an empty line in a cell or a quote that held only it", () => {
+    setHeldPictures(() => new Set());
+    expect(pasted([picture(GONE)]).slice.size).toBe(0);
+    const quote = pasted([{ type: "blockquote", content: [picture(GONE)] }]);
+    expect(quote.names).toEqual(["blockquote", "paragraph"]);
+    const table = pasted([{ type: "table", content: [{ type: "tableRow", content: [{ type: "tableCell", content: [picture(GONE)] }] }] }]);
+    expect(table.names).toEqual(["table", "tableRow", "tableCell", "paragraph"]);
+  });
+
+  it("touches nothing while no project is open", () => {
+    const { names, lost } = pasted([picture(GONE)]);
+    expect(names).toEqual(["b"]);
+    expect(lost).toEqual([]);
   });
 });

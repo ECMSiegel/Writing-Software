@@ -155,6 +155,21 @@ describe("ReadDocument node rendering", () => {
     expect(html).toContain('style="width:180px"');
   });
 
+  it("draws raised and lowered words as the editor does", () => {
+    const word = (text: string, type: string) => ({ type: "text", text, marks: [{ type }] });
+    const html = render({ type: "doc", content: [{ type: "paragraph", content: [word("2", "superscript"), word("3", "subscript")] }] });
+    expect(html).toContain('<sup class="script">2</sup>');
+    expect(html).toContain('<sub class="script">3</sub>');
+  });
+
+  it("draws a level N heading as hN with headingLevels, and as h2 or h3 without", () => {
+    const content = { type: "doc", content: [1, 2, 3, 4, 5, 6].map((level) => ({ type: "heading", attrs: { level }, content: [{ type: "text", text: "x" }] })) };
+    const tags = (headingLevels?: "exact") =>
+      renderToStaticMarkup(React.createElement(ReadDocument, { content, numbers: {}, headingLevels })).match(/<h\d/g);
+    expect(tags("exact")).toEqual(["<h1", "<h2", "<h3", "<h4", "<h5", "<h6"]);
+    expect(tags()).toEqual(["<h2", "<h3", "<h3", "<h3", "<h3", "<h3"]);
+  });
+
   it("renders an optional contents list with links to Read sections", () => {
     const html = renderToStaticMarkup(React.createElement(ReadDocument, {
       content: { type: "doc", content: [p("Body")] },

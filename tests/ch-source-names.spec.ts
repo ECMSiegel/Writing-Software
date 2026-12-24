@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { backTabKey } from "./helpers/tab";
 
 async function start(page: Page) {
   await page.goto("/");
@@ -156,7 +157,7 @@ test("names rows in light and dark at three widths: rest, hover and keyboard foc
       await page.mouse.move(0, 0);
       // RS-5: Remove sits on the title line before the name fields, so it is one Shift+Tab back from the given name.
       await page.getByLabel("translator 1 given name").focus();
-      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press(backTabKey(page));
       await expect(page.getByRole("button", { name: "Remove Translator 1", exact: true })).toBeFocused();
       await shot(`names-${scheme}-${width}-focus-remove`);
       await page.getByRole("button", { name: "Remove Translator 1", exact: true }).blur();

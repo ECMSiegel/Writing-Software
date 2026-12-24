@@ -10,6 +10,9 @@ import { test, expect, type Page } from "@playwright/test";
 const TODAY = "Table is not valid: spans, widths or rows are out of range.";
 const REPAIRED = "Repaired a table in “Opening” -- the earlier version is kept in Snapshots & history as “Before repairing a table”.";
 const RECOVERED = "Recovered pending edits from the local journal.";
+// E4: every choice keeps both copies first and says where (the preview has no file to show).
+const KEPT_JOURNAL = "A copy of the recovery journal is kept in this browser's storage.";
+const KEPT_SAVED = "A copy of the earlier saved copy is kept in this browser's storage.";
 
 const para = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
 const cell = (text: string) => ({ type: "tableCell", attrs: {}, content: [text ? para(text) : { type: "paragraph" }] });
@@ -150,7 +153,7 @@ test("a journal at the stored revision with other writing asks first, writes not
 
   await dialog(page).getByRole("button", { name: "Keep disk copy" }).click();
   await expect(dialog(page)).toHaveCount(0);
-  await expect(page.locator(".notice")).toHaveText(REPAIRED);
+  await expect(page.locator(".notice")).toHaveText(`${REPAIRED} ${KEPT_JOURNAL}`);
   await expect(editor(page)).toContainText("Saved words.");
   await expect(editor(page)).not.toContainText("Unsaved words.");
   await expectRepaired(page, original, 6);
@@ -165,7 +168,7 @@ test("Keep journal copy when the journal holds the damaged table: its words open
   await expect(dialog(page)).toHaveCount(0);
   await expect(editor(page)).toContainText("Unsaved words.");
   await expect(page.locator(".notice")).toHaveCount(1);
-  await expect(page.locator(".notice")).toHaveText(`${RECOVERED} ${REPAIRED}`);
+  await expect(page.locator(".notice")).toHaveText(`${RECOVERED} ${REPAIRED} ${KEPT_SAVED}`);
   const after = await expectRepaired(page, original, 7);
   expect(text(after)).toContain("Unsaved words.");
   await page.reload();
@@ -181,7 +184,7 @@ test("Keep journal copy when only the saved copy holds the damaged table: today'
   await page.reload();
   await dialog(page).getByRole("button", { name: "Keep journal copy" }).click();
   await expect(editor(page)).toContainText("Unsaved words.");
-  await expect(page.locator(".notice")).toHaveText(RECOVERED);
+  await expect(page.locator(".notice")).toHaveText(`${RECOVERED} ${KEPT_SAVED}`);
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   const after = await stored(page);
   expect(after.revision).toBe(6);
@@ -283,7 +286,7 @@ test("a healthy project takes today's path with each kind of journal", async ({ 
   expect(await raw(page, original.id)).toEqual(before);
 });
 
-test("a newer journal whose damaged table sits beside another fault is kept as a damaged journal: Export gives it as it was, Discard and open repairs the saved copy", async ({ page }) => {
+test("a newer journal whose damaged table sits beside another fault is kept as a damaged journal: Export gives it as it was, Set aside and open repairs the saved copy", async ({ page }) => {
   await create(page, "Journal two faults");
   const original = await seedStored(page, 1);
   // The old whole-project kind, its section holding the ragged table and a blank title (a fault no repair touches).
@@ -294,35 +297,45 @@ test("a newer journal whose damaged table sits beside another fault is kept as a
   expect(await raw(page, original.id)).toEqual(before);
   const downloading = page.waitForEvent("download");
   await dialog(page).getByRole("button", { name: "Export journal", exact: true }).click();
-  expect(await readFile((await (await downloading).path())!, "utf8")).toBe(before["folio.recovery." + original.id]);
+  const exported = JSON.parse(await readFile((await (await downloading).path())!, "utf8"));
+  expect(exported.header).toBe(before["folio.recovery." + original.id]);
+  expect(exported.entries).toEqual({});
   expect(await raw(page, original.id)).toEqual(before);
-  await dialog(page).getByRole("button", { name: "Discard and open" }).click();
+  await dialog(page).getByRole("button", { name: "Set aside and open" }).click();
   await expect(dialog(page)).toHaveCount(0);
-  await expect(page.locator(".notice")).toHaveText(REPAIRED);
+  await expect(page.locator(".notice")).toHaveText(`${REPAIRED} ${KEPT_JOURNAL}`);
   await expect(editor(page)).toContainText("Saved words.");
   await expectRepaired(page, original, 2);
 });
 
-test("when keeping the journal copy fails at the snapshot, the choice stays up and nothing was written", async ({ page }) => {
-  await create(page, "Journal keep fails");
-  const original = await seedStored(page, 5);
-  await seedJournal(page, original, 5, RAGGED);
-  const before = await raw(page, original.id);
-  await page.addInitScript(() => {
-    const set = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (key: string, value: string) {
-      if (key.startsWith("folio.preview.snapshots.")) throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
-      return set.call(this, key, value);
-    };
+for (const [fault, key, said] of [
+  ["keeping a copy", "folio.preview.recovery-aside.", "The quota has been exceeded. Nothing was opened."],
+  ["the save", "folio.preview.project.", `${TODAY} Nothing was opened.`],
+] as const) {
+  test(`when Keep journal copy fails at ${fault}, the choice stays up, says so, and the journal and saved copy are as they were`, async ({ page }) => {
+    await create(page, "Journal keep fails " + fault);
+    const original = await seedStored(page, 5);
+    await seedJournal(page, original, 5, RAGGED);
+    const before = await raw(page, original.id);
+    await page.addInitScript((part) => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key: string, value: string) {
+        if (key.startsWith(part)) throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+        return set.call(this, key, value);
+      };
+    }, key);
+    await page.reload();
+    await dialog(page).getByRole("button", { name: "Keep journal copy" }).click();
+    await expect(dialog(page).locator(".dialog-result")).toHaveText(said);
+    await expect(dialog(page)).toContainText("both at revision 5");
+    await expect(page.locator(".error-banner")).toHaveCount(0);
+    const now = await raw(page, original.id);
+    for (const key of Object.keys(before)) expect(now[key], key).toBe(before[key]);
+    // A save that fails leaves the kept original behind, to be used again; a copy that cannot be kept stops before it.
+    const kept = await snapshots(page, original.id);
+    expect(kept.map((s) => s.project)).toEqual(fault === "the save" ? [original] : []);
   });
-  await page.reload();
-  await dialog(page).getByRole("button", { name: "Keep journal copy" }).click();
-  await expect(page.locator(".error-banner")).toContainText(TODAY);
-  await expect(dialog(page)).toContainText("both at revision 5");
-  const now = await raw(page, original.id);
-  for (const key of Object.keys(before)) expect(now[key], key).toBe(before[key]);
-  expect(await snapshots(page, original.id)).toEqual([]);
-});
+}
 
 // OW-7 (T1052): opening cleans an unsafe font value in the copy it shows; the kept original must still be exactly
 // what was stored (on the Mac a differing read-back refuses the project on every opening).

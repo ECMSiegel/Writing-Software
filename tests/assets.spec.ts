@@ -290,7 +290,7 @@ test("table persists across reload in preview storage and remains editable", asy
   await waitForSave(page);
 });
 
-test("ReadDocument renders table faithfully in Reading View", async ({
+test("editor renders table faithfully", async ({
   page,
 }) => {
   await page.addInitScript(() =>
@@ -320,19 +320,15 @@ test("ReadDocument renders table faithfully in Reading View", async ({
 
   await waitForSave(page);
 
-  await page
-    .getByRole("button", { name: "Read manuscript", exact: true })
-    .click();
-  const readTable = page.locator(".read-prose table");
-  await expect(readTable).toBeVisible();
-  await expect(readTable.locator("tr")).toHaveCount(3);
-  await expect(readTable.locator("th")).toHaveCount(3);
-  await expect(readTable.locator("td")).toHaveCount(6);
-  await expect(readTable.locator("th").first()).toHaveText("HeaderA");
-  await expect(readTable.locator("td").first()).toHaveText("DataA");
+  await expect(table).toBeVisible();
+  await expect(table.locator("tr")).toHaveCount(3);
+  await expect(table.locator("th")).toHaveCount(3);
+  await expect(table.locator("td")).toHaveCount(6);
+  await expect(table.locator("th").first()).toHaveText("HeaderA");
+  await expect(table.locator("td").first()).toHaveText("DataA");
 });
 
-test("ReadDocument renders image with alt text fallback in Reading View", async ({
+test("editor renders image with alt text fallback", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -370,11 +366,8 @@ test("ReadDocument renders image with alt text fallback in Reading View", async 
   });
 
   await page.reload();
-  await page
-    .getByRole("button", { name: "Read manuscript", exact: true })
-    .click();
 
-  const images = page.locator(".read-prose figure.doc-image");
+  const images = page.getByRole("textbox", { name: "Writing editor" }).locator("figure.doc-image");
   await expect(images).toHaveCount(2);
 
   await expect(images.first()).toHaveAttribute(

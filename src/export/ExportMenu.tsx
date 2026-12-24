@@ -1,15 +1,14 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Download } from "lucide-react";
 import { Popover, PopoverItem } from "../components/Popover";
 import { OverflowTip } from "../components/OverflowTip";
-import { Dropdown } from "../components/Dropdown";
+import { CheckboxListRow } from "../components/CheckboxListRow";
 import { focusByKey } from "../components/focusByKey";
-import { useSetting } from "../settings/store";
-import { pdfEngineSetting } from "../settings/defs/pdfEngine";
-import { PdfEngineControl } from "./PdfEngineControl";
+import { keepKeyFromText } from "../components/keepKeyFromText";
 import { ModalFrame } from "../app/ProjectDialogs";
-import { defaultDocumentSettings, type DocumentSettings } from "../research/types";
-import { sectionHeadingsOn } from "../research/documentSettingsDefaults";
+import type { DocumentSettings } from "../research/types";
+import { exportMenuRows, type ExportRow } from "./exportRows";
+import { getAction, hintFor } from "../actions/registry";
 import "./export-menu.css";
 import type { ExportProject } from "./document";
 import { CitationCheckPanel } from "../research/CitationCheckPanel";
@@ -22,43 +21,6 @@ import {
   type ExportFormat,
 } from "./exportActions";
 
-const FORMATS: { format: ExportFormat; label: string }[] = [
-  { format: "docx", label: "Word (.docx)" },
-  { format: "pdf", label: "PDF" },
-  { format: "markdown", label: "Markdown" },
-  { format: "markdown-bundle", label: "Markdown with images (.zip)" },
-  { format: "plain", label: "Plain text" },
-];
-
-/** Font size, typed freely (FP44): a whole number from 8 to 36 applies as it is typed; leaving the box
- *  or pressing Return clamps what is there (an empty box keeps the size). */
-function FontSizeField({ value, onChange }: { value: number; onChange: (size: number) => void }) {
-  const [draft, setDraft] = useState(String(value));
-  useEffect(() => setDraft(String(value)), [value]);
-  const commit = () => {
-    const n = Math.round(Number(draft));
-    const size = draft.trim() === "" || !Number.isFinite(n) ? value : Math.min(36, Math.max(8, n));
-    setDraft(String(size));
-    if (size !== value) onChange(size);
-  };
-  return (
-    <input
-      type="number"
-      aria-label="Font size"
-      min="8"
-      max="36"
-      value={draft}
-      onChange={(e) => {
-        setDraft(e.target.value);
-        const n = Number(e.target.value);
-        if (e.target.value.trim() !== "" && Number.isInteger(n) && n >= 8 && n <= 36 && n !== value) onChange(n);
-      }}
-      onBlur={commit}
-      onKeyDown={(e) => { if (e.key === "Enter") commit(); }}
-    />
-  );
-}
-
 /** The header's Export menu. `open` is controlled so the Cmd+Shift+E shortcut
  * and the command palette (App.tsx) can open it. */
 export function ExportMenu({
@@ -70,7 +32,6 @@ export function ExportMenu({
   onSettingsChange,
   onExportComplete,
   onGoToCitation,
-  compact = false,
 }: {
   project: ExportProject;
   open: boolean;
@@ -80,17 +41,13 @@ export function ExportMenu({
   onSettingsChange: (patch: Partial<DocumentSettings>) => void;
   onExportComplete: () => Promise<void>;
   onGoToCitation?: (issue: CitationCheckIssue) => void;
-  /** WS-7: a narrow top bar shows the icon only; the name is in a tip (on hover and keyboard focus). */
-  compact?: boolean;
 }) {
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
-  const [pdfEngine, setPdfEngine] = useSetting(pdfEngineSetting);
   const [citationIssues, setCitationIssues] = useState<CitationCheckIssue[]>([]);
   const [pendingFormat, setPendingFormat] = useState<ExportFormat | "preview" | null>(null);
   const [preview, setPreview] = useState("");
-  const s = { ...defaultDocumentSettings, ...project.documentSettings };
   useEffect(
     () => () => {
       if (preview) URL.revokeObjectURL(preview);
@@ -169,26 +126,28 @@ export function ExportMenu({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    // Inside the number box or a dropdown the keys belong to that control; only Escape closes.
+    // On a tick the keys belong to the tick; only Escape closes.
     const inControl = (event.target as HTMLElement).closest(".export-controls");
     if (event.key === "Tab") {
-      // One ring: the five controls, then the export rows; Tab wraps at both ends and the popover stays open.
+      // One ring: the ticks (a greyed one by its row), then the export rows; Tab wraps and the popover stays open.
       const ring = [
         ...(menu.current?.querySelectorAll<HTMLElement>(
-          ".export-controls input, .export-controls button",
+          '.export-controls input:not(:disabled), .export-controls [tabindex="0"]',
         ) ?? []),
         ...items(),
       ];
       if (!ring.length) return;
-      // An open Line spacing list holds the focus itself (beside its button, not inside it): it counts as that button's stop.
-      const active = document.activeElement?.closest(".dropdown")?.querySelector(".dropdown-button") ?? document.activeElement;
-      const at = ring.findIndex((el) => el === active || el.contains(active));
+      const at = ring.indexOf(document.activeElement as HTMLElement);
       const to = event.shiftKey ? (at <= 0 ? ring.length - 1 : at - 1) : (at + 1) % ring.length;
       event.preventDefault();
       focusByKey(ring[to]);
       return;
     }
-    if (inControl && event.key !== "Escape") return;
+    if (inControl && event.key !== "Escape") {
+      // A greyed tick's row is a Tab stop but no control: there Enter and Space would only reach the text behind.
+      if ((event.key === "Enter" || event.key === " ") && !(event.target instanceof HTMLInputElement)) event.preventDefault();
+      return keepKeyFromText(event);
+    }
     const list = items();
     const at = list.indexOf(document.activeElement as HTMLElement);
     let next: number | null = null;
@@ -202,25 +161,58 @@ export function ExportMenu({
       close(true);
       return;
     }
-    if (next === null) return;
+    if (next === null) return keepKeyFromText(event);
     event.preventDefault();
     focusByKey(list[next]);
   };
 
+  const rows = exportMenuRows(project);
+  const hint = hintFor("exportDocument");
+
+  // A tick that greys or wakes is drawn anew, so a focus on it falls to the page, where the box hears no key and the
+  // words behind would get it. The box takes it back then, and only then: `focusWasIn` is read before the page changes.
+  const greyed = rows.map((row) => row.kind === "tick" && row.reason).join();
+  const focusWasIn = menu.current?.contains(document.activeElement);
+  useLayoutEffect(() => {
+    if (focusWasIn && document.activeElement === document.body) menu.current?.focus();
+  }, [greyed]);
+
+  const run = (id: Extract<ExportRow, { kind: "action" }>["id"]) =>
+    void choose(id === "complete" ? onExportComplete : () => chooseExport(id));
+
+  const tick = (row: Extract<ExportRow, { kind: "tick" }>) => {
+    const box = (
+      <CheckboxListRow
+        grip="none"
+        label={row.label}
+        checked={row.checked}
+        disabled={row.reason !== null}
+        onChange={(on) => onSettingsChange(row.key === "toc" ? { toc: on } : { bibliography: on })}
+        rowProps={{ role: "group", "aria-label": row.label, tabIndex: row.reason ? 0 : undefined }}
+      />
+    );
+    if (!row.reason) return <Fragment key={row.key}>{box}</Fragment>;
+    // A greyed box takes no focus: its row does, and the tip on the div around it says why.
+    return (
+      <OverflowTip key={row.key} label={row.reason} always>
+        <div>{box}</div>
+      </OverflowTip>
+    );
+  };
+
   return (
     <span style={{ position: "relative", display: "inline-flex" }}>
-      <OverflowTip label="Export (⇧⌘E)" always={compact}>
+      <OverflowTip label={(getAction("exportDocument")?.label ?? "") + (hint ? ` (${hint})` : "")} always closed={open}>
         <button
           ref={button}
           type="button"
-          className="export-menu-button"
+          className="export-menu-button icon-button slot icon-grow"
           aria-haspopup="menu"
           aria-expanded={open}
           aria-label="Export"
-          title={compact ? undefined : "Export (⇧⌘E)"}
           onClick={() => onOpenChange(!open)}
         >
-          <Download size={16} aria-hidden="true" /> {compact ? <span className="visually-hidden">Export</span> : "Export"}
+          <Download size={16} aria-hidden="true" />
         </button>
       </OverflowTip>
       <Popover
@@ -235,88 +227,18 @@ export function ExportMenu({
         onDismiss={() => onOpenChange(false)}
         onKeyDown={onKeyDown}
       >
-          <div className="export-controls panel">
-            <label className="row">
-              <span className="row-label">Font size</span>
-              <span className="row-trail">
-                <FontSizeField value={s.fontSize} onChange={(fontSize) => onSettingsChange({ fontSize })} />
-              </span>
-            </label>
-            <div className="row">
-              <span className="row-label">Line spacing</span>
-              <span className="row-trail">
-                <Dropdown
-                  label="Line spacing"
-                  width={112}
-                  value={String(s.lineSpacing)}
-                  onChange={(value) => onSettingsChange({ lineSpacing: Number(value) })}
-                  options={[
-                    { value: "1", label: "Single" },
-                    { value: "1.5", label: "1.5" },
-                    { value: "2", label: "Double" },
-                  ]}
-                />
-              </span>
-            </div>
-            <label className="row settings-check cluster gap-2">
-              <input
-                type="checkbox"
-                checked={s.firstLineIndent}
-                onChange={(e) => onSettingsChange({ firstLineIndent: e.target.checked })}
-              />
-              <span className="row-label">First-line indent</span>
-            </label>
-            <label className="row settings-check cluster gap-2">
-              <input
-                type="checkbox"
-                checked={s.bibliography}
-                onChange={(e) => onSettingsChange({ bibliography: e.target.checked })}
-              />
-              <span className="row-label">Include bibliography</span>
-            </label>
-            <label className="row settings-check cluster gap-2">
-              <input
-                type="checkbox"
-                checked={sectionHeadingsOn(s)}
-                onChange={(e) => onSettingsChange({ sectionHeadings: e.target.checked })}
-              />
-              <span className="row-label">Section headings</span>
-            </label>
-            <div className="row">
-              <span className="row-label">PDF engine</span>
-              <span className="row-trail">
-                <PdfEngineControl value={pdfEngine} set={setPdfEngine} width={112} />
-              </span>
-            </div>
+          <div role="group" aria-label="Include" className="export-controls stack gap-0 tick-inset">
+            {rows.map((row) => row.kind === "tick" && tick(row))}
           </div>
-          <div role="separator" className="menu-rule" />
-          {FORMATS.map(({ format, label }) => (
-            <PopoverItem
-              key={format}
-              role="menuitem"
-              onClick={() =>
-                void choose(async () => {
-                  await chooseExport(format);
-                })
-              }
-            >
-              {label}
-            </PopoverItem>
-          ))}
-          <div role="separator" className="menu-rule" />
-          <PopoverItem
-            role="menuitem"
-            onClick={() => void choose(() => chooseExport("preview"))}
-          >
-            Preview PDF
-          </PopoverItem>
-          <div role="separator" className="menu-rule" />
-          <PopoverItem
-            role="menuitem"
-            onClick={() => void choose(onExportComplete)}
-          >
-            Complete project (.json)
-          </PopoverItem>
+          {rows.map((row, i) => {
+            if (row.kind === "rule") return <div key={i} role="separator" className="menu-rule" />;
+            if (row.kind !== "action") return null;
+            return (
+              <PopoverItem key={row.id} role="menuitem" aria-label={row.ariaLabel} onClick={() => run(row.id)}>
+                {row.label}
+              </PopoverItem>
+            );
+          })}
       </Popover>
       {citationIssues.length > 0 && pendingFormat && (
         <CitationCheckPanel

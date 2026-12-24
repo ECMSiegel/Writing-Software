@@ -6,9 +6,9 @@ complete binary dependency inventory. The runtime/compiled graph of a candidate
 app has not been inspected. See docs/distribution.md and THIRD_PARTY.md.
 
 Bundled font assets (the application source includes these @fontsource files):
-  Noto Sans 5.3.0, @fontsource/noto-sans -- OFL-1.1
-  Noto Sans Mono 5.3.0, @fontsource/noto-sans-mono -- OFL-1.1
-  Noto Serif 5.3.0, @fontsource/noto-serif -- OFL-1.1
+  Arimo 5.3.1, @fontsource/arimo -- OFL-1.1
+  Cousine 5.3.1, @fontsource/cousine -- OFL-1.1
+  Tinos 5.3.1, @fontsource/tinos -- OFL-1.1
   Exact package LICENSE files are preserved under Resources/licenses/.
 
 Rust dependency metadata identifies MPL-2.0 for cssparser 0.37.0,
@@ -33,8 +33,8 @@ notices remain to be reviewed against each candidate. Do not use this resource
 set to claim license completeness or clear a distribution gate.
 
 License texts and their provenance:
-  * noto-{sans,sans-mono,serif}-OFL-1.1.txt were copied verbatim from the
-    corresponding @fontsource 5.3.0 LICENSE files in the locked node_modules.
+  * {arimo,cousine,tinos}-OFL-1.1.txt were copied verbatim from the
+    corresponding @fontsource 5.3.1 LICENSE files in the locked node_modules.
   * cssparser, cssparser-macros, dtoa-short, webpki-roots, and rusqlite texts
     were copied verbatim from the matching exact-version Cargo registry source
     cache.

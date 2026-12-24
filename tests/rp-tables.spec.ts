@@ -973,7 +973,8 @@ test.describe("a table's header row repeats on the next page (RP-11)", () => {
     await selectRange(page, 1);
     await editorOf(page).evaluate((el: HTMLElement) => el.querySelector<HTMLElement>("tr.page-repeat th")!.scrollIntoView({ block: "center" }));
     await settle(page);
-    const rect = await page.locator("tr.page-repeat th").first().boundingBox();
+    // The second column's: the caret has to end in the real cell of that column.
+    const rect = await page.locator("tr.page-repeat th").nth(1).boundingBox();
     expect(rect).not.toBeNull();
     await page.mouse.click(rect!.x + rect!.width / 2, rect!.y + rect!.height / 2);
     await settle(page);
@@ -993,6 +994,14 @@ test.describe("a table's header row repeats on the next page (RP-11)", () => {
     expect(landed.inCopy).toBe(false);
     expect(landed.inCell, `the caret landed in ${landed.type} ${landed.path}`).toBe(true);
     expect(await docJson(page)).toEqual(JSON.parse(json));
+    // And what is typed now lands in that real header cell (WebKit once put it in the copy, and it was lost).
+    await page.keyboard.type("ZQ");
+    const heads = () => editorOf(page).evaluate((el: any) => {
+      let row: any;
+      el.editor.state.doc.descendants((node: any) => { if (!row && node.type.name === "tableRow") row = node; return !row; });
+      return [0, 1, 2].map((i) => row.child(i).textContent);
+    });
+    await expect.poll(heads).toEqual(["H11", "H12ZQ", "H13"]);
   });
 
   test("(g) a cell selection dragged across the break selects the real cells only; the copy is never selected", async ({ page }) => {

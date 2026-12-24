@@ -61,6 +61,8 @@ function copyCells(source: HTMLElement, row: HTMLElement) {
 }
 
 const watchers = new WeakMap<Node, MutationObserver>();
+/** Each drawn copy's real header row, as it stands now. */
+export const copiedRows = new WeakMap<Element, () => HTMLElement | null>();
 
 /**
  * The copy of header row `which` of the table the spacer at `getPos()` sits in. Filled from the real row when it is
@@ -72,7 +74,7 @@ function headerCopy(view: EditorView, getPos: () => number | undefined, which: n
   row.dataset.measureHide = "true";
   row.contentEditable = "false";
   row.setAttribute("aria-hidden", "true");
-  // The copy is a picture: a click goes to the table behind it, which finds the nearest real cell.
+  // The copy is a picture: a press goes to the table behind it, and clickHeaderCopy (pageKeys.ts) sends it to the real cell.
   row.style.pointerEvents = "none";
   row.style.userSelect = "none";
   const sourceOf = () => {
@@ -85,6 +87,7 @@ function headerCopy(view: EditorView, getPos: () => number | undefined, which: n
     const dom = view.nodeDOM(pos);
     return dom instanceof HTMLElement && dom.tagName === "TR" ? dom : null;
   };
+  copiedRows.set(row, sourceOf);
   let watched: HTMLElement | null = null;
   const fill = () => {
     const source = sourceOf();

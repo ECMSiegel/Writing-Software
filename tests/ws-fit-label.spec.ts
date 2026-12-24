@@ -233,6 +233,7 @@ test("(e) in Continuous view the trigger reads the zoom only", async ({ page }) 
   await page.setViewportSize({ width: 1440, height: 900 });
   await createProject(page, "Fit label e");
   await openResearch(page);
+  await frames(page, 2); // the bar folds Page view into More in the frame after the panel opens
   await setPageView(page, false);
   await frames(page, 2);
   const { button, inMore } = await trigger(page);
@@ -283,6 +284,8 @@ test("(g) three panes at 1700 x 1000: the trigger reads its own drawn page's Fit
 });
 
 test("(h) a pane below the 25% floor reads Fit 25% and its sheet is clipped", async ({ page }) => {
+  // A7: in a split the sidebar gives way before the panel, so only a panel wider than 390 still leaves a pane too narrow.
+  await page.addInitScript(() => localStorage.setItem("personal-word.asidePanelWidth", "430"));
   await page.setViewportSize({ width: 1440, height: 900 });
   await createProject(page, "Fit label h");
   await writers(page, ["Opening", "Two"]);

@@ -13,7 +13,7 @@ export const appIcon = defineSetting<IconVariant>({
   parse: (raw) => (ICON_VARIANTS.includes(raw as IconVariant) ? (raw as IconVariant) : undefined),
   label: "Dock icon",
   tab: "appearance",
-  group: "App icon",
+  group: "Dock",
   keywords: ["dock", "icon", "app icon", "colour", "color"],
   control: { kind: "choice", options: ICON_VARIANTS.map((v) => ({ value: v, label: LABELS[v] })) },
 });

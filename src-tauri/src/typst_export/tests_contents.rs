@@ -18,7 +18,7 @@ fn close(a: f64, b: f64, tolerance: f64, what: &str) {
 fn head(text: &str, level: u32) -> Value {
     with(
         paragraph(json!([{ "text": text }])),
-        json!({ "kind": "heading", "level": level, "outlined": level <= 2 }),
+        json!({ "kind": "heading", "level": level, "outlined": level <= 2, "plain": text }),
     )
 }
 
@@ -299,6 +299,19 @@ fn no_marker_no_contents() {
     let all = words_of(&doc);
     assert!(!all.iter().any(|w| w.text == "Contents"), "no Contents title without the marker");
     assert_eq!(all.iter().filter(|w| w.text == "Alpha").count(), 1, "Alpha is drawn once");
+}
+
+#[test]
+fn an_entry_is_the_plain_words_at_body_size() {
+    // A 20 pt bold heading: the entry shows its plain words, regular, at the body's size.
+    let big = with(
+        paragraph(json!([{ "text": "Alpha", "size": 20, "bold": true }])),
+        json!({ "kind": "heading", "level": 1, "outlined": true, "plain": "Alpha" }),
+    );
+    let all = words_of(&document(vec![marker(), big]));
+    let body = words_of(&document(vec![text_paragraph("Alpha")]));
+    let entry = all.iter().find(|w| w.page == 1 && w.text == "Alpha").expect("an entry");
+    close(entry.x_max - entry.x_min, body[0].x_max - body[0].x_min, 0.3, "the entry's width");
 }
 
 #[test]

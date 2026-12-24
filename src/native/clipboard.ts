@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { Editor } from "@tiptap/core";
 import { hintFor } from "../actions/registry";
+import { editsHeld, noteRefusedEdit } from "../app/saveGate";
 import { formatChord } from "../shortcuts/chords";
 import { desktop } from "../storage";
 
@@ -15,8 +17,13 @@ export type ClipboardEnv = {
   read?(): Promise<ClipboardItemLike[]>;
   readText?(): Promise<string>;
   execCommand(name: "cut" | "copy"): boolean;
-  /** Fires a paste event with this data at whatever has the focus. */
-  deliver(data: { html?: string; text: string }): void;
+  /**
+   * Remembers where a paste would land now. Asked later, it answers that element, or null once it is gone or its text
+   * or selection is not what it was.
+   */
+  aim(): () => Element | null;
+  /** Fires a paste event with this data at `at`, or else at whatever has the focus. */
+  deliver(data: { html?: string; text: string }, at?: Element): void;
   now(): number;
   /** The key of "Paste without formatting", or "" while it has none. */
   plainKeyHint(): string;
@@ -44,6 +51,8 @@ export function plainPasteArmed(): boolean {
 export function pasteKeyMessage(): string {
   return `Press ${formatChord({ key: "v", meta: true })} to paste with its look.`;
 }
+
+const MOVED = "Nothing was pasted. The place you were pasting into changed.";
 
 const refusedMessage = (name: string) => `The browser did not allow ${name} from the menu.`;
 
@@ -79,19 +88,37 @@ async function runInMacApp(env: ClipboardEnv, action: ClipboardAction): Promise<
   }
 }
 
+/**
+ * Where the words of a read that has just ended go, or null while the page is held: the screen would show them and the
+ * project refuse them, so they count as a refused change. Throws once the place is not what it was.
+ */
+function arrive(place: () => Element | null): Element | null {
+  if (editsHeld()) {
+    noteRefusedEdit();
+    return null;
+  }
+  const at = place();
+  if (!at) throw new Error(MOVED);
+  return at;
+}
+
 async function runInBrowser(env: ClipboardEnv, action: ClipboardAction): Promise<void> {
   if (action === "cut" || action === "copy") {
     if (!env.execCommand(action)) throw new Error(refusedMessage(action));
     return;
   }
   if (action === "paste") {
+    const place = env.aim();
     // Never readText here: a paste that cannot keep its look is refused, not quietly made plain.
     const data = await readRich(env).catch(() => {
       throw new Error(pasteKeyMessage());
     });
-    if (data) env.deliver(data);
+    const at = data && arrive(place);
+    if (at) env.deliver(data, at);
     return;
   }
+  // A browser can take its time over the read, and the writer is free to go elsewhere meanwhile.
+  const place = env.aim();
   let text: string;
   try {
     if (!env.readText) throw new Error("no clipboard.readText");
@@ -99,11 +126,13 @@ async function runInBrowser(env: ClipboardEnv, action: ClipboardAction): Promise
   } catch {
     throw new Error(refusedPlainMessage(env.plainKeyHint()));
   }
-  if (!text) return;
+  const at = arrive(place);
+  if (!at) return;
+  // An empty clipboard is delivered too: the paste handler of the writing says so.
   // The event is handled before deliver returns, so the flag never outlives this paste.
   armPlainPaste(env.now);
   try {
-    env.deliver({ text });
+    env.deliver({ text }, at);
   } finally {
     plainPending = null;
   }
@@ -127,13 +156,30 @@ function realEnv(): ClipboardEnv {
       : undefined,
     readText: clipboard?.readText ? () => clipboard.readText() : undefined,
     execCommand: (name) => document.execCommand(name),
-    deliver: ({ html, text }) => {
+    aim: () => {
+      const target = document.activeElement ?? document.body;
+      const editor = (target as Element & { editor?: Editor }).editor;
+      if (!editor) {
+        if (!target.matches("input, textarea")) return () => target;
+        // A text field takes made words only while it has the focus.
+        const field = target as HTMLInputElement;
+        const { value, selectionStart: from, selectionEnd: to } = field;
+        return () =>
+          document.activeElement === field && field.value === value && field.selectionStart === from && field.selectionEnd === to
+            ? field
+            : null;
+      }
+      const { doc, selection } = editor.state;
+      return () => (target.isConnected && editor.state.doc === doc && editor.state.selection.eq(selection) ? target : null);
+    },
+    deliver: ({ html, text }, at) => {
       const clipboardData = new DataTransfer();
       if (html !== undefined) clipboardData.setData("text/html", html);
       clipboardData.setData("text/plain", text);
-      (document.activeElement ?? document.body).dispatchEvent(
-        new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
-      );
+      const target = at ?? document.activeElement ?? document.body;
+      const untaken = target.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+      // A made-up paste puts nothing into a text field by itself.
+      if (untaken && text && target.matches("input, textarea")) document.execCommand("insertText", false, text);
     },
     now: () => Date.now(),
     plainKeyHint: () => hintFor("pasteWithoutFormatting"),

@@ -184,7 +184,7 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
       expect(problems).toEqual([]);
     });
 
-    test("Section 2 changed by Replace in project while it is away: its old text never comes back", async ({ page }) => {
+    test("Section 2 changed by Replace in project while it is away: its old text comes back only by undoing that", async ({ page }) => {
       test.setTimeout(240_000);
       const ids = await open(page, layout);
       // Watched from here: the reload that sets the layout cancels loads (WebKit reports those as page errors).
@@ -205,8 +205,7 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
       await expect(page.locator(".notice")).toContainText("Replaced 1");
       await expect.poll(() => storedText(page, ids[1]), { timeout: 10_000 }).toBe("Section 2 body text.omega beta");
       await page.getByRole("textbox", { name: "Search project" }).fill("");
-      // One more letter in Section 30, so Cmd+Z in Section 2 is the editor's own (the Replace's project Undo ends
-      // at the next project change; handleUndoRedoKey would otherwise take the key for it, legitimately).
+      // One more letter in Section 30, which is off the page again when Undo is pressed: it is passed over.
       await wheelUntil(page, 1_000, async () => (await inView(page, ids[29])) && (await isLive(page, ids[29])), "Section 30 in view");
       await caretAtEnd(page, 30);
       await page.keyboard.type("!");
@@ -216,16 +215,20 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
       // What shows on return, before any key: the replaced text.
       await expect(editorOf(page, 2)).toHaveText("Section 2 body text.omega beta");
       await caretAtEnd(page, 2);
-      await page.keyboard.press(META_Z);
-      await page.keyboard.press(META_Z);
+      // The Replace is the newest change that can be taken back; the typing before it went with its old editor.
+      for (let i = 0; i < 2; i++) {
+        await page.keyboard.press(META_Z);
+        await expect(editorOf(page, 2)).toHaveText("Section 2 body text.alpha beta");
+      }
+      await expect.poll(() => storedText(page, ids[1]), { timeout: 10_000 }).toBe("Section 2 body text.alpha beta");
+      await page.keyboard.press("Meta+Shift+z");
       await expect(editorOf(page, 2)).toHaveText("Section 2 body text.omega beta");
-      await expect(editorOf(page, 2)).not.toContainText("alpha");
-      await page.waitForTimeout(1_000);
-      expect(await storedText(page, ids[1]), "the saved text keeps the replacement").toBe("Section 2 body text.omega beta");
+      await expect.poll(() => storedText(page, ids[1]), { timeout: 10_000 }).toBe("Section 2 body text.omega beta");
+      expect(await storedText(page, ids[29]), "Section 30 keeps its typing").toBe("Section 30 body text.gamma!");
       expect(problems).toEqual([]);
     });
 
-    test("Section 2 away while Replace in project changes the caret's live Section 5: 2 keeps its history, 5 stays changed", async ({ page }) => {
+    test("Section 2 away while Replace in project changes the caret's live Section 5: 2 keeps its history, and Undo takes the Replace first", async ({ page }) => {
       test.setTimeout(240_000);
       const ids = await open(page, layout);
       // Watched from here: the reload that sets the layout cancels loads (WebKit reports those as page errors).
@@ -246,7 +249,7 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
       await expect(page.locator(".notice")).toContainText("Replaced 1");
       await expect.poll(() => storedText(page, ids[4]), { timeout: 10_000 }).toBe("Fifth part text.");
       await page.getByRole("textbox", { name: "Search project" }).fill("");
-      // A letter in Section 40 ends the Replace's project Undo (see the test above).
+      // A letter in Section 40, off the page again when Undo is pressed: it is passed over.
       await wheelUntil(page, 1_000, async () => (await inView(page, ids[39])) && (await isLive(page, ids[39])), "Section 40 in view");
       await caretAtEnd(page, 40);
       await page.keyboard.type("!");
@@ -257,11 +260,14 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
       expect(await instanceOf(page, 2), "Section 2's kept editor survived the remount").toBe(before);
       await caretAtEnd(page, 2);
       await page.keyboard.press(META_Z);
+      await expect.poll(() => storedText(page, ids[4]), { timeout: 10_000 }).toBe("Section 5 body text.");
+      await expect(editorOf(page, 2)).toHaveText("Section 2 body text.alpha beta");
+      await page.keyboard.press(META_Z);
       await expect(editorOf(page, 2)).toHaveText("Section 2 body text.alpha");
       await page.keyboard.press(META_Z);
       await expect(editorOf(page, 2)).toHaveText("Section 2 body text.");
       await expect.poll(() => storedText(page, ids[1]), { timeout: 10_000 }).toBe("Section 2 body text.");
-      expect(await storedText(page, ids[4]), "Section 5 stays changed").toBe("Fifth part text.");
+      expect(await storedText(page, ids[39]), "Section 40 keeps its letter").toBe("Section 40 body text.!");
       expect(problems).toEqual([]);
     });
 

@@ -63,10 +63,13 @@ describe("actions list", () => {
     expect(getAction("insertPageBreak")?.fixedChord).toBe(true);
     expect(getAction("focusMode")?.fixedChord).toBeFalsy();
   });
-  it("gives Strikethrough Shift+Cmd+S and Take snapshot Option+Cmd+S", () => {
-    expect(resolveChord({ key: "s", code: "", metaKey: true, shiftKey: true, altKey: false, ctrlKey: false }, {})).toBe("strikethrough");
+  it("gives Strikethrough, Move to Fragments and Comment the keys Docs uses, and Take snapshot Option+Cmd+S", () => {
+    expect(resolveChord({ key: "x", code: "", metaKey: true, shiftKey: true, altKey: false, ctrlKey: false }, {})).toBe("strikethrough");
+    expect(resolveChord({ key: "s", code: "", metaKey: true, shiftKey: true, altKey: false, ctrlKey: false }, {})).toBeNull();
     expect(resolveChord({ key: "s", code: "", metaKey: true, shiftKey: false, altKey: true, ctrlKey: false }, {})).toBe("snapshot");
-    expect(chordFor("strikethrough")).toEqual({ key: "s", meta: true, shift: true });
+    expect(chordFor("strikethrough")).toEqual({ key: "x", meta: true, shift: true });
+    expect(hintFor("keepAsFragment")).toBe("⇧⌘M");
+    expect(hintFor("commentOnSelection")).toBe("⌥⌘M");
     const keyed = allActions().filter((a) => a.defaultChord);
     for (const a of keyed)
       expect(keyed.filter((b) => sameChord(b.defaultChord!, a.defaultChord!)), a.id).toHaveLength(1);
@@ -103,14 +106,14 @@ describe("actions list", () => {
     expect(actionsFor("project").map((a) => a.id)).toContain("test:target");
     expect(runAction("nope", open)).toBe(false);
   });
-  it("offers Keep as fragment and Comment on selection only where the writer's toolbar does (T353 repair 2)", () => {
+  it("offers Move to Fragments and Comment on selection only where the writer's toolbar does (T353 repair 2)", () => {
     const writer = (section: boolean, paragraph: boolean) => ({ writer: {
       canKeepAsFragment: () => section && paragraph, canComment: () => paragraph } }) as unknown as AppContext;
     const keep = getAction("keepAsFragment")!.enabled!;
     const comment = getAction("commentOnSelection")!.enabled!;
     expect(keep({} as AppContext)).toBe(false);
     expect(keep(writer(true, true))).toBe(true);
-    expect(keep(writer(false, true))).toBe(false); // a fragment: no Keep as fragment
+    expect(keep(writer(false, true))).toBe(false); // a fragment: no Move to Fragments
     expect(keep(writer(true, false))).toBe(false); // nothing to move
     expect(comment(writer(false, true))).toBe(true);
     expect(comment(writer(true, false))).toBe(false); // nothing to comment on

@@ -35,7 +35,7 @@ async function createProject(page: Page, title: string) {
 
 async function addSection(page: Page, title: string) {
   await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
+  await page.getByRole("dialog").getByLabel("Title", { exact: true }).fill(title);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
@@ -227,7 +227,7 @@ test("(g) at 2560 x 1415 Open beside on a PDF with an even divider keeps the Res
   await look(page, "(g) 2560 writer + PDF, Research");
 });
 
-test("(g2) at 2560 x 1415 with the writer at a quarter, Open beside on a PDF closes Research", async ({ page }) => {
+test("(g2) at 2560 x 1415 with the writer at a quarter, Open beside on a PDF keeps Research (A7)", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("personal-word.splitRatio", "0.25"));
   await page.setViewportSize({ width: 2560, height: 1415 });
   await createProject(page, "Fit g2");
@@ -235,7 +235,7 @@ test("(g2) at 2560 x 1415 with the writer at a quarter, Open beside on a PDF clo
   await addPdfSource(page, "Atlas of Tides");
   await openPdfFromPanel(page, "Atlas of Tides");
   await expect(page.locator(".split-pane")).toHaveCount(2);
-  await expect(page.locator(".research-aside")).toHaveCount(0);
+  await expect(page.locator(".research-aside")).toBeVisible();
   await look(page, "(g2) 2560 writer at 0.25 + PDF");
 });
 
@@ -253,27 +253,27 @@ test("(h) existing splits: at 1280 x 800 two writers keep the sidebar docked, wi
   expect(seen.aside).toBe(390);
 });
 
-test("(h) admission and replacement: at 1702 x 1000 a PDF added to two writers closes Research; a PDF replacing it keeps Research", async ({ page }) => {
+test("(h) admission and replacement: at 1702 x 1000 a PDF added to two writers keeps Research and tucks the sidebar (A7); so does a PDF replacing it", async ({ page }) => {
   await page.setViewportSize({ width: 1702, height: 1000 });
   await createProject(page, "Fit h admit");
   await openResearch(page);
   await addPdfSource(page, "Atlas of Tides");
   await addPdfSource(page, "Book of Rivers");
   await page.getByRole("button", { name: "Close research" }).click();
+  await expect(page.locator(".research-aside")).toHaveCount(0); // it takes 120 ms to leave
   await twoWriters(page);
   await openResearch(page);
   await openPdfFromPanel(page, "Atlas of Tides");
   await expect(page.locator(".split-pane")).toHaveCount(3);
-  await expect(page.locator(".research-aside")).toHaveCount(0);
+  await expect(page.locator(".research-aside")).toBeVisible();
   let seen = await look(page, "(h) 1702 admitted third pane");
-  expect(seen.docked).toBe(true);
-  await openResearch(page);
+  expect(seen.docked).toBe(false);
   await openPdfFromPanel(page, "Book of Rivers");
   await expect(page.locator(".split-pane")).toHaveCount(3);
   await expect(page.locator('[role="region"][aria-label="PDF: book-of-rivers.pdf"]')).toBeVisible();
   await expect(page.locator(".research-aside")).toBeVisible();
   seen = await look(page, "(h) 1702 PDF replaced");
-  expect(seen.docked).toBe(true);
+  expect(seen.docked).toBe(false);
 });
 
 test("(h) admission at 2560 x 1415: a PDF added to two writers keeps Research", async ({ page }) => {
@@ -323,7 +323,7 @@ test("(i) at 1440 x 900 a PDF beside the text tucks the sidebar and the page is 
   expect(seen.panes[0].scale).toBeCloseTo(0.843, 2);
 });
 
-test("(i2) a PDF replacing a pane: at 2560 the writer at a quarter loses Research; at 1702 three full panes tuck nothing", async ({ page }) => {
+test("(i2) a PDF replacing a pane: at 2560 the writer at a quarter keeps Research; at 1702 three panes keep it and the sidebar tucks (A7)", async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1415 });
   await createProject(page, "Fit i2");
   await openResearch(page);
@@ -341,13 +341,13 @@ test("(i2) a PDF replacing a pane: at 2560 the writer at a quarter loses Researc
   await expect(page.locator('[role="region"][aria-label="PDF: book-of-rivers.pdf"]')).toBeVisible();
   await expect(page.locator(".split-pane")).toHaveCount(2);
   await expect(divider).toHaveAttribute("aria-valuenow", "25");
-  await expect(page.locator(".research-aside")).toHaveCount(0);
+  await expect(page.locator(".research-aside")).toBeVisible();
   const seen = await look(page, "(i2) 2560 PDF replaced");
-  const want = fitWorkspace({ rowWidth: seen.row, sidebarDocked: true, sidebarWidth: 270, panelWidth: null, panelMin: 260, panes: [{ share: 0.25, writing: true }, { share: 0.75, writing: false }], pageWidth: LETTER, zoom: 100 });
+  const want = fitWorkspace({ rowWidth: seen.row, sidebarDocked: true, sidebarWidth: 270, panelWidth: 390, panelMin: 260, panes: [{ share: 0.25, writing: true }, { share: 0.75, writing: false }], pageWidth: LETTER, zoom: 100 });
   console.log(`(i2) predicted: ${JSON.stringify(want)}`);
   expect(Math.abs(seen.panes[0].paper - (want.paneWidths[0] - 32))).toBeLessThanOrEqual(2);
 
-  // Three panes full at 1702 (two writers and a PDF): another PDF replaces the PDF pane; nothing tucks.
+  // Three panes full at 1702 (two writers and a PDF): another PDF replaces the PDF pane.
   await page.getByRole("button", { name: "Close right pane" }).click();
   await page.setViewportSize({ width: 1702, height: 1000 });
   await expect(page.locator(".sidebar-shell")).toHaveClass(/is-pinned/);
@@ -360,12 +360,11 @@ test("(i2) a PDF replacing a pane: at 2560 the writer at a quarter loses Researc
   await openResearch(page);
   await openPdfFromPanel(page, "Atlas of Tides");
   await expect(page.locator(".split-pane")).toHaveCount(3);
-  await openResearch(page);
   await openPdfFromPanel(page, "Book of Rivers");
   await expect(page.locator('[role="region"][aria-label="PDF: book-of-rivers.pdf"]')).toBeVisible();
   await expect(page.locator(".split-pane")).toHaveCount(3);
   const three = await look(page, "(i2) 1702 three panes, PDF replaced");
-  expect(three.tucked).toBe(false);
+  expect(three.tucked).toBe(true);
 });
 
 // The card names a 12-section project, but 12 rows do not fill the sidebar at 1600 x 900, so its list

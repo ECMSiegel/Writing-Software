@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
 import type { ExportProject } from "./document";
 import { documentBlocks } from "./document";
-import { tocEntries } from "./document/toc";
+import { createEndnoteBlocks } from "./document/notes";
+import { contentsEntries, tocEntries } from "./document/toc";
 import { exportDocx } from "./docx";
+import { contentsOf } from "../organization/contents";
+import { defaultDocumentSettings } from "../research/types";
 import { bookProject } from "./tocFixture";
 import { bookFixture, notesFixture } from "./wordFixtures";
 import { wordParts } from "./wordParts";
@@ -12,12 +15,86 @@ describe("tocEntries", () => {
   it("lists heading blocks of level 1 and 2 in order, skipping deeper ones", () => {
     const blocks = documentBlocks(bookProject(2)).blocks;
     expect(tocEntries(blocks)).toEqual([
-      { level: 1, text: "Contents test" },
-      { level: 2, text: "Chapter 1" },
       { level: 1, text: "Part 1" },
-      { level: 2, text: "Chapter 2" },
       { level: 1, text: "Part 2" },
     ]);
+  });
+  it("never lists the project-name line", () => {
+    const { blocks, titleLine } = documentBlocks(bookProject(1, "essay"));
+    expect(titleLine).toBe(true);
+    expect(tocEntries(blocks)).toEqual([{ level: 1, text: "Part 1" }]);
+  });
+  it("reads a heading as the Contents page does: breaks, notes, citations, raised words and odd levels", () => {
+    const text = (value: string, mark?: string) => ({ type: "text", text: value, ...(mark ? { marks: [{ type: mark }] } : {}) });
+    const note = { type: "footnoteReference", attrs: { id: "n" } };
+    const narrative = { type: "footnoteReference", attrs: { id: "said" } };
+    const line = { type: "hardBreak" };
+    const heading = (attrs: object | undefined, ...content: object[]) => ({ type: "heading", ...(attrs ? { attrs } : {}), content });
+    const project = bookProject(1);
+    project.entries[0].content = {
+      type: "doc",
+      content: [
+        heading({ level: 1 }, text("Chapter One"), line, text("The Beginning")),
+        heading({ level: 2 }, text("War"), note, text(" and peace")),
+        heading({ level: 1 }, note),
+        heading({ level: 1 }, line),
+        heading({ level: 1 }, narrative),
+        heading({ level: 2 }, narrative, text(" revisited")),
+        heading({ level: 1 }, text("Method: "), note),
+        heading({ level: 1 }, text("End."), note),
+        heading({ level: 1 }, text("X"), note, text("Y")),
+        heading({ level: 2 }, text("E = mc"), text("2", "superscript")),
+        heading(undefined, text("No level")),
+        ...[null, 0, 1.5, 3].map((level) => heading({ level }, text(`Level ${level}`))),
+      ] as never,
+    };
+    for (const [notes, citationStyle] of [["foot", undefined], ["end", undefined], ["foot", "apa"]] as const) {
+      project.documentSettings = { notes };
+      project.research = {
+        sources: [{ id: "s", kind: "book", title: "A Book", authors: ["Ada Okafor"] }],
+        notes: [],
+        footnotes: [{ id: "n", text: "", sourceId: "s" }, { id: "said", text: "", sourceId: "s", narrative: true }],
+        citationStyle,
+      };
+      project.apa = { key: "", inText: { n: [{ text: "(Okafor, 2019)" }], said: [{ text: "Okafor (2019)" }] }, inNote: {}, references: [] };
+      expect(tocEntries(documentBlocks(project).blocks)).toEqual(contentsOf(project).map(({ level, text }) => ({ level, text })));
+    }
+    expect(contentsOf(project).map((item) => item.text)).toEqual(["Chapter One The Beginning", "War and peace", "revisited", "Method:", "End.", "XY", "E = mc2", "No level"]);
+  });
+});
+
+describe("contentsEntries", () => {
+  /** A typed heading; the export's own "Notes" heading has no `words`. */
+  const heading = (level: number, words: string) => ({ kind: "heading", level, words, runs: [{ text: words }] });
+  const own = { kind: "heading", level: 1, runs: [{ text: "Notes" }] };
+  it("adds the list and the notes after the typed headings, and names the notes once", () => {
+    const typed = [heading(1, "One"), heading(3, "Deep")];
+    const one = { level: 1, text: "One" }, list = { level: 1, text: "References" }, notes = { level: 1, text: "Notes" };
+    expect(contentsEntries(typed)).toEqual([one]);
+    expect(contentsEntries(typed, { list: "References", notes: true })).toEqual([one, list, notes]);
+    expect(contentsEntries([...typed, own], { list: "References", notes: true })).toEqual([one, notes, list]);
+    // A chapter the writer called Notes is a line of its own.
+    expect(contentsEntries([...typed, heading(1, "Notes")], { list: "References", notes: true })).toEqual([one, notes, list, notes]);
+    expect(contentsEntries([heading(1, "Notes")])).toEqual([notes]);
+  });
+  it("tells the writer's own Notes from the one the export writes", () => {
+    const project = bookProject(1);
+    const typed = (name: string) => ({ type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: name }] });
+    project.research = { sources: [], notes: [], footnotes: [{ id: "n", text: "A note." }] };
+    project.documentSettings = { ...defaultDocumentSettings, notes: "end" };
+    const listed = (...names: string[]) => {
+      const body = { type: "paragraph", content: [{ type: "text", text: "Body" }, { type: "footnoteReference", attrs: { id: "n" } }] };
+      project.entries = project.entries.map((entry, i) => ({ ...entry, content: { type: "doc", content: i ? [] : [...names.map(typed), body] } }));
+      const { blocks, notes } = documentBlocks(project);
+      return [contentsEntries([...blocks, ...createEndnoteBlocks(notes)]), contentsEntries(blocks, { notes: true }), contentsEntries(blocks)].map((list) => list.map((e) => e.text));
+    };
+    expect(listed("Notes")).toEqual([["Notes", "Notes"], ["Notes", "Notes"], ["Notes"]]);
+    expect(listed("Intro", "Notes")).toEqual([["Intro", "Notes", "Notes"], ["Intro", "Notes", "Notes"], ["Intro", "Notes"]]);
+    expect(listed()).toEqual([[], [], []]);
+  });
+  it("lists nothing when nobody typed a heading, whatever else prints", () => {
+    expect(contentsEntries([], { list: "References", notes: true })).toEqual([]);
+    expect(contentsEntries([own], { list: "References" })).toEqual([]);
   });
 });
 
@@ -37,7 +114,8 @@ describe("Word contents", () => {
     const text = [...xml.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map((m) => m[1]);
     // The words Word shows before the reader updates the field: "Contents", then each heading once in the field.
     expect(text).toContain("Contents");
-    expect(text.filter((t) => t === "Chapter 2").length).toBeGreaterThanOrEqual(2);
+    expect(text.filter((t) => t === "Part 2").length).toBeGreaterThanOrEqual(2);
+    expect(text).not.toContain("Chapter 2");
   }, 30_000);
 
   it("comes after the title page on the Chicago template", async () => {
@@ -69,7 +147,6 @@ describe("Word contents: Bibliography and Notes", () => {
     expect(cached(document)).toEqual([
       "Synthetic front matter",
       "After the page break",
-      "Body",
       "Synthetic body",
       "A second-level heading",
       "Bibliography",

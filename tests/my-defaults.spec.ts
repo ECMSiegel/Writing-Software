@@ -16,15 +16,15 @@ const TOOLBAR_ANCHORS: [string, string][] = [
   ["font", "Font family"],
   ["size", "Decrease font size"],
   ["marks", "Bold"],
-  ["link", "Add link"],
-  ["insert", "Insert image"],
-  ["lists", "Bullet list"],
+  ["insert", "Insert"],
+  ["lists", "Lists"],
   ["indent", "Decrease indent"],
   ["spacing", "Line and paragraph spacing"],
   ["view", "Page view"],
   ["aids", "Focus mode"],
   ["setup", "Page setup"],
-  ["right", "Comment on selection"],
+  ["comment", "Comment on selection"],
+  ["fragments", "Move to Fragments"],
 ];
 /** Sidebar rows, top to bottom, as `data-group` values; the last four are the bottom rows. */
 const SIDEBAR_TOP = ["manuscript", "fragments", "research"];
@@ -143,7 +143,7 @@ test("editor font and a fresh project's page", async ({ page }) => {
     };
   });
   expect({ type, paper }).toEqual({
-    type: { family: '-apple-system, "system-ui", sans-serif', size: "16px" },
+    type: { family: "Arial, sans-serif", size: "16px" },
     paper: { sheetWidth: 816, marginLeft: "96px", marginTop: "96px" },
   });
 });

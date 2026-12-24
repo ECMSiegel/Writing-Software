@@ -1,3 +1,4 @@
+import { FoldSection } from "../../components/FoldSection";
 import { FilePicker } from "../../components/controls/FilePicker";
 import { MAX_MANUSCRIPT_BYTES } from "../../import/manuscript";
 import { acceptPdf } from "../SourceForm";
@@ -11,7 +12,7 @@ import { useResearchPanel } from "./useResearchPanel";
 
 const ZOTERO_HINT = "In Zotero, enable the local API in Settings > Advanced before refreshing.";
 const LOOKUP_PRIVACY =
-  "Look up sends only this identifier to Crossref, Open Library, or the website.";
+  "Look up sends only this identifier to Crossref, Open Library or the website. It needs an internet connection; everything else works offline.";
 
 /**
  * Reads one file the writer picked for Import file: checks its size and type, parses it, and says which
@@ -69,127 +70,127 @@ export function AddSource() {
           }
         }}
       >{() => null}</FilePicker>
-      <div className="research-add stack gap-2">
-        <div className="research-lookup" style={{ position: "relative" }}>
-          <input
-            type="text"
-            aria-label="DOI, ISBN, or web address"
-            placeholder="Paste a DOI, ISBN, or web address"
-            value={input}
-            onChange={(e) => r.setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void r.runLookup();
-              }
+      <FoldSection
+        id="addSource"
+        title="Add a source"
+        open={!r.collapsed.addSource}
+        onOpenChange={() => r.toggleCollapsed("addSource")}
+        headingLevel={3}
+      >
+        <div className="research-add stack gap-2">
+          <div className="research-lookup field-row">
+            <input
+              type="text"
+              aria-label="DOI, ISBN, or web address"
+              aria-describedby={r.lookupTipId}
+              placeholder="Paste a DOI, ISBN, or web address"
+              value={input}
+              onChange={(e) => r.setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void r.runLookup();
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="button-primary"
+              disabled={busy || !input.trim()}
+              onClick={() => void r.runLookup()}
+            >
+              Look up
+            </button>
+          </div>
+          <p id={r.lookupTipId} className="quiet-note">{LOOKUP_PRIVACY}</p>
+          {/* RS-6: while a source is open these links are quiet (text colour), so its Cite here is the accent action. */}
+          <div className={"research-actions research-actions-grid" + (openId ? " is-quiet" : "")}>
+            <button type="button" className="settings-text-action" onClick={() => { r.setCaptureSourceId(undefined); r.setCapturingQuote(true); }}>
+              Capture quote
+            </button>
+            <button type="button" className="settings-text-action" data-enter-manually onClick={r.startDraft}>
+              Enter manually
+            </button>
+            <button type="button" className="settings-text-action" onClick={() => r.pdfFile.current?.click()}>
+              Upload PDF
+            </button>
+            <button type="button" className="settings-text-action" onClick={() => r.importFile.current?.click()}>
+              Import file
+            </button>
+          </div>
+          <FilePicker
+            inputRef={r.pdfFile}
+            accept=".pdf,application/pdf"
+            label="PDF file"
+            onFiles={([file]) => {
+              if (!file) return;
+              const reason = acceptPdf({ name: file.name, size: file.size, type: file.type });
+              if (reason) return r.notify(reason, true);
+              r.notify("");
+              void r.onUploadPdf?.(file);
             }}
-          />
-          <button
-            type="button"
-            className="button-primary"
-            disabled={busy || !input.trim()}
-            onClick={() => void r.runLookup()}
-            title={LOOKUP_PRIVACY}
-            aria-describedby={r.lookupTipId}
-            onFocus={() => r.setLookupTipShown(true)}
-            onBlur={() => r.setLookupTipShown(false)}
-          >
-            Look up
-          </button>
-          <span
-            id={r.lookupTipId}
-            role="tooltip"
-            className="lookup-tip"
-            data-shown={r.lookupTipShown ? "true" : undefined}
-          >
-            {LOOKUP_PRIVACY}
-          </span>
-        </div>
-        <p className="research-hint">Lookup needs an internet connection -- everything else works offline.</p>
-        {/* RS-6: while a source is open these links are quiet (text colour), so its Cite here is the accent action. */}
-        <div className={"research-actions research-actions-grid" + (openId ? " is-quiet" : "")}>
-          <button type="button" onClick={() => { r.setCaptureSourceId(undefined); r.setCapturingQuote(true); }}>
-            Capture quote
-          </button>
-          <button type="button" onClick={r.addManual}>
-            Enter manually
-          </button>
-          <button type="button" onClick={() => r.pdfFile.current?.click()}>
-            Upload PDF
-          </button>
-          <button type="button" onClick={() => r.importFile.current?.click()}>
-            Import file
-          </button>
-        </div>
-        <FilePicker
-          inputRef={r.pdfFile}
-          accept=".pdf,application/pdf"
-          label="PDF file"
-          onFiles={([file]) => {
-            if (!file) return;
-            const reason = acceptPdf({ name: file.name, size: file.size, type: file.type });
-            if (reason) return r.notify(reason, true);
-            r.notify("");
-            void r.onUploadPdf?.(file);
-          }}
-        >{() => null}</FilePicker>
-        <div className={"zotero-refresh-section" + (openId ? " is-quiet" : "")} style={{ marginTop: 8, position: "relative" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            {!zoteroConnected ? (
-              <button
-                type="button"
-                title={ZOTERO_HINT}
-                aria-describedby={r.zoteroTipId}
-                onFocus={() => r.setZoteroTipShown(true)}
-                onBlur={() => r.setZoteroTipShown(false)}
-                onClick={() => {
-                  r.setZoteroConnected(true);
-                  r.setZoteroMessage("Local Zotero refresh enabled -- not yet contacted.");
-                }}
-              >
-                Connect local Zotero
-              </button>
-            ) : (
-              <>
+          >{() => null}</FilePicker>
+          <div className={"zotero-refresh-section" + (openId ? " is-quiet" : "")} style={{ marginTop: 8, position: "relative" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              {!zoteroConnected ? (
                 <button
                   type="button"
-                  disabled={zoteroLoading}
-                  onClick={() => void r.refreshZotero(false)}
-                >
-                  {zoteroLoading ? "Refreshing…" : "Refresh from Zotero"}
-                </button>
-                <button type="button" disabled={zoteroLoading} onClick={() => void r.refreshZotero(true)}>Refresh everything</button>
-                <button
-                  type="button"
-                  disabled={zoteroLoading}
+                  className="settings-text-action"
+                  title={ZOTERO_HINT}
+                  aria-describedby={r.zoteroTipId}
+                  onFocus={() => r.setZoteroTipShown(true)}
+                  onBlur={() => r.setZoteroTipShown(false)}
                   onClick={() => {
-                    r.setZoteroConnected(false);
-                    r.setZoteroMessage("Disconnected from local Zotero.");
+                    r.setZoteroConnected(true);
+                    r.setZoteroMessage("Local Zotero refresh enabled -- not yet contacted.");
                   }}
                 >
-                  Disconnect
+                  Connect local Zotero
                 </button>
-              </>
-            )}
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="settings-text-action"
+                    disabled={zoteroLoading}
+                    onClick={() => void r.refreshZotero(false)}
+                  >
+                    {zoteroLoading ? "Refreshing…" : "Refresh from Zotero"}
+                  </button>
+                  <button type="button" className="settings-text-action" disabled={zoteroLoading} onClick={() => void r.refreshZotero(true)}>Refresh everything</button>
+                  <button
+                    type="button"
+                    className="settings-text-action"
+                    disabled={zoteroLoading}
+                    onClick={() => {
+                      r.setZoteroConnected(false);
+                      r.setZoteroMessage("Disconnected from local Zotero.");
+                    }}
+                  >
+                    Disconnect
+                  </button>
+                </>
+              )}
+              <span
+                role="status"
+                className="zotero-status"
+                style={{ fontSize: "var(--type-small)", color: "var(--muted)" }}
+              >
+                {zoteroMessage || (!zoteroConnected ? "Zotero refresh: disabled" : "Local Zotero refresh enabled -- not yet contacted.")}
+              </span>
+            </div>
             <span
-              role="status"
-              className="zotero-status"
-              style={{ fontSize: "var(--type-small)", color: "var(--muted)" }}
+              id={r.zoteroTipId}
+              role="tooltip"
+              className="lookup-tip"
+              data-shown={zoteroTipShown ? "true" : undefined}
             >
-              {zoteroMessage || (!zoteroConnected ? "Zotero refresh: disabled" : "Local Zotero refresh enabled -- not yet contacted.")}
+              {ZOTERO_HINT}
             </span>
           </div>
-          <span
-            id={r.zoteroTipId}
-            role="tooltip"
-            className="lookup-tip"
-            data-shown={zoteroTipShown ? "true" : undefined}
-          >
-            {ZOTERO_HINT}
-          </span>
         </div>
-      </div>
-      {(data.sources.length > 0 || (data.pdfs ?? []).length > 0) && <hr className="research-rule" />}
+      </FoldSection>
+      {(data.sources.length > 0 || !!r.draft || (data.pdfs ?? []).length > 0) && <hr className="research-rule" />}
       <p
         role="status"
         className={"research-status" + (status.error ? " is-error" : "")}

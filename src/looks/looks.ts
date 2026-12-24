@@ -188,6 +188,9 @@ export function applyLook(root: LookRoot, look: Look, theme: Theme = "system"): 
     const value = tokens[token];
     if (value !== undefined) root.style?.setProperty(token, value);
   }
+  // The dark blocks fix --page and --desk; a look that only names --paper or --surface keeps those.
+  if (tokens["--paper"] !== undefined && tokens["--page"] === undefined) root.style?.setProperty("--page", "var(--paper)");
+  if (tokens["--surface"] !== undefined && tokens["--desk"] === undefined) root.style?.setProperty("--desk", "var(--surface)");
   const mode = look.base === "auto" ? theme : look.base;
   if (mode === "system") delete root.dataset.theme;
   else root.dataset.theme = mode;

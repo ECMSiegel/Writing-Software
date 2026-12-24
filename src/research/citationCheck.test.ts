@@ -4,6 +4,14 @@ import type { Footnote, Source } from "./types";
 import { citationCheck } from "./citationCheck";
 import { CitationCheckPanel } from "./CitationCheckPanel";
 
+vi.mock("react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react")>()),
+  useId: () => "cite-check",
+}));
+vi.mock("../actions/context", () => ({
+  useOptionalAppContext: () => null,
+}));
+
 const sources: Source[] = [
   {
     id: "book",

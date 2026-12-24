@@ -1,3 +1,6 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ReadDocument } from "../components/ReadDocument";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { planPages } from "./pagination";
 import { measureStatic, paginateStatic, unpaginateStatic } from "./staticPagination";
@@ -113,7 +116,7 @@ class FakeEl {
   }
   closest(selector: string): FakeEl | null {
     for (let el: FakeEl | null = this; el; el = el.parentNode)
-      if (el.tagName.toLowerCase() === selector) return el;
+      if (matches(el, selector)) return el;
     return null;
   }
   contains(node: Node | null): boolean {
@@ -132,6 +135,14 @@ class FakeEl {
     walk(this);
     return out;
   }
+}
+
+/** `.editor-paper`, `tag`, `tag.class` or `tag:not(.class)`; anything else throws, so a new selector is never silently unmatched. */
+function matches(el: FakeEl, selector: string): boolean {
+  if (selector === ".editor-paper") return el.classList.contains("editor-paper");
+  const m = /^([a-z]+)(?:\.([\w-]+)|:not\(\.([\w-]+)\))?$/.exec(selector);
+  if (!m) throw new Error(`The fake DOM cannot match "${selector}"`);
+  return el.tagName.toLowerCase() === m[1] && (!m[2] || el.classList.contains(m[2])) && !(m[3] && el.classList.contains(m[3]));
 }
 
 const textsIn = (root: FakeEl): FakeText[] =>
@@ -217,6 +228,12 @@ describe("measureStatic", () => {
     ]);
     expect(blocks[3].lines!()).toEqual([0, 20, 40, 60, 80, 100]);
   });
+
+  it("counts h4 to h6 as headings too: a saved version draws them as they are (I8)", () => {
+    const surface = tree();
+    for (const tag of ["H4", "H5", "H6"]) surface.append(new FakeEl(tag, { top: 240, height: 20 }));
+    expect(measureStatic(surface as unknown as HTMLElement).slice(4).map((b) => b.heading)).toEqual([true, true, true]);
+  });
 });
 
 describe("paginateStatic", () => {
@@ -268,5 +285,41 @@ describe("paginateStatic", () => {
     expect(p.childNodes.map((n) => (n instanceof FakeText ? n.data.length : "spacer"))).toEqual([40, "spacer", 40, "spacer", 20]);
     unpaginateStatic(surface as unknown as HTMLElement);
     expect(p.childNodes.map((n) => (n as FakeText).data.length)).toEqual([100]);
+  });
+});
+
+describe("a sup at the start of the line that moves (D2)", () => {
+  /** tree()'s last paragraph, its fifth line starting with a one-character sup of this class. */
+  const withSup = (className: string) => {
+    const surface = tree();
+    const p = new FakeEl("P", { top: 120, height: 120 });
+    const sup = new FakeEl("SUP");
+    sup.className = className;
+    sup.append(new FakeText("1", { top: 120, perLine: 10, lineHeight: 20, start: 40 }));
+    p.append(
+      new FakeText("x".repeat(40), { top: 120, perLine: 10, lineHeight: 20, start: 0 }),
+      sup,
+      new FakeText("x".repeat(19), { top: 120, perLine: 10, lineHeight: 20, start: 41 }),
+    );
+    surface.removeChild(surface.children[3]);
+    surface.append(p);
+    paginateStatic(surface as unknown as HTMLElement, GEOMETRY);
+    return { p, sup };
+  };
+
+  it("Read's and History's note number carries no class, and is passed over", () => {
+    const html = renderToStaticMarkup(createElement(ReadDocument, {
+      content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "footnoteReference", attrs: { id: "a" } }] }] },
+      numbers: { a: 1 },
+    }));
+    expect(html).toContain('<sup data-footnote-id="a"');
+    expect(html).not.toContain("class=");
+    const { p, sup } = withSup("");
+    expect(serialise(sup)).toBe('<SUP>"1"</SUP>');
+    expect(p.children.map((c) => c.tagName + c.className)).toEqual(["SUP", "spanpage-spacer"]);
+  });
+
+  it("a raised word is not: it goes to the next page with its line", () => {
+    expect(serialise(withSup("script").sup)).toMatch(/^<SUP class="script"><span class="page-spacer".*"1"<\/SUP>$/);
   });
 });

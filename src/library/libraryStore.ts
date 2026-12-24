@@ -43,7 +43,8 @@ export class LibraryStore {
     // One write at a time, in order, so an older state never lands after a newer one.
     this.writes = this.writes
       .then(() => this.storage.writeLibrary(next))
-      .catch(() => this.hooks.onError("Folders could not be saved."));
+      // The web version's refusal says why, and what to do.
+      .catch((e) => this.hooks.onError(e?.name === "LibraryRefused" ? e.message : "Folders could not be saved."));
     return true;
   }
 

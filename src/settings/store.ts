@@ -1,5 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import type { Project } from "../model";
+import type { ChangeOptions } from "../undo/stack";
 
 export type Reach = "app" | "project";
 export type TabId =
@@ -28,6 +29,8 @@ export type SettingDef<T> = {
   help?: string;
   /** A row that holds only file buttons: no reach mark and no Reset. */
   buttonsOnly?: true;
+  /** Only how the writing is shown, like zoom and Page view: Undo passes it over. */
+  viewOnly?: true;
   control: Control;
   /** A setting that exists today keeps its own key and its exact stored text. */
   legacy?: {
@@ -67,7 +70,7 @@ const registry = new Map<string, SettingDef<any>>();
 const listeners = new Set<() => void>();
 const cache = new Map<string, { src: unknown; value: unknown }>();
 /** App's own `mutate` and snapshot, as a project setting that changes the writing needs them. */
-export type ProjectMutate = (change: (p: Project) => Project, edit?: undefined, undo?: { label?: string; undo?: boolean }) => void;
+export type ProjectMutate = (change: (p: Project) => Project, edit?: undefined, undo?: ChangeOptions) => number | null;
 export type OpenProject = {
   project: Project | null;
   mutate: ProjectMutate | null;
@@ -140,6 +143,11 @@ function compute<T>(def: SettingDef<T>, project?: Project | null): T {
   return got === undefined ? def.default : got;
 }
 
+/** Whether the settings map holds a value for this app setting, "" included. No key means never chosen. */
+export function hasStoredSetting<T>(def: SettingDef<T>): boolean {
+  return readMap()[def.id] !== undefined;
+}
+
 /** The value now. Equal stored text gives the same object back, so React can compare it. */
 export function readSetting<T>(def: SettingDef<T>, project?: Project | null): T {
   const p = project === undefined ? binding.project : project;
@@ -176,10 +184,14 @@ export function writeSetting<T>(def: SettingDef<T>, next: T | ((prev: T) => T)):
     } else if (def.project && binding.mutate) {
       const { get, set } = def.project;
       // Worked out inside mutate, against the project that is open at the moment of the write.
+      // One step of undo, named after the row; nudges of one setting fold into it.
       binding.mutate((p) => {
         const had = get(p);
-        return set(p, resolve(had === undefined ? def.default : had));
-      });
+        const was = had === undefined ? def.default : had;
+        const value = resolve(was);
+        // A field that writes on leaving it hands back what was there: that is no change and no step.
+        return JSON.stringify(value) === JSON.stringify(was) ? p : set(p, value);
+      }, undefined, def.viewOnly ? { label: def.label, undo: false } : { label: def.label, undo: true, group: def.id });
     }
     return;
   }

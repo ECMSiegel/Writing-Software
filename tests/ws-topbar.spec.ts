@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { showTuckedSidebar } from "./helpers/settings";
+import { tabKey } from "./helpers/tab";
 
 // WS-7: at the smallest windows the top bar keeps the section name (cut with "…", whole in a tip) and keeps
-// Snapshot and Export inside the window; under 520 px they show icons only, with their names in a tip.
+// Snapshot and Export inside the window. They are icons only at every width (K3), with their names in a tip.
 
 const LONG = "The harbour lamps were lit an hour before dusk. Everyone in the town came down to the quay to watch them.";
 
@@ -42,11 +43,7 @@ async function openResearch(page: Page) {
     .toBe(0);
 }
 
-/**
- * MAC-1: the top bar has settled after the sidebar came back: its controls are where they were two frames ago. The bar
- * shows its words for a frame and then measures itself and turns Snapshot and Export into icons (WS-7); read sooner, the
- * section name still has 0 to 8 px.
- */
+/** MAC-1: the top bar has settled after the sidebar came back: its controls are where they were two frames ago. */
 async function barSettled(page: Page) {
   await expect
     .poll(() =>
@@ -75,7 +72,7 @@ const exportButton = (page: Page) => bar(page).getByRole("button", { name: "Expo
 /** Keyboard focus on the control after the top bar's Toggle sidebar button, `steps` Tabs on. */
 async function tabTo(page: Page, steps: number) {
   await bar(page).getByRole("button", { name: "Toggle sidebar" }).focus();
-  for (let i = 0; i < steps; i++) await page.keyboard.press("Tab");
+  for (let i = 0; i < steps; i++) await page.keyboard.press(tabKey(page));
 }
 
 /** The section name: visible width, whether cut, and its overflow style. */
@@ -112,39 +109,22 @@ for (const handBack of [false, true]) {
     await insideWindow(page);
     await tabTo(page, 4);
     await expect(snapshot(page)).toBeFocused();
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey(page));
     await expect(exportButton(page)).toBeFocused();
   });
 }
 
-test("(b) under 520 px Snapshot and Export are icons with their names, and each shows its name in a tip on keyboard focus", async ({ page }) => {
-  await page.setViewportSize({ width: 850, height: 600 });
-  await create(page, "Opening");
-  await openResearch(page);
-  // With Research the bar is about 590 px; with the sidebar brought back beside it, it is under 520.
-  await bar(page).getByRole("button", { name: "Toggle sidebar" }).click();
-  await expect(page.locator(".sidebar-shell.is-revealed .sidebar")).toBeVisible();
-  await barSettled(page);
-  expect((await bar(page).boundingBox())!.width, "the top bar is under 520 px here").toBeLessThan(520);
-  for (const [button, steps, word] of [[snapshot(page), 4, "Snapshot"], [exportButton(page), 5, "Export"]] as const) {
-    expect((await button.boundingBox())!.width, `${word} shows its icon only`).toBeLessThanOrEqual(32);
-    await tabTo(page, steps);
-    await expect(button).toBeFocused();
-    await expect(tip(page)).toContainText(word);
-    await expect(button).toHaveAccessibleName(word);
-  }
-});
-
-test("(b) at 1240 x 840 without Research the words stay and no tip shows", async ({ page }) => {
+test("(b) at 1240 x 840 Snapshot and Export are icons with their names, each shown in a tip on keyboard focus", async ({ page }) => {
   await page.setViewportSize({ width: 1240, height: 840 });
   await create(page, "Opening");
-  expect((await bar(page).boundingBox())!.width).toBeGreaterThanOrEqual(520);
-  await expect(snapshot(page)).toContainText("Snapshot");
-  expect((await snapshot(page).boundingBox())!.width).toBeGreaterThan(40);
-  expect((await exportButton(page).boundingBox())!.width).toBeGreaterThan(40);
-  await tabTo(page, 4);
-  await expect(snapshot(page)).toBeFocused();
-  await expect(tip(page)).toHaveCount(0);
+  for (const [button, steps, word] of [[snapshot(page), 4, "Snapshot"], [exportButton(page), 5, "Export"]] as const) {
+    expect((await button.boundingBox())!.width, `${word} shows its icon only`).toBeLessThanOrEqual(32);
+    await expect(button).toHaveText("");
+    await tabTo(page, steps);
+    await expect(button).toBeFocused();
+    await expect(tip(page)).toContainText(new RegExp(word, "i")); // the tip says the action's label and its key
+    await expect(button).toHaveAccessibleName(word);
+  }
 });
 
 test("(c) a cut two-sentence section name shows whole in a tip on keyboard focus", async ({ page }) => {
@@ -161,8 +141,8 @@ test("(c) a cut two-sentence section name shows whole in a tip on keyboard focus
 });
 
 // SHOTS (Decision 8; question: "Does the top bar show the section name (cut with …) and keep Snapshot and Export
-// inside the window, with their names in a tip when they are icons only?"). Research open, at rest and with keyboard
-// focus on Snapshot and on Export.
+// inside the window, with their names in a tip?"). Research open, at rest and with keyboard focus on Snapshot and on
+// Export.
 for (const size of [
   { width: 2560, height: 1415 },
   { width: 1240, height: 840 },
@@ -184,11 +164,11 @@ for (const size of [
       await tabTo(page, 4);
       await expect(snapshot(page)).toBeFocused();
       await shot("focus-snapshot");
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(tabKey(page));
       await expect(exportButton(page)).toBeFocused();
       await shot("focus-export");
       if (size.width > 862) return;
-      // The compact bar: the sidebar brought back beside Research.
+      // The narrowest bar: the sidebar brought back beside Research.
       await bar(page).getByRole("button", { name: "Toggle sidebar" }).click();
       await expect(page.locator(".sidebar-shell.is-revealed .sidebar")).toBeVisible();
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -196,7 +176,7 @@ for (const size of [
       await tabTo(page, 4);
       await expect(snapshot(page)).toBeFocused();
       await shot("hand-back-focus-snapshot");
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(tabKey(page));
       await expect(exportButton(page)).toBeFocused();
       await shot("hand-back-focus-export");
       await tabTo(page, 1);

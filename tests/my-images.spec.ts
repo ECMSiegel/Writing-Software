@@ -320,7 +320,7 @@ for (const size of [
     expect(metrics.titleHeight).toBeLessThanOrEqual(metrics.titleLineHeight * 1.5);
 
     await alt.fill("A blue field at dusk");
-    await page.getByRole("button", { name: "Insert", exact: true }).click();
+    await page.getByRole("dialog", { name: "Image alternative text" }).getByRole("button", { name: "Insert", exact: true }).click();
     const img = editor.locator("figure.doc-image img");
     await expect(img).toBeVisible();
     await expect(img).toHaveAttribute("alt", "A blue field at dusk");
@@ -477,8 +477,9 @@ test("Edit alt text... is not offered unless a picture is selected", async ({ pa
   await expect(palette.getByRole("option").filter({ hasText: "Edit alt text" })).toHaveCount(0);
 });
 
-test("Edit alt text... with Insert folded into More (850 x 600): the popover shows in More and Save changes the alt", async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 850, height: 600 });
+// K1 freed room on the bar so Insert stays visible at 850 px; at 700 px it folds into More.
+test("Edit alt text... with Insert folded into More (700 x 600): the popover shows in More and Save changes the alt", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 700, height: 600 });
   const { editor, figure, alt } = await selectedBlueJpeg(page, "Edit alt folded");
   const img = figure.locator("img");
   const more = page.getByRole("dialog", { name: "More formatting" });
@@ -495,7 +496,7 @@ test("Edit alt text... with Insert folded into More (850 x 600): the popover sho
   await page.waitForFunction(() => document.getAnimations().length === 0); // More has finished opening
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
-    await page.screenshot({ path: testInfo.outputPath(`edit-alt-folded-850x600-${scheme}.png`) });
+    await page.screenshot({ path: testInfo.outputPath(`edit-alt-folded-700x600-${scheme}.png`) });
   }
   await page.emulateMedia({ colorScheme: "light" });
   await alt.fill("New");
@@ -517,7 +518,13 @@ test("Edit alt text... with Insert folded into More (850 x 600): the popover sho
   // Closing More by a click in the text ends the edit: the popover does not come back the next time More opens.
   await runEditAltText(page);
   await expect(alt).toBeVisible();
-  await editor.locator("p").first().click();
+  // At 700 x 600 the open More popover overlaps the middle of the first paragraph; click the visible part of the editor beside More.
+  const moreBox = await more.boundingBox();
+  const edBox = await editor.boundingBox();
+  expect(moreBox && edBox).toBeTruthy();
+  const clickX = moreBox!.x > edBox!.x + 30 ? edBox!.x + 12 : edBox!.x + edBox!.width - 12;
+  const clickY = moreBox!.y + Math.min(20, moreBox!.height / 2);
+  await page.mouse.click(clickX, clickY);
   await expect(more).toHaveCount(0);
   await page.getByRole("button", { name: "More formatting", exact: true }).click();
   await expect(more).toBeVisible();

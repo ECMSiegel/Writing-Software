@@ -202,6 +202,11 @@ for (const layout of ["pages", "continuous"] as const) {
       await expect(bar).toHaveCSS("opacity", "1");
       await expectBright(page, 2, unit, dim);
       await expectOthersDimmed(page, 2, dim);
+      // The button's tip shows with the keyboard, and Escape takes a tip first (K2): one press for it, one for the bar.
+      await expect(page.getByRole("tooltip")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("tooltip")).toHaveCount(0);
+      await expect(bar).toHaveCSS("opacity", "1");
       await page.keyboard.press("Escape");
       await expect(bar).toHaveCSS("opacity", "0");
       await expectBright(page, 2, unit, dim);

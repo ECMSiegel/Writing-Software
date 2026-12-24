@@ -1,6 +1,7 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { showTuckedSidebar } from "./helpers/settings";
+import { tabKey } from "./helpers/tab";
 
 // MY09: Settings is tabs. Six tabs by role, arrow keys, search across tabs, a per-row Reset,
 // and and the Page and Sidebar tabs folded into Writing and Appearance (FP31).
@@ -52,6 +53,23 @@ test("search finds Reveal sidebar on hover from another tab, under its tab name"
   await expect(results.getByLabel("Reveal sidebar on hover")).toBeChecked();
 });
 
+test("a near miss is not an answer: \"margin\" only mentions Floating sidebar, \"comment\" finds no Sidebar rows", async ({ page }) => {
+  await openSettings(page, "Tab near miss");
+  const search = page.getByRole("searchbox", { name: "Search settings" });
+  const results = page.getByRole("region", { name: "Search results" });
+  await search.fill("margin");
+  const floating = results.locator('[data-setting="sidebar.floating"]');
+  await expect(floating).toBeVisible();
+  const divider = results.getByRole("heading", { name: "Mentioned in a description", exact: true });
+  expect((await divider.boundingBox())!.y).toBeLessThan((await floating.boundingBox())!.y);
+  await search.fill("history");
+  await expect(results.getByRole("button", { name: "Sidebar rows", exact: true })).toBeVisible();
+  await search.fill("show contents");
+  await expect(results.getByRole("button", { name: "Sidebar rows", exact: true })).toBeVisible();
+  await search.fill("comment");
+  await expect(results.getByRole("button", { name: "Sidebar rows", exact: true })).toHaveCount(0);
+});
+
 test("a row's Reset puts the default back", async ({ page }) => {
   await openSettings(page, "Tab reset");
   await page.getByRole("tab", { name: "Appearance" }).click();
@@ -66,13 +84,14 @@ test("a row's Reset puts the default back", async ({ page }) => {
   await expect(box).toBeChecked();
 });
 
-test("Reset all settings puts defaults back and Undo brings the choices back", async ({ page }) => {
+test("Reset everything puts defaults back and Undo brings the choices back", async ({ page }) => {
   await openSettings(page, "Tab reset all");
   await page.getByRole("tab", { name: "Appearance" }).click();
   await page.getByLabel("Reveal sidebar on hover").uncheck();
   await page.getByRole("tab", { name: "General" }).click();
-  await page.getByRole("button", { name: "Reset all settings" }).click();
-  await expect(page.getByRole("tabpanel").getByRole("status").filter({ hasText: "All settings reset" })).toBeVisible();
+  await page.getByRole("button", { name: "Reset everything", exact: true }).click();
+  await page.getByRole("dialog", { name: "Reset everything to defaults?" }).getByRole("button", { name: "Reset everything", exact: true }).click();
+  await expect(page.getByRole("tabpanel").getByRole("status").filter({ hasText: "Every setting is back to its default" })).toBeVisible();
   await page.getByRole("tab", { name: "Appearance" }).click();
   await expect(page.getByLabel("Reveal sidebar on hover")).toBeChecked();
   await page.getByRole("tab", { name: "General" }).click();
@@ -250,6 +269,8 @@ test("Reset shows only on row hover or keyboard focus, and the reach mark is sma
   await box.uncheck();
   await page.mouse.move(0, 0);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // Clear of the panel's edge, or the hover itself scrolls the row into view.
+  await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
   const before = await row.boundingBox();
   const resetBefore = await reset.boundingBox();
   await row.hover();
@@ -257,7 +278,7 @@ test("Reset shows only on row hover or keyboard focus, and the reach mark is sma
   await page.mouse.move(0, 0);
   // Keyboard: focus the checkbox, then Tab reaches the row's Reset.
   await box.focus();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey(page));
   await expect(reset).toBeFocused();
   const focused = { visibility: await reset.evaluate((b) => getComputedStyle(b).opacity), row: await row.boundingBox(), reset: await reset.boundingBox(), ringCut: (await ringOf(reset)).cut };
   console.log("RESET-STATES", JSON.stringify({ before, resetBefore, hovered, focused }));
@@ -296,11 +317,11 @@ test("the Sidebar group has one row rhythm and each row says where it reaches", 
   await page.getByRole("tab", { name: "Appearance", exact: true }).click();
   const panel = page.getByRole("tabpanel");
   const sidebarForms = panel
-    .locator(".settings-section", { has: page.getByRole("heading", { name: /^(Sidebar|Bottom rows)$/ }) })
+    .locator(".settings-section", { has: page.getByRole("heading", { name: "Sidebar", exact: true }) })
     .locator(".settings-form");
   const report = await sidebarForms.evaluateAll((forms) =>
     forms.map((form) => {
-      const rows = Array.from(form.children) as HTMLElement[];
+      const rows = Array.from(form.querySelectorAll<HTMLElement>(".settings-row"));
       const tops = rows.map((r) => r.getBoundingClientRect().top);
       return {
         pitch: tops.slice(1).map((t, i) => Math.round(t - tops[i])),
@@ -348,24 +369,31 @@ test("the search box is one control height on the page and in the dialog", async
 test("Focus mode and Prose check are not rows on the Writing tab", async ({ page }) => {
   await openSettings(page, "Tab writing");
   await page.getByRole("tab", { name: "Writing", exact: true }).click();
-  await expect(page.getByRole("tabpanel").getByLabel("Focus mode")).toHaveCount(0);
-  await expect(page.getByRole("tabpanel").getByLabel("Prose check")).toHaveCount(0);
+  // By the rows' ids: the groups are now regions with these same names.
+  await expect(page.getByRole("tabpanel").locator('[data-setting="writing.focusMode"]')).toHaveCount(0);
+  await expect(page.getByRole("tabpanel").locator('[data-setting="writing.proseCheck"]')).toHaveCount(0);
 });
 
 test("the dialog's search offers only what the dialog can show", async ({ page }) => {
   const dialog = await openDialog(page);
   const box = dialog.getByRole("searchbox", { name: "Search settings" });
+  // The list of one's own templates needs no project; the Sidebar rows do.
   await box.fill("template");
-  await expect(dialog.getByRole("button", { name: "Templates", exact: true })).toHaveCount(0);
-  await box.fill("comments");
-  await expect(dialog.getByRole("button", { name: "Bottom rows", exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Templates", exact: true })).toHaveCount(1);
+  await box.fill("history");
+  await expect(dialog.getByRole("button", { name: "Sidebar rows", exact: true })).toHaveCount(0);
+  // Nor a row that leads into a project.
+  await box.fill("citation");
+  await expect(dialog.getByRole("region", { name: "Search results" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Citation style -- in Research" })).toHaveCount(0);
 });
 
-test("Reset all says what was kept without naming a project when none is open", async ({ page }) => {
+test("Reset everything says what was kept without naming a project when none is open", async ({ page }) => {
   const dialog = await openDialog(page);
-  await dialog.getByRole("button", { name: "Reset all settings" }).click();
-  const note = dialog.getByRole("status").filter({ hasText: "All settings reset" });
-  await expect(note).toContainText("All settings reset");
+  await dialog.getByRole("button", { name: "Reset everything", exact: true }).click();
+  await page.getByRole("dialog", { name: "Reset everything to defaults?" }).getByRole("button", { name: "Reset everything", exact: true }).click();
+  const note = dialog.getByRole("status").filter({ hasText: "Every setting is back to its default" });
+  await expect(note).toContainText("Every setting is back to its default");
   await expect(note).not.toContainText("this project");
   // The notice is muted text.
   const colours = await note.evaluate((el) => {
@@ -557,18 +585,104 @@ for (const [width, height] of [[2560, 1415], [1240, 840], [862, 682], [850, 600]
   });
 }
 
-test("Appearance holds Theme rows in the Look group and a Sidebar group", async ({ page }) => {
-  await openSettings(page, "Appearance rows");
-  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
+/** Every group of the shown panel, with its rows in order: a setting by its id, a block's row by its name. */
+const groupsDrawn = (panel: Locator) =>
+  panel.locator(".settings-section h2").evaluateAll((all) => all.map((h2) => {
+    const rows = h2.closest(".settings-section")!.querySelectorAll<HTMLElement>("[data-setting], .settings-field:not([data-setting]) > .settings-label");
+    return [h2.textContent, [...rows].map((el) => el.dataset.setting ?? el.textContent!.trim())];
+  }));
+
+const APPEARANCE: [string, string[]][] = [
+  ["Theme", ["Appearance", "Palette", "look.id", "look.file"]],
+  ["Sidebar", ["sidebar.hover", "sidebar.floating"]],
+  ["Dock", ["appIcon"]],
+  ["Font and size", ["Interface font", "text.scale", "appearance.density"]],
+  ["Page and accent colours", ["accent", "page.colour", "desk.colour", "page.whiteInDark"]],
+  ["Caret and selection", ["caret.colour", "caret.blink", "selection.colour", "currentLine"]],
+];
+const WRITING: [string, string[]][] = [
+  ["Focus mode", ["focus.unit", "focus.dim", "focus.hideToolbar", "focus.hideSidebar", "focus.hideFooter"]],
+  ["Toolbar and strip", ["toolbar.order", "footer.items"]],
+  ["PDF", ["export.pdfEngine"]],
+  ["Prose check", ["prose.rules", "prose.longSentence", "prose.ignore", "prose.projectIgnore"]],
+  // Held over until F10 and I6 take them away.
+  ["Page", ["writing.scrollThroughSections"]],
+  ["Reading", ["read.sectionHeadings"]],
+];
+
+test("Appearance and Writing list their groups and rows in the agreed order", async ({ page }) => {
+  await openSettings(page, "Group order");
   const panel = page.getByRole("tabpanel");
-  await expect(panel.getByRole("heading", { name: "Theme", exact: true })).toHaveCount(0);
-  const look = panel.locator(".settings-section", { has: page.getByRole("heading", { name: "Look", exact: true }) });
-  await expect(look.getByRole("group", { name: "Appearance" })).toBeVisible();
-  await expect(look.getByRole("group", { name: "Palette" })).toBeVisible();
-  const sidebar = panel.locator(".settings-section", { has: page.getByRole("heading", { name: "Sidebar", exact: true }) });
-  await expect(sidebar.getByLabel("Reveal sidebar on hover")).toBeVisible();
+  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
+  expect(await groupsDrawn(panel)).toEqual(APPEARANCE);
+  // The two app-wide ticks, then this project's six.
+  await expect(panel.locator('[data-group="appearance:Sidebar"] input[type="checkbox"]')).toHaveCount(8);
+  await page.getByRole("tab", { name: "Writing", exact: true }).click();
+  const writing = await groupsDrawn(panel);
+  expect(writing.slice(0, -1)).toEqual(WRITING);
+  const [last, rows] = writing.at(-1)!;
+  expect(last).toBe("This document");
+  expect([...(rows as string[])].sort()).toEqual([
+    "export.sectionHeadings", "page.copyScreenTypeface", "page.exportTypeface", "page.footerText", "page.frontMatterEnd",
+    "page.hyphenate", "page.noteNumbering", "page.notes", "page.numberStyle", "page.paragraphLook", "page.screenTypeface",
+    "page.toc", "pageLayout.lineLength", "research.citationStyle",
+  ]);
+  await page.getByRole("tab", { name: "General", exact: true }).click();
+  expect((await groupsDrawn(panel)).find(([name]) => name === "My setup")![1]).toEqual(["setup.file", "newProject.defaults", "template.file"]);
   await expect(page.getByRole("tab", { name: "Page", exact: true })).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "Sidebar", exact: true })).toHaveCount(0);
+});
+
+test("search finds each regrouped row by its name, once, and leads back to it in its group", async ({ page }) => {
+  await openSettings(page, "Search each");
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  const panel = page.getByRole("tabpanel");
+  const search = dialog.getByRole("searchbox", { name: "Search settings" });
+  const rows: [string, string, [string, string[]][]][] = [["Appearance", "appearance", APPEARANCE], ["Writing", "writing", WRITING], ["General", "general", [["My setup", ["template.file"]]]]];
+  for (const [tab, key, groups] of rows) {
+    for (const [group, ids] of groups) {
+      // The blocks' rows (Appearance, Palette, Interface font) are reached by their links, below.
+      for (const id of ids.filter((each) => /^[a-z]/.test(each))) {
+        await page.getByRole("tab", { name: tab, exact: true }).click();
+        const name = id === "template.file" ? "Template file" : (await panel.locator(`[data-setting="${id}"]`).locator(".settings-label, .checkbox-list-row label").first().textContent())!;
+        await page.getByRole("tab", { name: "Storage", exact: true }).click();
+        await search.fill(name.trim());
+        const row = dialog.getByRole("region", { name: "Search results" }).locator(`[data-setting="${id}"]`);
+        await expect(row, id).toHaveCount(1);
+        await row.locator('button:not(:disabled), input:not(:disabled), [tabindex="0"]').first().focus();
+        await search.press("Escape");
+        await expect(page.getByRole("tab", { name: tab, exact: true }), id).toHaveAttribute("aria-selected", "true");
+        await expect(panel.locator(`[data-group="${key}:${group}"] [data-setting="${id}"]`), id).toBeInViewport();
+      }
+    }
+  }
+  for (const [query, link, group] of [["Palette", "Theme", "Theme"], ["Interface font", "Interface font", "Font and size"]] as const) {
+    await page.getByRole("tab", { name: "Storage", exact: true }).click();
+    await search.fill(query);
+    await dialog.getByRole("region", { name: "Search results" }).getByRole("button", { name: link, exact: true }).click();
+    await expect(page.getByRole("tab", { name: "Appearance", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(panel.getByRole("heading", { level: 2, name: group, exact: true }), link).toBeInViewport();
+  }
+});
+
+test("a group folded under its old name leaves the renamed groups open", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("personal-word.settingsFolded")) return;
+    const old = ["appearance:Look", "appearance:App icon", "appearance:Personal colours", "writing:Export", "writing:Toolbar", "writing:Footer", "writing:Templates"];
+    localStorage.setItem("personal-word.settingsFolded", JSON.stringify(Object.fromEntries(old.map((name) => [name, true]))));
+  });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await openSettings(page, "Old folds");
+  const panel = page.getByRole("tabpanel");
+  for (const tab of ["Appearance", "Writing"]) {
+    await page.getByRole("tab", { name: tab, exact: true }).click();
+    await expect(panel.locator(".settings-section h2 button[aria-expanded=false]")).toHaveCount(0);
+  }
+  const pdf = panel.getByRole("heading", { level: 2, name: "PDF", exact: true }).getByRole("button");
+  await pdf.click();
+  await expect(pdf).toHaveAttribute("aria-expanded", "false");
+  expect(errors).toEqual([]);
 });
 
 test("searching for hyphen lands on the row under Writing", async ({ page }) => {

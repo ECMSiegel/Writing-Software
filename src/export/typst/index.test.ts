@@ -24,6 +24,13 @@ function project(...content: JSONContent[]): ExportProject {
 
 const none: ExportFontSource = { resolve: async () => null };
 const pdfBytes = Uint8Array.from([37, 80, 68, 70, 45, 49, 46, 55]); // "%PDF-1.7"
+/** The command's answer: the front-page count (four bytes, big-endian), then the PDF. */
+const answer = (front = 0) => {
+  const bytes = new Uint8Array(4 + pdfBytes.length);
+  new DataView(bytes.buffer).setUint32(0, front);
+  bytes.set(pdfBytes, 4);
+  return bytes.buffer;
+};
 
 /** The first thing `invoke` was called with. */
 const sent = () => invokeMock.mock.calls[0] as [string, { data: string; images: string[]; fonts: string[] }];
@@ -35,7 +42,7 @@ describe("exportTypstPdf", () => {
   });
 
   it("a: one call to typst_pdf with the data, the pictures and the fonts as base64, and a PDF Blob back", async () => {
-    invokeMock.mockResolvedValue(pdfBytes.buffer.slice(0));
+    invokeMock.mockResolvedValue(answer());
     const faces = [Uint8Array.from([1, 2, 3, 4]), Uint8Array.from([250, 251, 252])];
     vi.spyOn(fontsModule, "planFonts").mockResolvedValue({
       plan: { body: "Times New Roman", mono: "Courier New", runFamily: () => null },
@@ -58,6 +65,24 @@ describe("exportTypstPdf", () => {
 
     expect(blob).toBeInstanceOf(Blob);
     expect(blob.type).toBe("application/pdf");
+    expect(Array.from(new Uint8Array(await blob.arrayBuffer()))).toEqual(Array.from(pdfBytes));
+  });
+
+  it("g: the four bytes before the PDF are the front pages, handed to onFacts; all ones is unknown", async () => {
+    for (const [sent, frontPages] of [[2, 2], [0, 0], [0xffffffff, null]] as const) {
+      invokeMock.mockResolvedValue(answer(sent));
+      const onFacts = vi.fn();
+      const blob = await exportTypstPdf(project(p(t("Hi"))), new Map(), none, onFacts);
+      expect(onFacts.mock.calls).toEqual([[{ frontPages }]]);
+      expect(Array.from(new Uint8Array(await blob.arrayBuffer()))).toEqual(Array.from(pdfBytes));
+    }
+  });
+
+  it("g2: an answer that comes as a plain list of numbers gives the same PDF", async () => {
+    invokeMock.mockResolvedValue(Array.from(new Uint8Array(answer(2))));
+    const onFacts = vi.fn();
+    const blob = await exportTypstPdf(project(p(t("Hi"))), new Map(), none, onFacts);
+    expect(onFacts.mock.calls).toEqual([[{ frontPages: 2 }]]);
     expect(Array.from(new Uint8Array(await blob.arrayBuffer()))).toEqual(Array.from(pdfBytes));
   });
 
@@ -107,10 +132,10 @@ describe("exportTypstPdf", () => {
       expect(rest === "" || /^ \(\w+: .+\)$/.test(rest)).toBe(true);
     }
     expect(TYPST_NO_FONTS).toBe(
-      "The new PDF engine could not find the fonts it needs on this Mac. Choose Classic under PDF engine in the Export menu and export again.",
+      "The new PDF engine could not find the fonts it needs on this Mac. Choose Classic under PDF engine in Settings > Writing and export again.",
     );
     expect(TYPST_FAILED).toBe(
-      "The new PDF engine could not make this PDF. Choose Classic under PDF engine in the Export menu and export again.",
+      "The new PDF engine could not make this PDF. Choose Classic under PDF engine in Settings > Writing and export again.",
     );
   });
 
@@ -125,7 +150,7 @@ describe("exportTypstPdf", () => {
   });
 
   it("f: the font source is passed on to planFonts", async () => {
-    invokeMock.mockResolvedValue(pdfBytes.buffer.slice(0));
+    invokeMock.mockResolvedValue(answer());
     const planFonts = vi.spyOn(fontsModule, "planFonts");
     const source: ExportFontSource = { resolve: vi.fn(async () => null) };
     const pr = project(p(t("Hi")));
@@ -147,7 +172,7 @@ describe("exportTypstPdf", () => {
   });
 
   it("APA: the citations are formatted first and the data names the APA layout", async () => {
-    invokeMock.mockResolvedValue(pdfBytes.buffer.slice(0));
+    invokeMock.mockResolvedValue(answer());
     vi.spyOn(fontsModule, "planFonts").mockResolvedValue({
       plan: { body: "Times New Roman", mono: "Courier New", runFamily: () => null },
       faces: [],

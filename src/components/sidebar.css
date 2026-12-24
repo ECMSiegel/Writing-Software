@@ -80,11 +80,6 @@
 .focus .sidebar {
   display: none;
 }
-@media (max-width: 1000px) {
-  .sidebar {
-    width: 220px;
-  }
-}
 .sidebar-shell {
   flex: 0 0 var(--sidebar-width);
   min-width: 0;

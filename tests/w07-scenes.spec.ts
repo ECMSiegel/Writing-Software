@@ -4,7 +4,7 @@ import { openProjectWithEntry } from "./layout-helpers";
 import { SURFACES, settle } from "./helpers/galleryStates";
 import { setPageView } from "./pages-helpers";
 import { editorCaughtUp } from "./editor-sync";
-import { openSettings, closeSettings, showTuckedSidebar } from "./helpers/settings";
+import { openSettings, closeSettings, showTuckedSidebar, openList } from "./helpers/settings";
 
 // Writing Software 0.7.0, card W0-C: the before-pictures of the combined scenes CS-1 to CS-8 (master FIN-3).
 // Only runs with W07_BASELINE=1 (the other runs skip the case):
@@ -392,7 +392,9 @@ async function wrappedFooter(page: Page): Promise<Taken> {
   await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 10_000 });
   const dialog = await openSettings(page, "Writing");
   const items = ["Character count", "Reading time (250 words a minute)", "Words this session", "Words selected (only while text is selected)"];
+  await openList(page, "footer.items");
   for (const label of items) await dialog.getByLabel(label).check();
+  await page.keyboard.press("Escape");
   await closeSettings(page);
   await ed.click();
   await page.keyboard.press("ControlOrMeta+a");
@@ -452,7 +454,7 @@ async function readScene(page: Page, withTitlePage: boolean): Promise<Taken> {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: withTitlePage ? "APA 7 student paper" : "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Gallery project");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(editorBox(page)).toBeVisible();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 10_000 });
   let shape = "template project: its own sections, title page first";

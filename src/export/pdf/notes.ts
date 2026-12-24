@@ -28,7 +28,7 @@ export function noteParagraphs(parts: Inline[]): Inline[][] {
 export function createNotes(
   notes: { number: number; referenceId?: number; parts: Inline[] }[],
   wrap: (runs: Inline[], lineSize?: number, lineSpacing?: number, firstIndent?: number) => Line[],
-  segment: (r: Inline, useCustomFont?: boolean) => Inline[],
+  segment: (r: Inline) => Inline[],
   font: (r: Inline) => PDFFont,
   leftMargin: number,
   bottomMargin: number,
@@ -48,7 +48,7 @@ export function createNotes(
         wrap(
           [
             ...(index === 0 ? segment({ text: `${note?.number ?? referenceId}. ` }) : []),
-            ...para.flatMap((run) => segment(run, false)),
+            ...para.flatMap((run) => segment(run)),
           ],
           10,
           1.2,

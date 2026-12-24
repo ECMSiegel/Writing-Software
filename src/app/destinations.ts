@@ -5,6 +5,7 @@ export type Destination =
   | "fragments"
   | "research"
   | "bibliography"
+  | "contents"
   | "comments"
   | "history"
   | "read"

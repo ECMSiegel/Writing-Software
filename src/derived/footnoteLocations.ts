@@ -27,3 +27,10 @@ export function footnoteLocations(project: Project): ReadonlyMap<string, Footnot
   cache.set(project, map);
   return map;
 }
+
+/** A quiet location line such as "in Chapter 2" or "in Chapter 2 -- note 2 of 3". */
+export function placeLine(where: FootnoteLocation, word: "note" | "citation"): string {
+  return where.count > 1
+    ? `in ${where.title} -- ${word} ${where.nth} of ${where.count}`
+    : `in ${where.title}`;
+}

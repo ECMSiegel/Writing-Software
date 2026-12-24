@@ -26,37 +26,34 @@ export function UpdateBlock() {
   };
 
   return (
-    <section className="settings-section stack gap-4" aria-label="Updates">
-      <h2>Updates</h2>
-      <div className="settings-form stack gap-3">
-        <div className="settings-field row gap-3">
-          <span className="settings-label">Writing Software {packageInfo.version}</span>
-          <div className="cluster gap-3">
-            <button type="button" className="settings-button" disabled={checking} onClick={() => void runCheck()}>
-              {checking ? "Checking…" : "Check for updates"}
+    <div className="settings-form stack gap-3">
+      <div className="settings-field row gap-3">
+        <span className="settings-label">Writing Software {packageInfo.version}</span>
+        <div className="cluster gap-3">
+          <button type="button" className="settings-button" disabled={checking} onClick={() => void runCheck()}>
+            {checking ? "Checking…" : "Check for updates"}
+          </button>
+          {hasWhatsNew() && <button type="button" className="settings-button" onClick={showWhatsNew}>What's new</button>}
+          {!result && <p className="settings-status" role="status">Not checked yet</p>}
+        </div>
+      </div>
+      {result?.state === "current" && <p className="settings-status" role="status">Writing Software is up to date ({packageInfo.version}).</p>}
+      {result?.state === "error" && <p className="settings-status" role="status">{result.text}</p>}
+      {result?.state === "newer" && (
+        <div className="stack gap-3" aria-live="polite">
+          <p className="settings-status" role="status">Writing Software {result.version} is available.</p>
+          <details>
+            <summary>What changed</summary>
+            <div className="update-notes" style={{ whiteSpace: "pre-wrap" }}>{result.notes || "No release notes were provided."}</div>
+          </details>
+          <div className="settings-actions cluster gap-2">
+            <button type="button" className="settings-button" disabled={opening} onClick={() => void openDownload()}>
+              {opening ? "Opening…" : "Open the download page"}
             </button>
-            {hasWhatsNew() && <button type="button" className="settings-button" onClick={showWhatsNew}>What's new</button>}
-            {!result && <p className="settings-status" role="status">Not checked yet</p>}
           </div>
         </div>
-        {result?.state === "current" && <p className="settings-status" role="status">Writing Software is up to date ({packageInfo.version}).</p>}
-        {result?.state === "error" && <p className="settings-status" role="status">{result.text}</p>}
-        {result?.state === "newer" && (
-          <div className="stack gap-3" aria-live="polite">
-            <p className="settings-status" role="status">Writing Software {result.version} is available.</p>
-            <details>
-              <summary>What changed</summary>
-              <div className="update-notes" style={{ whiteSpace: "pre-wrap" }}>{result.notes || "No release notes were provided."}</div>
-            </details>
-            <div className="settings-actions cluster gap-2">
-              <button type="button" className="settings-button" disabled={opening} onClick={() => void openDownload()}>
-                {opening ? "Opening…" : "Open the download page"}
-              </button>
-            </div>
-          </div>
-        )}
-        {openError && <p className="settings-status" role="status">{openError}</p>}
-      </div>
-    </section>
+      )}
+      {openError && <p className="settings-status" role="status">{openError}</p>}
+    </div>
   );
 }

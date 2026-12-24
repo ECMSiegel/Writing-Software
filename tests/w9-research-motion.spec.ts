@@ -107,14 +107,16 @@ test("Reduce Motion: a pointer open runs no animation", async ({ page }) => {
   expect(run.anims).toHaveLength(0);
 });
 
-test("closing the panel runs no animation on it", async ({ page }) => {
+test("a pointer close slides the panel away once", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 }); // WS-17: wide enough that the Research panel does not tuck the sidebar
   await createProject(page, "Research motion close");
   await researchRow(page).click();
   await expect(page.locator(".research-aside")).toBeVisible();
   await page.waitForFunction(() => document.getAnimations().length === 0);
   const run = await watch(page, () =>
-    page.getByRole("button", { name: "Manuscript", exact: true }).first().click(),
+    page.getByRole("button", { name: "Close research", exact: true }).click(),
   );
-  expect(run.anims).toHaveLength(0);
+  expect(run.anims).toHaveLength(1);
+  expect(run.anims[0].duration).toBe(120);
+  expect([...new Set(run.anims[0].props)].sort()).toEqual(["opacity", "transform"]);
 });

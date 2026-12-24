@@ -8,7 +8,6 @@ import type { Editor, JSONContent } from "@tiptap/react";
 import "./editor.css";
 import type { AppContext } from "../actions/context";
 import type { Entry } from "../model";
-import { useInterfaceFont } from "../fonts/registry";
 import { editorSettings } from "../research/documentSettingsDefaults";
 import { documentFontStack } from "./documentFont";
 import { defaultPageLayout, paperGeometry, type PageLayout } from "./formatting";
@@ -415,11 +414,10 @@ export function mountSectionTrial(root: HTMLElement, input: SectionTrialInput): 
       for (const el of slots.current.values()) observer.observe(el);
       return () => observer.disconnect();
     }, []);
-    const interfaceFont = useInterfaceFont();
     const look = editorSettings(undefined);
     const pageVars = {
       "--paper-zoom": 1,
-      "--document-font": documentFontStack(look.font, interfaceFont, undefined),
+      "--document-font": documentFontStack(look.font),
       "--document-size": `${look.fontSize}pt`,
       "--document-line": look.lineSpacing,
       "--document-indent": look.firstLineIndent ? "0.5in" : "0",

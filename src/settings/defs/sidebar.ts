@@ -41,13 +41,12 @@ export const sidebarFloating = defineSetting<boolean>({
   label: "Floating sidebar and research",
   tab: "appearance",
   group: "Sidebar",
-  keywords: ["floating", "margin"],
+  keywords: ["floating"],
   control: { kind: "toggle" },
   legacy: legacy("floating"),
 });
 
-const ROWS = ["read", "comments", "history"];
-// Which of the bottom rows this project hides.
+// Which of the sidebar's rows this project hides. Every stored name is kept, also one this version does not know.
 export const sidebarHidden = defineSetting<string[]>({
   id: "sidebar.hidden",
   reach: "project",
@@ -60,6 +59,6 @@ export const sidebarHidden = defineSetting<string[]>({
   control: { kind: "custom", render: () => null },
   project: {
     get: (p) => p.sidebarHidden,
-    set: (p, value) => ({ ...p, sidebarHidden: ROWS.filter((r) => value.includes(r)) }),
+    set: (p, value) => ({ ...p, sidebarHidden: value }),
   },
 });

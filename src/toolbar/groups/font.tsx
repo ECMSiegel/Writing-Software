@@ -49,6 +49,7 @@ defineToolbarGroup({
           editor.view.focus(); // see Paragraph style: no one-frame focus gap
         }}
         label="Font family"
+        tip={t.inMore ? false : "Font family"}
         className="font-family-dropdown"
       />
     );

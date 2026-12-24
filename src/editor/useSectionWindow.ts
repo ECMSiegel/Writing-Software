@@ -6,6 +6,9 @@ import type { PageLayout, paperGeometry } from "./formatting";
 import { liveSections } from "./sectionWindow";
 import { anchorCorrection, pickAnchor, type ScrollAnchor } from "./scrollAnchor";
 import { pinView, wheelStream } from "../components/sectionView";
+import { drawnSpan } from "../caretScroll";
+import { reportsUnzoomedRects, totalZoom } from "../components/floating";
+import { drawnIn, lineSpan } from "./restorePlace";
 
 /** Sections beyond those in view that may mount in one frame while the live set fills (SC-8 step 7): one, so each
  *  frame holds one short mount instead of a block of three (SC-8 trace). Sections in view never wait for it. */
@@ -16,6 +19,92 @@ const TYPING_PAUSE_MS = 400;
  *  scrolls that keep coming until none has come for this long, and never longer than HOLD_MAX_MS after the reveal. */
 const HOLD_QUIET_MS = 200;
 const HOLD_MAX_MS = 3000;
+/** The scroller's event after a jump to a section, or a view put back (a section moved in the sidebar). */
+const JUMP = "section-jump";
+
+/**
+ * The editor whose line `useLineHold` holds. Off the mode (`live` absent) it is the pane's `editor`. In it: the caret's
+ * while its line is in view, else the highest one whose text reaches into the view (none such: the window's own anchor
+ * holds the view). Picked again on a scroll, a caret move and a jump, but not while a layout change is being put back:
+ * that has moved the view for a moment, and another editor would end the hold.
+ */
+export function useHeldEditor(editor: Editor | null, live: Editor[] | undefined, viewport: RefObject<HTMLElement | null>): Editor | null {
+  const [held, setHeld] = useState<Editor | null>(null);
+  const latest = useRef({ editor, live });
+  latest.current = { editor, live };
+  const size = useRef("");
+  const waiting = useRef(0);
+  const pick = useCallback(function again(asked?: boolean) {
+    const { editor, live } = latest.current;
+    const scroller = viewport.current?.closest<HTMLElement>(".writer-scroll");
+    if (!live || !scroller) return;
+    const usable = (e: Editor | null): e is Editor => !!e && !e.isDestroyed && drawnIn(e);
+    const shown = live.filter(usable);
+    const now = shown[0] ? `${scroller.clientWidth} ${scroller.clientHeight} ${shown[0].view.dom.offsetWidth} ${totalZoom(shown[0].view.dom)}` : "";
+    const resized = now !== size.current;
+    size.current = now;
+    // The view may be displaced until a hold has put it back, before the next paint: look again after that. Two frames: one
+    // asked for between frames (a divider let go) runs before that paint. Until then every look keeps the editor, not only
+    // the one that saw the new size: the live set can change twice in the same moment.
+    if (resized && !asked) {
+      cancelAnimationFrame(waiting.current);
+      waiting.current = requestAnimationFrame(() => {
+        waiting.current = requestAnimationFrame(() => {
+          waiting.current = 0;
+          again();
+        });
+      });
+    }
+    const keep = !asked && waiting.current !== 0;
+    const box = scroller.getBoundingClientRect();
+    const strip = viewport.current!.querySelector(".ruler-strip")?.getBoundingClientRect();
+    const top = strip?.height ? Math.max(box.top, strip.bottom) : box.top;
+    const line = usable(editor) ? lineSpan(editor, editor.state.selection.head) : null;
+    const mid = line ? (line.start + line.end) / 2 : -Infinity;
+    let next = mid > top && mid < box.bottom ? editor : null;
+    let highest = Infinity;
+    if (!next) for (const e of shown) {
+      const r = e.view.dom.getBoundingClientRect();
+      const text = drawnSpan({ start: r.top, end: r.bottom }, totalZoom(e.view.dom), reportsUnzoomedRects());
+      // More than a few pixels below the top: a sliver of a last line has no line to hold.
+      if (text.end > top + 8 && text.start < box.bottom && text.start < highest) [next, highest] = [e, text.start];
+    }
+    setHeld((was) => (keep && usable(was) ? was : next ?? editor));
+  }, [viewport]);
+  useLayoutEffect(() => pick(true), [editor, pick]);
+  useLayoutEffect(() => pick(), [live, pick]);
+  const on = !!live;
+  useEffect(() => {
+    const scroller = viewport.current?.closest<HTMLElement>(".writer-scroll");
+    if (!on || !scroller) return;
+    let frame = 0;
+    const scrolled = () => { frame ||= requestAnimationFrame(() => { frame = 0; pick(); }); };
+    // In this task: a hold still running must end before its next frame takes the view back. Let go first, or a jump to the
+    // section already held would change nothing here and leave its hold running. The new pick is drawn at once too: left to
+    // the next draw, WebKit lost the place after a jump to the last section.
+    const jumped = () => queueMicrotask(() => {
+      flushSync(() => setHeld(null));
+      flushSync(() => pick(true));
+    });
+    scroller.addEventListener("scroll", scrolled, { passive: true });
+    scroller.addEventListener(JUMP, jumped);
+    return () => {
+      scroller.removeEventListener("scroll", scrolled);
+      scroller.removeEventListener(JUMP, jumped);
+      cancelAnimationFrame(frame);
+    };
+  }, [on, viewport, pick]);
+  // A click puts the caret in view with no scroll, after its section became the current one. Listened for only while
+  // another section's line is held, so a letter typed costs nothing.
+  useEffect(() => {
+    if (!on || !editor || editor === held) return;
+    const moved = () => pick();
+    editor.on("selectionUpdate", moved);
+    return () => { editor.off("selectionUpdate", moved); };
+  }, [on, editor, held, pick]);
+  // No current editor, for a frame while sections are merged: the toolbar is away too, and nothing is held.
+  return live ? editor && held : editor;
+}
 
 type WindowInput = {
   entries: Entry[];
@@ -243,8 +332,12 @@ export function useSectionWindow(input: WindowInput) {
       const log = trialLog();
       if (log) log.scrollWrites += 1;
     }
+    // A live set picked while the view was still elsewhere, not yet drawn and without this section, is replaced at once:
+    // drawn after the jump, it would take away the section jumped to, and the caret with it.
+    if (!liveRef.current.includes(id)) recompute();
+    el.dispatchEvent(new Event(JUMP));
     schedule();
-  }, [scroller, schedule]);
+  }, [scroller, schedule, recompute]);
 
   /** SC-12: the window's own scroll by `delta` (an arrow key's caret brought into view). The anchor is picked again where
    *  the view lands, so neither the correction nor a hold puts it back. */
@@ -302,6 +395,7 @@ export function useSectionWindow(input: WindowInput) {
     anchorTop.current = el.scrollTop;
     ownScrollTop.current = el.scrollTop;
     hold.current = null;
+    el.dispatchEvent(new Event(JUMP));
     schedule();
   }, [scroller, schedule]);
 

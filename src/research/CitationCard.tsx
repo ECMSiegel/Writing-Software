@@ -5,14 +5,16 @@ import { Dropdown } from "../components/Dropdown";
 import { Field, Preview, Cite } from "./Cite";
 import { SourceForm } from "./SourceForm";
 import { useLookup } from "./useLookup";
-import { addCitation, addManualSource, patchFootnote, patchSource } from "./citationActions";
+import type { ProjectRider } from "../editor/projectRider";
+import type { ResearchStep } from "./panel/useResearchPanel";
+import { blankSource, citeRider, draftHasText, patchFootnote, patchSource } from "./citationActions";
 import { prefersReducedMotion } from "../motion";
 import { citationParts, footnoteParts, type CitationPart } from "./citations";
 import { citationStyleOf, inlineParts, markKind, noteParts } from "./citationStyle";
 import { useApaFormatted } from "./apa/useApaFormatted";
 import { citeOfFootnote, previewInput } from "./apa/previewInput";
 import type { CitationContext } from "./noteForms";
-import type { NoteForm, ResearchData } from "./types";
+import type { Footnote, NoteForm, ResearchData, Source } from "./types";
 import "./citation-card.css";
 import "../components/scroll-fade.css";
 
@@ -25,11 +27,15 @@ type Stage = "new" | "preview" | "cited";
  * logic lives in citationActions / useLookup / SourceForm; this file only sequences it.
  */
 export function CitationCard({
-  data, onChange, onInsertFootnote, footnoteId, citationContext = {}, width, onOpenFullPanel, onClose, animateIn = false, placeOf,
+  data, projectId, onChange, onInsertFootnote, footnoteId, citationContext = {}, width, onOpenFullPanel, onClose, animateIn = false, placeOf, takeKeyboard,
 }: {
   data: ResearchData;
-  onChange: (data: ResearchData) => void;
-  onInsertFootnote?: (footnoteId: string) => void;
+  /** The project `data` belongs to: the card can stay up while another project is opened. */
+  projectId: string;
+  onChange: (data: ResearchData, undo: ResearchStep) => void;
+  onInsertFootnote?: (footnoteId: string, rider: ProjectRider) => boolean;
+  /** The writer just asked for the card. One that turns up by itself (a wider window) leaves the keyboard where it is. */
+  takeKeyboard: boolean;
   footnoteId?: string;
   citationContext?: CitationContext;
   width: number;
@@ -42,9 +48,10 @@ export function CitationCard({
 }) {
   const latest = useRef(data);
   latest.current = data;
-  const lookup = useLookup(latest, onChange);
-  const [stage, setStage] = useState<Stage>(footnoteId ? "cited" : "new");
+  const lookup = useLookup(latest, (change) => onChange(change(latest.current), { label: "Add source", discrete: true }), projectId);
+  const [asked, setStage] = useState<Stage>(footnoteId ? "cited" : "new");
   const [sourceId, setSourceId] = useState<string | undefined>();
+  const [draft, setDraft] = useState<Source | null>(null);
   const [citedId, setCitedId] = useState<string | undefined>(footnoteId);
   // RS-9: the footnote this card itself just inserted by Cite here (an existing citation it opens on is not one).
   const [insertedId, setInsertedId] = useState<string | undefined>();
@@ -56,15 +63,30 @@ export function CitationCard({
   const body = useRef<HTMLDivElement>(null);
   useScrollFade(body);
   const lookupInput = useRef<HTMLInputElement>(null);
-  const focusAfter = useRef<"lookup" | "page" | "title" | null>(footnoteId ? "page" : "lookup");
+  const focusAfter = useRef<"lookup" | "page" | "title" | null>(takeKeyboard ? (footnoteId ? "page" : "lookup") : null);
 
   const footnote = citedId ? data.footnotes.find((f) => f.id === citedId) : undefined;
-  const source = data.sources.find((s) => s.id === (stage === "cited" ? footnote?.sourceId : sourceId));
+  const chosen = draft && sourceId === draft.id ? draft : data.sources.find((s) => s.id === sourceId);
+  // Undo can take the citation's record or its source away: the card then stands as before it was made, and Redo brings it back.
+  const stage: Stage = asked === "cited" && footnote ? "cited" : asked !== "new" && chosen ? "preview" : "new";
+  const source = stage === "cited" ? data.sources.find((s) => s.id === footnote?.sourceId) : chosen;
+
+  // What was typed and a blank draft belong to the project they were started in: in another one the card starts again.
+  const startedIn = useRef(projectId);
+  useEffect(() => {
+    if (startedIn.current === projectId) return; // at its first drawing the box keeps what the panel had typed
+    startedIn.current = projectId;
+    lookup.setInput("");
+    if (!draft) return;
+    setDraft(null); setSourceId(undefined); setStage("new");
+  }, [projectId]);
 
   // A different footnote opens (footnote click while the card is already up): show that one.
   useEffect(() => {
     if (!footnoteId) return;
-    setCitedId(footnoteId); setStage("cited"); setAnnounce("Editing citation"); focusAfter.current = "page";
+    setDraft(null);
+    setCitedId(footnoteId); setStage("cited"); setAnnounce("Editing citation");
+    if (takeKeyboard) focusAfter.current = "page";
     setInsertedId((id) => (id === footnoteId ? id : undefined));
   }, [footnoteId]);
 
@@ -97,20 +119,36 @@ export function CitationCard({
     setSourceId(id); setStage("preview"); focusAfter.current = "title";
   };
   const enterManually = () => {
-    const result = addManualSource(latest.current);
-    onChange(result.data);
-    setSourceId(result.id); setStage("preview"); focusAfter.current = "title";
+    const next = blankSource();
+    setDraft(next);
+    setSourceId(next.id); setStage("preview"); focusAfter.current = "title";
     notify(""); say("Enter the details, then choose Cite here");
   };
   const citeHere = () => {
     if (!source || !onInsertFootnote) return;
-    const result = addCitation(latest.current, source.id);
-    onChange(result.data);
-    onInsertFootnote(result.footnoteId);
-    setCitedId(result.footnoteId); setInsertedId(result.footnoteId); setStage("cited"); focusAfter.current = "page";
+    const id = crypto.randomUUID();
+    if (!onInsertFootnote(id, citeRider(id, source, source === draft))) return;
+    setDraft(null);
+    setCitedId(id); setInsertedId(id); setStage("cited"); focusAfter.current = "page";
     say("Citation inserted. Add a page number if needed.");
   };
+  const patchCardSource = (value: Partial<Source>) => {
+    if (!source) return;
+    const step = { label: "Edit source", group: `source:${source.id}` };
+    if (source !== draft) return onChange(patchSource(latest.current, source.id, value), step);
+    const next = { ...source, ...value };
+    if (!draftHasText(source, value)) return setDraft(next);
+    setDraft(null);
+    onChange({ ...latest.current, sources: [...latest.current.sources, next] }, step);
+  };
+  const patchCitation = (value: Partial<Footnote>) => {
+    if (!footnote) return;
+    onChange(patchFootnote(latest.current, footnote.id, value), "text" in value
+      ? { label: "Edit note", group: `note:${footnote.id}` }
+      : { label: "Edit citation", group: `citation:${footnote.id}` });
+  };
   const addAnother = () => {
+    setDraft(null);
     setStage("new"); setSourceId(undefined); setCitedId(undefined); setInsertedId(undefined);
     lookup.setInput(""); notify(""); say("Ready for another citation"); focusAfter.current = "lookup";
   };
@@ -182,7 +220,7 @@ export function CitationCard({
         )}
         {stage === "preview" && source && (
           <div className="citation-card-section stack gap-3">
-            <SourceForm source={source} patch={(value) => onChange(patchSource(latest.current, source.id, value))} idPrefix={`card-${source.id}`} onError={notify} variant="card" citationStyle={citationStyleOf(data)} />
+            <SourceForm source={source} patch={patchCardSource} idPrefix={`card-${source.id}`} onError={notify} variant="card" citationStyle={citationStyleOf(data)} />
             <div className="citation-card-previews stack gap-3">
               {isApa ? <>
                 <Preview label="In-text" parts={inlineParts("preview", apa) ?? pending} />
@@ -199,10 +237,10 @@ export function CitationCard({
             {source && <p className="citation-card-source">{source.title.trim() || "Untitled source"}</p>}
             {footnote.sourceId ? (
               <>
-                <Field id={`card-${footnote.id}-locator`} label="Page" value={footnote.locator ?? ""} onChange={(locator) => onChange(patchFootnote(latest.current, footnote.id, { locator }))} />
+                <Field id={`card-${footnote.id}-locator`} label="Page" value={footnote.locator ?? ""} onChange={(locator) => patchCitation({ locator })} />
                 {inline && (
                   <label className="check cluster gap-2">
-                    <input type="checkbox" checked={footnote.narrative === true} onChange={(e) => onChange(patchFootnote(latest.current, footnote.id, { narrative: e.target.checked ? true : undefined }))} />
+                    <input type="checkbox" checked={footnote.narrative === true} onChange={(e) => patchCitation({ narrative: e.target.checked ? true : undefined })} />
                     Narrative (Author (year))
                   </label>
                 )}
@@ -215,14 +253,14 @@ export function CitationCard({
                       { value: "full", label: "Always full" },
                       { value: "short", label: "Always short" },
                     ]}
-                    onChange={(form) => onChange(patchFootnote(latest.current, footnote.id, { form, shortened: undefined }))}
+                    onChange={(form) => patchCitation({ form, shortened: undefined })}
                   />
                 </div>}
               </>
             ) : (
               <div className="field">
                 <label htmlFor={`card-${footnote.id}-text`}>Footnote text</label>
-                <textarea id={`card-${footnote.id}-text`} aria-label="Footnote text" rows={3} value={footnote.text} onChange={(e) => onChange(patchFootnote(latest.current, footnote.id, { text: e.target.value }))} />
+                <textarea id={`card-${footnote.id}-text`} aria-label="Footnote text" rows={3} value={footnote.text} onChange={(e) => patchCitation({ text: e.target.value })} />
               </div>
             )}
             {isApa && footnote.sourceId ? (
@@ -257,7 +295,7 @@ export function CitationCard({
             <button type="button" onClick={onClose}>Done</button>
           </div>
         )}
-        <button type="button" className="citation-card-link" onClick={() => onOpenFullPanel({ sourceId: source?.id, footnoteId: stage === "cited" ? citedId : undefined })}>Open full research panel</button>
+        <button type="button" className="citation-card-link" onClick={() => onOpenFullPanel({ sourceId: source === draft ? undefined : source?.id, footnoteId: stage === "cited" ? citedId : undefined })}>Open full research panel</button>
       </footer>
     </div>
   );

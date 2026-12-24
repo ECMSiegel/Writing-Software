@@ -14,3 +14,7 @@
   overflow-wrap: anywhere;
   pointer-events: none;
 }
+/* K3: words the child already holds (`drawn`): shown, read as the description, and not a second copy in the page. */
+.overflow-tip[data-drawn]::after {
+  content: attr(data-drawn);
+}

@@ -607,7 +607,7 @@ test.describe("footnote space per page: steadiness and cost", () => {
           requestAnimationFrame(tick);
         }),
       {
-        text: "A note on the third page, now long enough that it needs a second line of its own to be read in full, yes.",
+        text: "A note on the third page, now long enough that it needs a second line of its own to be read in full, whatever typeface it is set in.",
         start: before.reserves[2],
       },
     );

@@ -1,8 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { getSchema } from "@tiptap/core";
+import { readFileSync } from "node:fs";
+import { Editor, getSchema } from "@tiptap/core";
+import { DOMParser } from "@tiptap/pm/model";
 import { documentExtensions } from "./extensions";
 import { paperGeometry, defaultPageLayout, TextFormat } from "./formatting";
 import { newProject, validateProject } from "../model";
+import { createProjectArchive, readProjectArchive } from "../projectArchive";
 import { COLOUR_NAMES, COLOURS, contrast, isColourName, printColour, printHighlight } from "./colours";
 describe("document formatting schema", () => {
   it("round trips typography, paragraph spacing, explicit page breaks and footnote ids", () => {
@@ -204,5 +207,152 @@ describe("text-format font values agree with the model (MY62b)", () => {
     validateProject(p);
     expect(p.entries[0].content).toBe(content);
     expect(JSON.stringify(p)).toBe(before);
+  });
+});
+
+/**
+ * Node has no DOM: just enough of one for ProseMirror's own parser, so the real rule order is what is tested.
+ * An unknown selector throws, so a rule is never skipped in silence.
+ */
+type Fake = { firstChild: Fake | null; nextSibling: Fake | null; parentNode: Fake | null; [key: string]: unknown };
+const text = (value: string): Fake => ({ nodeType: 3, nodeName: "#text", nodeValue: value, firstChild: null, nextSibling: null, parentNode: null });
+function el(tag: string, attrs: Record<string, string> = {}, ...children: (Fake | string)[]): Fake {
+  const css = new Map((attrs.style ?? "").split(";").filter(Boolean).map((d) => d.split(":").map((v) => v.trim()) as [string, string]));
+  const matchesOne = (selector: string): boolean => {
+    let rest = selector;
+    const take = (re: RegExp) => {
+      const found = re.exec(rest);
+      if (found) rest = rest.slice(found[0].length);
+      return found;
+    };
+    const name = take(/^[a-z][a-z0-9]*/i);
+    let ok = !name || name[0].toLowerCase() === tag;
+    while (rest) {
+      let m: RegExpExecArray | null;
+      if ((m = take(/^:not\(((?:[^()"]|"[^"]*")*)\)/))) ok &&= !matchesOne(m[1]);
+      else if ((m = take(/^\.([\w-]+)/))) ok &&= (attrs.class ?? "").split(" ").includes(m[1]);
+      else if ((m = take(/^\[([\w-]+)\]/))) ok &&= m[1] in attrs;
+      else if ((m = take(/^\[([\w-]+)\s*(\^?)=\s*"([^"]*)"(\s+i)?\]/)))
+        ok &&= m[1] in attrs && (m[2] ? attrs[m[1]].startsWith(m[3]) : attrs[m[1]] === m[3]);
+      else if ((m = take(/^\[([\w-]+)\s*\*=\s*"([^"]*)"(\s+i)?\]/))) ok &&= (attrs[m[1]] ?? "").includes(m[2]);
+      else throw new Error(`The stand-in DOM cannot match "${selector}"`);
+    }
+    return ok;
+  };
+  const node: Fake = {
+    nodeType: 1,
+    nodeName: tag.toUpperCase(),
+    tagName: tag.toUpperCase(),
+    getAttribute: (n: string) => attrs[n] ?? null,
+    hasAttribute: (n: string) => n in attrs,
+    style: { length: css.size, getPropertyValue: (n: string) => css.get(n) ?? "" },
+    matches: (selector: string) => selector.split(",").some((s) => matchesOne(s.trim())),
+    firstChild: null,
+    nextSibling: null,
+    parentNode: null,
+  };
+  const kids = children.map((c) => (typeof c === "string" ? text(c) : c));
+  kids.forEach((c, i) => {
+    c.parentNode = node;
+    c.nextSibling = kids[i + 1] ?? null;
+  });
+  node.firstChild = kids[0] ?? null;
+  return node;
+}
+
+describe("raised and lowered text (D2)", () => {
+  const schema = getSchema(documentExtensions());
+  /** The inline children of the paragraph these elements paste as, as [text or node name, mark names]. */
+  const pasted = (...children: (Fake | string)[]) => {
+    const doc = DOMParser.fromSchema(schema).parse(el("div", {}, el("p", {}, ...children)) as unknown as HTMLElement);
+    doc.check();
+    const out: [string, string[]][] = [];
+    doc.firstChild!.forEach((n) => out.push([n.isText ? n.text! : n.type.name, n.marks.map((m) => m.type.name)]));
+    return out;
+  };
+  const doc = (marks: string[]) => ({
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: "x" }, { type: "text", text: "2", marks: marks.map((type) => ({ type })) }] }],
+  });
+
+  it.each(["superscript", "subscript"])("keeps %s through JSON and project validation", (name) => {
+    const node = schema.nodeFromJSON(doc([name]));
+    expect(node.firstChild!.lastChild!.marks.map((m) => m.type.name)).toEqual([name]);
+    expect(schema.nodeFromJSON(node.toJSON()).eq(node)).toBe(true);
+    const project = newProject("Raised");
+    project.entries[0].content = doc([name]) as never;
+    project.entries[0].text = "x2";
+    validateProject(project);
+    expect(project.entries[0].content).toEqual(doc([name]));
+  });
+
+  it("never holds both on the same words", () => {
+    const up = schema.marks.superscript;
+    const down = schema.marks.subscript;
+    expect(up.create().addToSet([down.create()]).map((m) => m.type)).toEqual([up]);
+    expect(down.create().addToSet([up.create()]).map((m) => m.type)).toEqual([down]);
+  });
+
+  it("writes sup and sub with the script class", () => {
+    expect(schema.marks.superscript.spec.toDOM!(schema.marks.superscript.create(), true)).toEqual(["sup", { class: "script" }, 0]);
+    expect(schema.marks.subscript.spec.toDOM!(schema.marks.subscript.create(), true)).toEqual(["sub", { class: "script" }, 0]);
+  });
+
+  it("reads the sup and sub tags", () => {
+    expect(pasted("x", el("sup", {}, "2"))).toEqual([["x", []], ["2", ["superscript"]]]);
+    expect(pasted("H", el("sub", {}, "2"), "O")).toEqual([["H", []], ["2", ["subscript"]], ["O", []]]);
+  });
+
+  it("reads the vertical-align style", () => {
+    // An empty textFormat comes along from the span[style] rule; D5 removes it.
+    expect(pasted("x", el("span", { style: "vertical-align: super" }, "2"))).toEqual([["x", []], ["2", ["textFormat", "superscript"]]]);
+    expect(pasted("x", el("span", { style: "vertical-align: sub" }, "2"))).toEqual([["x", []], ["2", ["textFormat", "subscript"]]]);
+    expect(pasted("x", el("span", { style: "vertical-align: baseline" }, "2"))).toEqual([["x", []], ["2", ["textFormat"]]]);
+  });
+
+  it("keeps a project holding a pasted raised span", () => {
+    const parsed = DOMParser.fromSchema(schema).parse(el("div", {}, el("p", {}, "x", el("span", { style: "vertical-align: super" }, "2"))) as unknown as HTMLElement);
+    const project = newProject("Pasted");
+    project.entries[0].content = parsed.toJSON();
+    project.entries[0].text = "x2";
+    validateProject(project);
+    expect(schema.nodeFromJSON(project.entries[0].content).eq(parsed)).toBe(true);
+  });
+
+  it("leaves a footnote reference a footnote reference, with no mark", () => {
+    expect(pasted("x", el("sup", { "data-footnote-id": "a" }))).toEqual([["x", []], ["footnoteReference", []]]);
+    expect(pasted("x", el("sup", { "data-footnote-id": "a", class: "footnote-reference" }))).toEqual([["x", []], ["footnoteReference", []]]);
+  });
+
+  it("toggles each on and off, and one takes the place of the other", () => {
+    const editor = new Editor({ element: null, extensions: documentExtensions(), content: doc([]) });
+    const marks = () => editor.state.doc.firstChild!.lastChild!.marks.map((m) => m.type.name);
+    editor.commands.selectAll();
+    const run = (command: "toggleSuperscript" | "toggleSubscript") => {
+      expect(editor.commands[command]()).toBe(true);
+      return marks();
+    };
+    expect(run("toggleSuperscript")).toEqual(["superscript"]);
+    // A menu asks first; the other mark being there is no reason to say no.
+    expect(editor.can().toggleSubscript()).toBe(true);
+    expect(marks()).toEqual(["superscript"]);
+    expect(run("toggleSubscript")).toEqual(["subscript"]);
+    expect(editor.chain().toggleSuperscript().run()).toBe(true);
+    expect(marks()).toEqual(["superscript"]);
+    expect(run("toggleSuperscript")).toEqual([]);
+    // With only a caret, the choice waits for the next letters.
+    editor.commands.setTextSelection(2);
+    editor.commands.toggleSubscript();
+    editor.commands.toggleSuperscript();
+    expect(editor.state.storedMarks?.map((m) => m.type.name)).toEqual(["superscript"]);
+    editor.destroy();
+  });
+
+  it("leaves a project saved before these marks existed as it was", async () => {
+    const file = readFileSync("tests/fixtures/before-rename/project.json", "utf8");
+    const { project } = await readProjectArchive(file);
+    expect(project).toEqual(JSON.parse(file).project);
+    const saved = await createProjectArchive(project, async () => { throw new Error("no assets"); });
+    expect(JSON.parse(saved).project).toEqual(JSON.parse(file).project);
   });
 });

@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { defaultToolbarOrder } from "../../toolbar/registry";
 import { CustomiseToolbar } from "../../toolbar/CustomiseToolbar";
+import { ListPopover } from "../ListPopover";
 import { defineSetting } from "../store";
 
 const stringList = (raw: unknown): string[] | undefined =>
@@ -15,17 +16,17 @@ export const toolbarOrder = defineSetting<string[]>({
   parse: stringList,
   label: "Customise toolbar",
   tab: "writing",
-  group: "Toolbar",
+  group: "Toolbar and strip",
   order: 10,
   keywords: ["toolbar", "format", "reorder", "groups"],
-  control: { kind: "custom", render: () => createElement(CustomiseToolbar) },
+  control: { kind: "custom", render: () => createElement(ListPopover, { label: "Customise toolbar", children: createElement(CustomiseToolbar) }) },
 });
 
 export const toolbarHidden = defineSetting<string[]>({
   id: "toolbar.hidden",
   reach: "app",
   default: [],
-  parse: (raw) => stringList(raw)?.filter((id) => id !== "history" && id !== "right"),
+  parse: (raw) => stringList(raw)?.filter((id) => id !== "history"),
   label: "Hidden toolbar groups",
   tab: "writing",
   group: "Toolbar",

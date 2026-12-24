@@ -117,11 +117,31 @@ fn six_positions() {
 
 #[test]
 fn header_text_joins_number() {
-    let all = words_of(&numbered(pages(2), |d| d["settings"]["numbers"]["headerText"] = json!("Smith")));
+    let all = words_of(&numbered(pages(2), |d| {
+        d["settings"]["numbers"]["headerText"] = json!("Smith");
+        d["settings"]["numbers"]["position"] = json!("top-right");
+    }));
     assert_eq!(labels(&all, 2), vec!["Smith 1", "Smith 2"]);
     let smith = all.iter().find(|w| w.page == 2 && w.text == "Smith").unwrap();
     let two = all.iter().find(|w| w.page == 2 && w.text == "2").unwrap();
     assert!((smith.y_min - two.y_min).abs() < 1.0 && smith.x_max < two.x_min, "one line, text then number");
+}
+
+#[test]
+fn header_text_alone_at_top() {
+    // The number at the foot keeps its own place; the words stand at the top, on the band's side.
+    for (side, x) in [("left", 72.0), ("right", 540.0)] {
+        let all = words_of(&numbered(pages(2), |d| {
+            d["settings"]["numbers"]["headerText"] = json!("Smith");
+            d["settings"]["numbers"]["band"] = json!({ "alone": true, "side": side });
+        }));
+        let found = margin_words(&all, 2);
+        let smith = found.iter().find(|w| w.text == "Smith").unwrap();
+        let two = found.iter().find(|w| w.text == "2").unwrap();
+        assert!(found.len() == 2 && smith.y_max <= 72.5 && two.y_min >= 719.5, "{side}: {found:?}");
+        close(if side == "left" { smith.x_min } else { smith.x_max }, x, 1.0, side);
+        close(two.x_max, 540.0, 1.0, "the number stays at the bottom right");
+    }
 }
 
 #[test]
@@ -254,6 +274,8 @@ fn numbers_off() {
         d["settings"]["numbers"]["headerText"] = json!("Only text");
     }));
     assert_eq!(labels(&all, 2), vec!["Only text", "Only text"], "the header text alone, no number");
+    // At the top, though the number's place is at the bottom.
+    assert!(margin_words(&all, 1).iter().all(|w| w.y_max <= 72.5), "not at the top: {:?}", margin_words(&all, 1));
 }
 
 fn squeezed(text: &str) -> String {
@@ -275,8 +297,8 @@ fn header_margin(template: &str, hostile: &str) -> String {
 fn the_hostile_check_notices_a_header_that_is_run_as_markup() {
     // On a copy of the template that turns the header text into markup, the same check must fail.
     let doctored = TEMPLATE.replace(
-        "place(top + h-align, text(size: 10pt, l))",
-        "place(top + h-align, text(size: 10pt, eval(l, mode: \"markup\")))",
+        "text(size: 10pt, parts.join(\" \"))",
+        "text(size: 10pt, eval(parts.join(\" \"), mode: \"markup\"))",
     );
     assert_ne!(doctored, TEMPLATE, "the template's label line was not found");
     let shown = header_margin(&doctored, "*not bold*");

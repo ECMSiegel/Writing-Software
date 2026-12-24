@@ -1,14 +1,14 @@
 /* Sidebar row context menu (UI wave 5, E4). The surface and rows are
    dropdown.css (.dropdown-menu, .dropdown-option); this file only places it
-   (ContextMenu.tsx writes left/top), colours the destructive row and runs the
-   pointer-open fade. No hover rule here: menu rows take the one shared
-   emphasis rule in styles.css; no fill. A keyboard open has no data-animate
-   and so appears at once; Reduce Motion drops the transition. */
+   (ContextMenu.tsx writes left/top) and colours the destructive row. The fade in and out is
+   usePresence in ContextMenu.tsx. No hover rule here: menu rows take the one shared
+   emphasis rule in styles.css; no fill. */
 .dropdown-menu.context-menu {
   top: 0;
   left: 0;
   z-index: var(--layer-modal);
   min-width: 160px;
+  transform-origin: top left;
 }
 .context-menu-icon {
   display: inline-flex;
@@ -21,21 +21,6 @@
 }
 .context-menu-item[data-danger] {
   color: var(--danger);
-}
-.context-menu[data-animate] {
-  transform-origin: top left;
-  transition:
-    opacity var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
-}
-.context-menu[data-animate]:not([data-shown]) {
-  opacity: 0;
-  transform: translateY(calc(-1 * var(--space-1)));
-}
-@media (prefers-reduced-motion: reduce) {
-  .context-menu[data-animate] {
-    transition: none;
-  }
 }
 /* Colour row (T12): eight square swatches in .slot buttons; the marked one has a 1px outline in
    the text colour, no fill change. Hover/focus magnify through icon-magnify.css (.icon-grow). */

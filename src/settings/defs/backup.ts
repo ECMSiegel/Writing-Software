@@ -4,7 +4,7 @@ import { defineSetting } from "../store";
 
 export const backupFolder = defineSetting<string>({
   id: "backup.folder",
-  help: "The folder for dated copies of your projects; without one, none are made. An open project is copied when it has none from the last day, when its tab closes, and on quit.",
+  help: "Where dated copies of your projects go; at first, Documents > Writing Software Backups. An open project is copied once a day if it changed, when its tab closes, and on quit.",
   reach: "app",
   default: "",
   parse: (raw) => (typeof raw === "string" ? raw : undefined),

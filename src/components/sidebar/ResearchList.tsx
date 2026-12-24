@@ -36,15 +36,8 @@ export function collectionRow(
   drag?: ReturnType<DragHandle["rowProps"]>,
   moves?: () => ContextMenuItem[],
 ) {
-  const { props, selectDestination, menu } = ctx;
-  const open = () => {
-    if (item.beside) {
-      props.onOpenBeside?.(item.beside);
-      return;
-    }
-    selectDestination(group);
-    props.onCollectionSelect?.(group, item.id);
-  };
+  const { props, menu } = ctx;
+  const open = () => ctx.openCollectionItem(group, item);
   return (
     <div
       className={

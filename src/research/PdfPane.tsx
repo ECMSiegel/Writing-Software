@@ -37,7 +37,8 @@ export function PdfPane({
   projectId: string;
   source: Source;
   research?: ResearchData;
-  onResearchChange?: (update: (research: ResearchData) => ResearchData) => void;
+  /** `label` names the undo step. */
+  onResearchChange?: (update: (research: ResearchData) => ResearchData, label: string) => void;
   onInsertQuote?: (note: ResearchNote) => void;
 }) {
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
@@ -78,7 +79,10 @@ export function PdfPane({
       holderId={source.id}
       bytes={bytes}
       highlights={highlights}
-      onHighlightsChange={(next) => onResearchChange?.((r) => ({ ...r, highlights: next(r.highlights ?? []) }))}
+      onHighlightsChange={(next) => {
+        const were = research?.highlights ?? [];
+        onResearchChange?.((r) => ({ ...r, highlights: next(r.highlights ?? []) }), next(were).length < were.length ? "Remove highlight" : "Highlight");
+      }}
       onUnavailable={setUnavailable}
       onCapture={setCapture}
     />
@@ -91,7 +95,7 @@ export function PdfPane({
         onCancel={() => setCapture(null)}
         onSave={(quote, insert) => {
           const note: ResearchNote = { id: crypto.randomUUID(), kind: "quote", text: quote.text, sourceId: quote.sourceId, locator: quote.locator };
-          onResearchChange?.((r) => ({ ...r, notes: [...r.notes, note] }));
+          onResearchChange?.((r) => ({ ...r, notes: [...r.notes, note] }), "Add quote");
           if (insert) onInsertQuote?.(note);
           setCapture(null);
         }}

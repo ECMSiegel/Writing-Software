@@ -22,7 +22,8 @@
 
 /* Read: paragraphs keep their gaps; section titles are blocks with the space
    a section had above it; bibliography entries keep their hanging indent. */
-.editor-paper .writing-surface.read-prose p {
+/* Read's alone: a saved version takes the page's paragraph space. */
+.manuscript-read:where(:not(.version-pages)) .writing-surface.read-prose p {
   margin: 1em 0;
 }
 .editor-paper .writing-surface .read-title {

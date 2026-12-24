@@ -12,6 +12,9 @@ import {
   checkAbortSignal,
   type ImportDraft,
 } from "./importLimits";
+import { NOTE, goalOf, isWordy } from "./pasteHtml";
+import { markerIdsIn } from "../research/pastedNotes";
+import { oneScript } from "./scriptTags";
 
 export function htmlTitle(filename: string): string {
   return filename.replace(/\.(html|htm)$/i, "").trim() || "Imported writing";
@@ -186,6 +189,15 @@ export async function previewHtml(
     container.remove(); // Remove footnote container from main body flow
   }
 
+  /** The note a link leads to, when its address has a note's shape and the file holds that note (K9.1). */
+  const noteAt = (a: Element) => {
+    const goal = goalOf(a);
+    // "#fn-1" was a note before this test existed, and counts as "#fn1" does.
+    if (!NOTE.test(goal.replace(/^fn-/, "fn"))) return undefined;
+    // "#fn2" also finds a note that is known by its number only; no other shape does.
+    return footnoteIdMap.get(goal) ?? (goal.startsWith("fn") ? footnoteIdMap.get(goal.match(/\d+/)![0]) : undefined);
+  };
+
   // 4. Transform DOM nodes into ProseMirror AST
   async function parseInlineChildren(
     parentElement: Element,
@@ -200,11 +212,12 @@ export async function previewHtml(
 
       if (child.nodeType === TEXT_NODE) {
         const text = child.textContent ?? "";
+        const marks = oneScript(inheritedMarks);
         if (text) {
           inlines.push({
             type: "text",
             text,
-            ...(inheritedMarks.length > 0 ? { marks: inheritedMarks } : {}),
+            ...(marks.length > 0 ? { marks } : {}),
           });
         }
       } else if (child.nodeType === ELEMENT_NODE) {
@@ -216,16 +229,18 @@ export async function previewHtml(
           continue;
         }
 
-        // Footnote references in HTML (e.g. <sup data-footnote-id="1"> or <a href="#fn1">)
+        // Footnote references: a marker that says it is one, or a link to a note the file holds.
         const footnoteAttr = el.getAttribute("data-footnote-id");
         const href = el.getAttribute("href") ?? "";
-        const isFootnoteRef =
-          footnoteAttr !== null ||
-          el.classList.contains("footnote-ref") ||
-          (tag === "A" && /^#fn:?\d+/i.test(href)) ||
-          (tag === "SUP" && el.querySelector("a[href^='#fn']"));
+        const declared = footnoteAttr !== null || el.classList.contains("footnote-ref");
+        // Unless the file says so, a link with a phrase in it keeps its words, as in a paste.
+        const markerAt = declared ? noteAt : (a: Element) => (isWordy(a) ? undefined : noteAt(a));
+        // A <sup> with nothing but brackets round such a link is the marker itself; other words in it stay.
+        const held = tag === "SUP" ? Array.from(el.querySelectorAll("a")).find(markerAt) : undefined;
+        const alone = held && /^[\s[\]()]*$/.test((el.textContent ?? "").replace(held.textContent ?? "", ""));
+        const linked = tag === "A" ? markerAt(el) : alone ? noteAt(held) : undefined;
 
-        if (isFootnoteRef) {
+        if (declared || linked) {
           const rawId =
             footnoteAttr ||
             href.replace(/^#fn:?/, "") ||
@@ -234,7 +249,7 @@ export async function previewHtml(
             "";
           const numMatch = rawId.match(/\d+/);
           const key = numMatch ? numMatch[0] : rawId;
-          let internalId = footnoteIdMap.get(key) ?? footnoteIdMap.get(rawId);
+          let internalId = (declared ? footnoteIdMap.get(key) ?? footnoteIdMap.get(rawId) : undefined) ?? linked;
 
           if (!internalId && el.textContent?.trim()) {
             // Self-contained footnote reference without endnotes section
@@ -253,6 +268,8 @@ export async function previewHtml(
         }
 
         const currentMarks = [...inheritedMarks];
+        if (tag === "SUP") currentMarks.push({ type: "superscript" });
+        if (tag === "SUB") currentMarks.push({ type: "subscript" });
         if (tag === "STRONG" || tag === "B") currentMarks.push({ type: "bold" });
         if (tag === "EM" || tag === "I") currentMarks.push({ type: "italic" });
         if (tag === "U") currentMarks.push({ type: "underline" });
@@ -267,6 +284,11 @@ export async function previewHtml(
             warnings.push(
               `Relative or unsupported link '${aHref}' was retained as plain text.`,
             );
+          } else if (
+            // A raised or lowered in-page link keeps its address; elsewhere only its words come, as before.
+            goalOf(el) && oneScript(currentMarks).some((m) => m.type.endsWith("script")) && !el.querySelector("code")
+          ) {
+            currentMarks.push({ type: "link", attrs: { href: aHref } });
           }
         }
 
@@ -614,6 +636,17 @@ export async function previewHtml(
   const project = newProject(htmlTitle(filename));
   project.entries[0].content = { type: "doc", content: finalBlocks };
   project.entries[0].text = textOf(project.entries[0].content);
+
+  // Its raised number stayed as words: the note is in the project, and an export prints only notes with a marker.
+  const marked = markerIdsIn(project.entries[0].content);
+  const loose = footnotes.filter((note) => !marked.has(note.id)).length;
+  if (loose > 0) {
+    warnings.push(
+      loose === 1
+        ? "1 note has no marker in the text. It is kept with the project, but exports leave it out."
+        : `${loose} notes have no marker in the text. They are kept with the project, but exports leave them out.`,
+    );
+  }
 
   if (footnotes.length > 0) {
     project.research = { ...(project.research ?? emptyResearch()), footnotes };

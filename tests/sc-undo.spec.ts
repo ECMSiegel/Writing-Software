@@ -229,11 +229,16 @@ const settled = (page: Page) => scrollerOf(page).evaluate((el) => new Promise<vo
   };
   requestAnimationFrame(step);
 }));
+const selectionOf = (page: Page, n: number) =>
+  editor(page, n).evaluate((el: any) => {
+    const { view, state } = el.editor;
+    return { from: state.selection.from as number, to: state.selection.to as number, focused: view.hasFocus() as boolean };
+  });
 const selectionFrom = (page: Page, n: number) =>
   editor(page, n).evaluate((el) => (el as unknown as { editor: { state: { selection: { from: number } } } }).editor.state.selection.from);
 
 for (const [layout, zoom] of CONFIGS) {
-  test(`SC-10 (b) ${layout} ${zoom}%: undoing Keep as fragment restores Section 3 once without moving the view`, async ({ page }) => {
+  test(`SC-10 (b) ${layout} ${zoom}%: undoing Move to Fragments restores Section 3 once without moving the view`, async ({ page }) => {
     await page.setViewportSize({ width: 2560, height: 1415 });
     const ids = await seedSections(page, { count: 40, scroll: true });
     await setLayout(page, layout, zoom);
@@ -244,7 +249,8 @@ for (const [layout, zoom] of CONFIGS) {
     const third = editor(page, 3);
     await third.locator("p").first().click({ clickCount: 3 });
     await editorCaughtUp(third);
-    await page.getByRole("button", { name: "Keep as fragment" }).click();
+    const passage = await selectionOf(page, 3);
+    await page.getByRole("button", { name: "Move to Fragments" }).click();
     await expect.poll(() => stored(page, ids[2])).toBe("");
     await frames(page, 10);
     const before = await viewAnchor(page);
@@ -253,6 +259,8 @@ for (const [layout, zoom] of CONFIGS) {
     await expect(third).toHaveText("Section 3 body text.");
     await expect.poll(() => stored(page, ids[2])).toBe("Section 3 body text.");
     await expect(page.locator('.sidebar-group[data-group="fragments"] .entry-row')).toHaveCount(0);
+    // B4: the passage is selected again and has the keyboard.
+    await expect.poll(() => selectionOf(page, 3)).toEqual({ ...passage, focused: true });
     await expectAnchor(page, before);
     await expectPaintedHeld(page, before);
   });

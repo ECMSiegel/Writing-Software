@@ -13,6 +13,7 @@ import {
 import type { Block, Inline } from "../document";
 import type { DocumentSettings } from "../../research/types";
 import type { ExportFontSource } from "../fontSource";
+import { headingLook, type HeadingStyle } from "../../page/headingLook";
 import { imageRun } from "./images";
 
 // A run's font as Word is told it (first family, quotes stripped).
@@ -135,6 +136,8 @@ export const run = (r: Inline): (TextRun | EndnoteReferenceRun | FootnoteReferen
                 italics: r.italic,
                 underline: r.underline ? {} : undefined,
                 strike: r.strike,
+                superScript: r.superscript,
+                subScript: r.subscript,
                 ...tint(r),
               }),
             }),
@@ -150,21 +153,27 @@ export const run = (r: Inline): (TextRun | EndnoteReferenceRun | FootnoteReferen
             underline: r.underline ? {} : undefined,
             strike: r.strike,
             superScript: r.superscript,
+            subScript: r.subscript,
             ...tint(r),
           });
 
 // One Word paragraph from a block; settings supply the default spacing and indents.
-// The APA heading looks, written on the paragraph (the Heading styles are shared with Chicago and stay as they are):
-// level 1 centred and bold, level 2 left and bold, level 3 left, bold and italic; body size, no space around them.
-// Levels 4 to 6 keep today's look.
-const apaHeading = (b: Block, look?: "plain" | "apa") => (look === "apa" && b.kind === "heading" && (b.level ?? 1) <= 3 ? Math.max(b.level ?? 1, 1) : 0);
+// The APA heading looks, written on the paragraph: level 1 centred, levels 2 and 3 left, level 3 italic; no space
+// before them (the model's runs carry the bold). Levels 4 to 6 keep today's look.
+const apaHeading = (b: Block, look?: HeadingStyle) => (look === "apa" && b.kind === "heading" && (b.level ?? 1) <= 3 ? Math.max(b.level ?? 1, 1) : 0);
 
-export const createParagraph = (s: DocumentSettings, headingLook?: "plain" | "apa") => (b: Block, inCell: boolean, breakBefore?: boolean) => {
-  const apaLevel = apaHeading(b, headingLook);
+export const createParagraph = (s: DocumentSettings, headings: HeadingStyle = "plain") => (b: Block, inCell: boolean, breakBefore?: boolean) => {
+  const apaLevel = apaHeading(b, headings);
+  // A typed heading's size is its Word style's: written on the run too, the style could not be changed in Word, and the
+  // file opened here again would bring a size of its own.
+  const size = b.words === undefined ? undefined : headingLook(b.level ?? 1, headings, s.fontSize).sizePt;
+  const runs = b.runs.map((r) => ({ ...r, ...(r.fontSize === size ? { fontSize: undefined } : {}), ...(apaLevel === 3 ? { italic: true } : {}) }));
+  // No contents lists a heading in a table cell, or one that prints only a note number or a citation.
+  const unlisted = inCell || (b.words?.trim() === "" && b.runs.length > 0);
   return new Paragraph({
       children: b.image
         ? [b.image.href ? new ExternalHyperlink({ link: b.image.href, children: [imageRun(b)] }) : imageRun(b)]
-        : (apaLevel ? b.runs.map((r) => ({ ...r, bold: true, ...(apaLevel === 3 ? { italic: true } : {}) })) : b.runs).flatMap(run),
+        : runs.flatMap(run),
       pageBreakBefore: b.kind === "pageBreak" || breakBefore,
       keepNext: b.keepNext || undefined,
       numbering: b.list
@@ -197,23 +206,18 @@ export const createParagraph = (s: DocumentSettings, headingLook?: "plain" | "ap
               : 0)) * 20,
       },
       spacing: {
-        before:
-          b.spaceBefore !== undefined
-            ? b.spaceBefore * 20
-            : apaLevel
-              ? 0
-              : b.kind === "heading"
-                ? 180
-                : 0,
+        // Only the headings the export writes itself have no space of their own.
+        before: (b.spaceBefore ?? (b.kind === "heading" && b.listed !== false && !apaLevel ? 9 : 0)) * 20,
         after: b.spaceAfter !== undefined ? b.spaceAfter * 20 : 0,
         line: Math.round((b.lineHeight ?? s.lineSpacing) * 240),
       },
       ...(b.style === "caption" ? { style: "Caption" } : {}),
-      ...(b.kind === "heading"
-        ? {
-            heading:
-              `Heading${Math.min(b.level ?? 1, 6)}` as "Heading1",
-          }
-        : {}),
+      ...(b.listed === false
+        ? { style: "Title" }
+        : b.kind !== "heading"
+          ? {}
+          : unlisted
+            ? { style: `TableHeading${Math.min(b.level ?? 1, 6)}` }
+            : { heading: `Heading${Math.min(b.level ?? 1, 6)}` as "Heading1" }),
     });
 };

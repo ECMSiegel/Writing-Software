@@ -283,7 +283,6 @@ test("Rename does nothing when its section was deleted while the dialog was open
   await expect(dialog.getByLabel("Title", { exact: true })).toHaveValue("Section 6");
   // The dialog's backdrop stops a real click: the trash is pressed from the page, as a menu command could.
   await page.locator(".topbar .delete-entry").evaluate((el) => (el as HTMLButtonElement).click());
-  await expect(page.locator(".notice")).toContainText("Deleted “Section 6”");
   await expect.poll(async () => (await stored(page)).entries.length, { timeout: 30000 }).toBe(11);
   await waitForSave(page);
   const deleted = await stored(page);
@@ -291,6 +290,8 @@ test("Rename does nothing when its section was deleted while the dialog was open
   await dialog.getByLabel("Title", { exact: true }).fill("Six");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
+  // The notice waited for the dialog to close (M2).
+  await expect(page.locator(".notice")).toContainText("Deleted “Section 6”");
   await page.waitForTimeout(1500);
   expect((await writesSince(page, mark)).filter((w) => writeKind(w.key) === "project")).toEqual([]);
   const after = await stored(page);

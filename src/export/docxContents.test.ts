@@ -112,27 +112,15 @@ describe("RD-1: Word empty contents gate (Default 18)", () => {
     expect(on.pgNumTypes).toEqual(off.pgNumTypes);
   });
 
-  it("(iii) writes Contents when endnotes are on and a note exists (Notes heading)", async () => {
-    const on = await readDocxDetails(makeChicagoProject({ toc: true, endnote: true }));
-    const off = await readDocxDetails(makeChicagoProject({ toc: false, endnote: true }));
+  it.each([
+    ["(iii) endnotes only (a Notes page)", { endnote: true }, "Notes"],
+    ["(iv) a bibliography only (its list title)", { bibliography: true }, "Bibliography"],
+  ])("%s: no Contents without a typed heading, the pages at the back kept", async (_name, opts, back) => {
+    const on = await readDocxDetails(makeChicagoProject({ toc: true, ...opts }));
+    const off = await readDocxDetails(makeChicagoProject({ toc: false, ...opts }));
 
-    expect(on.document).toContain("TOCHeading");
-    expect(on.document).toContain("TOC");
-    expect(on.document).toContain("Notes");
-    expect(on.pageBreaks).toBe(off.pageBreaks + 1);
-    expect(on.footer1).toBe(off.footer1);
-    expect(on.pgNumTypes).toEqual(off.pgNumTypes);
-  });
-
-  it("(iv) writes Contents when bibliography has a cited source (list title)", async () => {
-    const on = await readDocxDetails(makeChicagoProject({ toc: true, bibliography: true }));
-    const off = await readDocxDetails(makeChicagoProject({ toc: false, bibliography: true }));
-
-    expect(on.document).toContain("TOCHeading");
-    expect(on.document).toContain("TOC");
-    expect(on.document).toContain("Bibliography");
-    expect(on.pageBreaks).toBe(off.pageBreaks + 1);
-    expect(on.footer1).toBe(off.footer1);
-    expect(on.pgNumTypes).toEqual(off.pgNumTypes);
+    expect(on.document).not.toContain("TOC");
+    expect(on.document).toContain(`>${back}</w:t>`);
+    expect(on.document).toBe(off.document);
   });
 });

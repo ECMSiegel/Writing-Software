@@ -232,9 +232,9 @@ export function setDivider(split: Split, index: number, position: number): Split
   const edges = shares(split).reduce<number[]>((out, share) => [...out, (out[out.length - 1] ?? 0) + share], []);
   const low = (index === 0 ? 0 : edges[index - 1]) + minShare(count);
   const high = (index === count - 2 ? 1 : edges[index + 1]) - minShare(count);
-  edges[index] = Math.round(Math.min(high, Math.max(low, position)) * 1000) / 1000;
+  edges[index] = Math.min(high, Math.max(low, position));
   const ratios = edges.slice(0, count - 1).map((edge, i) => (i === 0 ? edge : edge - edges[i - 1]));
-  return { ...split, ratios: ratios.map((share) => Math.round(share * 1000) / 1000) };
+  return { ...split, ratios: ratios.map((share) => Math.round(share * 1e12) / 1e12) }; // fine enough for Escape to give thirds back
 }
 
 /** Whether pane `index` may close: at least one entry pane must stay. */

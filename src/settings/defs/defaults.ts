@@ -2,15 +2,17 @@ import { createElement } from "react";
 import type { DocumentSettings } from "../../research/types";
 import type { PageLayout } from "../../editor/formatting";
 import { newProject, validateProject, type Project } from "../../model";
-import { parseDocumentSettingsPart } from "../../templates/templateFile";
+import { parseDocumentSettingsPart, withoutRunningKeys } from "../../templates/templateFile";
 import { LookFileButtons, NewProjectBlock, SetupBlock, TemplateFileButtons } from "../SetupBlock";
 import { defineSetting, readSetting, writeSetting } from "../store";
+import { scrollThroughSections } from "./scrollThroughSections";
 
 /** What a new project starts with, taken from a project the person set up. */
 export type NewProjectDefaults = {
   documentSettings?: Partial<DocumentSettings>;
   pageLayout?: PageLayout;
   templateId?: string;
+  scrollThroughSections?: boolean;
 };
 
 /** Every label the file and new-project buttons show (SetupBlock.tsx reads them here). */
@@ -41,7 +43,7 @@ function parseDefaults(raw: unknown): NewProjectDefaults | undefined {
   if (r.documentSettings !== undefined) {
     const part = parseDocumentSettingsPart(r.documentSettings);
     if (!part) return undefined;
-    out.documentSettings = part;
+    out.documentSettings = withoutRunningKeys(part);
   }
   if (r.pageLayout !== undefined) {
     const l = r.pageLayout;
@@ -67,14 +69,16 @@ function parseDefaults(raw: unknown): NewProjectDefaults | undefined {
     if (typeof r.templateId !== "string" || !r.templateId) return undefined;
     out.templateId = r.templateId;
   }
+  if (r.scrollThroughSections !== undefined) {
+    if (typeof r.scrollThroughSections !== "boolean") return undefined;
+    out.scrollThroughSections = r.scrollThroughSections;
+  }
   return out;
 }
 
-/** The words of the Reset buttons on General: the per-tab "Reset all", and "Reset everything to defaults" with its confirm dialog. */
+/** The words of the Reset group on General: the "Reset everything" button with its confirm dialog. */
 export const RESET_LABELS = {
-  all: "Reset all settings",
-  allDone: "All settings reset.",
-  everything: "Reset everything to defaults",
+  everything: "Reset everything",
   title: "Reset everything to defaults?",
   body: "Every setting goes back to its default, the hidden ones, the sidebar width and pin, and shortcuts included, and the saved new-project defaults are cleared. Your writing, projects, custom looks, templates and ignored words and phrases are kept.",
   confirm: "Reset everything",
@@ -105,9 +109,9 @@ const buttonsOnly = (id: string, label: string, tab: "general" | "appearance" | 
 export const setupFileButtons = buttonsOnly("setup.file", "Setup", "general", "My setup", 10,
   ["setup", "save", "load", "backup", "export", "import"], () => createElement(SetupBlock),
   "Saves your app-wide settings, shortcuts and own looks to a file, or loads them from one. Settings for a single project, templates and your writing are not included.");
-export const lookFileButtons = buttonsOnly("look.file", "Look file", "appearance", "Look", 50,
+export const lookFileButtons = buttonsOnly("look.file", "Look file", "appearance", "Theme", 50,
   ["look", "share", "save", "load", "file"], () => createElement(LookFileButtons));
-export const templateFileButtons = buttonsOnly("template.file", "Template file", "writing", "Templates", 50,
+export const templateFileButtons = buttonsOnly("template.file", "Template file", "general", "My setup", 50,
   ["template", "share", "save", "load", "file"], () => createElement(TemplateFileButtons));
 
 /** The id of the template a new project starts from when none is chosen, if the person set one. */
@@ -122,6 +126,7 @@ export function applyNewProjectDefaults(project: Project): Project {
   let next = project;
   if (d.documentSettings) next = { ...next, documentSettings: { ...next.documentSettings, ...d.documentSettings } as DocumentSettings };
   if (d.pageLayout) next = { ...next, pageLayout: { ...next.pageLayout, ...d.pageLayout } };
+  if (typeof d.scrollThroughSections === "boolean") next = scrollThroughSections.project!.set(next, d.scrollThroughSections);
   return next;
 }
 
@@ -129,9 +134,14 @@ export function applyNewProjectDefaults(project: Project): Project {
  * Save the open project's page and export settings as the start of new projects. The value goes through the
  * setting's own check first; if a new project could not open with it, nothing is written and the reason is given.
  */
-export function saveProjectAsDefaults(doc: Partial<DocumentSettings>, layout: PageLayout | undefined): { ok: true } | { ok: false; reason: string } {
+export function saveProjectAsDefaults(doc: Partial<DocumentSettings>, layout: PageLayout | undefined, scroll?: boolean): { ok: true } | { ok: false; reason: string } {
   if (!layout && Object.keys(doc).length === 0) return { ok: false, reason: "Open a project first, then use its settings." };
-  const value = { ...readSetting(newProjectDefaults), documentSettings: doc, ...(layout ? { pageLayout: layout } : {}) };
+  const value = {
+    ...readSetting(newProjectDefaults),
+    documentSettings: withoutRunningKeys(doc),
+    ...(layout ? { pageLayout: layout } : {}),
+    ...(scroll !== undefined ? { scrollThroughSections: scroll } : {}),
+  };
   const checked = newProjectDefaults.parse(value);
   if (checked === undefined) {
     const margin = layout?.margin;

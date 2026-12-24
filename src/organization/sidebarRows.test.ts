@@ -17,7 +17,7 @@ describe("sidebar rows", () => {
       ["history", "bottom", "Snapshots & history", "Snapshots & history"],
       ["settings", "bottom", "Settings", "Settings"],
     ]);
-    expect(sidebarRows.filter((r) => r.hideable).map((r) => r.id)).toEqual(["read", "comments", "history"]);
+    expect(sidebarRows.filter((r) => r.hideable).map((r) => r.id)).toEqual(["contents", "fragments", "research", "read", "comments", "history"]);
   });
 });
 
@@ -38,8 +38,8 @@ describe("hiding a row", () => {
 });
 
 describe("hidden filter of the sidebar.hidden setting", () => {
-  it("still keeps only the three bottom rows it stores today (R15-h1)", () => {
+  it("keeps every stored id, also ones this version does not know", () => {
     const next = sidebarHidden.project!.set(newProject("Rows"), ["comments", "fragments", "zzz", "history"]);
-    expect(next.sidebarHidden).toEqual(["comments", "history"]);
+    expect(next.sidebarHidden).toEqual(["comments", "fragments", "zzz", "history"]);
   });
 });

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { holdEdits, registerSaveSource, setGateDomForTesting } from "../app/saveGate";
 import {
   pasteKeyMessage,
   plainPasteArmed,
@@ -19,6 +20,8 @@ function item(parts: Record<string, string>): ClipboardItemLike {
 }
 
 let clock = 1_000_000;
+/** Stands for the element a paste was asked for. */
+const PLACE = {} as Element;
 
 function fake(over: Partial<ClipboardEnv> = {}) {
   const env = {
@@ -27,7 +30,8 @@ function fake(over: Partial<ClipboardEnv> = {}) {
     read: vi.fn(async () => [item({ "text/html": "<p><strong>bold</strong></p>", "text/plain": "bold" })]),
     readText: vi.fn(async () => "bold"),
     execCommand: vi.fn((_name: string) => true),
-    deliver: vi.fn((_data: { html?: string; text: string }) => {}),
+    aim: (): (() => Element | null) => () => PLACE,
+    deliver: vi.fn((_data: { html?: string; text: string }, _at?: Element) => {}),
     now: () => clock,
     plainKeyHint: () => "",
   };
@@ -101,7 +105,7 @@ describe("in a browser", () => {
   it("paste delivers the look and the words together", async () => {
     const env = fake();
     await runClipboardWith(env, "paste");
-    expect(env.deliver.mock.calls).toEqual([[{ html: "<p><strong>bold</strong></p>", text: "bold" }]]);
+    expect(env.deliver.mock.calls).toEqual([[{ html: "<p><strong>bold</strong></p>", text: "bold" }, PLACE]]);
     expect(env.readText).not.toHaveBeenCalled();
     expect(env.invoke).not.toHaveBeenCalled();
     expect(plainPasteArmed()).toBe(false);
@@ -119,7 +123,7 @@ describe("in a browser", () => {
   it("a clipboard with only words pastes the words", async () => {
     const env = fake({ read: vi.fn(async () => [item({ "text/plain": "words" })]) });
     await runClipboardWith(env, "paste");
-    expect(env.deliver.mock.calls).toEqual([[{ text: "words" }]]);
+    expect(env.deliver.mock.calls).toEqual([[{ text: "words" }, PLACE]]);
   });
 
   it("an empty clipboard pastes nothing and is not an error", async () => {
@@ -152,12 +156,58 @@ describe("in a browser", () => {
       }),
     });
     await runClipboardWith(env, "pastePlain");
-    expect(env.deliver.mock.calls).toEqual([[{ text: "bold" }]]);
+    expect(env.deliver.mock.calls).toEqual([[{ text: "bold" }, PLACE]]);
     expect(env.read).not.toHaveBeenCalled();
     expect(armedAtDelivery).toBe(true);
 
     await runClipboardWith(fake(), "pastePlain"); // lands where nobody asks about the flag
     expect(plainPasteArmed()).toBe(false);
+  });
+
+  it("a plain paste whose place is gone or changed after the read delivers nothing and says so", async () => {
+    let moved = false;
+    const env = fake({
+      aim: () => () => (moved ? null : PLACE),
+      readText: vi.fn(async () => {
+        moved = true;
+        return "bold";
+      }),
+    });
+    await expect(runClipboardWith(env, "pastePlain")).rejects.toThrow("Nothing was pasted. The place you were pasting into changed.");
+    expect(env.deliver).not.toHaveBeenCalled();
+    expect(plainPasteArmed()).toBe(false);
+  });
+
+  it("an ordinary paste whose place is gone or changed after the read delivers nothing and says so", async () => {
+    let moved = false;
+    const env = fake({
+      aim: () => () => (moved ? null : PLACE),
+      read: vi.fn(async () => {
+        moved = true;
+        return [item({ "text/plain": "bold" })];
+      }),
+    });
+    await expect(runClipboardWith(env, "paste")).rejects.toThrow("Nothing was pasted. The place you were pasting into changed.");
+    expect(env.deliver).not.toHaveBeenCalled();
+  });
+
+  it("a paste whose read ends while the page is held delivers nothing and counts as a refused change", async () => {
+    setGateDomForTesting({ root: () => null, active: () => null, selection: () => () => {}, listen: () => () => {} });
+    const said: number[] = [];
+    const off = registerSaveSource({ queue: { settled: async () => ({ ok: true, revisions: {} }) }, open: () => [], refused: (n) => void said.push(n) });
+    try {
+      for (const action of ["paste", "pastePlain"] as const) {
+        const release = await holdEdits();
+        const env = fake();
+        await runClipboardWith(env, action);
+        expect(env.deliver).not.toHaveBeenCalled();
+        release!();
+      }
+      expect(said).toEqual([1, 1]);
+    } finally {
+      off();
+      setGateDomForTesting(null);
+    }
   });
 
   it("the second starts when the words land, not while the browser asks for permission", async () => {

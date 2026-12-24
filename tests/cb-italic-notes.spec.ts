@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
 
-test("a book title is italic in the editor's note list and in the Read view", async ({ page }, testInfo) => {
+test("a book title is italic in the editor's note list and in the footnote area", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 }); // WS-17: wide enough that the Research panel does not tuck the sidebar
   await page.goto("/");
   await page.getByRole("button", { name: "Start new project" }).click();
@@ -25,11 +25,10 @@ test("a book title is italic in the editor's note list and in the Read view", as
     await page.emulateMedia({ colorScheme: scheme });
     await page.screenshot({ path: testInfo.outputPath(`note-list-${scheme}.png`) });
   }
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-  const read = page.locator(".manuscript-read em", { hasText: "Interior Chinatown" });
-  await expect(read.first()).toBeVisible();
+  const area = page.locator(".footnote-area em", { hasText: "Interior Chinatown" });
+  await expect(area.first()).toBeVisible();
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
-    await page.screenshot({ path: testInfo.outputPath(`read-notes-${scheme}.png`) });
+    await page.screenshot({ path: testInfo.outputPath(`footnote-area-${scheme}.png`) });
   }
 });

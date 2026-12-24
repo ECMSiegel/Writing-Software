@@ -2,10 +2,11 @@ import MarkdownIt, { type Token } from "markdown-it";
 import { newProject, textOf, validateProject, type Project } from "../model";
 import { emptyResearch } from "../research/types";
 import { parseMarkdownNotes } from "./markdownNotes";
+import { oneScript, pairedTags, readScriptTags, scriptMark } from "./scriptTags";
 import type { JSONContent } from "@tiptap/react";
 
 export const MAX_MANUSCRIPT_BYTES = 5 * 1024 * 1024;
-const markdown = new MarkdownIt({ html: false, linkify: false, typographer: false }).disable("table");
+const markdown = readScriptTags(new MarkdownIt({ html: false, linkify: false, typographer: false }).disable("table"));
 export type ManuscriptPreview = { project: Project; warnings: string[]; format: "Markdown" | "Plain text"; filename: string };
 export function manuscriptTitle(filename: string) {
   return filename.replace(/\.(txt|md|markdown)$/i, "").trim() || "Imported writing";
@@ -21,13 +22,18 @@ function markdownDocument(text: string, warnings: Set<string>): JSONContent {
     const result: JSONContent[] = [];
     const active: { type: string; attrs?: Record<string, unknown> }[] = [];
     const pushText = (value: string, extra?: { type: string }) => {
-      if (value) result.push({ type: "text", text: value, marks: [...active, ...(extra ? [extra] : [])] });
+      if (value) result.push({ type: "text", text: value, marks: oneScript([...active, ...(extra ? [extra] : [])]) });
     };
+    const paired = pairedTags(tokens);
     for (const t of tokens) {
       const kind = t.type.replace(/_(open|close)$/, "");
       if (marks[kind] && t.nesting) {
         if (t.nesting === 1) active.push({ type: marks[kind] });
         else { const at = lastIndexWhere(active, (type) => type === marks[kind]); if (at >= 0) active.splice(at, 1); }
+      } else if (t.type === "script_tag") {
+        if (!paired.has(t)) pushText(t.content);
+        else if (t.content[1] !== "/") active.push({ type: scriptMark(t.content) });
+        else active.splice(lastIndexWhere(active, (type) => type === scriptMark(t.content)), 1);
       } else if (t.type === "link_open") {
         const href = String(t.attrGet("href") ?? "");
         if (/^(https?:|mailto:)/i.test(href)) active.push({ type: "link", attrs: { href, title: t.attrGet("title") } });
@@ -63,7 +69,7 @@ function markdownDocument(text: string, warnings: Set<string>): JSONContent {
     else if (token.content) { add({ type: "paragraph", content: [{ type: "text", text: token.content }] }); warnings.add("Unsupported content is retained as text."); }
   }
   if (!doc.content?.length) doc.content = [{ type: "paragraph" }];
-  if (/<\/?[a-z][^>]*>/i.test(text)) warnings.add("HTML is retained as literal text and is never executed.");
+  if (/<\/?[a-z][^>]*>/i.test(text.replace(/<\/?su[bp]>/g, ""))) warnings.add("HTML is retained as literal text and is never executed.");
   if (/^\s*\|?.+\|.+\n\s*\|?\s*:?-{3,}/m.test(text)) warnings.add("Tables are retained as literal Markdown text.");
   return doc;
 }

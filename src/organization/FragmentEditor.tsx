@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
-import { EditorContent, useEditor, type JSONContent } from "@tiptap/react";
+import { EditorContent, useEditor, type Editor, type JSONContent } from "@tiptap/react";
 import { documentExtensions } from "../editor/extensions";
+import { getShortcutOverrides, resolveChord } from "../shortcuts/store";
 
 export function FragmentEditor({
   title,
@@ -17,11 +18,14 @@ export function FragmentEditor({
   onEditRef.current = onEdit;
   const writable = editable && !!onEdit;
   const synced = useRef(JSON.stringify(content));
-  const editor = useEditor({
+  const editor: Editor | null = useEditor({
     extensions: documentExtensions(),
     content,
     editable: writable,
     editorProps: {
+      // The writer's own Strikethrough key: the library's is off (editor/extensions.ts), and no action runs in here.
+      handleKeyDown: (_, event): boolean =>
+        resolveChord(event, getShortcutOverrides()) === "strikethrough" && !!editor?.commands.toggleStrike(),
       attributes: {
         class: "fragment-text",
         "aria-label": "Fragment text: " + title,
@@ -42,7 +46,7 @@ export function FragmentEditor({
 
   useEffect(() => {
     if (!editor) return;
-    editor.setEditable(writable);
+    editor.setEditable(writable, false); // not an edit: it would write the text this editor still holds over a restored one
   }, [editor, writable]);
 
   useEffect(() => {

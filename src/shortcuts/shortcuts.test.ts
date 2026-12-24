@@ -3,6 +3,8 @@ import { formatChord, parseChord, sameChord } from "./chords";
 import { allActions } from "../actions/registry";
 import { exportKeySet, importKeySet } from "../actions/keyset";
 import { appStorage } from "../app/sessionState";
+import { getSchema } from "@tiptap/core";
+import { documentExtensions } from "../editor/extensions";
 import {
   RESERVED,
   SHORTCUTS_KEY,
@@ -141,14 +143,42 @@ describe("store", () => {
     ).toBe("focusMode");
     expect(hintFor("focusMode", o)).toBe("⇧⌘G");
   });
-  it("maps Option+Cmd+S to snapshot and Shift+Cmd+S to strikethrough", () => {
+  it("maps Option+Cmd+S to snapshot and Shift+Cmd+X to strikethrough", () => {
     expect(
       resolveChord(ev({ key: "s", metaKey: true, altKey: true }), {}),
     ).toBe("snapshot");
     expect(
-      resolveChord(ev({ key: "S", metaKey: true, shiftKey: true }), {}),
+      resolveChord(ev({ key: "X", metaKey: true, shiftKey: true }), {}),
     ).toBe("strikethrough");
+    expect(
+      resolveChord(ev({ key: "S", metaKey: true, shiftKey: true }), {}),
+    ).toBeNull();
     expect(resolveChord(ev({ key: "s", metaKey: true }), {})).toBe("save");
+  });
+  it("keeps a key the writer saved, on a new default or instead of one", () => {
+    const saved = (o: object) => readShortcuts({ getItem: () => JSON.stringify(o) });
+    const taken = [
+      ["keepAsFragment", { key: "m", meta: true, shift: true }],
+      ["commentOnSelection", { key: "m", meta: true, alt: true }],
+      ["strikethrough", { key: "x", meta: true, shift: true }],
+    ] as const;
+    for (const [id, chord] of taken) {
+      const kept = saved({ snapshot: chord });
+      expect(kept.snapshot, id).toEqual(chord);
+      expect(chordFor(id, kept), id).toBeUndefined();
+    }
+    const own = {
+      strikethrough: { key: "j", meta: true, ctrl: true },
+      keepAsFragment: { key: "k", meta: true, ctrl: true },
+      commentOnSelection: { key: "l", meta: true, ctrl: true },
+    };
+    expect(saved(own)).toEqual(own);
+    for (const [id, chord] of Object.entries(own)) expect(chordFor(id, own), id).toEqual(chord);
+  });
+  // The order of the marks is part of every saved document: 0.7.0's, with D2's two wherever they join.
+  it("keeps the document's marks in their saved order", () => {
+    const marks = Object.keys(getSchema(documentExtensions()).marks).filter((m) => m !== "superscript" && m !== "subscript");
+    expect(marks).toEqual(["link", "bold", "code", "italic", "strike", "underline", "textFormat"]);
   });
   it("refuses reserved chords and duplicates", () => {
     expect(chordProblem("save", { key: "c", meta: true }, {})).toBe(

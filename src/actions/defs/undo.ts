@@ -1,5 +1,5 @@
 import { defineAction } from "../core";
-import { canUndo, lastEditorTransactionAt, lastUndoAt, undoLast } from "../../undo/stack";
+import { undoAvailable } from "../../undo/timeline";
 
 defineAction({
   id: "edit.undo",
@@ -9,19 +9,6 @@ defineAction({
   order: 10,
   fixedChord: true,
   defaultChord: { key: "z", meta: true },
-  enabled: (ctx) => canUndo(ctx.project?.id, ctx.project?.revision) || !!ctx.editor?.can().undo(),
-  run: (ctx) => {
-    const editor = ctx.editor;
-    const editorCanUndo = !!editor?.can().undo();
-    const editorIsNewer = lastEditorTransactionAt(ctx.activeEntryId) > lastUndoAt();
-    if (editorCanUndo && editorIsNewer) {
-      editor?.chain().focus().undo().run();
-      return;
-    }
-    if (undoLast(ctx)) {
-      ctx.notify("");
-      return;
-    }
-    if (editorCanUndo) editor?.chain().focus().undo().run();
-  },
+  enabled: (ctx) => undoAvailable(ctx.project?.id),
+  run: (ctx) => void ctx.performUndo("palette"),
 });

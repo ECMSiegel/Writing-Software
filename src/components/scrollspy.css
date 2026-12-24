@@ -24,6 +24,10 @@
   position: relative;
   padding-right: calc(var(--edge) + var(--rail-line) + var(--space-2));
 }
+/* L4: the Research body stands --space-1 past its stage on both sides (.panel-body), so that much is its own edge; what
+   is in it has none. */
+.research-body.has-rail { --edge: var(--space-1); }
+.research-body.has-rail > * { --edge: 0px; }
 
 /* One rail per group: lines stacked from the vertical centre of the list, equal pitch
    (a 2 px line plus a gap of 10 px = 12 px). A long group shrinks the gap (never below zero)

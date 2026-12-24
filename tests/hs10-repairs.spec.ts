@@ -45,19 +45,6 @@ test("Page setup page numbers on a project without document settings keep the ed
       };
     });
   const before = await look();
-  const exportLook = async () => {
-    await page.locator(".export-menu-button").click();
-    const panel = page.getByRole("menu", { name: "Export" });
-    const out = {
-      spacing: await panel.getByRole("button", { name: "Line spacing" }).innerText(),
-      inputs: await panel.locator("input[type=number]").evaluateAll((els) =>
-        els.map((e) => (e as HTMLInputElement).value),
-      ),
-    };
-    await page.keyboard.press("Escape");
-    return out;
-  };
-  const exportBefore = await exportLook();
   await page.reload();
   await expect(bar).toBeVisible();
   const stored = () =>
@@ -83,7 +70,6 @@ test("Page setup page numbers on a project without document settings keep the ed
 
   expect(await look()).toEqual(before);
   await expect.poll(stored).toEqual({ pageNumbers: true });
-  expect(await exportLook()).toEqual(exportBefore);
 });
 
 test("Document typeface option says what sans really is", async ({ page }) => {
@@ -96,11 +82,11 @@ test("Document typeface option says what sans really is", async ({ page }) => {
   const settings = await openSettings(page, "Writing");
   await settings.getByRole("button", { name: "Document typeface", exact: true }).click();
   await expect(
-    page.getByRole("option", { name: "Sans (Arial in Word, Noto Sans in PDF)" }),
+    page.getByRole("option", { name: "Sans (Arial)" }),
   ).toBeVisible();
 });
 
-test("Font box shows System, not -apple-system, when the interface font is System", async ({ page }) => {
+test("Font box says Arial, the face on the page, whatever the interface font is", async ({ page }) => {
   await page.addInitScript(() =>
     localStorage.setItem(
       "folio.workspace.interfaceFont",
@@ -116,6 +102,5 @@ test("Font box shows System, not -apple-system, when the interface font is Syste
   await expect(bar).toBeVisible();
   const box = bar.getByRole("button", { name: "Font family" });
   await expect(box).toBeVisible();
-  await expect(box).not.toContainText("-apple-system");
-  await expect(box).toContainText("System");
+  await expect(box).toContainText("Arial");
 });

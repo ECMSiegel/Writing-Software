@@ -18,6 +18,7 @@ import {
 import { previewManuscript } from "./manuscript";
 import { previewHtml } from "./htmlImport";
 import { COLOURS, type ColourName } from "../editor/colours";
+import { buildNestedList, type ListItemAcc } from "./listBuild";
 import { headingLevelOf, listOfStyle, paragraphLookOf, readStyles, styleKind, runMarksOf, type StyleTable } from "./docxStyles";
 
 export function docxTitle(filename: string): string {
@@ -114,7 +115,7 @@ const HUE_SECTORS: [number, ColourName][] = [
   [15, "red"], [38, "orange"], [75, "yellow"], [160, "green"], [195, "teal"], [250, "blue"], [290, "purple"], [345, "pink"], [360, "red"],
 ];
 
-function textSwatch(hex: string | null): ColourName | null {
+export function textSwatch(hex: string | null): ColourName | null {
   if (!hex || !/^[0-9a-f]{6}$/i.test(hex)) return null;
   const [r, g, b] = [0, 2, 4].map((offset) => parseInt(hex.slice(offset, offset + 2), 16));
   const max = Math.max(r, g, b);
@@ -134,121 +135,6 @@ const WORD_HIGHLIGHTS: Record<string, ColourName> = {
   cyan: "teal", darkCyan: "teal", blue: "blue", darkBlue: "blue",
   magenta: "pink", darkMagenta: "purple", red: "red", darkRed: "red",
 };
-
-type ListItemAcc = {
-  kind: "ordered" | "bullet";
-  ilvl: number;
-  /** First number of an ordered list (Word's start value); 1 when absent. */
-  start?: number;
-  paragraph: JSONContent;
-};
-
-function buildNestedList(items: ListItemAcc[]): JSONContent[] {
-  if (items.length === 0) return [];
-
-  const rootLists: JSONContent[] = [];
-  type StackEntry = {
-    ilvl: number;
-    kind: "ordered" | "bullet";
-    listNode: JSONContent;
-    currentListItem: JSONContent | null;
-  };
-  const stack: StackEntry[] = [];
-
-  for (const item of items) {
-    while (stack.length > 0 && stack[stack.length - 1].ilvl > item.ilvl) {
-      stack.pop();
-    }
-
-    if (stack.length === 0) {
-      const listNode: JSONContent = {
-        type: item.kind === "ordered" ? "orderedList" : "bulletList",
-        content: [],
-      };
-      if (item.kind === "ordered") listNode.attrs = { start: item.start ?? 1 };
-      const listItem: JSONContent = {
-        type: "listItem",
-        content: [item.paragraph],
-      };
-      listNode.content!.push(listItem);
-      rootLists.push(listNode);
-      stack.push({
-        ilvl: item.ilvl,
-        kind: item.kind,
-        listNode,
-        currentListItem: listItem,
-      });
-    } else {
-      const top = stack[stack.length - 1];
-      if (top.ilvl === item.ilvl) {
-        if (top.kind === item.kind) {
-          const listItem: JSONContent = {
-            type: "listItem",
-            content: [item.paragraph],
-          };
-          top.listNode.content!.push(listItem);
-          top.currentListItem = listItem;
-        } else {
-          const listNode: JSONContent = {
-            type: item.kind === "ordered" ? "orderedList" : "bulletList",
-            content: [],
-          };
-          if (item.kind === "ordered") listNode.attrs = { start: item.start ?? 1 };
-          const listItem: JSONContent = {
-            type: "listItem",
-            content: [item.paragraph],
-          };
-          listNode.content!.push(listItem);
-
-          if (stack.length === 1) {
-            stack.pop();
-            rootLists.push(listNode);
-            stack.push({
-              ilvl: item.ilvl,
-              kind: item.kind,
-              listNode,
-              currentListItem: listItem,
-            });
-          } else {
-            stack.pop();
-            const parent = stack[stack.length - 1];
-            parent.currentListItem!.content!.push(listNode);
-            stack.push({
-              ilvl: item.ilvl,
-              kind: item.kind,
-              listNode,
-              currentListItem: listItem,
-            });
-          }
-        }
-      } else {
-        const listNode: JSONContent = {
-          type: item.kind === "ordered" ? "orderedList" : "bulletList",
-          content: [],
-        };
-        if (item.kind === "ordered") listNode.attrs = { start: item.start ?? 1 };
-        const listItem: JSONContent = {
-          type: "listItem",
-          content: [item.paragraph],
-        };
-        listNode.content!.push(listItem);
-        if (top.currentListItem) {
-          top.currentListItem.content!.push(listNode);
-        } else {
-          top.listNode.content!.push(listNode);
-        }
-        stack.push({
-          ilvl: item.ilvl,
-          kind: item.kind,
-          listNode,
-          currentListItem: listItem,
-        });
-      }
-    }
-  }
-
-  return rootLists;
-}
 
 function firstDescendantByLocalName(root: Element, name: string): Element | null {
   for (const child of Array.from(root.children)) {
@@ -387,6 +273,16 @@ export async function previewDocx(
   if (footnoteCount > 0 && endnoteCount > 0) {
     warnings.push("This file has footnotes and endnotes; all of them became notes.");
   }
+
+  /** Word's comments: the one place word/comments.xml is read. */
+  async function readComments(): Promise<Element[]> {
+    const entry = zip.file("word/comments.xml");
+    if (!entry) return [];
+    const xml = await entry.async("text");
+    validateXmlSafe(xml);
+    return getChildrenByLocalName(new DOMParser().parseFromString(xml, "application/xml").documentElement, "comment");
+  }
+  const commentCount = (await readComments()).length;
 
   // 6. Numbering definitions (word/numbering.xml): per list and level, ordered or bullet and the first number.
   type ListLevel = { kind: "ordered" | "bullet"; start: number };
@@ -568,6 +464,10 @@ export async function previewDocx(
     const strikeElem =
       findChildByLocalName(rPr, "strike") ?? findChildByLocalName(rPr, "dstrike");
     if (strikeElem ? isBooleanPropTrue(strikeElem) : styled.strike) marks.push({ type: "strike" });
+
+    // The run's own raise or lowering. A style's is not read, so that no style lifts body text.
+    const vertAlign = getValAttr(findChildByLocalName(rPr, "vertAlign"));
+    if (vertAlign === "superscript" || vertAlign === "subscript") marks.push({ type: vertAlign });
 
     const colorValue = getValAttr(findChildByLocalName(rPr, "color"));
     const highlightValue = getValAttr(findChildByLocalName(rPr, "highlight"));
@@ -1298,6 +1198,9 @@ export async function previewDocx(
   }
   if (symbolOmitted) {
     warnings.push("A symbol character was omitted.");
+  }
+  if (commentCount > 0) {
+    warnings.push(commentCount === 1 ? "1 comment was not imported." : `${commentCount} comments were not imported.`);
   }
 
   const finalBlocks =

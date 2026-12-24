@@ -206,3 +206,112 @@ test("pictures: comparison of an unchanged section, 2560 x 1415, light and dark"
     await page.screenshot({ path: test.info().outputPath(`hs3-unchanged-${scheme}.png`) });
   }
 });
+
+// B8: both restores are a step of undo.
+
+/** What is saved of the project, without the stamps every change makes again. */
+const saved = async (page: Page) => {
+  await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
+  return page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
+    const stamps = ["revision", "updatedAt", "contentRevision", "entryRevision"];
+    // A step remakes an entry's `text` with one newline between paragraphs, the editor writes two.
+    return JSON.parse(localStorage.getItem(key)!, (name, value) =>
+      stamps.includes(name) ? undefined : name === "text" ? value.replace(/\n+/g, "\n") : value);
+  });
+};
+const wholeVersion = (page: Page) => page.getByRole("button", { name: "Restore this version" });
+
+test("a restored version is undone to the project as it was, and redone", async ({ page }) => {
+  await createProject(page, "Undo a version");
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await editor.fill("First words.");
+  await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
+  await makeSnapshot(page, "Early");
+  await editor.fill("Second words.");
+  await page.getByRole("button", { name: "New section", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Made later");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await editor.fill("Words of the later section.");
+  const before = await saved(page);
+
+  await previewSnapshot(page, "Early");
+  await wholeVersion(page).click();
+  await expect(page.locator(".notice")).toContainText("Version restored");
+  await expect(editor).toContainText("First words.");
+  const after = await saved(page);
+  expect(after.entries).toHaveLength(1);
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.locator(".sidebar .entry-row").filter({ hasText: "Made later" })).toHaveCount(1);
+  await expect(editor).toContainText("Second words.");
+  expect(await saved(page)).toEqual(before);
+  await page.keyboard.press("Shift+ControlOrMeta+z");
+  await expect(editor).toContainText("First words.");
+  expect(await saved(page)).toEqual(after);
+
+  // Typing after the restore is taken back first, then the restore.
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+ArrowRight");
+  await page.keyboard.type(" More.");
+  await expect(editor).toContainText("More.");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(editor).not.toContainText("More.");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(editor).toContainText("Second words.");
+  expect(await saved(page)).toEqual(before);
+});
+
+test("a restored paragraph is undone to the project as it was, and redone", async ({ page }) => {
+  await createProject(page, "Undo a paragraph");
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await editor.fill("Opening\nOld passage\nClosing");
+  await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
+  await makeSnapshot(page, "Early");
+  await editor.fill("Opening\nNew passage\nClosing");
+  const before = await saved(page);
+
+  await previewSnapshot(page, "Early");
+  await page.getByRole("button", { name: "Restore paragraph from snapshot" }).click();
+  await expect(editor).toContainText("Old passage");
+  const after = await saved(page);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(editor).toContainText("New passage");
+  expect(await saved(page)).toEqual(before);
+  await page.keyboard.press("Shift+ControlOrMeta+z");
+  await expect(editor).toContainText("Old passage");
+  expect(await saved(page)).toEqual(after);
+});
+
+for (const [name, button] of [["version", "Restore this version"], ["paragraph", "Restore paragraph from snapshot"]]) {
+  test(`a ${name} restore that is refused during a hold says so and leaves the version open`, async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as any).__SAVE_GATE_TEST__ = true;
+      const nativeSet = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key: string, value: string) {
+        nativeSet.call(this, key, value);
+        // The hold begins as the safety snapshot is written, after the click.
+        if (key.startsWith("folio.preview.snapshots.") && (window as any).__holdNext) {
+          (window as any).__holdNext = false;
+          void (window as any).__saveGate.holdEdits().then((release: () => void) => ((window as any).__release = release));
+        }
+      };
+    });
+    await createProject(page, "Refused restore");
+    const editor = page.getByRole("textbox", { name: "Writing editor" });
+    await editor.fill("Opening\nOld passage\nClosing");
+    await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
+    await makeSnapshot(page, "Early");
+    await editor.fill("Opening\nNew passage\nClosing");
+    const before = await saved(page);
+
+    await previewSnapshot(page, "Early");
+    await page.evaluate(() => { (window as any).__holdNext = true; });
+    await page.getByRole("button", { name: button }).click();
+    await expect(page.getByRole("alert")).toContainText("Your writing was being saved. Nothing was restored; try again.");
+    await expect(page.locator(".version-pages")).toBeVisible();
+    await expect(page.getByText(/Version restored|Restored with a checked safety snapshot/)).toHaveCount(0);
+    await page.evaluate(() => (window as any).__release());
+    expect(await saved(page)).toEqual(before);
+  });
+}

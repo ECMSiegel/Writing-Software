@@ -1,6 +1,6 @@
 import type { Entry, Project } from "../model";
 import type { Swatch } from "../appearance";
-import { sidebarRows } from "./sidebarRows";
+import { rowShown, sidebarRows } from "./sidebarRows";
 
 /**
  * Top-level sidebar sections (HS9). Custom sections sit beside Manuscript and are part of the
@@ -45,6 +45,10 @@ export function topGroupOrder(p: Project): string[] {
   const listed = (p.sidebarOrder ?? []).filter((id, i, all) => known.includes(id) && all.indexOf(id) === i);
   return [...listed, ...known.filter((id) => !listed.includes(id))];
 }
+
+/** `topGroupOrder` without built-in groups hidden for this project. Manuscript and custom sections are always shown. */
+export const shownTopOrder = (p: Project): string[] =>
+  topGroupOrder(p).filter((id) => !isBuiltIn(id) || id === "manuscript" || rowShown(p, id));
 
 /** Bottom destinations in saved order, followed by any visible rows not saved yet.
  * Settings is permanent, even if an old preference marks it hidden. */

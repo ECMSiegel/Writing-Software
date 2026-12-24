@@ -5,6 +5,7 @@ import type { ResolvedPos } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { reportsUnzoomedRects, totalZoom } from "../components/floating";
 import { paginationKey } from "./pageState";
+import { copiedRows } from "./pageSpacers";
 
 /** Click on a spacer: above the page's lower edge = end of that page, else the next page's start. */
 export function clickSpacer(view: EditorView, event: MouseEvent) {
@@ -42,6 +43,47 @@ export function clickSpacer(view: EditorView, event: MouseEvent) {
   view.focus();
   view.dispatch(view.state.tr.setSelection(selection).scrollIntoView());
   return true;
+}
+
+/**
+ * A press on the drawn copy of a table's header row (RP-11): the caret goes into the real header cell of that column, at
+ * the same place in its words. WebKit otherwise puts its caret in the copy, and what is typed there goes nowhere.
+ */
+export function clickHeaderCopy(view: EditorView, event: MouseEvent) {
+  if (event.button !== 0) return false;
+  for (const row of view.dom.querySelectorAll<HTMLElement>("tr.page-repeat")) {
+    // The copy takes no pointer, so the press is found by its box (drawn px, as in clickSpacer).
+    const scale = reportsUnzoomedRects() ? totalZoom(row) : 1;
+    const holds = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return event.clientX >= r.left * scale && event.clientX < r.right * scale && event.clientY >= r.top * scale && event.clientY < r.bottom * scale;
+    };
+    const at = Array.from(row.children).findIndex(holds);
+    const source = at < 0 ? undefined : (copiedRows.get(row)?.()?.children[at] as HTMLElement | undefined);
+    if (!source) continue;
+    // The place in the copy's words: the copy takes the pointer for this one look.
+    const { pointerEvents, userSelect } = row.style;
+    row.style.pointerEvents = "auto";
+    row.style.userSelect = "text";
+    const range = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+    Object.assign(row.style, { pointerEvents, userSelect });
+    // The same place in the real cell, which the copy was made from node by node.
+    const path: number[] = [];
+    let node: Node | null = range?.startContainer ?? null;
+    for (; node && node !== row.children[at]; node = node.parentNode) path.unshift(Array.prototype.indexOf.call(node.parentNode?.childNodes ?? [], node));
+    let target: Node | undefined = node ? source : undefined;
+    for (const i of path) target = target?.childNodes[i];
+    const pos = target && range && path.length ? view.posAtDOM(target, range.startOffset) : view.posAtDOM(source, source.childNodes.length);
+    const head = Selection.near(view.state.doc.resolve(pos), -1);
+    const selection = event.shiftKey && head instanceof TextSelection
+      ? TextSelection.create(view.state.doc, view.state.selection.anchor, head.head)
+      : head;
+    event.preventDefault();
+    view.focus();
+    view.dispatch(view.state.tr.setSelection(selection));
+    return true;
+  }
+  return false;
 }
 
 /** Where a table right-click lands. Under native WebKit zoom, posAtCoords compares unzoomed block

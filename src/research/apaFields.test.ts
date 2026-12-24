@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newProject, validateProject, type Project } from "../model";
 import { storage, setDesktopForTesting } from "../storage";
 import { duplicateEntry, duplicateProject } from "../organization/duplicate";
-import { importFragment, mergeMissingResearch } from "../organization/operations";
+import { mergeMissingResearch } from "../organization/operations";
 import { createProjectArchive, readProjectArchive } from "../projectArchive";
 import { SaveQueue, recover, headerOf, type Journal } from "../save-queue";
 import { citationStyleOf } from "./citationStyle";
@@ -89,18 +89,6 @@ describe("the APA fields survive every route", () => {
     expect(copy.research!.footnotes.map((f) => f.narrative)).toEqual([true, true]);
     expect(copy.research!.footnotes.map((f) => f.apaMove)).toEqual([sent.move[0], sent.move[0]]);
     expect(fields(duplicateProject(p, []).project)).toEqual(sent);
-  });
-
-  it("moving a section to another project: the note keeps its flag, the target keeps its own style", () => {
-    const source = apaProject();
-    const target = newProject("Chicago target");
-    const moved = importFragment(target, source, source.entries[0]);
-    expect(moved.research!.footnotes.map((f) => f.narrative)).toEqual([true]);
-    expect(moved.research!.footnotes.map((f) => f.apaMove)).toEqual(sent.move);
-    expect(moved.research!.citationStyle).toBeUndefined();
-    expect(citationStyleOf(moved.research)).toBe("chicago");
-    const intoApa = importFragment(apaProject(), newProject("Plain source"), newProject("Plain source").entries[0]);
-    expect(intoApa.research!.citationStyle).toBe("apa");
   });
 
   it("restoring a passage (mergeMissingResearch) in both directions", () => {

@@ -5,11 +5,13 @@ import {
   useId,
   useRef,
   useState,
+  type ComponentProps,
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
 import { Check, ChevronDown } from "lucide-react";
+import { OverflowTip } from "./OverflowTip";
 import { Popover } from "./Popover";
 import "./dropdown.css";
 
@@ -41,6 +43,7 @@ export function Dropdown<T extends string>({
   width,
   disabled,
   title,
+  tip,
   cover,
   plain,
   triggerText,
@@ -55,6 +58,8 @@ export function Dropdown<T extends string>({
   width?: number | string;
   disabled?: boolean;
   title?: string;
+  /** In place of `title`: the words for the trigger's shared tip, or false for neither. */
+  tip?: string | false;
   /** The menu sits on the trigger (same top-left corner) and is as wide as the wider of the
    * two; the trigger's own label is what you read at rest. */
   cover?: boolean;
@@ -203,17 +208,20 @@ export function Dropdown<T extends string>({
     event.stopPropagation();
   };
 
+  const tipped = (trigger: ComponentProps<typeof OverflowTip>["children"]) =>
+    typeof tip === "string" ? <OverflowTip label={tip} always closed={open}>{trigger}</OverflowTip> : trigger;
+
   return (
     <div
       className={"dropdown" + (className ? " " + className : "")}
       style={width !== undefined ? { width } : undefined}
     >
-      <button
+      {tipped(<button
         ref={button}
         type="button"
         className="dropdown-button"
         aria-label={label}
-        title={title ?? label}
+        title={tip === undefined ? title ?? label : undefined}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
@@ -225,7 +233,7 @@ export function Dropdown<T extends string>({
           {triggerText ?? current?.label ?? placeholder ?? ""}
         </span>
         <ChevronDown size={14} aria-hidden="true" />
-      </button>
+      </button>)}
       <Popover
         open={open}
         anchor={button}

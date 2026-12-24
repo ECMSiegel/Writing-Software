@@ -108,6 +108,7 @@ function renderInlines(inlines: Inline[]): string {
       if (run.underline) text = `<u>${text}</u>`;
       if (run.strike) text = `<s>${text}</s>`;
       if (run.superscript || run.footnote) text = `<sup>${text}</sup>`;
+      if (run.subscript) text = `<sub>${text}</sub>`;
       return text;
     })
     .join("");

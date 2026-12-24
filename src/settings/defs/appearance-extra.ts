@@ -14,8 +14,8 @@ const accentValue = (raw: unknown): string | undefined =>
 
 export const accent = defineSetting<string>({
   id: "accent", reach: "app", default: "default", parse: accentValue,
-  help: "The colour of selected and active controls; \"System\" follows macOS. With Palette set to Color, it colours only the page and Read.",
-  label: "Accent colour", tab: "appearance", group: "Personal colours", order: 20,
+  help: "The colour of selected and active controls; \"System\" follows macOS. With Palette set to Color, it colours only the page.",
+  label: "Accent colour", tab: "appearance", group: "Page and accent colours", order: 20,
   keywords: ["accent", "colour", "color", "system"],
   control: { kind: "custom", render: ({ value, set }) => createElement(ColourField, {
     value: String(value), set: (v) => set(v), label: "Accent colour", token: "--accent-plain", system: true,
@@ -25,7 +25,7 @@ export const accent = defineSetting<string>({
 export const pageColour = defineSetting<string>({
   id: "page.colour", reach: "app", default: "default", parse: colour,
   help: "The colour of the page sheets in Page view. Text on them turns dark or light to stay readable.",
-  label: "Page colour", tab: "appearance", group: "Personal colours", order: 21,
+  label: "Page colour", tab: "appearance", group: "Page and accent colours", order: 21,
   keywords: ["page", "colour", "color", "paper"],
   control: { kind: "custom", render: ({ value, set }) => createElement(ColourField, {
     value: String(value), set: (v) => set(v), label: "Page colour", token: "--page",
@@ -35,7 +35,7 @@ export const pageColour = defineSetting<string>({
 export const deskColour = defineSetting<string>({
   id: "desk.colour", reach: "app", default: "default", parse: colour,
   help: "The colour around the pages in Page view, and behind an open PDF.",
-  label: "Desk colour", tab: "appearance", group: "Personal colours", order: 22,
+  label: "Desk colour", tab: "appearance", group: "Page and accent colours", order: 22,
   keywords: ["desk", "background", "colour", "color"],
   control: { kind: "custom", render: ({ value, set }) => createElement(ColourField, {
     value: String(value), set: (v) => set(v), label: "Desk colour", token: "--desk",
@@ -46,7 +46,7 @@ export const pageWhiteInDark = defineSetting<boolean>({
   id: "page.whiteInDark", reach: "app", default: false,
   help: "In dark mode, the pages in Page view stay white with dark text while the rest of the app goes dark. Light mode is not affected.",
   parse: (raw) => typeof raw === "boolean" ? raw : undefined,
-  label: "Keep the page white in dark mode", tab: "appearance", group: "Personal colours", order: 23,
+  label: "Keep the page white in dark mode", tab: "appearance", group: "Page and accent colours", order: 23,
   control: { kind: "toggle" },
 });
 
@@ -56,7 +56,7 @@ export const textScale = defineSetting<number>({
     const value = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : NaN;
     return [0.9, 1, 1.1, 1.2].includes(value) ? value : undefined;
   },
-  label: "Interface text size", tab: "appearance", group: "Personal colours", order: 24,
+  label: "Interface text size", tab: "appearance", group: "Font and size", order: 24,
   keywords: ["text", "size", "scale"],
   control: { kind: "custom", render: ({ value, set }) => createElement(Dropdown<string>, {
     label: "Interface text size", value: String(value),
@@ -70,7 +70,7 @@ export const textScale = defineSetting<number>({
 export const density = defineSetting<AppearanceControls["density"]>({
   id: "appearance.density", reach: "app", default: "regular",
   parse: (raw) => raw === "compact" || raw === "regular" || raw === "roomy" ? raw : undefined,
-  label: "Interface density", tab: "appearance", group: "Personal colours", order: 25,
+  label: "Interface density", tab: "appearance", group: "Font and size", order: 25,
   control: { kind: "choice", options: [
     { value: "compact", label: "Compact" }, { value: "regular", label: "Regular" }, { value: "roomy", label: "Roomy" },
   ] },

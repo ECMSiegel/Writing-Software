@@ -6,10 +6,11 @@ use std::sync::OnceLock;
 
 use base64::Engine as _;
 use typst::diag::{FileError, FileResult};
-use typst::foundations::{Bytes, Datetime, Duration};
+use typst::foundations::{Bytes, Datetime, Duration, Label};
+use typst::introspection::Introspector;
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook};
-use typst::utils::LazyHash;
+use typst::utils::{LazyHash, PicoStr};
 use typst::{Library, LibraryExt, World, WorldExt};
 use typst_layout::PagedDocument;
 
@@ -35,6 +36,8 @@ mod tests_notes;
 mod tests_pages;
 #[cfg(test)]
 mod tests_contents;
+#[cfg(test)]
+mod tests_parity;
 #[cfg(test)]
 mod tests_rich;
 #[cfg(test)]
@@ -132,10 +135,31 @@ fn error_detail(world: &EngineWorld, errors: &[typst::diag::SourceDiagnostic]) -
     parts.join("; ")
 }
 
-/// Compiles `template` against `json` and returns the PDF bytes. `images` become `/img/0`,
-/// `/img/1`, ...; `fonts` are extra font files added after the engine's fixed list (a face
-/// whose licence forbids embedding is dropped).
+/// The pages before the body: those before the template's `<body-start>` marker, none without one,
+/// all ones when the marker's page cannot be told.
+fn front_pages(document: &PagedDocument) -> u32 {
+    let marker = Label::new(PicoStr::intern("body-start")).expect("a label has a name");
+    let Ok(mark) = document.introspector().query_label(marker) else {
+        return 0;
+    };
+    mark.location().and_then(|at| document.introspector().page(at)).map_or(u32::MAX, |page| page.get() as u32 - 1)
+}
+
+/// `compile_answer` without the count: the PDF bytes alone.
+#[cfg(test)]
 pub fn compile_pdf(
+    template: &str,
+    json: &str,
+    images: Vec<Vec<u8>>,
+    fonts: Vec<Vec<u8>>,
+) -> Result<Vec<u8>, EngineError> {
+    compile_answer(template, json, images, fonts).map(|answer| answer[4..].to_vec())
+}
+
+/// Compiles `template` against `json` and returns the command's answer: the number of front pages
+/// (four bytes, big-endian), then the PDF. `images` become `/img/0`, `/img/1`, ...; `fonts` are extra
+/// font files added after the engine's fixed list (a face whose licence forbids embedding is dropped).
+pub fn compile_answer(
     template: &str,
     json: &str,
     images: Vec<Vec<u8>>,
@@ -180,10 +204,11 @@ pub fn compile_pdf(
         Ok(document) => document,
         Err(errors) => return Err(EngineError::new("compile", error_detail(&world, &errors))),
     };
-    typst_pdf::pdf(&document, &typst_pdf::PdfOptions::default()).map_err(|errors| {
+    let pdf = typst_pdf::pdf(&document, &typst_pdf::PdfOptions::default()).map_err(|errors| {
         let first = errors.first().map(|e| e.message.to_string()).unwrap_or_default();
         EngineError::new("internal", first)
-    })
+    })?;
+    Ok([front_pages(&document).to_be_bytes().to_vec(), pdf].concat())
 }
 
 fn decode_all(items: Vec<String>, what: &str) -> Result<Vec<Vec<u8>>, EngineError> {
@@ -207,15 +232,15 @@ fn compile_on_big_stack(
 ) -> Result<Vec<u8>, EngineError> {
     let handle = std::thread::Builder::new()
         .stack_size(64 * 1024 * 1024)
-        .spawn(move || compile_pdf(TEMPLATE, &json, images, fonts))
+        .spawn(move || compile_answer(TEMPLATE, &json, images, fonts))
         .map_err(|e| EngineError::new("internal", format!("could not start the engine thread: {e}")))?;
     handle
         .join()
         .unwrap_or_else(|_| Err(EngineError::new("internal", "the engine stopped unexpectedly")))
 }
 
-/// The page's way in. `data` is the JSON text; `images` and `fonts` are base64 strings. The PDF
-/// comes back as raw bytes (an ArrayBuffer in the page). Errors are `"<code>|<detail>"`.
+/// The page's way in. `data` is the JSON text; `images` and `fonts` are base64 strings. The answer
+/// (`compile_answer`) comes back as raw bytes (an ArrayBuffer in the page). Errors are `"<code>|<detail>"`.
 #[tauri::command]
 pub async fn typst_pdf(
     data: String,

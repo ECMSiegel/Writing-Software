@@ -3,13 +3,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { isValidGoalDeadline, type Project } from "../model";
 import type { ProjectSummary } from "../derived/projectIndex";
 import { chooseBaseline, goalBaselineKey, goalDate, goalStatus, goalWords } from "../goals";
+import type { ChangeOptions } from "../undo/stack";
 import { readGoalBaseline, writeGoalBaseline } from "./sessionState";
 
 type Mutate = (
   change: (p: Project) => Project,
   edit?: { entryId: string; transaction: Transaction },
-  undo?: { label?: string; undo?: boolean; restore?: boolean },
-) => void;
+  undo?: ChangeOptions,
+) => unknown;
 
 /** Writing goals: the day the goals count from, today's starting word count, the progress shown in the footer, and the two ways to change a goal. */
 export function useGoals(input: {
@@ -69,7 +70,7 @@ export function useGoals(input: {
   const patchGoalPreference = (key: "scope" | "dayMode", value: string) => {
     if (key === "scope" && value !== "manuscript" && value !== "manuscript-and-fragments") return;
     if (key === "dayMode" && value !== "local" && value !== "utc") return;
-    mutate((p) => ({ ...p, goals: { ...p.goals, [key]: value } }));
+    mutate((p) => ({ ...p, goals: { ...p.goals, [key]: value } }), undefined, { label: "Change goal", undo: true, group: "goal" });
     setNotice("Goal settings changed -- daily progress starts from the current word count.");
   };
   const patchGoal = (key: "totalWords" | "dailyWords" | "deadline", value: string) => {
@@ -87,7 +88,7 @@ export function useGoals(input: {
       else if (key === "deadline") next.deadline = value;
       else next[key] = Number(value);
       return { ...p, goals: Object.keys(next).length ? next : undefined };
-    });
+    }, undefined, { label: "Change goal", undo: true, group: "goal" });
   };
   return { goalScope, goalMode, goalDay, goalBaseline, scopedWords, goals, hasGoals, patchGoal, patchGoalPreference };
 }

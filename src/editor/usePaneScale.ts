@@ -1,57 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from "react";
+import { useEffect, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from "react";
 import type { Editor } from "@tiptap/react";
-import { reportsUnzoomedRects, totalZoom } from "../components/floating";
+import { reportsUnzoomedRects, scrollBarWidth, totalZoom } from "../components/floating";
 import type { PageLayout, paperGeometry } from "./formatting";
 import { pageAtMiddle } from "./currentPage";
-
-type ViewPlace = { block: Element; offset: number };
-
-/** The top of the visible text: the scroller's top, or the bottom of the ruler strip pinned over it. */
-function viewTop(scroller: HTMLElement, viewport: HTMLElement) {
-  const top = scroller.getBoundingClientRect().top;
-  const strip = viewport.querySelector(".ruler-strip");
-  const r = strip?.getBoundingClientRect();
-  if (!strip || !r?.height) return top;
-  return Math.max(top, r.bottom * (reportsUnzoomedRects() ? totalZoom(strip) : 1));
-}
-
-/**
- * The innermost block (paragraph, list item, table row) at the top of the view, and how far the view's top
- * sits below its top (unzoomed px). A row or item is used rather than its whole list or table, so a page
- * break that moves inside the table does not move the view by a page.
- */
-function readPlace(surface: HTMLElement, scroller: HTMLElement, viewport: HTMLElement): ViewPlace | null {
-  const top = viewTop(scroller, viewport);
-  const zoom = totalZoom(surface);
-  const k = reportsUnzoomedRects() ? zoom : 1;
-  let block: Element | undefined;
-  for (const child of surface.children) {
-    if (child.classList.contains("page-spacer")) continue;
-    if (child.getBoundingClientRect().bottom * k > top) {
-      block = child;
-      break;
-    }
-  }
-  if (!block) return null;
-  for (let inner: Element | undefined = block; inner; ) {
-    block = inner;
-    inner = [...block.children].find((child) => {
-      if (child.classList.contains("page-spacer")) return false;
-      const r = child.getBoundingClientRect();
-      return r.height > 0 && r.top * k <= top && r.bottom * k > top;
-    });
-  }
-  return { block, offset: (top - block.getBoundingClientRect().top * k) / zoom };
-}
-
-/** Scrolls so that `place`'s block sits under the view's top as it did, at the zoom drawn now. */
-function putPlace(place: ViewPlace, surface: HTMLElement, scroller: HTMLElement, viewport: HTMLElement) {
-  if (!place.block.isConnected) return;
-  const zoom = totalZoom(surface);
-  const k = reportsUnzoomedRects() ? zoom : 1;
-  const delta = place.block.getBoundingClientRect().top * k + place.offset * zoom - viewTop(scroller, viewport);
-  if (Math.abs(delta) >= 1) scroller.scrollTop += delta;
-}
+import { useLineHold } from "./useLineHold";
+import { useHeldEditor } from "./useSectionWindow";
 
 export function usePaneScale({
   editor,
@@ -69,6 +22,7 @@ export function usePaneScale({
   pageStatusRef,
   hasPageStatus,
   liveEditors,
+  scrollBy,
 }: {
   editor: Editor | null;
   viewport: RefObject<HTMLDivElement | null>;
@@ -86,6 +40,8 @@ export function usePaneScale({
   hasPageStatus: boolean;
   /** SC-6 (thing 6): in the mode, every live body's editor; absent, the one `editor`. */
   liveEditors?: Editor[];
+  /** In the mode: the section window's scroll. */
+  scrollBy?: (dy: number) => void;
 }) {
   useEffect(() => {
     // A pane narrower than the page scales the paper down (CSS zoom) instead
@@ -106,8 +62,11 @@ export function usePaneScale({
     }
     const fit = () => {
       const style = getComputedStyle(element);
+      // The scroll bar counts whether it shows or not: a size that depended on it would change the text's height,
+      // and with it whether the bar shows.
       const available =
-        element.clientWidth -
+        element.closest<HTMLElement>(".writer-scroll")!.offsetWidth -
+        scrollBarWidth() -
         parseFloat(style.paddingLeft) -
         parseFloat(style.paddingRight);
       const natural = (geometry.width * layout.zoom) / 100;
@@ -200,46 +159,10 @@ export function usePaneScale({
       observer?.disconnect();
     };
   }, [layout.mode, layout.zoom, fitScale, geometry.height, geometry.gap, sheets]);
-  // FX-11: a zoom change keeps the line at the top of the view. The scroller keeps its scrollTop, which at
-  // another zoom is another place in the text, so the place is read on every scroll and put back for a few
-  // frames after the zoom changes, while the fit scale and the page breaks settle. Display only: nothing is saved.
-  const place = useRef<ViewPlace | null>(null);
-  useEffect(() => {
-    const element = viewport.current;
-    const scroller = element?.closest<HTMLElement>(".writer-scroll");
-    if (!editor || !element || !scroller) return;
-    // One read per frame, however many scroll events arrive.
-    let frame = 0;
-    const read = () => {
-      frame = 0;
-      if (!editor.isDestroyed) place.current = readPlace(editor.view.dom as HTMLElement, scroller, element);
-    };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(read);
-    };
-    scroller.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      scroller.removeEventListener("scroll", onScroll);
-      cancelAnimationFrame(frame);
-    };
-  }, [editor]);
-  const shownZoom = useRef(layout.zoom);
-  useLayoutEffect(() => {
-    if (shownZoom.current === layout.zoom) return;
-    shownZoom.current = layout.zoom;
-    const held = place.current;
-    const element = viewport.current;
-    const scroller = element?.closest<HTMLElement>(".writer-scroll");
-    if (!held || !editor || editor.isDestroyed || !element || !scroller) return;
-    let frames = 8;
-    let frame = 0;
-    const put = () => {
-      if (!editor.isDestroyed) putPlace(held, editor.view.dom as HTMLElement, scroller, element);
-      frame = --frames > 0 ? requestAnimationFrame(put) : 0;
-    };
-    put();
-    return () => cancelAnimationFrame(frame);
-  }, [layout.zoom]);
+  // The line being read stays where it is when the pane, the zoom, the view or Focus mode changes the page. In the mode
+  // the section window writes the scroll too: the hold goes through the window's own `scrollBy`, so the two agree.
+  const held = useHeldEditor(editor, liveEditors, viewport);
+  useLineHold({ editor: held, viewport, scrollBy, deps: [layout.zoom, layout.mode, focusMode, fitScale] });
   useEffect(() => {
     pageStatusRef.current?.({
       current: Math.min(currentPage, sheets),

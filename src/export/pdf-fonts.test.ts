@@ -202,6 +202,44 @@ describe("PDF document typeface verdict (MY30)", () => {
   });
 });
 
+describe("PDF chosen typeface in the notes, bibliography and contents (R09-g)", () => {
+  it.each(["foot", "end"] as const)("draws all of them in it, with %s notes", async (notes) => {
+    const { PDFPage } = await import("pdf-lib");
+    const { parityProject } = await import("./parityFixture");
+    const real = PDFPage.prototype.drawText;
+    // Everything between the margins: the header words and page number keep the bundled face.
+    const drawn: string[] = [];
+    const spy = vi.spyOn(PDFPage.prototype, "drawText").mockImplementation(function (this: import("pdf-lib").PDFPage, value, options) {
+      if (options!.y! > 72 && options!.y! < 720) drawn.push(`${options!.font!.name.split("-")[0]} ${value}`);
+      return real.call(this, value, options);
+    });
+    const face = source(async () => ({ bytes: notoSansLatin, family: "Test Face", exact: true, embedding: "installable" }));
+    try {
+      await exportPdf(parityProject("blank", { font: "Test Face", notes }), undefined, undefined, face);
+    } finally {
+      spy.mockRestore();
+    }
+    for (const word of ["Contents", "Bibliography", "Smith,", "Book", "Press,", "1", "........"])
+      expect(drawn.some((d) => d.includes(word)), word).toBe(true);
+    expect(drawn.filter((d) => !d.startsWith("Arimo "))).toEqual([]);
+  });
+
+  // The words would print in the wrong order: the export draws every line from the left.
+  it.each(["note", "contents", "bibliography"])("refuses Hebrew in the %s, though the typeface has the letters", async (where) => {
+    const { parityProject } = await import("./parityFixture");
+    const { readFile } = await import("node:fs/promises");
+    const hebrew = new Uint8Array(await readFile("node_modules/@fontsource/arimo/files/arimo-hebrew-400-normal.woff"));
+    const face = source(async () => ({ bytes: hebrew, family: "Test Face", exact: true, embedding: "installable" }));
+    const words = "\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD";
+    const p = parityProject("blank", { font: "Test Face" });
+    if (where === "note") p.research!.footnotes[0].text = words;
+    if (where === "bibliography") p.research!.sources[0].title = words;
+    if (where === "contents")
+      p.entries[1].content = { type: "doc", content: [{ type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: words }] }] };
+    await expect(exportPdf(p, undefined, undefined, face)).rejects.toThrow("needs script shaping");
+  });
+});
+
 describe("the on-screen font never reaches an export (MY30b)", () => {
   it("Word and the PDF blocks are identical with and without screenFont", async () => {
     const { createExportFixture } = await import("./export-fixtures");

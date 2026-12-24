@@ -1,12 +1,12 @@
 import type { SettingDef, TabId } from "./store";
 
-/** The order of the groups on each Settings tab, as it is drawn today. A group that is not listed here
+/** The order of the groups on each Settings tab. A group that is not listed here
  *  is drawn after the listed ones, in the order it is met. layout.test.ts pins this table, but a unit
  *  test loads the settings in another order than the app: check the order on the built page. */
 export const GROUPS: Record<TabId, string[]> = {
   general: ["Launch", "My setup"],
-  appearance: ["Look", "App icon", "Sidebar", "Caret and selection", "Personal colours"],
-  writing: ["Export", "Focus mode", "Prose check", "Reading", "Page", "This document", "Toolbar", "Footer", "Templates"],
+  appearance: ["Theme", "Sidebar", "Dock", "Font and size", "Page and accent colours", "Caret and selection"],
+  writing: ["Focus mode", "Toolbar and strip", "PDF", "Prose check", "Page", "Reading", "This document"],
   shortcuts: [],
   goals: [],
   storage: ["Recently deleted", "Backups"],

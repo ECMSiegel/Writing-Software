@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { openProjectWithEntry } from "./layout-helpers";
-import { closeSettings } from "./helpers/settings";
+import { closeSettings, openList } from "./helpers/settings";
 import { editorCaughtUp } from "./editor-sync";
 
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -12,12 +12,14 @@ test("toolbar settings reorder and hide groups, and a hidden group stays in the 
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
   const settings = page.locator(".settings-page");
   await settings.getByRole("tab", { name: "Writing", exact: true }).click();
+  await openList(page, "toolbar.order");
   const customise = settings.getByRole("region", { name: "Customise toolbar" });
   await expect(customise).toBeVisible();
 
   const rows = customise.locator("[data-toolbar-setting-group]");
   await expect(customise.getByRole("checkbox", { name: "Show History" })).toBeDisabled();
-  await expect(customise.getByRole("checkbox", { name: "Show Comment" })).toBeDisabled();
+  for (const name of ["Show Comment", "Show Move to Fragments"])
+    await expect(customise.getByRole("checkbox", { name })).toBeEnabled();
   const fontRow = rows.filter({ has: page.getByText("Font", { exact: true }) });
   await fontRow.dragTo(rows.first());
   await expect(rows.first()).toHaveAttribute("data-toolbar-setting-group", "font");
@@ -28,8 +30,10 @@ test("toolbar settings reorder and hide groups, and a hidden group stays in the 
   await expect(page.locator(".format-bar").getByRole("button", { name: /^Bold/ })).toHaveCount(0);
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
   await page.getByRole("tab", { name: "Writing", exact: true }).click();
+  await openList(page, "toolbar.order");
   await expect(page.getByRole("region", { name: "Customise toolbar" }).locator("[data-toolbar-setting-group]").first())
     .toHaveAttribute("data-toolbar-setting-group", "font");
+  await page.keyboard.press("Escape");
   await closeSettings(page);
   await page.locator(".sidebar .entry-main").first().click();
 
@@ -75,6 +79,7 @@ for (const scheme of ["light", "dark"] as const) {
     await openProjectWithEntry(page, `Toolbar ${scheme}`);
     await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
     await page.getByRole("tab", { name: "Writing", exact: true }).click();
+    await openList(page, "toolbar.order");
     const customise = page.getByRole("region", { name: "Customise toolbar" });
     await expect(customise).toBeVisible();
     // Bring the newest rows (Text colour, Alignment) into view for the picture.

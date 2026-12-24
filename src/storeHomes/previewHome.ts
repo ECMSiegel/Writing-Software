@@ -213,8 +213,15 @@ export const previewHome: StoreHome = {
   async importComplete() {
     throw new Error("This is not built yet.");
   },
-  async keepRecoveryCopy() {
-    throw new Error("This is not built yet.");
+  async keepRecoveryCopy(copy) {
+    const key = `${prefix}recovery-aside.${copy.projectId}.${copy.keptAt}.${crypto.randomUUID()}`;
+    const text = JSON.stringify(copy);
+    localStorage.setItem(key, text);
+    if (localStorage.getItem(key) !== text) {
+      localStorage.removeItem(key);
+      throw new Error("The recovery copy did not read back the same as what was written.");
+    }
+    return key;
   },
   async setAside(id) {
     setAsidePreview(id);

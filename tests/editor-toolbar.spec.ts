@@ -1,6 +1,9 @@
 import { test, expect } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
+import { expectSharedEdge } from "./layout-helpers";
+import { seedSections } from "./helpers/sectionScroll";
 import { listAction } from "./helpers/toolbarMenus";
+import { tabKey, backTabKey, lineStartKey } from "./helpers/tab";
 
 async function create(page: any, title: string, template = "Blank") {
   await page.getByRole("button", { name: "Start new project" }).click();
@@ -39,7 +42,7 @@ test("Tab indents the paragraph and keeps focus in the editor", async ({
   // Exercise the same actual-text pointer entry as the indentation matrix.
   await editor.locator("p").first().click();
   await editor.pressSequentially("Indented paragraph.");
-  await editor.press("Home");
+  await editor.press(lineStartKey(page));
   // Browser Home updates the DOM selection before ProseMirror consumes it.
   // Wait for the command's actual selection, not a transient DOM offset.
   await expect
@@ -172,6 +175,15 @@ test("the default window keeps Insert on the bar", async ({ page }) => {
   );
   await expect(insertImage).toBeVisible();
   await expect(insertTable).toBeVisible();
+  // K1 frees 129 px by folding Link, Insert and Lists into two icon buttons, so indent, spacing and Page setup stay on the bar.
+  for (const label of [
+    "Decrease indent",
+    "Increase indent",
+    "Line and paragraph spacing",
+    "Page setup",
+  ]) {
+    await expect(toolbar.getByRole("button", { name: label, exact: true })).toBeVisible();
+  }
   const more = toolbar.getByRole("button", {
     name: "More formatting",
     exact: true,
@@ -179,12 +191,12 @@ test("the default window keeps Insert on the bar", async ({ page }) => {
   await more.click();
   const menu = moreRows(page);
   for (const label of [
-    "Decrease indent",
-    "Increase indent",
-    "Line and paragraph spacing",
+    "Text colour and highlight",
+    "Align",
     "Page view",
+    "Headings",
+    "Focus mode",
     "Prose check",
-    "Page setup",
   ]) {
     await expect(menu.getByRole("button", { name: label })).toBeVisible();
   }
@@ -316,8 +328,8 @@ test("dock: keyboard focus peaks instantly", async ({ page }) => {
   await page.goto("/");
   await create(page, "Dock keys");
   await bold(page).focus();
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(backTabKey(page));
+  await page.keyboard.press(tabKey(page));
   await expect(bold(page)).toBeFocused();
   expect(await svgScale(bold(page))).toBeCloseTo(1.5, 1);
   const dur = await bold(page).locator("svg").first().evaluate((el: Element) => getComputedStyle(el).transitionDuration);
@@ -329,7 +341,7 @@ test("scissor uses the cursor paragraph and keeps dock geometry fixed", async ({
   await create(page, "Scissor paragraph");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   const toolbar = bar(page);
-  const scissor = toolbar.getByRole("button", { name: "Keep as fragment", exact: true });
+  const scissor = toolbar.getByRole("button", { name: "Move to Fragments", exact: true });
   const comment = toolbar.getByRole("button", { name: "Comment on selection", exact: true });
   await expect(scissor).toBeDisabled();
   await expect(comment).toBeDisabled();
@@ -344,7 +356,7 @@ test("scissor uses the cursor paragraph and keeps dock geometry fixed", async ({
   const geometry = () => toolbar.evaluate((el) => ({
     width: el.getBoundingClientRect().width,
     height: el.getBoundingClientRect().height,
-    centers: [...el.querySelectorAll<HTMLElement>(".toolbar-icon, .extract")].map((button) => [
+    centers: [...el.querySelectorAll<HTMLElement>(".toolbar-icon")].map((button) => [
       button.getAttribute("aria-label"),
       button.getBoundingClientRect().left + button.getBoundingClientRect().width / 2,
     ]),
@@ -408,8 +420,8 @@ test("format bar zoom, paragraph style and font dropdowns draw no border or fill
     // Keyboard focus still shows a ring (outline), not a box.
     // A key press makes the focus keyboard-driven, so :focus-visible applies.
     await trigger.focus();
-    await page.keyboard.press("Shift+Tab");
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(backTabKey(page));
+    await page.keyboard.press(tabKey(page));
     await expect(trigger).toBeFocused();
     const ring = await trigger.evaluate((el) => ({
       visible: el.matches(":focus-visible"),
@@ -422,8 +434,7 @@ test("format bar zoom, paragraph style and font dropdowns draw no border or fill
 test("Page setup offers six paper sizes and four linked margin fields", async ({ page }) => {
   await page.goto("/");
   await create(page, "Page setup boxes");
-  await bar(page).getByRole("button", { name: "More formatting", exact: true }).click();
-  await moreRows(page).getByRole("button", { name: "Page setup", exact: true }).click();
+  await bar(page).getByRole("button", { name: "Page setup", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "Page setup" });
   await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: "Paper size" }).click();
@@ -456,4 +467,90 @@ test("format bar dropdowns held in More draw no border at a narrow width", async
     });
     expect(borders, name).toEqual(["0px", "0px", "0px", "0px"]);
   }
+});
+
+// K4: Comment and Move to Fragments are two buttons at the end of the bar.
+const endButtons = (page: any) => ({
+  comment: bar(page).getByRole("button", { name: "Comment on selection", exact: true }),
+  move: bar(page).getByRole("button", { name: "Move to Fragments", exact: true }),
+  topLast: page.locator(".topbar > *:visible").last().locator("svg").last(), // the word is there, but not drawn (K3)
+});
+
+test("the last toolbar icon stands on the top bar's edge: Move to Fragments in a section, Comment alone in a fragment", async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 900 });
+  await page.goto("/");
+  await create(page, "End buttons");
+  const { comment, move, topLast } = endButtons(page);
+  await expectSharedEdge(page, [topLast, move], "right");
+
+  await bar(page).page().keyboard.press("Meta+Shift+p");
+  await page.keyboard.type("new fragment");
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Title", { exact: true }).fill("Loose idea");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Rename fragment" })).toHaveText("Loose idea");
+  await expect(move).toHaveCount(0);
+  await expectSharedEdge(page, [topLast, comment], "right");
+});
+
+// In one pane the band is as wide as its groups; a split's bar spans both panes, so there is room to spare.
+test("in a split, the two buttons stay together after the spare room", async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 900 });
+  await seedSections(page, { count: 2 });
+  await page.locator(".sidebar .entry-main").filter({ hasText: /^Section 2$/ }).click({ modifiers: ["ControlOrMeta"] });
+  await expect(page.locator(".split-pane")).toHaveCount(2);
+  const { comment, move } = endButtons(page);
+  const [first, second] = [(await comment.boundingBox())!, (await move.boundingBox())!];
+  expect(Math.abs(second.x - (first.x + first.width))).toBeLessThanOrEqual(0.5);
+  const more = bar(page).locator(".toolbar-group.is-end").locator("xpath=preceding-sibling::*[1]");
+  const before = (await more.boundingBox())!;
+  expect(first.x - (before.x + before.width), "the spare room is before the two").toBeGreaterThan(40);
+});
+
+test("a pointer click on Move to Fragments turns its icon", async ({ page }) => {
+  await page.goto("/");
+  await create(page, "Turning icon");
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await editor.fill("Set this aside for later.");
+  await editor.press("ControlOrMeta+a");
+  const { move } = endButtons(page);
+  await move.evaluate((button: Element) => {
+    const icon = button.querySelector("svg")!;
+    const animate = icon.animate.bind(icon);
+    (window as any).turns = [];
+    icon.animate = (frames: any, options: any) => {
+      (window as any).turns.push(frames.map((f: any) => f.transform));
+      return animate(frames, options);
+    };
+  });
+  await move.click();
+  await expect(editor).not.toContainText("Set this aside");
+  await expect.poll(() => page.evaluate(() => (window as any).turns)).toEqual([["none", "rotate(-12deg)"], ["rotate(-12deg)", "none"]]);
+});
+
+const savedToolbar = (page: any, value: Record<string, string[]>) =>
+  page.addInitScript((saved: string) => localStorage.setItem("folio.workspace.settings", saved), JSON.stringify(value));
+
+test("with Comment and Move to Fragments hidden, no other group is pulled to the edge", async ({ page }) => {
+  await savedToolbar(page, { "toolbar.hidden": ["comment", "fragments"] });
+  await page.goto("/");
+  await create(page, "Both hidden");
+  const { comment, move } = endButtons(page);
+  await expect(comment).toHaveCount(0);
+  await expect(move).toHaveCount(0);
+  await expect(bar(page).getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+  await expect(page.locator(".format-bar .flush-end")).toHaveCount(0);
+});
+
+test("a toolbar saved with the old group has both buttons where it stood", async ({ page }) => {
+  await savedToolbar(page, { "toolbar.order": ["history", "right", "zoom"], "toolbar.hidden": ["right"] });
+  await page.goto("/");
+  await create(page, "Old order");
+  const { comment, move } = endButtons(page);
+  const redo = (await bar(page).getByRole("button", { name: "Redo", exact: true }).boundingBox())!;
+  const zoom = (await bar(page).getByRole("button", { name: "Editor zoom", exact: true }).boundingBox())!;
+  const [first, second] = [(await comment.boundingBox())!, (await move.boundingBox())!];
+  expect(first.x).toBeGreaterThan(redo.x);
+  expect(second.x).toBeGreaterThan(first.x);
+  expect(zoom.x).toBeGreaterThan(second.x);
 });

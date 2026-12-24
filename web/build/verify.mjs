@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative, resolve } from "node:path";
 
@@ -149,6 +150,13 @@ if (!existsSync(outDir)) {
   const swPath = join(outDir, "sw.js");
   if (existsSync(swPath)) {
     const swText = readFileSync(swPath, "utf8");
+    // A file changed after finish.mjs is refused by every browser: nobody would get this version, or be told.
+    for (const [url, hash] of Object.entries(JSON.parse(/const FILES = (\{.*\});/.exec(swText)?.[1] ?? "{}"))) {
+      const full = join(outDir, url === "/" ? "index.html" : url);
+      if (!existsSync(full) || `sha256-${createHash("sha256").update(readFileSync(full)).digest("base64")}` !== hash) {
+        problems.push(`sw.js was not made for this ${url}`);
+      }
+    }
     const assetsDir = join(outDir, "assets");
     if (existsSync(assetsDir)) {
       for (const full of walk(assetsDir)) {

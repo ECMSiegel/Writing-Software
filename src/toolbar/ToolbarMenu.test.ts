@@ -73,7 +73,7 @@ describe("toolbar menu button", () => {
     const t = { ic: "slot-toolbar", mp: {}, inMore: false } as unknown as ToolbarContext;
     const html = renderToStaticMarkup(createElement(ToolbarMenu, { t, label: "Align", icon: AlignLeft, role: "menu", rows: [] }));
     expect(html).toBe(
-      '<span class="toolbar-anchor" data-toolbar-panel=""><button type="button" class="slot-toolbar" aria-label="Align" title="Align" aria-haspopup="menu" aria-expanded="false">' +
+      '<span class="toolbar-anchor" data-toolbar-panel=""><button type="button" class="slot-toolbar" aria-label="Align" aria-haspopup="menu" aria-expanded="false">' +
         `${alignIcon}<span class="toolbar-label" aria-hidden="true">Align</span></button></span>`,
     );
   });

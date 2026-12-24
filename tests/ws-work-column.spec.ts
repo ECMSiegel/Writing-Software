@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { create } from "./pages-helpers";
-import { closeSettings, openSettings } from "./helpers/settings";
+import { closeSettings, openSettings, openList } from "./helpers/settings";
 
 // WS-2: on a window wider than the formatting bar, the top bar, the formatting bar, the Find rows and the
 // footer share one band centred over the page, as wide as the formatting bar with every group (W5, W6).
@@ -19,11 +19,12 @@ async function measure(page: Page) {
     const bar = document.querySelector(".writer > .format-bar")!;
     const groups = [...bar.querySelectorAll(":scope > .toolbar-group")];
     const last = groups[groups.length - 1];
-    const beforeEnd = groups[groups.length - 2];
+    const end = bar.querySelector(":scope > .toolbar-group.is-end")!;
     const style = getComputedStyle(bar);
     const paper = box(document.querySelector(".editor-paper")!);
     const top = document.querySelector(".topbar")!;
-    const topControls = [...top.querySelectorAll("button")].map(box).filter((b) => b.width > 0);
+    // The top bar's icons, not their slots: the icon is what stands on the band's edge (K3).
+    const topControls = [...top.querySelectorAll("button > svg")].map(box).filter((b) => b.width > 0);
     const footer = document.querySelector('.pane-footer[data-side="single"]')!;
     const foot = [...footer.children].map(box).filter((b) => b.width > 0);
     const b = box(bar);
@@ -34,7 +35,7 @@ async function measure(page: Page) {
       bandRight: b.right - parseFloat(style.paddingRight),
       // Room the bar gives away: the auto margin before the end group. With the band as wide as the groups it is
       // the 2 px guard plus the end group's flush margin; a full-width bar leaves the whole spare width here.
-      slack: box(last).left - box(beforeEnd).right,
+      slack: box(end).left - box(end.previousElementSibling!).right,
       more: bar.querySelectorAll('[aria-label="More formatting"]').length,
       overflow: bar.scrollWidth - bar.clientWidth,
       paperCentre: (paper.left + paper.right) / 2,
@@ -114,9 +115,11 @@ test("(e) hiding a toolbar group narrows the band and still shows no More", asyn
   const wide = await measure(page);
   await openSettings(page);
   await page.getByRole("tab", { name: "Writing", exact: true }).click();
+  await openList(page, "toolbar.order");
   const customise = page.getByRole("region", { name: "Customise toolbar" });
   await customise.getByText("Marks", { exact: true }).scrollIntoViewIfNeeded();
   await customise.locator("[data-toolbar-setting-group]").filter({ has: page.getByText("Marks", { exact: true }) }).getByRole("checkbox").uncheck();
+  await page.keyboard.press("Escape");
   await closeSettings(page);
   await expect.poll(async () => (await measure(page)).groupRight - (await measure(page)).groupLeft).toBeLessThan(wide.groupRight - wide.groupLeft - 10);
   expectBand(await measure(page));

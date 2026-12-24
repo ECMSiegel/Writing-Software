@@ -7,7 +7,17 @@ import {
   validateProject,
 } from "./model";
 import { repairProjectTables, sameProject, tableRepairNotice, TABLE_REPAIR_SNAPSHOT } from "./tableRepair";
-import { type Change, discardJournal, headerOf } from "./save-queue";
+import { type Change, headerOf, sameStored } from "./save-queue";
+import {
+  type RecoveryCopy,
+  clearJournalIfUnchanged,
+  collectJournal,
+  holdInJournal,
+  JournalChanged,
+  NoRoomToHold,
+  ReadBackMismatch,
+  strayEntries,
+} from "./recoveryCopy";
 import { type AssetMeta, type PendingAsset } from "./assets/types";
 import { inspectImage, inspectPageCopy, verifyPendingAsset } from "./assets/assets";
 import { projectAssetRefs } from "./assets/refs";
@@ -57,6 +67,29 @@ function requireSourcePageCopies(project: Project, assets: { id: string; meta: {
       throw new Error("A source page copy must be stored as HTML.");
   }
 }
+/** Reads a project the way an opening does. On the Mac that is more than a plain read; elsewhere it is one. */
+function readToOpen(id: string): Promise<Project | null> {
+  const at = home();
+  return at.loadToOpen ? at.loadToOpen(id) : at.loadRaw(id);
+}
+/** The entries of `project` that differ from the ones in `stored`. */
+function changedEntries(project: Project, stored: Project): Project["entries"] {
+  const unchanged = new Map(stored.entries.map((e) => [e.id, JSON.stringify(e)]));
+  return project.entries.filter((e) => unchanged.get(e.id) !== JSON.stringify(e));
+}
+/** Reads the stored project again and answers it, only if it is `sent` whole (`sent` has passed validation). */
+async function readBack(sent: Project): Promise<Project> {
+  let stored: Project | null;
+  try {
+    stored = await home().loadRaw(sent.id);
+    // As every open does: it cleans unsafe font values, so a section nobody touched does not read as changed.
+    validateProject(stored);
+  } catch (cause) {
+    throw new ReadBackMismatch({ cause });
+  }
+  if (!sameStored(sent, stored)) throw new ReadBackMismatch();
+  return stored;
+}
 export type Listing = { projects: Summary[]; damaged: string[] };
 export const storage = {
   async readLibrary(): Promise<unknown> {
@@ -72,7 +105,7 @@ export const storage = {
     return home().delete(id);
   },
   async load(id: string): Promise<Project> {
-    const p = await home().loadRaw(id);
+    const p = await readToOpen(id);
     validateProject(p);
     return p;
   },
@@ -83,7 +116,7 @@ export const storage = {
    * revision) and then hands the copy that won to `settle`. Any other refusal is thrown as today.
    */
   async open(id: string): Promise<{ project: Project; refusal?: unknown }> {
-    const stored = await home().loadRaw(id);
+    const stored = await readToOpen(id);
     if (stored) home().adoptBase(id, stored.revision);
     const original = structuredClone(stored);
     try {
@@ -99,16 +132,21 @@ export const storage = {
   /**
    * OW-6. `winner` is the copy that won (or that the writer kept) beside a `stored` copy `open` found damaged. Null when
    * it opens as it is: App then takes today's path. Otherwise it is repaired, the untouched stored copy is kept as
-   * "Before repairing a table" (one an earlier opening kept is used again), read back and compared, the repaired copy
-   * is saved as the winner's revision + 1 (so a journal left behind by a crash is older and passed over), and only then
-   * is the recovery journal in `journal` removed. If any step fails, nothing more is written, the journal stays and
-   * `refusal` (today's message) is thrown.
+   * "Before repairing a table" (one an earlier opening kept is used again), read back and compared; the recovery
+   * journal in `journal` is kept as a recovery copy and then made to hold the repaired copy, which is saved as the
+   * winner's revision + 1 and read back whole; only then is the journal removed, and only if nothing changed it.
+   * `seen` is the journal a dialog showed, which its caller has already kept (null: there was none); leave it out when
+   * nobody was asked. If any step fails, nothing more is written and nothing is removed. A failed snapshot or save
+   * throws `refusal` (today's message), with the journal as it was; the other steps throw what went wrong.
+   * A repaired copy the web view's storage has no room for is saved all the same, or its project would never open
+   * again: until it is read back it is then in the store alone, and the journal stays as it was.
    */
   async settle(
     stored: Project,
     winner: Project,
     refusal: unknown,
     journal: Storage,
+    seen?: RecoveryCopy | null,
   ): Promise<{ project: Project; notice: string } | null> {
     try {
       validateProject(structuredClone(winner));
@@ -119,6 +157,8 @@ export const storage = {
     const repair = repairProjectTables(winner);
     if (!repair) throw refusal;
     const id = stored.id;
+    // Entries an old crash left without a header are cleared with the journal, so they count as one nobody has kept.
+    const own = (seen === undefined ? collectJournal(journal, id) : seen) ?? strayEntries(journal, id);
     try {
       // A snapshot an earlier opening kept of this same original is used again (its save may have failed).
       let kept: Project | undefined;
@@ -137,18 +177,49 @@ export const storage = {
         kept = await this.version(id, key, false);
       }
       if (!sameProject(kept, stored)) throw refusal;
-      const unchanged = new Map(stored.entries.map((e) => [e.id, JSON.stringify(e)]));
-      const change: Change = {
-        header: headerOf(repair.project),
-        entries: repair.project.entries.filter((e) => unchanged.get(e.id) !== JSON.stringify(e)),
-        baseRevision: stored.revision,
-      };
-      await this.save(change);
     } catch {
       throw refusal;
     }
-    discardJournal(journal, id);
+    if (own && own !== seen) await this.keepRecoveryCopy(own);
+    let hold: ReturnType<typeof holdInJournal> | null = null;
+    try {
+      hold = holdInJournal(journal, own, repair.project);
+    } catch (e) {
+      if (!(e instanceof NoRoomToHold)) throw e;
+    }
+    try {
+      await this.save({
+        header: headerOf(repair.project),
+        entries: changedEntries(repair.project, stored),
+        baseRevision: stored.revision,
+      });
+    } catch {
+      hold?.putBack();
+      throw refusal;
+    }
+    await readBack(repair.project);
+    const left = hold?.held ?? own;
+    const cleared = left
+      ? clearJournalIfUnchanged(journal, left)
+      : !(collectJournal(journal, id) ?? strayEntries(journal, id));
+    if (!cleared) throw new JournalChanged();
     return { project: repair.project, notice: tableRepairNotice(repair.sections, repair.tables) };
+  },
+  /**
+   * Writes the copy the writer chose over the `saved` one, as its next revision, and answers it as the store gives it
+   * back. A refused or failed save throws as it is; ReadBackMismatch means something else is stored now.
+   */
+  async commitWinner(saved: Project, winner: Project): Promise<Project> {
+    if (winner.id !== saved.id || winner.revision !== saved.revision + 1)
+      throw new Error("The chosen copy does not follow the saved one; nothing was saved.");
+    const whole = structuredClone(winner);
+    validateProject(whole);
+    await this.save({
+      header: headerOf(winner),
+      entries: changedEntries(winner, saved),
+      baseRevision: saved.revision,
+    });
+    return readBack(whole);
   },
   async save(change: Change): Promise<void> {
     return home().save(change);
@@ -156,6 +227,10 @@ export const storage = {
   /** Writes project.json and text copies now instead of waiting for the background pass. */
   async flushMirrors(id: string): Promise<void> {
     return home().flushMirrors(id);
+  },
+  /** Keeps a recovery copy, read back and compared, and answers where it is. It removes nothing (K1.1). */
+  async keepRecoveryCopy(copy: RecoveryCopy): Promise<string> {
+    return home().keepRecoveryCopy(copy);
   },
   async snapshot(id: string, name: string): Promise<string> {
     return home().snapshot(id, name);

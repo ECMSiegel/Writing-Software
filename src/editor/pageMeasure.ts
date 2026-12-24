@@ -43,10 +43,26 @@ export function resetMarginCache(): void {
 }
 
 /**
+ * How far down (client px) raised or lowered text of `el` has to move to stand on its line's baseline again; 0 for any
+ * other text. Both engines raise by a third and lower by a fifth of the parent's letter size, and 1 px. Moved back, its
+ * smaller box ends no lower than the words beside it, so it never decides where a line is or ends unless it is alone there.
+ */
+export function scriptShift(node: Text, el: HTMLElement) {
+  let shift = 0;
+  for (let s = node.parentElement; s && s !== el; s = s.parentElement) {
+    if (!/^SU[BP]$/.test(s.tagName)) continue;
+    const align = getComputedStyle(s).verticalAlign;
+    const size = parseFloat(getComputedStyle(s.parentElement!).fontSize);
+    if (align === "super") shift += size / 3 + 1;
+    else if (align === "sub") shift -= size / 5 + 1;
+  }
+  return shift && (shift * el.getBoundingClientRect().width) / el.offsetWidth;
+}
+
+/**
  * A paragraph's lines in client px: the lowest glyph bottom on each line and
  * the tallest glyph box. Text boxes whose centres sit within three quarters of
- * a glyph box of each other share a line, so a raised footnote number stays on
- * its line.
+ * a glyph box of each other share a line.
  */
 export function glyphLines(el: HTMLElement, natural: (y: number) => number) {
   const rects: { top: number; bottom: number; height: number }[] = [];
@@ -54,9 +70,10 @@ export function glyphLines(el: HTMLElement, natural: (y: number) => number) {
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     range.selectNodeContents(node);
+    const shift = scriptShift(node as Text, el);
     for (const r of range.getClientRects())
       if (r.height > 0) {
-        const top = natural(r.top);
+        const top = natural(r.top) + shift;
         rects.push({ top, bottom: top + r.height, height: r.height });
       }
   }
@@ -74,7 +91,7 @@ export function glyphLines(el: HTMLElement, natural: (y: number) => number) {
   return { bottoms, lineHeight };
 }
 
-/** Document position of the first character below client y `below` in `el`. */
+/** Document position of the first character, or footnote number, below client y `below` in `el`. */
 export function firstCharBelow(
   view: EditorView,
   el: HTMLElement,
@@ -87,15 +104,13 @@ export function firstCharBelow(
     range.setEnd(node, k + 1);
     const rects = range.getClientRects();
     const r = rects[rects.length - 1];
-    return r ? natural(r.top) + r.height : -Infinity;
+    return r ? natural(r.top) + r.height + scriptShift(node, el) : -Infinity;
   };
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-    const n = node.data.length;
-    // Text drawn by an atom (a footnote number) has no position of its own.
-    if (node.parentElement?.closest('[contenteditable="false"]') !== null &&
-      el.contains(node.parentElement!.closest('[contenteditable="false"]')))
-      continue;
+    // Text drawn by an atom (a footnote number) has one position, before its first character.
+    const atom = node.parentElement!.closest('[contenteditable="false"]');
+    const n = atom && el.contains(atom) ? 1 : node.data.length;
     if (!n || bottom(node, n - 1) <= below) continue;
     let lo = 0;
     let hi = n - 1;

@@ -713,7 +713,7 @@ async function fragmentsTwo(page: Page): Promise<Extra> {
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await fromSidebar(page, () => groupTitle(page, "Fragments").click());
   await expect(page.locator(".fragment-library")).toBeVisible();
-  // The "Selection kept in Fragments" notice would still be fading in the picture: close it by its X.
+  // The "Moved to Fragments." notice would still be fading in the picture: close it by its X.
   const notice = page.locator(".notice");
   if (await notice.count()) {
     await notice.getByRole("button").last().click();

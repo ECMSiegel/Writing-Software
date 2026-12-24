@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import "./registry";
-import { allSettings, readSetting, useStorage } from "./store";
+import { allSettings, readSetting, useStorage, writeSetting } from "./store";
 import { exportSetup, importSetup } from "./setupFile";
 import { launch } from "./defs/launch";
+import { backupFolder } from "./defs/backup";
 import { retiredActions, retiredSettings } from "./retired";
 import { checkOverrides, getShortcutOverrides, setShortcutOverrides } from "../shortcuts/store";
 
@@ -66,9 +67,12 @@ describe("retired ids", () => {
     }
   });
 
-  it("keeps backup.folder: a setup file's folder is exported and imported as before", () => {
-    expect(importSetup(file({ "backup.folder": "/Old Place" }))).toMatchObject({ ok: true });
-    expect(exportSetup()).toContain("/Old Place");
+  it("keeps backup.folder on this Mac: a setup file neither carries it nor changes it", () => {
+    expect(importSetup(file({ "backup.folder": "/Old Place" }))).toEqual({ ok: true, applied: 0 });
+    writeSetting(backupFolder, "/Old Place");
+    expect(exportSetup()).not.toContain("/Old Place");
+    expect(importSetup(file({ "backup.folder": "/Elsewhere" }))).toEqual({ ok: true, applied: 0 });
+    expect(readSetting(backupFolder)).toBe("/Old Place");
   });
 
   it("refuses an invented setting name that only looks like a built-in one", () => {

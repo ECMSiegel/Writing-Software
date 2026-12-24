@@ -12,11 +12,14 @@ const FORMAT = "personal-word-setup";
 const FIELDS = ["format", "version", "settings", "shortcuts", "looks"];
 /** Settings that only draw buttons (they hold nothing), and the looks, which travel in their own list. */
 const NOT_IN_SETUP = new Set(["look.custom", "setup.file", "look.file", "template.file"]);
+/** A path on one Mac: a setup file never carries it, and one that names it (0.7.0 wrote it) changes nothing. */
+const NEVER_IN_SETUP = new Set(["backup.folder"]);
 
 export type SetupResult = { ok: true; applied: number } | { ok: false; reason: string };
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-const setupSettings = () => allSettings().filter((def) => def.reach === "app" && !NOT_IN_SETUP.has(def.id));
+const setupSettings = () =>
+  allSettings().filter((def) => def.reach === "app" && !NOT_IN_SETUP.has(def.id) && !NEVER_IN_SETUP.has(def.id));
 
 /** Every app-wide setting, the person's key overrides and their own looks. Never a project, a section or a template. */
 export function exportSetup(): string {
@@ -56,6 +59,13 @@ export function importSetup(text: string, retired: ReadonlySet<string> = retired
   for (const [id, value] of Object.entries(launchFromLegacy(parsed.settings))) {
     const def = known.get(id);
     if (!def) {
+      if (NEVER_IN_SETUP.has(id)) {
+        if (value !== null && typeof value !== "string") {
+          const label = allSettings().find((d) => d.id === id)?.label ?? id;
+          return { ok: false, reason: `The value for ${label} (${id}) is not usable.` };
+        }
+        continue;
+      }
       // A live setting always wins, a project's too (a setup never holds one); a retired one (retired.ts) is checked, then dropped.
       const wasUsable = allSettings().some((d) => d.id === id) ? undefined : retiredSetting(id);
       if (!wasUsable) return { ok: false, reason: `The setup file names a setting this version does not have (${id}).` };

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CARD_NEED, fitWorkspace } from "../app/workspaceFit";
 import { documentEdges, drawnColumnMax, drawnEdges, FOCUS_REVEAL_BAND, jointFit, marginFit, useMarginFit } from "./floating";
 
 describe("floating margin fit", () => {
@@ -76,11 +77,46 @@ describe("floating margin fit", () => {
     expect(jointFit(page(1240, 612), research, 520)).toEqual({ left: { fits: true, width: 282 }, right: { fits: true, width: 282 } });
     // 1100 page view: 142 margins; neither side floats.
     expect(jointFit(page(1100), research, 520).left.fits).toBe(false);
-    // The fragment library stays whatever the card does: at 1600 it leaves 195 beside the sheet, too
-    // little for the sidebar, so the sidebar must not float over the sheet.
-    expect(jointFit(page(1600), { sidebar: 270, aside: 393, asideStays: true }, 520).left.fits).toBe(false);
+    // The fragment library stays whatever the card does, and the sheet moves only as far as it must: at 1600
+    // it stands 375 from the left, at 1400 175, too little for the sidebar.
+    expect(jointFit(page(1600), { sidebar: 270, aside: 393, asideStays: true }, 520).left).toEqual({ fits: true, width: 343 });
+    expect(jointFit(page(1400), { sidebar: 270, aside: 393, asideStays: true }, 520).left.fits).toBe(false);
     // No aside, sidebar unpinned (never docks): only the margins of the full row count.
     expect(jointFit(page(1600), { sidebar: 0, aside: 0, asideStays: true }, 270).left).toEqual({ fits: true, width: 270 });
+  });
+  it("counts History and the comment cards as taken", () => {
+    const page = (row: number) => ({ row, colMax: 816, pad: 32, inset: 16, skew: 0 });
+    const alone = { sidebar: 270, aside: 0, asideStays: true };
+    // 2560 less History's 320: the page stands in the middle of the rest.
+    expect(jointFit(page(2560), { ...alone, history: 320 }, 520).left).toEqual({ fits: true, width: 520 });
+    // 1360: 272 of margin without History, 112 with it.
+    expect(jointFit(page(1360), alone, 270).left).toEqual({ fits: true, width: 240 });
+    expect(jointFit(page(1360), { ...alone, history: 320 }, 270).left.fits).toBe(false);
+    // Cards push the page left when the room right of it is short, and never when it is not.
+    expect(jointFit(page(1360), { ...alone, cards: () => 304 }, 270).left).toEqual({ fits: true, width: 208 });
+    expect(jointFit(page(1800), { ...alone, cards: () => 304 }, 270).left).toEqual({ fits: true, width: 270 });
+    // The citation card has only what the comment cards leave.
+    expect(jointFit(page(1800), { ...alone, cards: () => 304 }, 270).right.fits).toBe(false);
+  });
+  it("asks each state for its own comment cards, so it settles", () => {
+    // The sums of the room rule itself, fed back until they rest: whichever way it starts, one answer.
+    const cards = (row: number) => (floatLeft: boolean) => {
+      const mode = fitWorkspace({
+        rowWidth: row, sidebarDocked: !floatLeft, sidebarWidth: 270, panelWidth: null, panelMin: 260,
+        panes: [{ share: 1, writing: true }], pageWidth: 816, zoom: 100, cards: CARD_NEED, sidebarFirst: true,
+      }).cards;
+      return mode === "wide" || mode === "slim" ? CARD_NEED[mode] : 0;
+    };
+    const page = (row: number) => ({ row, colMax: 816, pad: 32, inset: 16, skew: 0 });
+    const room = (row: number) => ({ sidebar: 270, aside: 0, asideStays: true, cards: cards(row) });
+    const floats = (row: number, state = room(row)) => jointFit(page(row), state, 270).left.fits;
+    for (const row of [1342, 1360, 1381]) {
+      // Were the cards read from the screen, a docked sidebar would float and a floating one dock, for ever.
+      const drawn = (floating: boolean) => floats(row, { ...room(row), cards: () => cards(row)(floating) });
+      expect([drawn(false), drawn(true)], String(row)).toEqual([true, false]);
+      expect(floats(row), String(row)).toBe(false);
+    }
+    expect(floats(1400)).toBe(true);
   });
   it("lets a squeezed column take the room back and keeps a fixed column fixed", () => {
     // Continuous view, 1100 row: column can grow to 624 with 192 of paper padding, so it stops at 624 (margins 238).

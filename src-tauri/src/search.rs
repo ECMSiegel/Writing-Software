@@ -2,6 +2,7 @@
 use rusqlite::{Connection, OpenFlags, TransactionBehavior};
 use serde::Serialize;
 use std::{fs, path::Path};
+use tauri::Manager;
 use uuid::Uuid;
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
@@ -20,13 +21,19 @@ pub struct Hit {
 pub async fn search_projects(
     query: String,
     limit: u32,
-    state: tauri::State<'_, crate::State>,
+    app: tauri::AppHandle,
 ) -> Result<Vec<Hit>, String> {
     if query.trim().is_empty() || limit == 0 {
         return Ok(Vec::new());
     }
-    let root = library_root(&state)?;
-    off_thread(move || search_at(&root, &query, limit as usize)).await?
+    off_thread(move || scan(&app.state::<crate::State>(), &query, limit as usize)).await?
+}
+
+/// Even a read-only database handle makes side files beside the database, so the end of the app
+/// has to know of a running scan (`close_library`). Scans share the lock and never wait for each other.
+fn scan(state: &crate::State, query: &str, limit: usize) -> Result<Vec<Hit>, String> {
+    let _scanning = state.2.read().unwrap_or_else(|error| error.into_inner());
+    search_at(&library_root(state)?, query, limit)
 }
 
 /// Copies the projects folder path. The store lock ends with this call, before any project is opened.
@@ -468,10 +475,69 @@ mod tests {
         let state = crate::State(
             std::sync::Mutex::new(crate::store::Store::new(temp.path().to_path_buf()).unwrap()),
             std::sync::Mutex::new(()),
+            Default::default(),
         );
         let root = library_root(&state).unwrap();
         assert_eq!(root, temp.path());
         assert!(state.0.try_lock().is_ok(), "store lock must not be held");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_library_is_released_only_when_no_search_is_running() {
+        use std::{fs::File, os::fd::AsRawFd, sync::mpsc, time::Duration};
+        let temp = tempfile::tempdir().unwrap();
+        let id = make_project(
+            temp.path(),
+            "Alpha",
+            &[EntryInput { kind: "section", title: "Opening", text: "the chosen phrase" }],
+        );
+        let state = std::sync::Arc::new(crate::State(
+            std::sync::Mutex::new(crate::store::Store::new(temp.path().to_path_buf()).unwrap()),
+            std::sync::Mutex::new(()),
+            Default::default(),
+        ));
+        let search = || {
+            let (done, found) = mpsc::channel();
+            let state = state.clone();
+            std::thread::spawn(move || done.send(scan(&state, "chosen phrase", 10)));
+            found
+        };
+        let open = || File::create(temp.path().join(".personal-word-instance.lock")).unwrap();
+        let takes = |file: &File| unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0;
+        let (first, second) = (crate::InstanceLock(open()), open());
+        assert!(takes(&first.0));
+
+        // SQLite lets a reader wait up to 5 seconds for a database that is in use: a scan that runs.
+        let other = Connection::open(temp.path().join(&id).join("project.sqlite3")).unwrap();
+        other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        let running = search();
+        while state.2.try_write().is_ok() {
+            std::thread::yield_now();
+        }
+        // By now it is at the database, so its own lock is the only one in the way.
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(state.0.try_lock().is_ok() && state.1.try_lock().is_ok());
+        crate::close_library(&state, &first);
+        assert!(!takes(&second), "released while a search had a project open");
+
+        // A second search runs beside the first, and both find what there is.
+        let beside = search();
+        std::thread::sleep(Duration::from_millis(100));
+        other.execute_batch("COMMIT").unwrap();
+        for found in [running, beside] {
+            assert_eq!(found.recv_timeout(Duration::from_secs(10)).unwrap().unwrap().len(), 1);
+        }
+
+        while state.2.try_write().is_err() {
+            std::thread::yield_now();
+        }
+        crate::close_library(&state, &first);
+        assert!(takes(&second), "the library stayed taken");
+        assert!(
+            search().recv_timeout(Duration::from_millis(500)).is_err(),
+            "a search opened a project after the release"
+        );
     }
 
     #[test]

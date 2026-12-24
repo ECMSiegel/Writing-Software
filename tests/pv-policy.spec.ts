@@ -239,12 +239,6 @@ test("(e) under the policy of tauri.conf.json a picture in the editor and in Rea
 
   await expect.poll(() => naturalWidths(editor), { timeout: 15000 }).toEqual([50, 50]);
 
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-  const read = page.locator(".read-prose");
-  await expect(read.locator("figure.doc-image")).toHaveCount(2);
-  await expect.poll(() => naturalWidths(read), { timeout: 15000 }).toEqual([50, 50]);
-  await expect(read.locator("figcaption", { hasText: "A blue field" })).toBeVisible();
-
   const violations = await page.evaluate(() => (window as unknown as { __violations: string[] }).__violations);
   expect(violations.filter((v) => v.startsWith("img-src"))).toEqual([]);
 });

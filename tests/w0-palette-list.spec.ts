@@ -42,6 +42,8 @@ const EXPECTED_FRESH: string[] = [
   "New fragment",
   "Add header",
   "Print...",
+  "Undo⌘Z",
+  "Paste without formatting⇧⌘V", // D6
   "Find...⌘F",
   "Find and replace...⌥⌘F",
   "Replace in project...",
@@ -59,7 +61,9 @@ const EXPECTED_FRESH: string[] = [
   "Bold⌘B",
   "Italic⌘I",
   "Underline⌘U",
-  "Strikethrough⇧⌘S",
+  "Strikethrough⇧⌘X",
+  "Raised text", // D10
+  "Lowered text",
   "Bullet list⇧⌘8",
   "Numbered list⇧⌘7",
   "Block quote⇧⌘B",
@@ -95,6 +99,7 @@ const EXPECTED_FRESH: string[] = [
   "Go to Snapshots & history",
   "Go to Settings⌘,",
   "Peek at note",
+  "User guide", // K10 (Help group)
   "Go to Opening",
   "Go to Alpha",
   "Go to Beta",
@@ -115,6 +120,8 @@ const EXPECTED_AFTER_RUN: string[] = [
   "New fragment",
   "Add header",
   "Print...",
+  "Undo⌘Z",
+  "Paste without formatting⇧⌘V", // D6
   "Find...⌘F",
   "Find and replace...⌥⌘F",
   "Replace in project...",
@@ -132,7 +139,9 @@ const EXPECTED_AFTER_RUN: string[] = [
   "Bold⌘B",
   "Italic⌘I",
   "Underline⌘U",
-  "Strikethrough⇧⌘S",
+  "Strikethrough⇧⌘X",
+  "Raised text", // D10
+  "Lowered text",
   "Bullet list⇧⌘8",
   "Numbered list⇧⌘7",
   "Block quote⇧⌘B",
@@ -161,6 +170,7 @@ const EXPECTED_AFTER_RUN: string[] = [
   "Highlight pink",
   "Clear text colour",
   "Clear highlight",
+  "User guide", // K10 (Help group)
   "Go to Opening",
   "Go to Alpha",
   "Go to Beta",
@@ -192,6 +202,25 @@ test("an action run from the palette moves to the top next time", async ({ page 
   await page.getByRole("button", { name: "Manuscript", exact: true }).first().click();
   await openPalette(page);
   expect(norm(await options(page).allTextContents())).toEqual(expected(EXPECTED_AFTER_RUN));
+});
+
+test("a fresh project has nothing to undo", async ({ page }) => {
+  await createProject(page, "Nothing to undo");
+  const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
+  const sections = page.locator('[data-group="manuscript"] .entry-row');
+  await expect(sections).toHaveCount(1);
+  await expect(sections.first()).toContainText("Opening");
+  await expect(editor).toHaveText("");
+
+  await openPalette(page);
+  await page.keyboard.type("Undo");
+  await expect(options(page)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await editor.click();
+  await page.keyboard.press("Meta+z");
+  await expect(sections).toHaveCount(1);
+  await expect(sections.first()).toContainText("Opening");
+  await expect(editor).toHaveText("");
 });
 
 test("MN-11 reach: the palette row \"Insert table\" puts a 3 by 3 table at the caret", async ({ page }) => {

@@ -52,6 +52,11 @@ export interface StoreHome {
   list(): Promise<Listing>;
   /** A plain read: no validation, and it changes nothing. */
   loadRaw(id: string): Promise<Project | null>;
+  /**
+   * Mac home only: the read that opens a project. It also keeps the previous-session backup and queues a mirror pass
+   * that is behind; where it is missing, `loadRaw` opens a project.
+   */
+  loadToOpen?(id: string): Promise<Project>;
   rawProject(id: string): Promise<unknown | null>;
   /** The revision this window is now editing from; only storage.open and a committed save move it (K3.4). */
   adoptBase(id: string, revision: number): void;

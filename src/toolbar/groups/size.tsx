@@ -1,5 +1,5 @@
 import { Minus, Plus } from "lucide-react";
-import { NumberInput } from "../../editor/ToolbarControls";
+import { NumberInput, ToolbarTip } from "../../editor/ToolbarControls";
 import { defineToolbarGroup } from "../core";
 
 defineToolbarGroup({
@@ -10,20 +10,21 @@ defineToolbarGroup({
     const { editor, ic, mp, lab, size, setSize } = t;
     return (
       <>
-        <button
-          type="button"
-          className={ic}
-          {...mp}
-          title="Decrease font size"
-          aria-label="Decrease font size"
-          onClick={(e) => {
-            setSize(size - 1);
-            if (e.detail > 0) editor.view.focus();
-          }}
-        >
-          <Minus size={16} aria-hidden="true" />
-          {lab("Decrease font size")}
-        </button>
+        <ToolbarTip label="Decrease font size" inMore={t.inMore}>
+          <button
+            type="button"
+            className={ic}
+            {...mp}
+            aria-label="Decrease font size"
+            onClick={(e) => {
+              setSize(size - 1);
+              if (e.detail > 0) editor.view.focus();
+            }}
+          >
+            <Minus size={16} aria-hidden="true" />
+            {lab("Decrease font size")}
+          </button>
+        </ToolbarTip>
         <NumberInput
           label="Font size"
           value={size}
@@ -34,20 +35,21 @@ defineToolbarGroup({
           onCommit={setSize}
           barNav={!t.inMore}
         />
-        <button
-          type="button"
-          className={ic}
-          {...mp}
-          title="Increase font size"
-          aria-label="Increase font size"
-          onClick={(e) => {
-            setSize(size + 1);
-            if (e.detail > 0) editor.view.focus();
-          }}
-        >
-          <Plus size={16} aria-hidden="true" />
-          {lab("Increase font size")}
-        </button>
+        <ToolbarTip label="Increase font size" inMore={t.inMore}>
+          <button
+            type="button"
+            className={ic}
+            {...mp}
+            aria-label="Increase font size"
+            onClick={(e) => {
+              setSize(size + 1);
+              if (e.detail > 0) editor.view.focus();
+            }}
+          >
+            <Plus size={16} aria-hidden="true" />
+            {lab("Increase font size")}
+          </button>
+        </ToolbarTip>
       </>
     );
   },

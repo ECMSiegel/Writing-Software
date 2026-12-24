@@ -104,7 +104,7 @@ describe("PDF page labels", () => {
   it("roman front matter, then the body restarts at 1 (and of counts body pages)", async () => {
     const pages = await drawn(withSettings(bookProject(3), { "page.frontMatterEnd": "c1", "page.numberStyle": "n-of-total" }));
     const found = labels(pages).map((l) => l?.replace(/\s+/g, " "));
-    const bodyAt = pages.findIndex((t) => t.join("").includes("Chapter 2"));
+    const bodyAt = pages.findIndex((t) => t.join("").includes("Part 2"));
     expect(bodyAt).toBeGreaterThan(0);
     const romans = ["i", "ii", "iii", "iv", "v", "vi"];
     expect(found.slice(0, bodyAt)).toEqual(romans.slice(0, bodyAt));
@@ -114,7 +114,7 @@ describe("PDF page labels", () => {
   it("Chicago: title page unnumbered, then ii, body 1", async () => {
     const pages = await drawn(withSettings(bookProject(3, "chicago"), { "page.frontMatterEnd": "c2" }));
     const found = labels(pages);
-    const bodyAt = pages.findIndex((t) => t.join("").includes("Chapter 3"));
+    const bodyAt = pages.findIndex((t) => t.join("").includes("Part 3"));
     expect(found[bodyAt]).toBe("1");
     expect(found[1]).toBe("ii");
   }, 30_000);
@@ -151,9 +151,9 @@ describe("Word page labels", () => {
     expect(sects[1]).not.toMatch(/continuous/);
     // The front section holds chapter 1 only; the body section holds the others.
     const [front, body] = w.document.split(sects[0]);
-    expect(front).toContain("Chapter 1");
-    expect(front).not.toContain("Chapter 2");
-    expect(body).toContain("Chapter 2");
+    expect(front).toContain("Part 1");
+    expect(front).not.toContain("Part 2");
+    expect(body).toContain("Part 2");
   });
   it("page X of Y uses Word's own page count when there is no front matter and no Chicago; footer text is in the footer", async () => {
     const w = await wordParts(withSettings(bookProject(2), { "page.numberStyle": "n-of-total", "page.footerText": "Draft two" }));

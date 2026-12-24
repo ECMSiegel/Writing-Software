@@ -8,14 +8,16 @@ import { useResearchPanel } from "./useResearchPanel";
 /** The list of sources on the Sources tab, each row opening its detail, with the reorder announcement after it. */
 export function SourceList() {
   const r = useResearchPanel();
-  const { data, openId, setOpenId, sourceDrag, sourceNotes, usedInCounts, onReorderSources, moveSourceBy, sourceAnnouncement } = r;
+  const { data, draft, openId, setOpenId, sourceDrag, sourceNotes, usedInCounts, onReorderSources, moveSourceBy, sourceAnnouncement } = r;
+  const sources = draft ? [...data.sources, draft] : data.sources;
   return (
     <>
       <ul className="source-list">
-        {data.sources.map((source, index) => {
+        {sources.map((source, index) => {
+          const isDraft = draft?.id === source.id;
           const open = openId === source.id;
           const counts = sourceNotes(source);
-          const drag = sourceDrag.rowProps(index);
+          const drag = isDraft ? undefined : sourceDrag.rowProps(index);
           return (
             <li
               className="source-item"
@@ -25,7 +27,7 @@ export function SourceList() {
               {...drag}
               onPointerDown={(event) => {
                 const target = event.target;
-                if (!onReorderSources || !(target instanceof Element) || !target.closest("button.source-toggle.row[aria-controls]")) return;
+                if (!drag || !onReorderSources || !(target instanceof Element) || !target.closest("button.source-toggle.row[aria-controls]")) return;
                 drag.onPointerDown(event);
               }}
             >
@@ -35,8 +37,14 @@ export function SourceList() {
                 className="source-toggle row"
                 aria-expanded={open}
                 aria-controls={`${source.id}-panel`}
-                onClick={() => setOpenId(open ? null : source.id)}
+                onClick={(event) => {
+                  setOpenId(open ? null : source.id);
+                  // A blank draft's arrow takes its own row away, so the focus goes back to what made it.
+                  if (isDraft && open)
+                    r.panel.current?.querySelector<HTMLElement>("[data-enter-manually]")?.focus({ preventScroll: event.detail > 0 });
+                }}
                 onKeyDown={(event) => {
+                  if (isDraft) return;
                   const direction = keyboardMove(event);
                   if (!direction || !onReorderSources) return;
                   event.preventDefault();

@@ -57,7 +57,7 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
     mode,
     active,
     collapsed,
-    setCollapsed,
+    toggleFold,
     selectedIds,
     setSelectedIds,
     selectionAnchor,
@@ -108,7 +108,7 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
   // (below), so a stale destination cannot light it over a fragment on screen (T244).
   // The floating citation card lights no heading (SB-1).
   const titleSelected =
-    (props.activeDestination === id && !ms && !(id === "research" && props.cardOpen)) ||
+    (props.activeDestination === id && !ms && !(id === "research" && props.cardOpen) && id !== props.stoodAside) ||
     (id === "read" && mode === "read");
   // A section is lit when it is the open destination or holds an open entry
   // (search and collapse do not change that). Bottom groups keep their own look.
@@ -334,6 +334,11 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
       }
     >
       <div className="group-heading row gap-0">
+        <OverflowTip
+          always
+          closed={id !== props.stoodAside}
+          label={`${id === "research" ? "Research" : "The fragment library"} steps aside while three panes need the room. Click to bring it back.`}
+        >
         <button
           className={
             "group-title " + (titleSelected ? "selected" : "")
@@ -347,7 +352,7 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
                   ...(isTop(id) ? [
                   {
                     label: collapsed[id] ? "Expand" : "Collapse",
-                    run: () => setCollapsed((c) => ({ ...c, [id]: !c[id] })),
+                    run: () => toggleFold(id),
                   },
                   ] : []),
                   ...moveItems(id, labelOf(id), reorderRows, reorderRows, reorder),
@@ -372,6 +377,7 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
           {RowIcon && <RowIcon size={16} />}
           <span className="group-label">{labelOf(id)}</span>
         </button>
+        </OverflowTip>
         {isTop(id) && (
           <div className="row-trail">
           <div className="cluster gap-0 flush-end">
@@ -411,7 +417,7 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
             aria-label={(collapsed[id] ? "Show " : "Hide ") + labelOf(id)}
             aria-expanded={!collapsed[id]}
             data-collapsed={collapsed[id] ? "true" : undefined}
-            onClick={() => setCollapsed((c) => ({ ...c, [id]: !c[id] }))}
+            onClick={() => toggleFold(id)}
           >
             <ChevronDown size={14} />
           </button>

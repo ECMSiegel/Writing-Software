@@ -1,19 +1,19 @@
-import { type ClipboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { PDFDocumentProxy } from "pdfjs-dist";
+import { type ClipboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PdfHighlight, ResearchData } from "../types";
 import type { DrawnHighlight } from "./HighlightLayer";
 import { PdfPageView, type DrawnMark } from "./PdfPageView";
 import { PdfToolbar, type CurrentHit } from "./PdfToolbar";
+import { clampBrightness, readBrightness, writeBrightness } from "./brightness";
 import { loadDocumentText } from "./documentText";
 import { addHighlight, makeHighlight, removeHighlight, resolveHighlight } from "./highlights";
 import { subscribePdfJump, takePdfJump } from "./jump";
 import { cleanPastedQuote } from "../quoteText";
-import { labelFor, usableLabels } from "./pageLabels";
+import { labelFor } from "./pageLabels";
 import type { DocumentText, PageText, Rect } from "./pageText";
 import { searchDocument } from "./search";
 import { chooseOccurrence, type Occurrence } from "./selectionAnchor";
-import { openPdfDocument, pdfWorkerMode, PdfReaderUnavailableError } from "./pdfjs";
-import { fitPercent, livePages, nextZoom } from "./viewerMath";
+import { pdfWorkerMode } from "./pdfjs";
+import { usePdfPages } from "./usePdfPages";
 import "./pdf.css";
 
 export type PdfViewerProps = {
@@ -31,18 +31,6 @@ export type PdfViewerProps = {
   onHighlightsChange?: (next: (all: PdfHighlight[]) => PdfHighlight[]) => void;
   onCapture?: (selection: { text: string; locator: string }) => void;
 };
-
-type Base = { width: number; height: number };
-
-/** Zoom: "fit width" until the writer picks a step. `zoomBy` and `fitWidth` are for the toolbar (PV-4). */
-export function usePdfZoom(base: Base | null, availableWidth: number) {
-  const [manual, setManual] = useState<number | null>(null);
-  const fit = base && availableWidth > 0 ? fitPercent(availableWidth, base.width) : 100;
-  const percent = manual ?? fit;
-  const zoomBy = useCallback((direction: 1 | -1) => setManual(nextZoom(percent, direction)), [percent]);
-  const fitWidth = useCallback(() => setManual(null), []);
-  return { percent, fitting: manual === null, zoomBy, fitWidth };
-}
 
 /** Highlight helpers work on a whole `ResearchData`; the viewer only has the list. */
 const withList = (all: PdfHighlight[]): ResearchData => ({ sources: [], notes: [], footnotes: [], highlights: all });
@@ -78,8 +66,6 @@ function selectionRects(range: Range, box: DOMRect): Rect[] {
   return lines.map((l) => [round4((l.left - box.left) / box.width), round4((l.top - box.top) / box.height), round4((l.right - l.left) / box.width), round4((l.bottom - l.top) / box.height)]);
 }
 
-const sameSet = (a: ReadonlySet<number>, b: ReadonlySet<number>) => a.size === b.size && [...a].every((i) => b.has(i));
-
 /** Copying from a page's text puts the selected text on the clipboard as plain text only, so a paste takes the paragraph's own face and size (FX-p). */
 function copyPlainText(event: ClipboardEvent<HTMLElement>) {
   const selection = window.getSelection();
@@ -94,12 +80,7 @@ function copyPlainText(event: ClipboardEvent<HTMLElement>) {
 /** The PDF pane's reader: one box per page, drawn only while it is near what is on screen. */
 export function PdfViewer(props: PdfViewerProps) {
   const { bytes, onUnavailable, holderId, name, projectId, assetId, highlights, onHighlightsChange, onCapture } = props;
-  const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
-  const [labels, setLabels] = useState<string[] | null>(null);
-  const [nearestPage, setNearestPage] = useState(0);
-  const [base, setBase] = useState<Base | null>(null);
-  const [available, setAvailable] = useState(0);
-  const [drawn, setDrawn] = useState<ReadonlySet<number>>(new Set());
+  const { doc, labels, count, base, zoom, nearestPage, drawn, regionRef, listRef, register, boxOf, goToPage, measure } = usePdfPages({ bytes, onUnavailable });
   const [docText, setDocText] = useState<DocumentText | null>(null);
   const [picked, setPicked] = useState<SelectionAnchor | null>(null);
   // What is selected inside the viewer even when it cannot be placed in a page's text (it can still be captured as a quote).
@@ -111,18 +92,19 @@ export function PdfViewer(props: PdfViewerProps) {
   const [reading, setReading] = useState<{ done: number; total: number } | null>(null);
   const [textFailed, setTextFailed] = useState(false);
   const [jumpMark, setJumpMark] = useState<CurrentHit | null>(null);
-  const regionRef = useRef<HTMLDivElement | null>(null);
-  const listRef = useRef<HTMLDivElement | null>(null);
-  const boxes = useRef(new Map<number, HTMLDivElement>());
-  const observer = useRef<IntersectionObserver | null>(null);
-  const near = useRef(new Set<number>());
-  const drawnRef = useRef<ReadonlySet<number>>(new Set());
-  const nearest = useRef(0);
-  const anchor = useRef({ index: 0, fraction: 0 });
-  const onUnavailableRef = useRef(onUnavailable);
-  onUnavailableRef.current = onUnavailable;
-  const zoom = usePdfZoom(base, available);
-  const count = doc?.numPages ?? 0;
+  const [dimState, setDimState] = useState(() => ({ assetId, value: readBrightness(localStorage, assetId) }));
+  const brightness = dimState.assetId === assetId ? dimState.value : readBrightness(localStorage, assetId);
+  useEffect(() => {
+    setDimState((prev) => (prev.assetId === assetId ? prev : { assetId, value: readBrightness(localStorage, assetId) }));
+  }, [assetId]);
+  const changeBrightness = useCallback(
+    (next: number) => {
+      const value = clampBrightness(next);
+      setDimState({ assetId, value });
+      writeBrightness(localStorage, assetId, value);
+    },
+    [assetId],
+  );
   const textJob = useRef<AbortController | null>(null);
   const highlightsRef = useRef(highlights);
   highlightsRef.current = highlights;
@@ -160,141 +142,6 @@ export function PdfViewer(props: PdfViewerProps) {
   useEffect(() => {
     if (doc && highlights.length > 0) ensureText();
   }, [doc, highlights.length, ensureText]);
-
-  // Open the document; destroy it when the bytes change or the viewer goes away.
-  useEffect(() => {
-    let disposed = false;
-    let opened: PDFDocumentProxy | null = null;
-    const destroy = (d: PDFDocumentProxy) => void d.loadingTask.destroy().catch(() => undefined);
-    setDoc(null);
-    setBase(null);
-    setLabels(null);
-    void (async () => {
-      try {
-        const d = await openPdfDocument(bytes);
-        let unit;
-        let printed: string[] | null = null;
-        try {
-          const first = await d.getPage(1);
-          unit = first.getViewport({ scale: 1 });
-          first.cleanup();
-          printed = usableLabels(await d.getPageLabels().catch(() => null), d.numPages);
-        } catch (error) {
-          destroy(d);
-          throw error;
-        }
-        if (disposed) return destroy(d);
-        opened = d;
-        setBase({ width: unit.width, height: unit.height });
-        setLabels(printed);
-        setDoc(d);
-      } catch (error) {
-        if (!disposed) onUnavailableRef.current?.(error instanceof PdfReaderUnavailableError ? "reader" : "file");
-      }
-    })();
-    return () => {
-      disposed = true;
-      if (opened) destroy(opened);
-    };
-  }, [bytes]);
-
-  /** Which pages are drawn: the ones that came within a screen of view, until they are over 3 pages from the top one. */
-  const sync = useCallback(() => {
-    const window = new Set(livePages(nearest.current, count));
-    const next = new Set<number>();
-    for (const i of drawnRef.current) if (window.has(i)) next.add(i);
-    for (const i of near.current) if (window.has(i)) next.add(i);
-    if (sameSet(next, drawnRef.current)) return;
-    drawnRef.current = next;
-    setDrawn(next);
-  }, [count]);
-
-  /** Tracks the first visible page for rendering/zoom anchoring, and the page under the top third for the page box. */
-  const measure = useCallback(() => {
-    const region = regionRef.current;
-    if (!region || count === 0) return;
-    const top = region.getBoundingClientRect().top;
-    const pageAt = (y: number) => {
-      let low = 0;
-      let high = count - 1;
-      while (low < high) {
-        const middle = (low + high) >> 1;
-        const bottom = boxes.current.get(middle)?.getBoundingClientRect().bottom ?? -Infinity;
-        if (bottom <= y + 1) low = middle + 1;
-        else high = middle;
-      }
-      return low;
-    };
-    const low = pageAt(top);
-    nearest.current = low;
-    setNearestPage(pageAt(top + region.clientHeight / 3));
-    const rect = boxes.current.get(low)?.getBoundingClientRect();
-    if (rect && rect.height > 0) anchor.current = { index: low, fraction: Math.min(1, Math.max(0, (top - rect.top) / rect.height)) };
-    sync();
-  }, [count, sync]);
-
-  const register = useCallback((index: number, element: HTMLDivElement | null) => {
-    const previous = boxes.current.get(index);
-    if (previous === element) return;
-    if (previous) observer.current?.unobserve(previous);
-    if (element) {
-      boxes.current.set(index, element);
-      observer.current?.observe(element);
-    } else {
-      boxes.current.delete(index);
-      near.current.delete(index);
-    }
-  }, []);
-
-  // One IntersectionObserver for every page box, with a screen of room above and below; one scroll listener for the viewer.
-  useEffect(() => {
-    const region = regionRef.current;
-    if (!doc || !region) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          const index = Number((entry.target as HTMLElement).dataset.pageIndex);
-          if (entry.isIntersecting) near.current.add(index);
-          else near.current.delete(index);
-        }
-        measure();
-      },
-      { root: region, rootMargin: "100% 0px 100% 0px" },
-    );
-    observer.current = io;
-    for (const element of boxes.current.values()) io.observe(element);
-    let frame = 0;
-    const onScroll = () => {
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        measure();
-      });
-    };
-    region.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      region.removeEventListener("scroll", onScroll);
-      cancelAnimationFrame(frame);
-      io.disconnect();
-      observer.current = null;
-      near.current.clear();
-    };
-  }, [doc, measure]);
-
-  // The width the pages can use: the scroll area less the list's own side padding (set by the layout primitives).
-  useEffect(() => {
-    const region = regionRef.current;
-    const list = listRef.current;
-    if (!doc || !region || !list) return;
-    const read = () => {
-      const style = getComputedStyle(list);
-      setAvailable(region.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
-    };
-    read();
-    const resize = new ResizeObserver(read);
-    resize.observe(region);
-    return () => resize.disconnect();
-  }, [doc]);
 
   /** The hits of the search that was run, once the text is read. */
   const hits = useMemo(() => (find && docText ? searchDocument(docText, find.query, { limit: MAX_HITS }) : null), [find?.query, docText]);
@@ -341,8 +188,15 @@ export function PdfViewer(props: PdfViewerProps) {
       setGrabbed((previous) => (previous === null ? previous : null));
     };
     if (!root || !selection || selection.rangeCount === 0 || selection.isCollapsed) return none();
-    const range = selection.getRangeAt(0);
+    const range = selection.getRangeAt(0).cloneRange();
     const box = pageBoxOf(range.startContainer);
+    // A triple click on the last line runs on to the start of what follows the pages (Research beside them), with none
+    // of its words. A selection that holds words from there is no quote.
+    if (box && !root.contains(range.endContainer)) {
+      const past = range.cloneRange();
+      past.setStartAfter(box);
+      if (!past.toString().trim()) range.setEnd(box, box.childNodes.length);
+    }
     const endBox = pageBoxOf(range.endContainer);
     if (!box || !endBox || !root.contains(box) || !root.contains(endBox)) return none();
     const selected = selection.toString();
@@ -430,15 +284,6 @@ export function PdfViewer(props: PdfViewerProps) {
     [drawnByPage],
   );
 
-  /** Scrolls so the page's top edge is at the top of the scroll area. */
-  const goToPage = useCallback((index: number) => {
-    const region = regionRef.current;
-    const box = boxes.current.get(Math.min(Math.max(index, 0), count - 1));
-    if (!region || !box) return;
-    region.scrollTop += box.getBoundingClientRect().top - region.getBoundingClientRect().top;
-    measure();
-  }, [count, measure]);
-
   // A request to show a page (from a search result or Quote check): now if this viewer is open, or the waiting one on opening.
   useEffect(() => {
     if (!doc) return;
@@ -458,7 +303,7 @@ export function PdfViewer(props: PdfViewerProps) {
   useEffect(() => {
     const region = regionRef.current;
     const page = markedHit ? docText?.pages[markedHit.page] : null;
-    const box = markedHit ? boxes.current.get(markedHit.page) : null;
+    const box = markedHit ? boxOf(markedHit.page) : null;
     if (!markedHit || !region || !page || !box) return;
     const first = page.rectsFor(markedHit.variant, markedHit.start, markedHit.end)[0];
     const at = box.getBoundingClientRect();
@@ -492,22 +337,14 @@ export function PdfViewer(props: PdfViewerProps) {
     regionRef.current?.focus();
   };
 
-  // After a zoom, keep the page nearest the top where it was. Nothing scrolled yet (opening, or Fit width at the top):
-  // stay at the top, so page 1 keeps the list's padding above it.
-  useLayoutEffect(() => {
-    const region = regionRef.current;
-    const box = boxes.current.get(anchor.current.index);
-    if (!region || !box) return;
-    if (region.scrollTop > 0) {
-      const rect = box.getBoundingClientRect();
-      region.scrollTop += rect.top - region.getBoundingClientRect().top + anchor.current.fraction * rect.height;
-    }
-    measure();
-  }, [zoom.percent, measure]);
-
   if (!doc || !base) return <div className="pdf-viewer"><p className="pdf-pane-loading">Loading PDF…</p></div>;
   return (
-    <div className="pdf-viewer" data-pdf-worker-mode={pdfWorkerMode()}>
+    <div
+      className="pdf-viewer"
+      data-pdf-worker-mode={pdfWorkerMode()}
+      data-dimmed={brightness < 100 ? "true" : undefined}
+      style={brightness < 100 ? ({ "--pdf-brightness": brightness / 100 } as React.CSSProperties) : undefined}
+    >
       <PdfToolbar
         pageCount={count}
         labels={labels}
@@ -516,6 +353,7 @@ export function PdfViewer(props: PdfViewerProps) {
         onGoToPage={goToPage}
         onZoomBy={zoom.zoomBy}
         onFitWidth={zoom.fitWidth}
+        brightness={{ value: brightness, onChange: changeBrightness }}
         canHighlight={picked !== null && !!onHighlightsChange}
         canRemove={selectedId !== null && highlights.some((h) => h.id === selectedId)}
         onCapture={onCapture ? captureQuote : undefined}

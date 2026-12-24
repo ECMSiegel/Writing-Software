@@ -12,15 +12,22 @@ export type LayoutTraits = {
   headingLook?: "plain" | "apa";
   /** Block quote look; absent means "single". Set by the APA style. */
   blockQuote?: "single" | "body";
+  /** The project is a screenplay: a change of typeface never takes its style list and its Tab away (setup/rows.ts). */
+  screenplay?: true;
+  /** The project's name prints as the first line; absent means it never prints. */
+  printsProjectTitle?: true;
 };
 
 const CHICAGO: LayoutTraits = { titlePage: true, titlePageUnnumbered: true, listAlwaysShown: true };
 const OTHER: LayoutTraits = { titlePage: false, titlePageUnnumbered: false, listAlwaysShown: false };
 /** The APA student-paper template: a title page like Chicago's, but APA numbers it page 1. */
 const APA_TEMPLATE: LayoutTraits = { ...CHICAGO, titlePageUnnumbered: false };
+const SCREENPLAY: LayoutTraits = { ...OTHER, screenplay: true };
+/** The templates whose first line is the project's name. */
+const TITLED = ["screenplay", "essay", "story"];
 
 export function layoutTraits(templateId: string | undefined): LayoutTraits {
-  return { ...(templateId === "chicago" ? CHICAGO : templateId === "apa" ? APA_TEMPLATE : OTHER) };
+  return { ...(templateId === "chicago" ? CHICAGO : templateId === "apa" ? APA_TEMPLATE : templateId === "screenplay" ? SCREENPLAY : OTHER), ...(templateId && TITLED.includes(templateId) ? { printsProjectTitle: true } : {}) };
 }
 
 /**
@@ -33,4 +40,9 @@ export function projectLayout(project: { templateId?: string; research?: { citat
   const traits = layoutTraits(project.templateId);
   if (project.research?.citationStyle !== "apa") return traits;
   return { ...traits, titlePageUnnumbered: false, listAlwaysShown: true, headingLook: "apa", blockQuote: "body" };
+}
+
+/** Whether a file of this project starts with the project's name. */
+export function printsTitleLine(project: { templateId?: string; title: string; research?: { citationStyle?: string } }): boolean {
+  return !!projectLayout(project).printsProjectTitle && !!project.title.trim();
 }

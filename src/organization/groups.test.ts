@@ -15,6 +15,7 @@ import {
   reorderInGroup,
   setGroupColour,
   setHeaderColour,
+  shownTopOrder,
   topGroupOrder,
 } from "./groups";
 
@@ -177,5 +178,23 @@ describe("top-level sections (HS9)", () => {
     expect(junk.headerColours).toBeUndefined();
     p = setHeaderColour(setHeaderColour(p, "fragments", undefined), "manuscript", undefined);
     expect(p.headerColours).toBeUndefined();
+  });
+
+  it("hides Fragments and Research from shownTopOrder without altering saved order or custom headers", () => {
+    const base = {
+      ...seeded(),
+      sidebarOrder: ["manuscript", "research", "fragments", "g1"],
+      sidebarHidden: ["research", "zzz"],
+    };
+    expect(shownTopOrder(base)).toEqual(["manuscript", "fragments", "g1"]);
+    expect(base.sidebarOrder).toEqual(["manuscript", "research", "fragments", "g1"]);
+    expect(base.sidebarHidden).toEqual(["research", "zzz"]);
+
+    const bothHidden = { ...base, sidebarHidden: ["research", "fragments", "g1", "manuscript", "zzz"] };
+    expect(shownTopOrder(bothHidden)).toEqual(["manuscript", "g1"]);
+
+    const unhidden = { ...base, sidebarHidden: ["zzz"] };
+    expect(shownTopOrder(unhidden)).toEqual(["manuscript", "research", "fragments", "g1"]);
+    expect(unhidden.sidebarHidden).toEqual(["zzz"]);
   });
 });

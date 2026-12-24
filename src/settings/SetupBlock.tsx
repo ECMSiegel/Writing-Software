@@ -12,6 +12,7 @@ import { appearance } from "./defs/appearance";
 import { interfaceFont } from "./defs/general";
 import { lookId } from "./defs/look";
 import { documentSettings, pageLayout } from "./defs/page";
+import { scrollThroughSections } from "./defs/scrollThroughSections";
 import { SETUP_LABELS as L, newProjectDefaults, saveProjectAsDefaults } from "./defs/defaults";
 import { exportSetup, loadSetup } from "./setupFile";
 import { readSetting, useSetting, writeSetting } from "./store";
@@ -36,7 +37,7 @@ function LoadButton({ label, accept, fileLabel, onText, onRefused }: { label: st
         file!.text().then(onText, () => onRefused(UNREADABLE));
       }}
     >
-      {(open) => <button type="button" className="settings-button" onClick={open}>{label}</button>}
+      {(open) => <button type="button" className="settings-text-action" onClick={open}>{label}</button>}
     </FilePicker>
   );
 }
@@ -89,10 +90,10 @@ export function SetupBlock() {
     });
   return (
     <div className="stack gap-3 settings-block">
-      <div className="cluster gap-3 settings-actions">
-        <button type="button" className="settings-button" onClick={() => void save()}>{L.saveSetup}</button>
+      <div className="cluster row gap-3 settings-actions">
+        <button type="button" className="settings-text-action" onClick={() => void save()}>{L.saveSetup}</button>
         <LoadButton label={L.loadSetup} accept=".pwsetup,application/json" fileLabel={L.setupFileChooser} onText={load} onRefused={refused} />
-        {undo && <button type="button" className="settings-button" onClick={undo}>{L.undoSetup}</button>}
+        {undo && <button type="button" className="settings-text-action" onClick={undo}>{L.undoSetup}</button>}
       </div>
       <Status note={note} />
     </div>
@@ -104,14 +105,14 @@ export function NewProjectBlock() {
   const [note, setNote] = useState<Note>(null);
   const empty = Object.keys(defaults).length === 0;
   const useThis = () => {
-    const saved = saveProjectAsDefaults(readSetting(documentSettings), readSetting(pageLayout));
+    const saved = saveProjectAsDefaults(readSetting(documentSettings), readSetting(pageLayout), readSetting(scrollThroughSections));
     setNote(saved.ok ? { text: "New projects will start with this page and export setup.", error: false } : { text: saved.reason, error: true });
   };
   return (
     <div className="stack gap-3 settings-block">
       <div className="cluster gap-3 settings-actions">
         <button type="button" className="settings-button" onClick={useThis}>{L.useThisProject}</button>
-        <button type="button" className="settings-button" disabled={empty} onClick={() => { writeSetting(newProjectDefaults, {}); setNote({ text: "New projects start as before.", error: false }); }}>{L.clearDefaults}</button>
+        <button type="button" className="settings-text-action" disabled={empty} onClick={() => { writeSetting(newProjectDefaults, {}); setNote({ text: "New projects start as before.", error: false }); }}>{L.clearDefaults}</button>
       </div>
       <Status note={note} />
     </div>
@@ -158,10 +159,10 @@ export function LookFileButtons() {
   };
   return (
     <div className="stack gap-3 settings-block">
-      <div className="cluster gap-3">
-        <button type="button" className="settings-button" onClick={() => void save()}>{L.saveLook}</button>
-        {isCustom && <button type="button" className="settings-button" onClick={remove}>{L.deleteLook}</button>}
-        {undo && <button type="button" className="settings-button" onClick={undo}>{L.undoSetup}</button>}
+      <div className="cluster row gap-3">
+        <button type="button" className="settings-text-action" onClick={() => void save()}>{L.saveLook}</button>
+        {isCustom && <button type="button" className="text-danger" onClick={remove}>{L.deleteLook}</button>}
+        {undo && <button type="button" className="settings-text-action" onClick={undo}>{L.undoSetup}</button>}
         <LoadButton label={L.loadLook} accept=".pwlook,application/json" fileLabel={L.lookFileChooser} onText={load} onRefused={(text) => setNote({ text, error: true })} />
       </div>
       <Status note={note} />
@@ -195,7 +196,7 @@ export function TemplateFileButtons() {
     <div className="stack gap-3 settings-block">
       <div className="stack gap-2 settings-buttons">
         <Dropdown label={L.templateToSave} value={template.id} options={options.map((t) => ({ value: t.id, label: t.name }))} onChange={setChosen} />
-        <button type="button" className="settings-button" onClick={() => void save()}>{L.saveTemplate}</button>
+        <button type="button" className="settings-text-action" onClick={() => void save()}>{L.saveTemplate}</button>
         <LoadButton label={L.loadTemplate} accept=".pwtemplate,application/json" fileLabel={L.templateFileChooser} onText={load} onRefused={(text) => setNote({ text, error: true })} />
       </div>
       <Status note={note} />

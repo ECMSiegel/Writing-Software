@@ -31,13 +31,14 @@ function fixture(): ExportProject {
 }
 
 describe("whole-project text exports", () => {
-  it("exports sections in order with titles and numbered notes", () => {
+  it("exports sections in order, without their sidebar names, with numbered notes", () => {
     const p = fixture();
     const second = { ...p.entries[0], id: "second", title: "Conclusion", content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Closing" }] }] } };
     p.entries.push(second);
     p.order.push(second.id);
     const output = projectMarkdown(p);
-    expect(output.indexOf("## Introduction")).toBeLessThan(output.indexOf("## Conclusion"));
+    expect(output.indexOf("## Opening")).toBeLessThan(output.indexOf("Closing"));
+    expect(output).not.toMatch(/Introduction|Conclusion|Research draft/);
     expect(output).toContain("[^1]");
     expect(output).toContain("[^1]: A note.");
     expect(output).toContain("## Opening");
@@ -89,28 +90,24 @@ describe("whole-project text exports", () => {
     expect(projectMarkdown(p)).toContain("[^2]: Ada Writer, A Useful Book (Press, 2024), 9.");
     expect(projectPlainText(p)).toContain("Ada Writer, A Useful Book (Press, 2024), 9.");
   });
-  it("escapes Markdown characters in section titles so one heading survives re-import", () => {
+  it("escapes Markdown characters in a typed heading so it survives re-import", () => {
     const p = fixture();
-    p.entries[0].title = "#1 [draft] *notes*";
-    const output = projectMarkdown(p);
-    const imported = parseManuscript(output, "draft.md");
+    p.entries[0].content.content![0] = { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "#1 [draft] *notes*" }] };
+    const imported = parseManuscript(projectMarkdown(p), "draft.md");
     const headings = imported.entries[0].content.content?.filter((node) => node.type === "heading") ?? [];
     const matching = headings.filter((node) => node.content?.map((child) => child.text ?? "").join("") === "#1 [draft] *notes*");
     expect(matching).toHaveLength(1);
   });
 
-  it("includes bibliography, fragments, and research notes", () => {
+  it("includes the bibliography, and no fragments or research notes", () => {
     const p = fixture();
     p.research!.footnotes[0].sourceId = "source";
     p.entries.push({ ...p.entries[0], id: "frag", kind: "fragment", title: "Loose thought", content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Fragment prose" }] }] } });
     const output = projectMarkdown(p);
     expect(output).toContain("## Bibliography");
     expect(output).toContain("Writer, Ada");
-    expect(output).toContain("## Fragments");
-    expect(output).toContain("Fragment prose");
-    expect(output).toContain("## Research notes");
-    expect(output).toContain("> A captured passage");
-    expect(output).toContain("p. 12");
+    for (const file of [output, projectPlainText(p)])
+      expect(file).not.toMatch(/Fragment|Loose thought|Research notes|A captured passage/);
   });
 
   it("serializes rich text, list nesting, code blocks, block quotes, and page breaks", () => {
@@ -195,8 +192,8 @@ describe("whole-project text exports", () => {
 
   it("plain text has no Markdown syntax", () => {
     const output = projectPlainText(fixture());
-    expect(output).toContain("Research draft");
-    expect(output).toContain(`Introduction\n${"-".repeat("Introduction".length)}`);
+    expect(output).toContain("Opening");
+    expect(output).not.toContain("Introduction");
     expect(output).toContain("[1]");
     expect(output).not.toMatch(/^#{1,6} /m);
     expect(output).not.toContain("**");
@@ -204,51 +201,16 @@ describe("whole-project text exports", () => {
     expect(output).not.toMatch(/^> /m);
   });
 
-  it("preserves a fragment-only note reference without renumbering manuscript notes", () => {
+  it("leaves a fragment and its own note out without renumbering manuscript notes", () => {
     const p = fixture();
     p.research!.footnotes.push({ id: "fragment-note", text: "A fragment-only note." });
     p.entries.push({
       ...p.entries[0], id: "fragment", kind: "fragment", title: "Fragment",
       content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Loose thought" }, { type: "footnoteReference", attrs: { id: "fragment-note" } }] }] },
     });
-    const markdown = projectMarkdown(p);
-    const plain = projectPlainText(p);
-    expect(markdown).toContain("Loose thought[Note: A fragment-only note.]");
-    expect(plain).toContain("Loose thought[Note: A fragment-only note.]");
-    expect(markdown).toContain("[^1]: A note.");
-  });
-
-  it("rejects a dangling note reference inside a fragment", () => {
-    const p = fixture();
-    p.entries.push({
-      ...p.entries[0], id: "fragment", kind: "fragment", title: "Fragment",
-      content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "footnoteReference", attrs: { id: "missing" } }] }] },
-    });
-    expect(() => projectMarkdown(p)).toThrow("matching note");
-    expect(() => projectPlainText(p)).toThrow("matching note");
-  });
-
-  it("preserves a research note locator when its source record is missing", () => {
-    const p = fixture();
-    p.research!.notes = [{ id: "orphan-quote", kind: "quote", text: "Quoted words", locator: "23" }];
-    expect(projectMarkdown(p)).toContain("> Quoted words\n\n— p. 23");
-    expect(projectPlainText(p)).toContain("Quoted words\n— p. 23");
-  });
-
-  it("does not add a page prefix to already prefixed research locators", () => {
-    const p = fixture();
-    p.research!.notes = [
-      { id: "page", kind: "quote", text: "Page", sourceId: "source", locator: "p. 12" },
-      { id: "pages", kind: "quote", text: "Pages", sourceId: "source", locator: "pp. 12–14" },
-      { id: "chapter", kind: "quote", text: "Chapter", sourceId: "source", locator: "ch. 3" },
-    ];
-
-    for (const output of [projectMarkdown(p), projectPlainText(p)]) {
-      expect(output).toContain("— A Useful Book, p. 12");
-      expect(output).toContain("— A Useful Book, pp. 12–14");
-      expect(output).toContain("— A Useful Book, ch. 3");
-      expect(output).not.toMatch(/(?:p\. p\.|p\. ch\.)/);
-    }
+    for (const file of [projectMarkdown(p), projectPlainText(p)])
+      expect(file).not.toMatch(/Loose thought|A fragment-only note/);
+    expect(projectMarkdown(p)).toContain("[^1]: A note.");
   });
 
   it("indents continuation paragraphs of multi-paragraph footnote definitions by 4 spaces", () => {

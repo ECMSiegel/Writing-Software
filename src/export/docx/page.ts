@@ -2,7 +2,7 @@ import { AlignmentType, BuilderElement, Footer, Header, NextAttributeComponent, 
 import { projectLayout } from "../../layoutTraits";
 import { paperPt } from "../../page/paper";
 import { exportMargins } from "../../page/margins";
-import type { ExportProject } from "../document";
+import { headerBandOf, type ExportProject } from "../document";
 import type { DocumentSettings } from "../../research/types";
 import { pageLabelPosition, type PageNumbering } from "../pageLabel";
 
@@ -38,7 +38,9 @@ const pagesLessOne = () =>
     ],
   });
 
-// Header or footer carrying the page number and optional header text, and the footer text.
+const ALIGN = { left: AlignmentType.LEFT, center: AlignmentType.CENTER, right: AlignmentType.RIGHT };
+
+// Header or footer carrying the page number, the header text (always at the top) and the footer text.
 export function createPageLabels(
   s: DocumentSettings,
   numbering: Pick<PageNumbering, "footerText" | "style"> & { totalPages?: boolean; ofTotal?: OfTotal } = { footerText: "", style: "n" },
@@ -51,9 +53,10 @@ export function createPageLabels(
     : labelPosition.endsWith("center")
       ? AlignmentType.CENTER
       : AlignmentType.RIGHT;
-  const headerText = (s.pageHeaderText ?? "").trim();
+  // Header words: at the top, on one line with the number only when the number is up there too.
+  const band = headerBandOf(s);
   const footerText = numbering.footerText.trim();
-  const showLabel = s.pageNumbers || !!headerText;
+  const showLabel = !!s.pageNumbers;
   const numberRuns = () =>
     !s.pageNumbers
       ? []
@@ -70,7 +73,7 @@ export function createPageLabels(
           ]
         : [new TextRun({ children: [PageNumber.CURRENT] })];
   const labelRuns = () => [
-    ...(headerText ? [new TextRun({ text: s.pageNumbers ? headerText + " " : headerText })] : []),
+    ...(!band.alone && band.text ? [new TextRun({ text: band.text + " " })] : []),
     ...numberRuns(),
   ];
   const numberParagraph = () => new Paragraph({ alignment: numberAlignment, children: labelRuns() });
@@ -99,7 +102,9 @@ export function createPageLabels(
   };
   const footerParts = footerParagraphs();
   const footer = footerParts.length ? new Footer({ children: footerParts }) : undefined;
-  const header = showLabel && numberAtTop ? new Header({ children: [numberParagraph()] }) : undefined;
+  const words = () => new Paragraph({ alignment: ALIGN[band.side], children: [new TextRun({ text: band.text })] });
+  const top = !band.alone ? numberParagraph() : band.text ? words() : undefined;
+  const header = top ? new Header({ children: [top] }) : undefined;
   return { footer, header };
 }
 

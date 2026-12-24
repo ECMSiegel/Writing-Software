@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
@@ -36,17 +37,17 @@ function walkFiles(dir) {
 const swTemplatePath = join(root, "web/sw/sw.template.js");
 if (existsSync(swTemplatePath)) {
   const skip = new Set(["sw.js", "_headers", "robots.txt", "version.json"]);
-  const urls = ["/"];
+  // What each file holds goes with its name: the worker keeps only those very files.
+  const hashOf = (full) => `sha256-${createHash("sha256").update(readFileSync(full)).digest("base64")}`;
+  const files = { "/": hashOf(join(outDir, "index.html")) };
   for (const full of walkFiles(outDir)) {
     const rel = relative(outDir, full).split("\\").join("/");
-    if (skip.has(rel)) continue;
-    urls.push(`/${rel}`);
+    if (!skip.has(rel)) files[`/${rel}`] = hashOf(full);
   }
-  urls.sort();
   const buildId = `${commit}-${Date.now()}`;
   const kill = process.env.SW_KILL === "1" ? "true" : "false";
   const filled = readFileSync(swTemplatePath, "utf8")
-    .replaceAll("__PRECACHE__", JSON.stringify(urls))
+    .replaceAll("__PRECACHE__", JSON.stringify(files))
     .replaceAll("__BUILD_ID__", JSON.stringify(buildId))
     .replaceAll("__KILL__", kill);
   writeFileSync(join(outDir, "sw.js"), filled);

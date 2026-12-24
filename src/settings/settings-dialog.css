@@ -1,9 +1,8 @@
-/* Settings popover: a fixed height, so the tab strip and the X stay put while one tab's panel scrolls. */
+/* Settings popover: the frame's large window (layout.css) is as tall as its contents, from a least height up to the
+   cap, and is held by its top edge; here only the body scrolls, so the header row and the tab strip stay put. */
 .modal-backdrop .dialog:has(.settings-dialog-body) {
   display: flex;
   flex-direction: column;
-  height: min(720px, calc(100vh - 80px));
-  max-width: calc(100vw - 40px);
   overflow: hidden;
 }
 .settings-dialog-body {

@@ -28,14 +28,14 @@ mod typst_export;
 mod printing;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Mutex,
+    Mutex, RwLock,
 };
 use store::{Change, Listing, Project, Store, Version};
 use tauri::{Emitter, Manager};
 /// How often saved projects get their project.json and text copies rewritten.
 const MIRROR_INTERVAL: std::time::Duration = std::time::Duration::from_secs(3);
-/// The store, plus a lock that keeps portable-copy passes in order.
-struct State(Mutex<Store>, Mutex<()>);
+/// The store, a lock that keeps portable-copy passes in order, and one that library searches share.
+struct State(Mutex<Store>, Mutex<()>, RwLock<()>);
 struct ExitAllowed(AtomicBool);
 #[derive(Default)]
 struct PendingLinks(Mutex<Vec<String>>);
@@ -46,11 +46,27 @@ fn take_open_links(state: tauri::State<PendingLinks>) -> Result<Vec<String>, Str
     Ok(std::mem::take(&mut *pending))
 }
 struct InstanceLock(std::fs::File);
-impl Drop for InstanceLock {
-    fn drop(&mut self) {
+impl InstanceLock {
+    fn release(&self) {
         #[cfg(unix)]
         unsafe { libc::flock(std::os::fd::AsRawFd::as_raw_fd(&self.0), libc::LOCK_UN); }
     }
+}
+impl Drop for InstanceLock {
+    fn drop(&mut self) {
+        self.release();
+    }
+}
+/// The last act on the main thread: gives the library to the next start of the app, because a dead
+/// backup disk can keep this process alive after its window is gone. The three locks of `State` are
+/// taken first and never given back, so nothing of ours writes there afterwards. If one is in use
+/// the library stays taken until the process ends: quitting does not wait for this.
+fn close_library(state: &State, library: &InstanceLock) {
+    let Ok(mirrors) = state.1.try_lock() else { return };
+    let Ok(store) = state.0.try_lock() else { return };
+    let Ok(scans) = state.2.try_write() else { return };
+    std::mem::forget((mirrors, store, scans));
+    library.release();
 }
 /// Runs a mirror pass and returns the first failure, so callers can block on it.
 fn sync_mirrors(state: &State, only: Option<&str>) -> Result<(), String> {
@@ -66,18 +82,26 @@ fn sync_mirrors_for_close(state: &State) -> Result<(), String> {
         .map(|(_, result)| result)
         .collect()
 }
+#[cfg(not(feature = "native-smoke"))]
+fn sync_mirrors_for_close(state: &State) -> Result<(), String> {
+    sync_mirrors(state, None)
+}
+/// What must be on disk before the app goes. The readable copies come first, on the writing's own
+/// disk, and only their failure stops a quit; the backup disk is waited for `limit` at most.
+fn finish_writing(state: &State, limit: std::time::Duration) -> Result<(), String> {
+    sync_mirrors_for_close(state)?;
+    backup::wait_for_backups(limit);
+    // For a save that landed during the wait. Nothing to do otherwise.
+    sync_mirrors_for_close(state)
+}
+/// Not on the main thread, so the window still answers during the wait.
 #[tauri::command]
-fn finish_quit(
-    app: tauri::AppHandle,
-    state: tauri::State<State>,
-    allowed: tauri::State<ExitAllowed>,
-) -> Result<(), String> {
-    backup::wait_for_backups();
-    #[cfg(feature = "native-smoke")]
-    let mirror_result = sync_mirrors_for_close(&state);
-    #[cfg(not(feature = "native-smoke"))]
-    let mirror_result = sync_mirrors(&state, None);
-    if let Err(error) = mirror_result {
+async fn finish_quit(app: tauri::AppHandle) -> Result<(), String> {
+    backup::on_worker(move || finish_and_exit(&app)).await
+}
+fn finish_and_exit(app: &tauri::AppHandle) -> Result<(), String> {
+    let allowed = app.state::<ExitAllowed>();
+    if let Err(error) = finish_writing(&app.state::<State>(), backup::QUIT_WAIT) {
         #[cfg(feature = "native-smoke")]
         if crate::smoke::take_fault(crate::smoke::Fault::BypassCloseGuard) {
             // Negative control: exit only after the normal close mirror path reports failure.
@@ -86,13 +110,13 @@ fn finish_quit(
             return Ok(());
         }
         // A waiting Dock/log-out quit is answered "no", so the app stays open for Retry too.
-        quit::answer(&app, false);
+        quit::answer(app, false);
         return Err(error);
     }
     // Like a failed save, a failed portable copy keeps the app open so Retry can repair it.
     allowed.0.store(true, Ordering::SeqCst);
     // A waiting Dock/log-out quit is answered "yes" only now, after the portable copies.
-    quit::answer(&app, true);
+    quit::answer(app, true);
     app.exit(0);
     Ok(())
 }
@@ -115,6 +139,10 @@ fn delete_project(id: String, state: tauri::State<State>) -> Result<(), String> 
 #[tauri::command]
 fn load_project(id: String, state: tauri::State<State>) -> Result<Project, String> {
     state.0.lock().map_err(|e| e.to_string())?.load(&id)
+}
+#[tauri::command]
+fn read_project(id: String, state: tauri::State<State>) -> Result<Option<Project>, String> {
+    state.0.lock().map_err(|e| e.to_string())?.read_project(&id)
 }
 #[tauri::command]
 fn save_changes(change: Change, state: tauri::State<State>) -> Result<(), String> {
@@ -200,8 +228,12 @@ fn export_file(path: String, data: String) -> Result<(), String> {
     store::atomic(std::path::Path::new(&path), data.as_bytes())
 }
 #[tauri::command]
-fn export_bytes(path: String, data: Vec<u8>) -> Result<(), String> {
-    store::atomic(std::path::Path::new(&path), &data)
+fn export_bytes(request: tauri::ipc::Request) -> Result<(), String> {
+    // The bytes come as they are: as a JSON list of numbers a large project file would take gigabytes on the way.
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("Nothing to write.".into()) };
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let path = request.headers().get("path").and_then(|p| String::from_utf8(STANDARD.decode(p).ok()?).ok()).ok_or("No place to write to.")?;
+    store::atomic(std::path::Path::new(&path), data)
 }
 #[tauri::command]
 fn storage_path(state: tauri::State<State>) -> Result<String, String> {
@@ -244,6 +276,7 @@ pub fn run() {
             app.manage(State(
                 Mutex::new(Store::new(root).map_err(std::io::Error::other)?),
                 Mutex::new(()),
+                RwLock::new(()),
             ));
             app.manage(ExitAllowed(AtomicBool::new(false)));
             app.manage(dropped::DroppedPaths::default());
@@ -282,6 +315,7 @@ pub fn run() {
         read_library,
         write_library,
         load_project,
+        read_project,
         save_changes,
         flush_mirrors,
         stage_assets,
@@ -350,6 +384,7 @@ pub fn run() {
         read_library,
         write_library,
         load_project,
+        read_project,
         save_changes,
         flush_mirrors,
         stage_assets,
@@ -444,7 +479,10 @@ pub fn run() {
     app
         .run(|app, event| {
             // try_state: a URL event can arrive before setup has managed InstanceLock.
-            let _instance_lock = app.try_state::<InstanceLock>();
+            let instance_lock = app.try_state::<InstanceLock>();
+            if let (tauri::RunEvent::Exit, Some(library), Some(state)) = (&event, &instance_lock, app.try_state::<State>()) {
+                close_library(&state, library);
+            }
             // A link opened with the app (macOS only): hand the URLs to the page.
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = &event {

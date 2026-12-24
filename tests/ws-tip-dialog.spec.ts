@@ -10,7 +10,7 @@ const tip = (page: Page) => page.getByRole("tooltip");
 const dialogOf = (page: Page) => page.getByRole("dialog", { name: "Settings" });
 const panelOf = (page: Page) => dialogOf(page).getByRole("tabpanel");
 const row = (page: Page, id: string) => page.locator(`[data-setting="${id}"]`);
-const nameOf = (page: Page, id: string) => row(page, id).locator(":scope > .settings-label, :scope > .settings-check").last();
+const nameOf = (page: Page, id: string) => row(page, id).locator(":scope > .settings-label, label").last();
 const controlOf = (page: Page, id: string) => row(page, id).locator("input:not([disabled]), button:not([disabled])").first();
 
 // The two "Section headings" settings (RD-10) and one field row drawn with rowFocus (Keep bright, ST-2).

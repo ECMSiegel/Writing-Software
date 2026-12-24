@@ -97,13 +97,13 @@ test("a key whose action is switched off is not swallowed", async ({ page }) => 
   expect(prevented).toBe(false);
 });
 
-test("Keep as fragment is offered in a section, never in a fragment, as on the toolbar", async ({ page }) => {
+test("Move to Fragments is offered in a section, never in a fragment, as on the toolbar", async ({ page }) => {
   await createProject(page, "Palette keep fragment");
   await editor(page).click();
   await page.keyboard.type("a line to keep");
   await page.keyboard.press("Meta+Shift+p");
-  await page.keyboard.type("keep as");
-  await expect(options(page).filter({ hasText: "Keep as fragment" })).toHaveCount(1);
+  await page.keyboard.type("move to");
+  await expect(options(page).filter({ hasText: "Move to Fragments" })).toHaveCount(1);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Meta+Shift+p");
   await page.keyboard.type("new fragment");
@@ -111,14 +111,26 @@ test("Keep as fragment is offered in a section, never in a fragment, as on the t
   await page.getByLabel("Title", { exact: true }).fill("Loose idea");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("button", { name: "Rename fragment" })).toHaveText("Loose idea");
-  await expect(page.getByRole("button", { name: "Keep as fragment" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Move to Fragments" })).toHaveCount(0);
   await editor(page).click();
   await page.keyboard.type("a fragment line");
   await page.keyboard.press("Meta+Shift+p");
-  await page.keyboard.type("keep as");
-  await expect(options(page).filter({ hasText: "Keep as fragment" })).toHaveCount(0);
+  await page.keyboard.type("move to");
+  await expect(options(page).filter({ hasText: "Move to Fragments" })).toHaveCount(0);
   await page.keyboard.press("Meta+a");
   await page.keyboard.press("Backspace");
   await page.keyboard.type("comment on");
   await expect(options(page).filter({ hasText: "Comment on selection" })).toHaveCount(1);
+});
+
+test("user-guide: the palette finds \"User guide\" by its word \"help\" and opens the guide's address", async ({ page }) => {
+  await page.goto("/");
+  await page.keyboard.press("Meta+Shift+p");
+  await expect(palette(page)).toBeVisible();
+  await page.keyboard.type("help");
+  await expect(options(page).filter({ hasText: "User guide" })).toHaveCount(1);
+  await options(page).filter({ hasText: "User guide" }).click();
+  await expect(palette(page)).toHaveCount(0);
+  const opened = await page.evaluate(() => (window as unknown as { __previewOpened: { kind: string; target?: string }[] }).__previewOpened);
+  expect(opened).toContainEqual({ kind: "external", target: "https://github.com/ECMSiegel/Writing-Software/blob/main/docs/user-guide.md" });
 });

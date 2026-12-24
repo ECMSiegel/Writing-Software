@@ -125,37 +125,21 @@ for (const width of [1440, 1280]) {
   }
 }
 
-// At 1500px (sidebar pinned, as my-format uses) Headings and Text colour fold into More formatting
-// (owner answer 2026-12-02 (26)); the Alignment buttons and Page view stay on the bar.
+// At 1500px (sidebar pinned, as my-format uses), with the room K1 freed by turning Link, Insert and Lists
+// into two icon menus, neither Headings nor Text colour and highlight folds into More: every button stays on the bar.
 const ALIGN_BUTTONS = ["Align"];
-const MOVES_TO_MORE = ["Headings", "Text colour and highlight"];
-test("at 1500px Headings and Text colour fold into More, and Alignment and Page view stay on the bar", async ({ page, browser }) => {
+test("at 1500px Headings, Text colour, Alignment and Page view all stay on the bar", async ({ page, browser }) => {
   const other = await browser.newPage();
   const before = await barButtons(other, 1500, false, true);
   await other.close();
   const now = await barButtons(page, 1500, false, false);
   expect(before).not.toContain("Headings");
   const folded = before.filter((name) => !now.includes(name));
-  expect(folded, `folded: ${folded.join(", ")}`).toEqual(["Text colour and highlight"]);
-  for (const name of MOVES_TO_MORE) expect(now, name).not.toContain(name);
-  for (const name of [...ALIGN_BUTTONS, "Page view"]) expect(now, name).toContain(name);
-  const kept = (names: string[]) => names.filter((name) => before.includes(name) && !MOVES_TO_MORE.includes(name));
-  expect(kept(now)).toEqual(kept(before));
-  expect(now).toContain("More formatting");
-
-  const openMore = async () => {
-    const menu = page.getByRole("dialog", { name: "More formatting" });
-    if (!(await menu.isVisible())) {
-      await page.mouse.move(640, 500); // the icon dock magnifies under a resting pointer
-      await page.getByRole("button", { name: "More formatting", exact: true }).click();
-    }
-    return menu;
-  };
-  for (const name of MOVES_TO_MORE) {
-    await (await openMore()).getByRole("button", { name, exact: true }).click(); // by mouse
-    const item = (await openMore()).getByRole("button", { name, exact: true });
-    await item.focus(); // by keyboard
-    await expect(item).toBeFocused();
-    await page.keyboard.press("Enter");
+  expect(folded, `folded: ${folded.join(", ")}`).toEqual([]);
+  for (const name of ["Headings", "Text colour and highlight", ...ALIGN_BUTTONS, "Page view"]) {
+    expect(now, name).toContain(name);
   }
+  const kept = (names: string[]) => names.filter((name) => before.includes(name));
+  expect(kept(now)).toEqual(kept(before));
+  expect(now).not.toContain("More formatting");
 });

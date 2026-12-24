@@ -62,27 +62,80 @@ function numberOf(
   return { text: String(traits.titlePageUnnumbered ? pageIndex : pageIndex + 1), body: true };
 }
 
-/** What one page shows in its corner: header text, page number, both or nothing. */
+type LabelSettings = Pick<
+  DocumentSettings,
+  "pageNumbers" | "pageHeaderText" | "pageFirstDifferent" | "pageNumberPosition"
+>;
+type LabelNumbering = Pick<PageNumbering, "style"> & PageLayoutFacts;
+
+/** True for a first page that shows nothing: a template's title page, or "Different first page". */
+function bareFirstPage(
+  s: Pick<DocumentSettings, "pageFirstDifferent">,
+  layout: string | undefined | LayoutTraits,
+  pageIndex: number,
+): boolean {
+  const traits = typeof layout === "object" ? layout : layoutTraits(layout);
+  return pageIndex === 0 && !!(traits.titlePageUnnumbered || s.pageFirstDifferent);
+}
+
+/** The page number alone ("7", "iii", "page 3 of 12"), or null when this page shows none. */
+export function pageNumberLabel(
+  s: LabelSettings,
+  layout: string | undefined | LayoutTraits,
+  pageIndex: number,
+  numbering?: LabelNumbering,
+): string | null {
+  if (!s.pageNumbers || bareFirstPage(s, layout, pageIndex)) return null;
+  const front = numbering?.frontPages ?? 0;
+  const here = numberOf(layout, pageIndex, front);
+  // "page 3 of 12" counts body pages only: Y is the number the last page shows.
+  if (numbering?.style === "n-of-total" && here.body && numbering.total !== undefined)
+    return `page ${here.text} of ${numberOf(layout, numbering.total - 1, front).text}`;
+  return here.text;
+}
+
+/** Text then number, as one line: what the exports print, and what the page shows at a top position. */
 export function pageLabel(
   s: Pick<DocumentSettings, "pageNumbers" | "pageHeaderText" | "pageFirstDifferent">,
   layout: string | undefined | LayoutTraits,
   pageIndex: number,
-  numbering?: Pick<PageNumbering, "style"> & PageLayoutFacts,
+  numbering?: LabelNumbering,
 ): string | null {
-  const traits = typeof layout === "object" ? layout : layoutTraits(layout);
+  if (bareFirstPage(s, layout, pageIndex)) return null;
   const text = (s.pageHeaderText ?? "").trim();
-  if (!s.pageNumbers && !text) return null;
-  if (pageIndex === 0 && (traits.titlePageUnnumbered || s.pageFirstDifferent)) return null;
-  const front = numbering?.frontPages ?? 0;
-  const here = numberOf(traits, pageIndex, front);
-  let number = "";
-  if (s.pageNumbers) {
-    number = here.text;
-    // "page 3 of 12" counts body pages only: Y is the number the last page shows.
-    if (numbering?.style === "n-of-total" && here.body && numbering.total !== undefined)
-      number = `page ${here.text} of ${numberOf(traits, numbering.total - 1, front).text}`;
-  }
-  return [text, number].filter(Boolean).join(" ");
+  const number = pageNumberLabel(s, layout, pageIndex, numbering);
+  return [text, number].filter(Boolean).join(" ") || null;
+}
+
+/**
+ * Where the header words go. They are at the top of the page whatever the number's position: on that position's
+ * side when it is a top one, else on the left. `withNumber`: the number is at the top too, so the two are one line
+ * (`pageLabel`); otherwise the words stand alone and the number (`pageNumberLabel`) is at its own place.
+ * `text` is the words only, "" when there are none. Null: this first page shows neither words nor number.
+ */
+export function pageHeaderBand(
+  s: LabelSettings,
+  layout: string | undefined | LayoutTraits,
+  pageIndex: number,
+  _numbering?: LabelNumbering,
+): { text: string; side: "left" | "center" | "right"; withNumber: boolean } | null {
+  if (bareFirstPage(s, layout, pageIndex)) return null;
+  const [edge, side] = pageLabelPosition(s).split("-") as ["top" | "bottom", "left" | "center" | "right"];
+  return {
+    text: (s.pageHeaderText ?? "").trim(),
+    side: edge === "top" ? side : "left",
+    withNumber: edge === "top" && !!s.pageNumbers,
+  };
+}
+
+/** For the preview's small pages: the number page `pageIndex` prints, without header words; null when it prints none. */
+export function printedNumber(
+  s: Pick<DocumentSettings, "pageNumbers" | "pageFirstDifferent">,
+  layout: string | undefined | LayoutTraits,
+  pageIndex: number,
+  frontPages: number | null,
+): string | null {
+  return pageLabel({ ...s, pageHeaderText: "" }, layout, pageIndex, { style: "n", frontPages: frontPages ?? 0 });
 }
 
 /** The footer text for a page (the same first-page rule as the number), or null. */

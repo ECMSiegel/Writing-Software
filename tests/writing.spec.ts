@@ -24,7 +24,7 @@ test("writer journey: project, rapid edits, sections, fragments, snapshots, rest
     .click();
   await expect(editor).toContainText("The first paragraph belongs here.");
   await editor.press("ControlOrMeta+a");
-  await page.getByRole("button", { name: "Keep as fragment" }).click();
+  await page.getByRole("button", { name: "Move to Fragments" }).click();
   await expect(editor).not.toContainText("The first paragraph belongs here.");
   await page
     .locator('.sidebar [data-group="fragments"] .entry-main')

@@ -20,7 +20,6 @@ const goalTrail = (atDefault: boolean, reset: () => void) => (
 export function GoalsBlock({
   project,
   goalScope,
-  goalMode,
   goalDay,
   baselineWords,
   onPatchGoal,
@@ -28,7 +27,6 @@ export function GoalsBlock({
 }: {
   project: Project | null;
   goalScope: string;
-  goalMode: string;
   goalDay: string;
   baselineWords: number;
   onPatchGoal: (key: "totalWords" | "dailyWords" | "deadline", value: string) => void;
@@ -36,9 +34,8 @@ export function GoalsBlock({
 }): ReactNode {
   if (!project) return null;
   return (
-    <section className="settings-section stack gap-4">
-      <h2>Goals</h2>
-      <div className="settings-form stack gap-3">
+    <>
+      <div className="settings-form stack gap-1">
         <div className="settings-field row gap-3"><span className="settings-label">Total word goal</span>
           <input type="number" min="1" step="1" aria-label="Total word goal" placeholder="Not set" value={project.goals?.totalWords ?? ""}
             onChange={(event) => onPatchGoal("totalWords", event.target.value)} />
@@ -64,19 +61,6 @@ export function GoalsBlock({
           />
           {goalTrail(goalScope === "manuscript", () => onPatchGoalPreference("scope", "manuscript"))}
         </div>
-        <div className="settings-field row gap-3">
-          <span className="settings-label">Goal day</span>
-          <Dropdown
-            label="Goal day"
-            value={goalMode}
-            options={[
-              { value: "local", label: "Local day" },
-              { value: "utc", label: "UTC day" },
-            ]}
-            onChange={(value) => onPatchGoalPreference("dayMode", value)}
-          />
-          {goalTrail(goalMode === "local", () => onPatchGoalPreference("dayMode", "local"))}
-        </div>
         <div className="settings-field row gap-3"><span className="settings-label">Deadline</span>
           <DateField label="Deadline" value={project.goals?.deadline ?? ""}
             set={(iso) => onPatchGoal("deadline", iso)} />
@@ -84,6 +68,6 @@ export function GoalsBlock({
         </div>
       </div>
       <p className="settings-help">Current baseline: {baselineWords.toLocaleString()} words on {formatLocalDay(goalDay)}.</p>
-    </section>
+    </>
   );
 }

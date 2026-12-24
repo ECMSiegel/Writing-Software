@@ -1,12 +1,44 @@
-import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from "react";
+import { AsideFrame, useAsidePresence, usePanelLifetime } from "./useAsidePresence";
+import { useEffect, useRef, type ComponentProps, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from "react";
 import type { Project } from "../model";
 import { FLOAT_GAP } from "../components/floating";
 import { footnoteLocations } from "../derived/footnoteLocations";
 import { CitationCard } from "../research/CitationCard";
 import type { CitationContext } from "../research/noteForms";
+import { forgetTyped } from "../research/useLookup";
+import type { ProjectRider } from "../editor/projectRider";
+import type { ChangeOptions } from "../undo/stack";
 
-export function CitationCardFloat({
-  cardBox,
+export function CitationCardFloat({ open, instant, ...props }: Omit<ComponentProps<typeof CitationCardFloatBody>, "takeKeyboard"> & { open: boolean; instant: boolean }) {
+  // Each `cardEpoch` is one request of the writer's. It stands until the writer does something else, a key, a press or
+  // another window size: a card drawn before that takes the keyboard, one that only turns up later does not.
+  const answered = useRef(props.cardEpoch);
+  const takeKeyboard = answered.current !== props.cardEpoch;
+  useEffect(() => {
+    const over = new AbortController();
+    for (const event of ["keydown", "pointerdown", "resize"])
+      window.addEventListener(event, () => { answered.current = props.cardEpoch; }, { capture: true, signal: over.signal });
+    return () => over.abort();
+  }, [props.cardEpoch]);
+  const { mounted, closing } = useAsidePresence(open, props.cardBox, "card", { instant });
+  if (!mounted) return null;
+  return (
+    // z-index 39: above the document, below the format bar, its
+    // menus and every Popover (all 40), so no menu opens under it.
+    <div
+      inert={closing} aria-hidden={closing || undefined}
+      ref={props.cardBox}
+      className="citation-card-float"
+      style={{ position: "absolute", right: FLOAT_GAP, zIndex: "var(--layer-card)" }}
+    >
+      <AsideFrame shell={props.cardBox} closing={closing}>
+        <CitationCardFloatBody {...props} takeKeyboard={takeKeyboard} />
+      </AsideFrame>
+    </div>
+  );
+}
+
+function CitationCardFloatBody({
   cardEpoch,
   project,
   currentRef,
@@ -15,24 +47,24 @@ export function CitationCardFloat({
   cardFootnote,
   citationContext,
   width,
-  animateIn,
   setFocusSource,
   setFocusFootnote,
   setResearchTab,
   setResearchEpoch,
   setFullResearch,
   onClose,
+  takeKeyboard,
 }: {
+  takeKeyboard: boolean;
   cardBox: RefObject<HTMLDivElement | null>;
   cardEpoch: number;
   project: Project;
   currentRef: MutableRefObject<Project | null>;
-  mutate: (change: (p: Project) => Project) => void;
-  onInsertFootnote: ((footnoteId: string) => void) | undefined;
+  mutate: (change: (p: Project) => Project, edit: undefined, undo: ChangeOptions) => void;
+  onInsertFootnote: ((footnoteId: string, rider: ProjectRider) => boolean) | undefined;
   cardFootnote: string | undefined;
   citationContext: CitationContext;
   width: number;
-  animateIn: boolean;
   setFocusSource: Dispatch<SetStateAction<string | undefined>>;
   setFocusFootnote: Dispatch<SetStateAction<string | undefined>>;
   setResearchTab: Dispatch<SetStateAction<"sources" | "notes" | "footnotes">>;
@@ -40,23 +72,20 @@ export function CitationCardFloat({
   setFullResearch: Dispatch<SetStateAction<boolean>>;
   onClose: () => void;
 }) {
+  const live = usePanelLifetime();
   return (
-    // z-index 39: above the document, below the format bar, its
-    // menus and every Popover (all 40), so no menu opens under it.
-    <div
-      ref={cardBox}
-      className="citation-card-float"
-      style={{ position: "absolute", right: FLOAT_GAP, zIndex: "var(--layer-card)" }}
-    >
+    <>
       <CitationCard
         key={cardEpoch}
+        projectId={project.id}
         data={project.research ?? { sources: [], notes: [], footnotes: [] }}
-        onChange={(research) => { if (currentRef.current?.id !== project.id) return; mutate((p) => ({ ...p, research })); }}
+        onChange={(research, step) => { if (!live() || currentRef.current?.id !== project.id) return; mutate((p) => ({ ...p, research }), undefined, { ...step, undo: true }); }}
+        takeKeyboard={takeKeyboard}
         onInsertFootnote={onInsertFootnote}
         footnoteId={cardFootnote}
         citationContext={citationContext}
         width={width}
-        animateIn={animateIn}
+        animateIn={false}
         placeOf={(id) => footnoteLocations(project).get(id)?.title}
         onOpenFullPanel={(target) => {
           setFocusSource(target.sourceId);
@@ -65,8 +94,8 @@ export function CitationCardFloat({
           setResearchEpoch((n) => n + 1);
           setFullResearch(true);
         }}
-        onClose={onClose}
+        onClose={() => { forgetTyped(); onClose(); }}
       />
-    </div>
+    </>
   );
 }

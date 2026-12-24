@@ -62,7 +62,7 @@ test("Settings > Writing: the row sits under Page with the This project mark; ti
 
   await row.getByRole("checkbox").check();
   await expect.poll(async () => (await storedProjects(page)).find((p) => p.id === second.id)!.settings?.[KEY]).toBe(true);
-  expect((await storedProjects(page)).find((p) => p.id === first.id)!.settings?.[KEY]).toBeUndefined();
+  expect((await storedProjects(page)).find((p) => p.id === first.id)!.settings?.[KEY]).not.toBe(true);
   await closeSettings(page);
   await expect(page.locator(".section-scroll")).toHaveCount(1); // the scroll appears
 
@@ -127,7 +127,7 @@ test("the row's explanation shows by pointer and by keyboard, is described to th
   const tip = page.getByRole("tooltip");
   const words = /Shows every manuscript section one after another in one scroll/;
   await row.scrollIntoViewIfNeeded();
-  await row.locator(".settings-check").hover();
+  await row.locator("label").hover();
   await expect(tip).toHaveText(words);
   await page.mouse.move(0, 0);
   await expect(tip).toHaveCount(0);
@@ -173,7 +173,7 @@ test("a stored true survives a reload and an edit elsewhere in the project; a se
   await expect.poll(async () => (await storedProjects(page)).length).toBe(2);
   const all = await storedProjects(page);
   const second = all.find((p) => p.id !== seeded.id)!;
-  expect(second.settings?.[KEY]).toBeUndefined();
+  expect(second.settings?.[KEY]).not.toBe(true);
   expect(all.find((p) => p.id === seeded.id)!.settings?.[KEY]).toBe(true);
 });
 

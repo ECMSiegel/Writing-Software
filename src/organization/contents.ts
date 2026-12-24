@@ -7,7 +7,8 @@ let cachedEntries: Project["entries"] | undefined;
 let cachedOrder: Project["order"] | undefined;
 let cachedItems: ContentsItem[] | undefined;
 
-function textDescendants(node: JSONContent): string {
+/** A heading's words as every contents list shows them: a break is a space, a note or a citation is nothing. */
+export function textDescendants(node: JSONContent): string {
   if (node.type === "text") return node.text ?? "";
   if (node.type === "hardBreak") return " ";
   return (node.content ?? []).map(textDescendants).join("");

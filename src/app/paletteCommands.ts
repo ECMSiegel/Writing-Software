@@ -4,6 +4,7 @@ import { allActions, hintFor, runAction } from "../actions/registry";
 import type { AppContext } from "../actions/context";
 import { bottomRows, builtInBottomRows } from "../organization/groups";
 import { rank, readRecentActions, rememberAction } from "./paletteRecents";
+import { wordsFor } from "../search/words";
 
 type Input = {
   project: Project | null;
@@ -35,6 +36,8 @@ export function buildPaletteCommands({ project, actionCtx, appCtx, selectEntry }
         label: a.menuLabel ?? a.label,
         group: a.group,
         hint: hintFor(a.id),
+        // The name as listed and as the menus word it both find it ("Duplicate project" is listed as "Duplicate...").
+        words: [a.label, ...(a.words ?? []), ...wordsFor(a.id)],
         run: () => { rememberAction(a.id); runAction(a.id, appCtx()); },
       })))
       .sort((x, y) => rank(recent, x.id) - rank(recent, y.id)),

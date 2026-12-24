@@ -3,9 +3,12 @@ import type { JSONContent } from "@tiptap/react";
 import type { Transaction } from "@tiptap/pm/state";
 import { now, type Project } from "../model";
 import { defaultPageLayout, type PageLayout } from "../editor/formatting";
+import { ridersOn } from "../editor/projectRider";
 import { editorSettings } from "../research/documentSettingsDefaults";
 import type { DocumentSettings } from "../research/types";
 import type { exportMarginsFromScreen } from "../page/margins";
+import { applyLayoutChange, changedLayoutKeys, layoutUndoable } from "../page/applyLayout";
+import type { ChangeOptions } from "../undo/stack";
 
 /**
  * What the five editor-to-project writers need from App: the one copy of the open project, the
@@ -25,9 +28,26 @@ export type WriterBridge = {
   mutate: (
     change: (p: Project) => Project,
     edit?: { entryId: string; transaction: Transaction },
-    undo?: { label?: string; undo?: boolean; restore?: boolean },
-  ) => void;
-  notifyUndo: (text: string) => void;
+    undo?: ChangeOptions,
+  ) => number | null;
+  notifyUndo: (text: string, stepId?: number | null) => void;
+};
+
+// What the notice and the Undo button call a page choice.
+const PAGE_SETUP_NAMES: Record<string, string> = {
+  pageNumbers: "Page numbers",
+  pageNumberPosition: "Page number position",
+  pageFirstDifferent: "Different first page",
+  pageHeaderText: "Page header text",
+  pageFooterText: "Page footer text",
+};
+const LAYOUT_NAMES: Record<string, string> = {
+  paper: "Paper size",
+  marginsLinked: "Link margins",
+  lineLength: "Line length",
+  topGap: "Space above the text",
+  zoom: "Zoom",
+  mode: "Page view",
 };
 
 /**
@@ -71,7 +91,7 @@ export function makeWriterHandlers(bridge: WriterBridge, who: WriterWho) {
             n.id === id ? { ...n, text } : n,
           ),
         },
-      }));
+      }), undefined, { label: "Edit note", undo: true, group: "footnote:" + id }); // one step for each visit to the note
     },
     onFootnoteDelete(id: string) {
       if (stale()) return;
@@ -104,15 +124,13 @@ export function makeWriterHandlers(bridge: WriterBridge, who: WriterWho) {
     onDocumentSettingsChange(patch: Partial<DocumentSettings>) {
       if (stale()) return;
       // Every caller is a Page setup row (Page numbers, Page header text, Different first page,
-      // Position): each is one undo step. Typing in Page header text keeps one label, so the
-      // undo stack folds the keystrokes into a single step.
-      const label = "pageHeaderText" in patch
-        ? "Page header text"
-        : `Page setup: ${Object.keys(patch).join(", ")} ${JSON.stringify(patch)}`;
+      // Position): each change is one undo step, except that typing in the header or footer text folds.
+      const typed = "pageHeaderText" in patch || "pageFooterText" in patch;
+      const label = PAGE_SETUP_NAMES[Object.keys(patch)[0]] ?? "Page setup";
       mutate((p) => ({
         ...p,
         documentSettings: { ...p.documentSettings, ...patch },
-      }), undefined, { label, undo: true });
+      }), undefined, { label, undo: true, discrete: !typed });
     },
     onLayoutChange(pageLayout: PageLayout, exported?: ReturnType<typeof exportMarginsFromScreen>) {
       if (stale()) return;
@@ -121,50 +139,32 @@ export function makeWriterHandlers(bridge: WriterBridge, who: WriterWho) {
         ...defaultPageLayout,
         margin: editorSettings(before?.documentSettings).marginInches * 96,
       };
-      const changed = Object.keys(pageLayout).filter((key) =>
-        JSON.stringify((pageLayout as unknown as Record<string, unknown>)[key]) !==
-        JSON.stringify((previous as unknown as Record<string, unknown>)[key]),
-      );
+      const changed = changedLayoutKeys(previous, pageLayout);
       const rulerKeys = changed.filter((key) => key === "margin" || key === "margins");
-      const label = rulerKeys.length
-        ? `Ruler ${pointerInput.current ? "drag" : `key ${Date.now()}`}: ${rulerKeys.join(" + ")}`
-        : `Page layout: ${changed.join(", ")} ${JSON.stringify(pageLayout)}`;
+      const label = rulerKeys.length ? "Margins" : LAYOUT_NAMES[changed[0]] ?? "Page layout";
+      // One drag of a ruler marker is one step; every other change is its own.
+      const group = rulerKeys.length && pointerInput.current ? `ruler drag: ${rulerKeys.join(" + ")}` : undefined;
+      const step = { label, group, discrete: !group };
       mutate(
-        (p) => {
-          const sameMargin =
-            pageLayout.margin ===
-            (p.pageLayout?.margin ?? editorSettings(p.documentSettings).marginInches * 96);
-          // Screen and export margins are one set: a ruler edit moves the export margins in the same undo step.
-          const marginsEdited =
-            !!pageLayout.margins &&
-            JSON.stringify(pageLayout.margins) !== JSON.stringify(p.pageLayout?.margins);
-          if (sameMargin && !marginsEdited) return { ...p, pageLayout };
-          return {
-            ...p,
-            pageLayout,
-            documentSettings: {
-              ...p.documentSettings,
-              marginInches: exported ? exported.top : pageLayout.margin / 96,
-              ...(exported ? { margins: exported } : {}),
-            },
-          };
-        },
+        (p) => applyLayoutChange(p, pageLayout, exported),
         undefined,
         // Switching Page view or zooming is only how the page is shown; Undo skips it.
-        { label, undo: changed.some((key) => key !== "mode" && key !== "zoom") },
+        layoutUndoable(changed) ? { ...step, undo: true } : { ...step, undo: false },
       );
     },
     onEdit(content: JSONContent, text: string, transaction: Transaction) {
       if (stale()) return;
       const amendment = pendingContentChange.current;
       pendingContentChange.current = null;
-      mutate((p) => {
+      const riders = ridersOn(transaction);
+      const label = amendment?.undoLabel ?? riders[0]?.label;
+      // The text and all that goes with it are one change, and one step of undo.
+      const step = mutate((p) => {
         const next = { ...p, entries: p.entries.map((e) => e.id === who.entryId ? { ...e, content, text, updatedAt: now() } : e) };
-        return amendment?.projectId === p.id && amendment.entryId === who.entryId ? amendment.amend(next) : next;
-      }, { entryId: who.entryId, transaction }, amendment?.undoLabel
-        ? { label: amendment.undoLabel, undo: true }
-        : undefined);
-      if (amendment?.undoLabel) notifyUndo("Deleted footnote");
+        const amended = amendment?.projectId === p.id && amendment.entryId === who.entryId ? amendment.amend(next) : next;
+        return riders.reduce((all, rider) => rider.apply(all), amended);
+      }, { entryId: who.entryId, transaction }, label ? { label, undo: true, discrete: true } : { undo: false });
+      if (amendment?.undoLabel) notifyUndo("Deleted footnote", step);
     },
   };
 }

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { backTabKey, tabKey } from "./helpers/tab";
 
 async function createProject(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
@@ -45,8 +46,9 @@ test("standalone icon children magnify on hover and keyboard focus without movin
     await page.mouse.move(0, 0);
     // Keyboard focus: focus-visible only applies after keyboard input, so finish on a Tab key press.
     await button.focus();
-    await page.keyboard.press("Shift+Tab");
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(backTabKey(page));
+    await page.keyboard.press(tabKey(page));
+    await expect(button).toBeFocused();
     await expect.poll(() => button.locator(`:scope > ${child}`).evaluate((el) => getComputedStyle(el).transform))
       .toBe("matrix(1.25, 0, 0, 1.25, 0, 0)");
     expect(await button.boundingBox()).toEqual(boxBefore);

@@ -44,3 +44,12 @@ export async function openSettingsGroup(page: Page, tab: string, group: string):
   if ((await fold.count()) && (await fold.getAttribute("aria-expanded")) === "false") await fold.click();
   return section;
 }
+
+/** J10: opens the list behind a Settings row's "Choose..." button (with Settings already on its tab). */
+export async function openList(page: Page, setting: "toolbar.order" | "footer.items") {
+  const button = page.locator(`[data-setting="${setting}"] button[aria-expanded]`);
+  await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  // It grows in from the button; a pointer aimed before it has finished lands on what is under it.
+  await page.locator(`[data-setting="${setting}"] .popover`).evaluate((list) => Promise.all(list.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))));
+}

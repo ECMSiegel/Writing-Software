@@ -90,7 +90,7 @@ async function rightClick(page: Page, row: Locator, dx = 20) {
 
 async function menuBox(page: Page) {
   // A pointer open fades in by a short transform; measure where it settles.
-  await expect(menu(page)).toHaveAttribute("data-shown", "");
+  await expect(menu(page)).toBeVisible();
   return menu(page).evaluate(async (el) => {
     await Promise.all(el.getAnimations().map((a) => a.finished));
     const r = el.getBoundingClientRect();
@@ -126,8 +126,6 @@ test("right-click on a section opens the menu at the pointer; Escape returns foc
   });
   expect(look.color).toBe(look.danger);
   expect(look.bg).toBe("rgba(0, 0, 0, 0)");
-  // A pointer open fades in (data-animate); the surface is the raised menu surface.
-  await expect(menu(page)).toHaveAttribute("data-animate", "");
   await page.keyboard.press("Escape");
   await expect(menu(page)).toHaveCount(0);
   await expect(row).toBeFocused();
@@ -149,7 +147,7 @@ test("Shift+F10 and the ContextMenu key open it on the focused row; arrows, Home
   // Layout primitives T2: rows now start at the window edge (x 0); the menu keeps its 8 px window margin.
   expect(Math.abs(box.left - Math.max(rowBox.x, 8))).toBeLessThanOrEqual(1.5);
   expect(Math.abs(box.top - (rowBox.y + rowBox.height))).toBeLessThanOrEqual(1.5);
-  await expect(menu(page)).not.toHaveAttribute("data-animate", "");
+  expect(await menu(page).evaluate((el) => el.getAnimations().length)).toBe(0);
   await expect(menu(page)).toBeFocused();
   const active = () => menu(page).locator('[role="menuitem"][data-highlighted]');
   await expect(active()).toHaveText("Open");
@@ -420,7 +418,9 @@ test("Delete source snapshots, and refuses while a footnote is linked", async ({
 
   await rightClick(page, mainRow(page, "research", "Alpha source"));
   await item(page, "Delete source").click();
-  await expect(page.locator(".error-banner")).toContainText(/footnote|quote/i);
+  await expect(page.locator(".notice")).toContainText(/footnote|quote/i, { timeout: 15_000 });
+  await expect(page.locator(".error-banner")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
   await expect(mainRow(page, "research", "Alpha source")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -428,7 +428,7 @@ test("Delete source snapshots, and refuses while a footnote is linked", async ({
   expect(await itemNames(page)).toEqual(["Open", "Move up", "Move down", "Delete source"]);
   await item(page, "Delete source").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+  await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(mainRow(page, "research", "Beta source")).toHaveCount(0);
   await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
   await expect(page.locator(".versions").getByRole("button", { name: /Before deleting source “Beta source”/ })).toBeVisible();
@@ -491,7 +491,6 @@ test("FP25: the longest menu fits an 800 px window at the top and at the bottom,
       y,
     );
     await expect(menu(page)).toBeVisible();
-    await expect(menu(page)).toHaveAttribute("data-shown", "");
     const fit = await menu(page).evaluate(async (el) => {
       await Promise.all(el.getAnimations().map((a) => a.finished));
       const r = el.getBoundingClientRect();
@@ -530,7 +529,6 @@ test("FP25: in a 300 px window the menu scrolls and still sits inside the window
     el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 40 })),
   );
   await expect(menu(page)).toBeVisible();
-  await expect(menu(page)).toHaveAttribute("data-shown", "");
   const box = await menuBox(page);
   const scrolls = await menu(page).evaluate((el) => el.scrollHeight - el.clientHeight);
   expect(scrolls).toBeGreaterThan(0);

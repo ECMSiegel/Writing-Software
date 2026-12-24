@@ -1,26 +1,5 @@
-.export-menu-button {
-  padding: 0;
-  min-height: var(--control-height);
-  font-size: var(--type-small);
-}
-
-/* Visible overflow lets the Line spacing dropdown open past the popover's edge. */
+/* Visible overflow: the focus ring of a tick row, as wide as the menu, is not cut. */
 .export-menu {
   width: 320px;
   overflow: visible;
-}
-
-/* The three value cells (Font size, Line spacing, PDF engine) share one width and one right edge. */
-.export-controls .row-trail {
-  inline-size: 112px;
-  text-align: start;
-}
-.export-controls .row-trail > input {
-  inline-size: 100%;
-  border: 0;
-  background: transparent;
-  padding: 0;
-}
-.export-controls .dropdown-button {
-  padding: 0;
 }

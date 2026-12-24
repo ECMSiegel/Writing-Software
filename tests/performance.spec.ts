@@ -11,6 +11,18 @@ async function create(page: any, title: string, advanceClock = 0) {
   if (advanceClock) await page.clock.runFor(advanceClock);
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 }
+// No setting chooses the goal day any more: a project that says UTC in its file still counts by UTC.
+const countByUtc = async (page: any) => {
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
+    const project = JSON.parse(localStorage.getItem(key)!);
+    project.goals = { ...project.goals, dayMode: "utc" };
+    localStorage.setItem(key, JSON.stringify(project));
+    localStorage.setItem("folio.lastProject", project.id);
+    localStorage.setItem("personal-word.restoreTabs", "true");
+  });
+  await page.reload();
+};
 // Settings opens on General; the goal controls are on the Goals tab.
 const settings = async (page: any) => {
   await page.locator(".group-title").filter({hasText:/^Settings$/}).click();
@@ -20,13 +32,14 @@ const manuscript = async (page: any) => {
   await closeSettings(page);
   await page.locator(".group-title").filter({hasText:/^Manuscript$/}).click();
 };
-const goalOptionLabel: Record<string, string> = { manuscript: "Manuscript", "manuscript-and-fragments": "Manuscript and fragments", local: "Local day", utc: "UTC day" };
+const goalOptionLabel: Record<string, string> = { manuscript: "Manuscript", "manuscript-and-fragments": "Manuscript and fragments" };
 const pick = async (page: any, control: string, value: string) => {
   await page.getByLabel(control, { exact: true }).click();
   await page.getByRole("option", { name: goalOptionLabel[value], exact: true }).click();
 };
 
-test("goal scope and day preferences persist and start explicit fresh baselines", async ({page}) => {
+test("goal scope and day preferences persist and start explicit fresh baselines", async ({page, browserName}) => {
+  test.skip(browserName !== "chromium", "changes the time zone through the Chrome DevTools Protocol, which only Chromium has");
   const session=await page.context().newCDPSession(page);
   await session.send("Emulation.setTimezoneOverride",{timezoneId:"America/New_York"});
   // UTC is already the next day. Reload must not overwrite the UTC baseline
@@ -43,34 +56,30 @@ test("goal scope and day preferences persist and start explicit fresh baselines"
   await manuscript(page);
   await editor.fill("one two three four five");
   await expect(page.getByLabel("Writing goals",{exact:true})).toContainText("2 of 10 today");
-  await settings(page);
-  await pick(page,"Goal day","utc");
+  // A local day starts again in another time zone ...
+  await session.send("Emulation.setTimezoneOverride",{timezoneId:"Pacific/Honolulu"});
+  await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
   await expect(page.getByLabel("Writing goals",{exact:true})).toContainText("0 of 10 today");
-  await manuscript(page);
+  await expect(page.getByText("Saved",{exact:true})).toBeVisible();
+  await countByUtc(page);
+  await expect(page.getByLabel("Writing goals",{exact:true})).toContainText("0 of 10 today");
   await editor.fill("one two three four five six");
   await expect(page.getByLabel("Writing goals",{exact:true})).toContainText("1 of 10 today");
   await expect(page.getByText("Saved",{exact:true})).toBeVisible();
   await page.reload();
   await settings(page);
   await expect(page.getByLabel("Goal scope",{exact:true})).toContainText("Manuscript and fragments");
-  await expect(page.getByLabel("Goal day",{exact:true})).toContainText("UTC day");
   await expect(page.getByLabel("Writing goals",{exact:true})).toContainText("1 of 10 today");
-  await pick(page,"Goal day","local");
-  await expect(page.getByLabel("Writing goals",{exact:true})).toContainText("0 of 10 today");
-  await pick(page,"Goal day","utc");
-  await expect(page.getByLabel("Writing goals",{exact:true})).toContainText("0 of 10 today");
-  await pick(page,"Goal day","local");
-  await manuscript(page);
-  await editor.fill("one two three four five six seven");
-  await expect(page.getByLabel("Writing goals",{exact:true})).toContainText("1 of 10 today");
-  await session.send("Emulation.setTimezoneOverride",{timezoneId:"Pacific/Honolulu"});
+  // ... and a UTC day does not.
+  await session.send("Emulation.setTimezoneOverride",{timezoneId:"Asia/Tokyo"});
   await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
-  await expect(page.getByLabel("Writing goals",{exact:true})).toContainText("0 of 10 today");
+  await expect(page.getByLabel("Writing goals",{exact:true})).toContainText("1 of 10 today");
   await session.detach();
 });
 
 for (const mode of ["local", "utc"] as const) {
-  test(`goal calendar resets its baseline at ${mode} midnight`, async ({ page }) => {
+  test(`goal calendar resets its baseline at ${mode} midnight`, async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "changes the time zone through the Chrome DevTools Protocol, which only Chromium has");
     const session = await page.context().newCDPSession(page);
     await session.send("Emulation.setTimezoneOverride", { timezoneId: "America/New_York" });
     const midnight = new Date(mode === "utc" ? "2026-10-23T00:00:00Z" : "2026-10-23T04:00:00Z");
@@ -81,11 +90,15 @@ for (const mode of ["local", "utc"] as const) {
     await editor.fill("one");
     await settings(page);
     await page.getByLabel("Daily word goal", { exact: true }).fill("10");
-    if (mode === "utc") await pick(page,"Goal day","utc");
     await manuscript(page);
+    if (mode === "utc") {
+      await page.clock.runFor(1000);
+      await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+      await countByUtc(page);
+    }
     await editor.fill("one two");
-    // Legacy local goals retain the opening zero-word baseline; selecting UTC
-    // explicitly starts a new baseline after the first word.
+    // Legacy local goals retain the opening zero-word baseline; a UTC project opened
+    // for the first time starts its baseline after the first word.
     const before = mode === "local" ? 2 : 1;
     await expect(progress).toContainText(`${before} of 10 today`);
     await page.clock.pauseAt(new Date(midnight.getTime() - 1000));

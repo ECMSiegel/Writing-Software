@@ -1,17 +1,23 @@
-import { useMemo, useState, type RefObject } from "react";
-import type { Project, Version } from "../model";
+import { useMemo, useRef, useState, type RefObject } from "react";
+import type { Project } from "../model";
 import type { Split } from "../split";
-import { FLOAT_GAP, useMarginFit } from "../components/floating";
+import { FLOAT_GAP, useMarginFit, type Room } from "../components/floating";
+import { isAside } from "./destinations";
+import type { DividerKind } from "./asideResizer";
 
 export function useFloatLayout({
-  workspaceRef, mode, writing, versions, project, destination, active, focusMode, split, floating, asideWidth, fullResearch, sidebarMax, sidebarPinned,
+  workspaceRef, mode, writing, preview, historyOpen, project, shown, stoodAside, active, focusMode, split, floating, asideWidth, fullResearch, sidebarMax, sidebarPinned, comments, cardRoom, held,
 }: {
   workspaceRef: RefObject<HTMLElement | null>;
   mode: "write" | "read";
   writing: boolean;
-  versions: Version[] | null;
+  /** A saved version's pages are in front of the text. */
+  preview: boolean;
+  historyOpen: boolean;
   project: Project | null;
-  destination: string;
+  /** The page or panel on screen, and whether the panel steps aside for three panes. */
+  shown: string;
+  stoodAside: boolean;
   active: string;
   focusMode: boolean;
   split: Split | null;
@@ -21,15 +27,20 @@ export function useFloatLayout({
   sidebarMax: number;
   /** WS-1: the stored pin, not the drawn class (a tucked sidebar is drawn unpinned). */
   sidebarPinned: boolean;
+  /** The comment view is on: its cards take room, which `cardRoom` answers for each state the fit tries. */
+  comments: boolean;
+  cardRoom: RefObject<Room["cards"]>;
+  /** The divider being dragged: until it is let go, what floats stays as it is. */
+  held: DividerKind | null;
 }) {
   // Floating sidebar (wave 5 C2, consumed by C3): measure the room beside the
   // document column with C1's useMarginFit, and pass the left fit + vertical
   // extent down. Read mode, page view and split view feed the context; a
-  // destination page or Versions hides the document (no fit), and the key
+  // destination page or a saved version hides the document (no fit), and the key
   // re-measures on changes that resize nothing the hook observes (C3).
-  const documentOnScreen = (mode === "read" || writing) && !versions;
+  const documentOnScreen = (mode === "read" || writing) && !preview;
   // The stored pin is in the key (WS-1): dockedRoom reads it, and a pin change may resize nothing observed.
-  const floatKey = [project?.id, destination, active, project?.pageLayout?.zoom, focusMode, sidebarPinned].join("|");
+  const floatKey = [project?.id, shown, active, project?.pageLayout?.zoom, focusMode, sidebarPinned, historyOpen, comments].join("|");
   const floatCtx = useMemo(
     () => ({
       mode,
@@ -48,14 +59,18 @@ export function useFloatLayout({
   const dockedRoom = () => {
     const shell = document.querySelector<HTMLElement>(".sidebar-shell");
     const pinned = !!shell && sidebarPinned;
-    const asideOpen = destination === "fragments" || destination === "research";
     return {
       sidebar: pinned && shell ? parseFloat(shell.style.getPropertyValue("--sidebar-width")) || 0 : 0,
-      aside: asideOpen ? asideWidth + 3 : 0,
-      asideStays: destination === "fragments" || fullResearch,
+      aside: isAside(shown) ? asideWidth + 3 : 0,
+      asideStays: shown === "fragments" || fullResearch,
+      history: document.querySelector<HTMLElement>(".versions")?.offsetWidth,
+      cards: cardRoom.current,
     };
   };
-  const floatFitRaw = useMarginFit(workspaceRef, floatCtx, floating, sidebarMax, dockedRoom);
+  const live = useMarginFit(workspaceRef, floatCtx, floating, sidebarMax, dockedRoom);
+  const still = useRef(live);
+  if (!held) still.current = live;
+  const floatFitRaw = still.current;
   const floatFit = {
     fits: floatFitRaw.left.fits,
     width: floatFitRaw.left.width,
@@ -66,10 +81,10 @@ export function useFloatLayout({
   // on, the right margin has room and there is one pane. Otherwise the panel
   // renders exactly as before, so the fallback is automatic.
   const cardFits = floating && floatFitRaw.right.fits && !split;
-  const showCard = cardFits && !fullResearch && destination === "research";
+  const showCard = cardFits && !fullResearch && shown === "research";
   // The toast sits left of an aside, and left of the card only when the card reaches down to
   // the toast's corner; otherwise it stays in the corner, clear of the card and the sheet.
-  const asideOnScreen = destination === "fragments" || (destination === "research" && !showCard);
+  const asideOnScreen = isAside(shown) && !showCard && !stoodAside;
   const [cardLow, setCardLow] = useState(false);
   // WS-1: the room an aside takes is the width it is drawn at (the fit may narrow it), so App passes it in.
   const noticeClear = (panelWidth: number) =>

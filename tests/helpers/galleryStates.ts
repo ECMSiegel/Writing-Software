@@ -188,7 +188,7 @@ export const SURFACES: Surface[] = [
     run: async (page) => {
       await openProjectWithEntry(page, "Gallery project");
       await editor(page).press("ControlOrMeta+a");
-      await page.getByRole("button", { name: "Keep as fragment" }).click();
+      await page.getByRole("button", { name: "Move to Fragments" }).click();
       await showTuckedSidebar(page);
       await groupTitle(page, "Fragments").click();
       await expect(page.locator(".fragment-library")).toBeVisible();

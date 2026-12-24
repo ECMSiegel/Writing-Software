@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { layoutTraits, projectLayout } from "./layoutTraits";
+import { layoutTraits, printsTitleLine, projectLayout } from "./layoutTraits";
 
 describe("layoutTraits", () => {
   it("Chicago has a numbered-from-the-second-page title page and an always-shown list", () => {
@@ -7,7 +7,18 @@ describe("layoutTraits", () => {
   });
   it("any other id, and no id, has all three false", () => {
     const none = { titlePage: false, titlePageUnnumbered: false, listAlwaysShown: false };
-    for (const id of ["blank", "screenplay", "", "Chicago", undefined]) expect(layoutTraits(id)).toEqual(none);
+    for (const id of ["blank", "", "Chicago", undefined]) expect(layoutTraits(id)).toEqual(none);
+    expect(layoutTraits("screenplay")).toEqual({ ...none, screenplay: true, printsProjectTitle: true });
+  });
+  it("the project's name prints for the screenplay, essay and story templates only, in any citation style", () => {
+    const prints = (templateId?: string, title = "A name", research?: { citationStyle?: string }) => printsTitleLine({ templateId, title, research });
+    for (const id of ["screenplay", "essay", "story"]) {
+      expect(prints(id), id).toBe(true);
+      expect(prints(id, "A name", { citationStyle: "apa" }), id).toBe(true);
+      expect(prints(id, "  "), id).toBe(false);
+    }
+    // Your own templates and imports too: a saved template does not record where it came from.
+    for (const id of ["blank", "chicago", "apa", "custom-1", "Essay", "", undefined]) expect(prints(id), String(id)).toBe(false);
   });
   it("the apa template has Chicago's three values except that its title page is numbered", () => {
     expect(layoutTraits("apa")).toEqual({ titlePage: true, titlePageUnnumbered: false, listAlwaysShown: true });

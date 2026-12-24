@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { showTuckedSidebar } from "./helpers/settings";
+import { backTabKey, tabKey } from "./helpers/tab";
 
 // RD-5: Read and Bibliography each have one quiet controls row that starts at the page's left edge in Page view;
 // Page view is a checkbox on both.
@@ -231,13 +232,9 @@ test("(d) Page view is a checked checkbox on both pages; off and on again brings
   const first = read.getByRole("toolbar", { name: "Reading display" }).locator("> *").first();
   const sheetX = (await read.locator(".page-sheet").first().boundingBox())!.x;
   expect(Math.abs((await first.boundingBox())!.x - sheetX)).toBeLessThanOrEqual(1);
-
-  await openBibliography(page);
-  const bib = page.getByRole("region", { name: "Bibliography" });
-  await expect(bib.getByRole("checkbox", { name: "Page view" })).toBeChecked();
 });
 
-test("Space on the Page view checkbox toggles the view on Read and on Bibliography", async ({ page }) => {
+test("Space on the Page view checkbox toggles the view on Read", async ({ page }) => {
   await page.setViewportSize(SIZES[1]);
   await create(page, "Page view keys");
   await seed(page);
@@ -251,20 +248,10 @@ test("Space on the Page view checkbox toggles the view on Read and on Bibliograp
   await box.focus();
   await page.keyboard.press("Space");
   await expect(read.locator(".page-sheet").first()).toBeVisible();
-
-  await openBibliography(page);
-  const bib = page.getByRole("region", { name: "Bibliography" });
-  const bibBox = bib.getByRole("checkbox", { name: "Page view" });
-  await bibBox.focus();
-  await page.keyboard.press("Space");
-  await expect(bib.locator(".page-sheet")).toHaveCount(0);
-  await bibBox.focus();
-  await page.keyboard.press("Space");
-  await expect(bib.locator(".page-sheet").first()).toBeVisible();
 });
 
 // SHOTS (Decision 8; question: "Does each controls row start at the page's left edge, with the page's broad side
-// margins kept?"). Every size, light and dark: Read and Bibliography in Page view and continuous view, and Read's
+// margins kept?"). Every size, light and dark: Read in Page view and continuous view, the Bibliography, and Read's
 // Font menu open. At 2560 x 1415 also: Color palette, hover on Export plain text, keyboard focus on Page view, and
 // Reduce Motion.
 const SHOT_SIZES = [
@@ -299,17 +286,14 @@ for (const size of SHOT_SIZES) {
       const bib = page.getByRole("region", { name: "Bibliography" });
       await expect(bib.locator(".page-sheet").first()).toBeVisible();
       await shot("bibliography-page");
-      await bib.getByRole("checkbox", { name: "Page view" }).uncheck();
-      await shot("bibliography-continuous");
-      await bib.getByRole("checkbox", { name: "Page view" }).check();
       if (size.width !== 2560) return;
       await openRead(page);
       await page.getByRole("button", { name: /Export plain text/ }).hover();
       await shot("read-page-hover-export");
       const box = read.getByRole("checkbox", { name: "Page view" });
       await box.focus();
-      await page.keyboard.press("Shift+Tab");
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(backTabKey(page));
+      await page.keyboard.press(tabKey(page));
       await expect(box).toBeFocused();
       await shot("read-page-focus-page-view");
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });

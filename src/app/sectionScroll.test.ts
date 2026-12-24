@@ -37,7 +37,7 @@ describe("scrollWanted (SC-4)", () => {
   });
   it("writing it keeps every other key of project.settings", () => {
     let current = project({ "prose.projectIgnore": ["Ada"], other: { deep: 1 } });
-    bindProject(current, (change) => { current = change(current); });
+    bindProject(current, (change) => { current = change(current); return null; });
     writeSetting(scrollThroughSections, true);
     expect(current.settings).toEqual({ "prose.projectIgnore": ["Ada"], other: { deep: 1 }, [SCROLL_SETTING_ID]: true });
     expect(scrollWanted(current, DEFS)).toBe(true);

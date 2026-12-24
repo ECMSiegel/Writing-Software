@@ -12,6 +12,7 @@ export type TypstRun = {
   underline?: boolean;
   strike?: boolean;
   sup?: boolean;
+  sub?: boolean;
   size?: number;
   color?: string;
   highlight?: string;
@@ -26,6 +27,8 @@ export type TypstText = {
   kind: "paragraph" | "heading" | "code";
   level?: number;
   outlined?: boolean;
+  /** Outlined headings only: the words the contents shows. */
+  plain?: string;
   runs: TypstRun[];
   /** Code blocks only: the raw text, tabs and line ends kept. */
   text?: string;
@@ -71,6 +74,8 @@ export type TypstData = {
       footerText: string;
       style: "n" | "n-of-total";
       firstDifferent: boolean;
+      /** Where the header words go at the top: `alone` without the number, which is at the foot or off. */
+      band: { alone: boolean; side: "left" | "center" | "right" };
     };
     endnotes: boolean;
   };

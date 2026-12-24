@@ -36,7 +36,7 @@ export function EditorArea({
   finishReattachment: () => void;
   item: Entry;
   onInsertQuote: (note: ResearchNote) => void;
-  onResearchChange: (update: (research: ResearchData) => ResearchData) => void;
+  onResearchChange: (update: (research: ResearchData) => ResearchData, label: string) => void;
   paneFooter: (entry: Entry, side: PaneName, first: boolean) => ReactNode;
   project: Project;
   reattachment: { projectId: string; entryId: string; selection: { from: number; to: number } | null } | null;

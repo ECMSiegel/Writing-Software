@@ -18,6 +18,11 @@ export function nearestVersion(versions: Version[], at: number | string | Date):
   return best;
 }
 
+/** Oldest first. `versions` come newest first and the stores keep whole seconds, so saves of one second need turning round. */
+export function oldestFirst(versions: Version[]): Version[] {
+  return [...versions].reverse().sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+}
+
 const LOAD_DELAY = 150;
 const PAGE_STEP = 5;
 
@@ -71,10 +76,7 @@ export function TimeSlider({ versions, load, onRestore, onCompare }: {
   onRestore: (state: Project, name: string) => void;
   onCompare: (state: Project, name: string, createdAt: string) => void;
 }) {
-  const ordered = useMemo(
-    () => [...versions].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()),
-    [versions],
-  );
+  const ordered = useMemo(() => oldestFirst(versions), [versions]);
   const [index, setIndex] = useState(ordered.length - 1);
   const [shown, setShown] = useState<{ id: string; name: string; state: Project } | null>(null);
   const [failedId, setFailedId] = useState<string | null>(null);

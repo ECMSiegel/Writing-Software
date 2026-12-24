@@ -3,43 +3,20 @@ import { documentFontStack, onScreenFace, exportKeywordOptions } from "./documen
 import { primaryFamily } from "../fonts/names";
 
 describe("documentFontStack", () => {
-  it("sans follows the interface font", () => {
-    const stack = documentFontStack("sans", '"Avenir Next", -apple-system, sans-serif');
-    expect(primaryFamily(stack)).toBe("Avenir Next");
-    expect(stack.startsWith('"Avenir Next"')).toBe(true);
+  it("sans is Arial, as it prints, and so is anything missing or unsafe", () => {
+    expect(documentFontStack("sans")).toBe("Arial, sans-serif");
+    expect(documentFontStack(undefined)).toBe("Arial, sans-serif");
+    expect(documentFontStack("  ")).toBe("Arial, sans-serif");
+    expect(documentFontStack("a;b{")).toBe("Arial, sans-serif");
   });
-  it("sans with a bare family name still gets fallbacks", () => {
-    const stack = documentFontStack("sans", "Source Sans 3");
+  it("serif and mono are the faces the exports name", () => {
+    expect(documentFontStack("serif")).toBe("Times New Roman, serif");
+    expect(documentFontStack("mono")).toBe("Courier New, monospace");
+  });
+  it("a chosen family is shown, with fallbacks", () => {
+    const stack = documentFontStack("Source Sans 3");
     expect(primaryFamily(stack)).toBe("Source Sans 3");
-    expect(stack).toMatch(/sans-serif$/);
-  });
-  it("sans with an empty interface font falls back to the System font", () => {
-    expect(primaryFamily(documentFontStack("sans", ""))).toBe("-apple-system");
-    expect(primaryFamily(documentFontStack(undefined, "  "))).toBe("-apple-system");
-  });
-  it("serif and mono do not change", () => {
-    expect(documentFontStack("serif", "Verdana, sans-serif")).toBe("Times New Roman, serif");
-    expect(documentFontStack("mono", "Verdana, sans-serif")).toBe("Courier New, monospace");
-  });
-});
-
-describe("documentFontStack with an on-screen font (MY30b)", () => {
-  it("is unchanged when no on-screen font is set", () => {
-    expect(documentFontStack("serif", "Verdana", undefined)).toBe(documentFontStack("serif", "Verdana"));
-    expect(documentFontStack("sans", "Verdana", "")).toBe(documentFontStack("sans", "Verdana"));
-  });
-  it("uses a chosen family, with fallbacks", () => {
-    const stack = documentFontStack("serif", "Verdana", "Source Sans 3");
-    expect(primaryFamily(stack)).toBe("Source Sans 3");
-    expect(stack).toMatch(/sans-serif$/);
-  });
-  it("a keyword on screen wins over the stored font", () => {
-    expect(documentFontStack("sans", "Verdana", "serif")).toBe("Times New Roman, serif");
-    expect(documentFontStack("serif", "Verdana", "mono")).toBe("Courier New, monospace");
-    expect(primaryFamily(documentFontStack("serif", "Verdana", "sans"))).toBe("Verdana");
-  });
-  it("an unsafe name is ignored", () => {
-    expect(documentFontStack("serif", "Verdana", "a;b{")).toBe("Times New Roman, serif");
+    expect(stack).toBe('"Source Sans 3", system-ui, sans-serif');
   });
 });
 
@@ -65,19 +42,18 @@ describe("customTypeface", () => {
   });
 });
 
-describe("onScreenFace (MY30b repair)", () => {
-  it("is the on-screen font when set, else the stored font", () => {
+describe("onScreenFace", () => {
+  it("answers as it did before the page took the Document typeface, so every screenplay is still one", () => {
     expect(onScreenFace({ font: "mono" })).toBe("mono");
     expect(onScreenFace({ font: "serif", screenFont: "mono" })).toBe("mono");
-    // Only the export font moved away from Courier: the editor, and so the screenplay tools, still follow screen.
-    expect(onScreenFace({ font: "serif", screenFont: "mono" }) === "mono").toBe(true);
+    // And no other project becomes one: Tab goes on indenting here.
     expect(onScreenFace({ font: "mono", screenFont: "serif" })).toBe("serif");
     expect(onScreenFace(undefined)).toBeUndefined();
   });
 });
 
 describe("export typeface labels", () => {
-  it("say what sans really is in Word and the PDF", () => {
-    expect(exportKeywordOptions.find((o) => o.value === "sans")!.label).toBe("Sans (Arial in Word, Noto Sans in PDF)");
+  it("name the face each keyword is", () => {
+    expect(exportKeywordOptions.map((o) => o.label)).toEqual(["Serif (Times New Roman)", "Sans (Arial)", "Mono (Courier New)"]);
   });
 });

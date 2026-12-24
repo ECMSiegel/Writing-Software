@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { openList } from "./helpers/settings";
 
 // ST-9: a checkbox-list row reached by the keyboard wears the written ring (--focus-ring, --focus-offset),
 // not the old 1 px line. The rows that can be reached by Tab are the Customise toolbar rows.
@@ -37,6 +38,7 @@ for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 2560, height: 1415 });
     await openWriting(page);
+    await openList(page, "toolbar.order");
     const rows = page.getByRole("region", { name: "Customise toolbar" }).locator("[data-toolbar-setting-group]");
     const row = rows.nth(1);
     await row.scrollIntoViewIfNeeded();

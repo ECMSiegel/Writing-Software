@@ -127,16 +127,14 @@ test("an empty note reads Empty note", async ({ page }) => {
   await expect(peek(page)).toContainText("Empty note");
 });
 
-test("the Read view shows it too", async ({ page }, testInfo) => {
-  await setUp(page, "Peek note words");
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-  const marker = page.locator(".manuscript-read [data-footnote-id]").first();
+test("the editor marker shows the peek in light and dark", async ({ page }, testInfo) => {
+  const { marker } = await setUp(page, "Peek note words");
   await marker.hover();
   await page.waitForTimeout(400);
   await expect(peek(page)).toContainText("Peek note words");
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
-    await page.screenshot({ path: testInfo.outputPath(`peek-read-${scheme}.png`) });
+    await page.screenshot({ path: testInfo.outputPath(`peek-editor-themes-${scheme}.png`) });
   }
 });
 

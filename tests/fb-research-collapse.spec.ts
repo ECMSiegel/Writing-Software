@@ -54,7 +54,7 @@ test("research previews and Used in collapse, persist, and remain keyboard acces
     expect(chevron.x).toBeGreaterThan(labelBox.x + labelBox.width - 1);
   }
   {
-    const usedInBox = source.getByRole("region", { name: "Used in" });
+    const usedInBox = source.locator("section.used-in");
     const toggle = usedInBox.getByRole("button", { name: "Used in", exact: true });
     const labelBox = (await toggle.locator("span").boundingBox())!;
     const chevron = (await toggle.locator("svg").boundingBox())!;
@@ -68,11 +68,13 @@ test("research previews and Used in collapse, persist, and remain keyboard acces
     expect(await look(toggle)).toEqual(await look(citation));
   }
 
-  const usedIn = source.getByRole("region", { name: "Used in" });
+  const usedIn = source.locator("section.used-in");
   const usedInToggle = usedIn.getByRole("button", { name: "Used in", exact: true });
   await usedInToggle.click();
   await expect(usedInToggle).toHaveAttribute("aria-expanded", "false");
-  await expect(usedIn.locator(".research-hint, .linked")).toHaveCount(0);
+  const foldedParts = usedIn.locator(".research-hint, .linked");
+  expect(await foldedParts.count()).toBeGreaterThan(0);
+  for (const part of await foldedParts.all()) await expect(part).toBeHidden();
   await usedInToggle.focus();
   await page.keyboard.press("Enter");
   await expect(usedInToggle).toHaveAttribute("aria-expanded", "true");

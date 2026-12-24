@@ -33,7 +33,8 @@ test("each tab shows its own headings and the chosen tab is weight and colour", 
   await openSettings(page, "Settings tabs headings");
   const headings = () => page.getByRole("tabpanel").getByRole("heading", { level: 2 }).allTextContents();
   await page.getByRole("tab", { name: "Appearance", exact: true }).click();
-  expect(await headings()).toEqual(expect.arrayContaining(["Sidebar", "Bottom rows"]));
+  expect(await headings()).toEqual(expect.arrayContaining(["Sidebar"]));
+  expect(await headings()).not.toContain("Bottom rows");
   await page.getByRole("tab", { name: "Goals", exact: true }).click();
   expect(await headings()).toEqual(["Goals"]);
   const goals = page.getByRole("tab", { name: "Goals", exact: true });

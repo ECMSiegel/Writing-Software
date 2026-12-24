@@ -3,6 +3,7 @@ import { Dropdown } from "../../components/Dropdown";
 import { useDocumentFontOptions } from "../../fonts/registry";
 import { exportKeywordOptions } from "../../editor/documentFont";
 import type { Project } from "../../model";
+import { withFaces, withTypeface } from "../../setup/rows";
 import { defineSetting } from "../store";
 
 // Two named looks of the same writing: "On screen" (the editor) and "Exported document" (Word and PDF).
@@ -24,12 +25,8 @@ function TypefaceDropdown({ label, value, first, keywords, set }: { label: strin
   return createElement(Dropdown<string>, { label, value, options, onChange: set });
 }
 
-/** The face the editor shows now, whether it is stored or not. */
-// Today the editor shows serif or mono when the stored font says so, and the interface font for anything else.
-const editorFont = (p: Project) => {
-  const { screenFont, font } = p.documentSettings ?? {};
-  return screenFont ?? (font === "serif" || font === "mono" ? font : "sans");
-};
+/** The face the editor shows now, whether it is stored or not: the Document typeface, so copying it moves no export. */
+const editorFont = (p: Project) => p.documentSettings?.font ?? "serif";
 
 export const screenTypeface = defineSetting<string>({
   id: "page.screenTypeface",
@@ -56,13 +53,8 @@ export const screenTypeface = defineSetting<string>({
   },
   project: {
     get: (project) => project.documentSettings?.screenFont ?? "today",
-    set: (project, value) => {
-      const { screenFont: _drop, ...rest } = project.documentSettings ?? {};
-      return {
-        ...project,
-        documentSettings: value === "today" ? (rest as typeof project.documentSettings) : { ...rest, screenFont: value },
-      };
-    },
+    // Nothing but the screenplay tools reads this value; `withFaces` keeps them where they belong.
+    set: (project, value) => withFaces(project, value === "today" ? {} : { screenFont: value }),
   },
 });
 
@@ -85,15 +77,7 @@ export const exportTypeface = defineSetting<string>({
   },
   project: {
     get: (project) => project.documentSettings?.font ?? "serif",
-    // The editor must not move when the export font does: pin what it shows now before changing the export font.
-    set: (project, value) => ({
-      ...project,
-      documentSettings: {
-        ...project.documentSettings,
-        screenFont: editorFont(project),
-        font: value,
-      } as typeof project.documentSettings,
-    }),
+    set: withTypeface,
   },
 });
 
@@ -118,12 +102,6 @@ export const copyScreenTypeface = defineSetting<null>({
   },
   project: {
     get: () => null,
-    set: (project) => {
-      const face = editorFont(project);
-      return {
-        ...project,
-        documentSettings: { ...project.documentSettings, font: face, screenFont: face } as typeof project.documentSettings,
-      };
-    },
+    set: (project) => withTypeface(project, editorFont(project)),
   },
 });

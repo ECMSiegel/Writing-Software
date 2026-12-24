@@ -1,6 +1,8 @@
 import { Node, mergeAttributes } from "@tiptap/core";
-import { NodeSelection, TextSelection } from "@tiptap/pm/state";
+import { Fragment, Slice, type Node as PMNode } from "@tiptap/pm/model";
+import { NodeSelection, Plugin, TextSelection } from "@tiptap/pm/state";
 import { reportsUnzoomedRects, totalZoom } from "../components/floating";
+import { emptyReport, reportPaste } from "./pasteReport";
 import "./image-handles.css";
 
 const ASSET_ID = /^[0-9a-f]{64}$/;
@@ -26,6 +28,48 @@ export function setImageSourceResolver(fn: ImageSourceResolver | null) {
   resolver = fn;
   // NodeViews can mount before the project installs its resolver in an effect.
   for (const refresh of resolverListeners) refresh();
+}
+
+/** Stores a pasted picture's file in the open project. */
+export type ImageInserter = (file: File) => Promise<{ assetId: string; alt: string; width: number; height: number }>;
+let inserter: ImageInserter | null = null;
+export function setImageInserter(fn: ImageInserter | null) {
+  inserter = fn;
+}
+export const getImageInserter = () => inserter;
+
+/** The ids of the pictures whose files the open project is known to hold. */
+let held: (() => ReadonlySet<string>) | null = null;
+export function setHeldPictures(fn: (() => ReadonlySet<string>) | null) {
+  held = fn;
+}
+
+/**
+ * Text copied in another project names pictures whose files this one does not have, and a project that names one is
+ * refused at every save: they are left out of what is pasted or dropped, and counted for the paste's note.
+ */
+function leaveOutLost(slice: Slice): Slice {
+  if (!held) return slice;
+  let have: ReadonlySet<string> | undefined;
+  let lost = 0;
+  const clean = (fragment: Fragment): Fragment => {
+    const nodes: PMNode[] = [];
+    fragment.forEach((node) => {
+      if (node.type.name === "image" && !(have ??= held!()).has(node.attrs.assetId)) lost += 1;
+      else if (node.isLeaf) nodes.push(node);
+      else {
+        let content = clean(node.content);
+        // A cell or a quote that held nothing else keeps an empty line.
+        if (!content.size && !node.type.validContent(content)) content = Fragment.from(node.type.schema.nodes.paragraph.create());
+        nodes.push(node.copy(content));
+      }
+    });
+    return Fragment.fromArray(nodes);
+  };
+  const content = clean(slice.content);
+  if (!lost) return slice;
+  reportPaste({ ...emptyReport(), pictures: lost });
+  return new Slice(content, slice.openStart, slice.openEnd);
 }
 
 const dimension = (value: unknown) => {
@@ -168,6 +212,9 @@ export const Image = Node.create({
       });
     };
     return { "Shift-ArrowLeft": step(-1), "Shift-ArrowRight": step(1), Enter: openCaption, Escape: exitPicture };
+  },
+  addProseMirrorPlugins() {
+    return [new Plugin({ props: { transformPasted: leaveOutLost } })];
   },
   addCommands() {
     return {

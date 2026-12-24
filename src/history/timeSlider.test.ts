@@ -17,7 +17,16 @@ describe("nearestVersion", () => {
   });
 });
 
-import { indexFromPointer, stepIndex } from "./TimeSlider";
+import { indexFromPointer, oldestFirst, stepIndex } from "./TimeSlider";
+
+describe("oldestFirst", () => {
+  it("keeps saves made within one second in the order they were made", () => {
+    // As the stores list them: newest first, in whole seconds.
+    const saves = [v("4", "2026-01-01T10:00:01Z"), v("3", "2026-01-01T10:00:00Z"), v("2", "2026-01-01T10:00:00Z"), v("1", "2026-01-01T10:00:00Z")];
+    expect(oldestFirst(saves).map((s) => s.id)).toEqual(["1", "2", "3", "4"]);
+    expect(saves.map((s) => s.id)).toEqual(["4", "3", "2", "1"]);
+  });
+});
 
 describe("indexFromPointer", () => {
   it("snaps to the nearest save across the rail", () => {

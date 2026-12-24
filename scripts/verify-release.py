@@ -24,17 +24,17 @@ SOURCE_ANCHORS = (
     "src-tauri/tauri.conf.json",
     "src-tauri/Cargo.lock",
     "src-tauri/resources/THIRD_PARTY_NOTICES.txt",
-    "src-tauri/resources/licenses/noto-sans-OFL-1.1.txt",
-    "src-tauri/resources/licenses/noto-sans-mono-OFL-1.1.txt",
-    "src-tauri/resources/licenses/noto-serif-OFL-1.1.txt",
+    "src-tauri/resources/licenses/arimo-OFL-1.1.txt",
+    "src-tauri/resources/licenses/cousine-OFL-1.1.txt",
+    "src-tauri/resources/licenses/tinos-OFL-1.1.txt",
     "THIRD_PARTY.md",
     "docs/distribution.md",
 )
 ROOT = Path(__file__).resolve().parents[1]
 REQUIRED_LICENSES = (
-    "noto-sans-OFL-1.1.txt",
-    "noto-sans-mono-OFL-1.1.txt",
-    "noto-serif-OFL-1.1.txt",
+    "arimo-OFL-1.1.txt",
+    "cousine-OFL-1.1.txt",
+    "tinos-OFL-1.1.txt",
 )
 
 
@@ -301,15 +301,15 @@ def verify(args: argparse.Namespace) -> dict[str, object]:
         raise CheckFailure("bundled notices differ from the exact checked-out notice file")
     missing = [name for name in REQUIRED_LICENSES if not (licenses / name).is_file()]
     if missing:
-        raise CheckFailure("required bundled Noto OFL license text is missing")
+        raise CheckFailure("required bundled font OFL license text is missing")
     for name in REQUIRED_LICENSES:
         license_path = licenses / name
         if (license_path.is_symlink() or not license_path.resolve().is_relative_to(app)
                 or not license_path.stat().st_size):
-            raise CheckFailure("required bundled Noto OFL license text is empty")
+            raise CheckFailure("required bundled font OFL license text is empty")
         source_license = Path.cwd() / "src-tauri/resources/licenses" / name
         if license_path.read_bytes() != source_license.read_bytes():
-            raise CheckFailure("bundled Noto OFL text differs from the exact checked-out license file")
+            raise CheckFailure("bundled font OFL text differs from the exact checked-out license file")
 
     source_manifest = args.source_manifest.resolve()
     source = source_evidence(source_manifest, args.version)

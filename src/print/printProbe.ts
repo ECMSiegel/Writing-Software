@@ -184,14 +184,14 @@ export interface ProbeFixtureOptions {
   hostilePort: number;
   /** file:// URL of a harness-owned canary folder. */
   canaryFileUrl?: string;
-  /** Licensed WOFF (the bundled Noto Serif Latin subset) to prove web-font readiness. */
+  /** Licensed WOFF (the bundled Tinos Latin subset) to prove web-font readiness. */
   fontWoff?: Uint8Array;
 }
 
 export async function buildProbeFixtures(options: ProbeFixtureOptions): Promise<ProbeFixture[]> {
   const port = options.hostilePort;
   const canary = options.canaryFileUrl ?? "file:///nonexistent-personal-word-canary";
-  const font = options.fontWoff ? { family: "PW Probe Noto Serif", woff: options.fontWoff } : undefined;
+  const font = options.fontWoff ? { family: "PW Probe Tinos", woff: options.fontWoff } : undefined;
   const swatch = await asset(probePng(160, 48, [[0, 102, 204], [240, 180, 0], [20, 140, 60]]), 160, 48);
   const fixtures: ProbeFixture[] = [];
 
@@ -263,7 +263,7 @@ export async function buildProbeFixtures(options: ProbeFixtureOptions): Promise<
       ],
       informationalText: [PROBE_TEXT.ligatures, PROBE_TEXT.hebrewPointed, PROBE_TEXT.devanagari, PROBE_TEXT.mixed],
       images: 1,
-      embeddedFontFamily: font ? "NotoSerif" : undefined,
+      embeddedFontFamily: font ? "Tinos" : undefined,
       runningHeaders: true,
     },
   });

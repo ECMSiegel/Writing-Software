@@ -122,7 +122,6 @@ export async function seedSections(page: Page, input: SeedSectionsInput): Promis
     const frags: unknown[] = [];
     for (let f = 0; f < (cfg.fragments ?? 0); f++) {
       const fid = `00000000-0000-4000-9000-${String(f + 1).padStart(12, "0")}`;
-      order.push(fid);
       frags.push({
         id: fid,
         kind: "fragment",

@@ -112,6 +112,11 @@ describe("BibTeX import", () => {
   it("decodes common LaTeX", () => {
     expect(texToText("{\\\"u}ber \\c{c}a \\~n \\ss{} \\'{\\i} \\v{s} 10--20 a---b \\&")).toBe("über ça ñ ß í š 10–20 a—b &");
   });
+  it("puts an accent on the whole first letter, one outside the basic plane too, with braces and without", () => {
+    expect(texToText("\\'{𝑎}b")).toBe("𝑎\u0301b");
+    expect(texToText("\\'𝑎b")).toBe("𝑎\u0301b");
+    expect(texToText("\\v 𝑎")).toBe("𝑎\u030c");
+  });
   it("renders composer-macro titles verbatim instead of dropping the command (fail-first: \\TeX used to yield 'The book')", () => {
     // Reproduced from tests/fixtures/sample.bib and the BibTeX import
     // production-preview browser case: title = {The {\TeX}book}.

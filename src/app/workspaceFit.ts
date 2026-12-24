@@ -2,6 +2,7 @@
 // sidebar, a side panel, History, the page and its comment cards do not all fit. Worked out from real
 // widths only, never from the window's size alone or from which thing was opened first.
 import { CARD_MIN, FLOAT_GAP } from "../components/floating";
+import { MIN_PANE_WIDTH } from "../split";
 import { pageLeft } from "./pageLeft";
 
 export type FitPane = { share: number; writing: boolean };
@@ -28,6 +29,8 @@ export type FitHeld = {
   tuckSidebar: boolean;
   cards: FitCardsMode;
   panelWidth: number | null;
+  /** How far left the page may go, where a floating sidebar stands beside it. */
+  from?: number;
 };
 
 export type FitInput = {
@@ -133,6 +136,7 @@ function fitPage(input: FitInput): FitResult {
   const { cards = null, held = null, historyRoom = 0, gutter = 0 } = input;
   const room = input.rowWidth - historyRoom - gutter;
   const inset = input.pageInset ?? zoomInset(zoom);
+  const from = Math.max(inset, held?.from ?? 0);
   const fullPage = pageWidth * (zoom / 100);
   const sidebar = sidebarDocked ? sidebarWidth : 0;
   const least = panelWidth === null ? 0 : Math.min(panelWidth, panelMin);
@@ -143,7 +147,7 @@ function fitPage(input: FitInput): FitResult {
   const answer = (tuckSidebar: boolean, panel: number | null, scale: number, mode: FitCardsMode): FitResult => {
     const alone = room - (tuckSidebar ? 0 : sidebar);
     const pane = alone - panelRoom(panel);
-    const at = pageLeft({ alone, pane, page: scale * fullPage, inset, column: columnFor(mode) });
+    const at = pageLeft({ alone, pane, page: scale * fullPage, inset, column: columnFor(mode), from });
     return {
       tuckSidebar,
       panelWidth: panel,
@@ -157,7 +161,7 @@ function fitPage(input: FitInput): FitResult {
   if (held) {
     const mode = cards ? held.cards : "off";
     const panel = held.dragging === "panel" ? panelWidth : held.panelWidth;
-    const free = room - (held.tuckSidebar ? 0 : sidebar) - panelRoom(panel) - inset - columnFor(mode);
+    const free = room - (held.tuckSidebar ? 0 : sidebar) - panelRoom(panel) - from - columnFor(mode);
     return answer(held.tuckSidebar, panel, pageScale(free, pageWidth, zoom), mode);
   }
 
@@ -244,6 +248,10 @@ function fitPanes(input: FitInput): FitResult {
     }
   };
   for (const step of sidebarFirst ? [tuck, narrow] : [narrow, tuck]) step();
+  // A third pane opens with 420 px for each: the sidebar gives a panel that room before the panel steps aside (A7).
+  const full = Math.ceil(MIN_PANE_WIDTH / minShare - 1e-6);
+  const free = rowWidth - panelRoom(panel);
+  if (sidebarFirst && panes.length > 2 && panel !== null && sidebarRoom && free - sidebarRoom < full && free >= full) tuckSidebar = true;
   return answer(tuckSidebar, panel);
 }
 

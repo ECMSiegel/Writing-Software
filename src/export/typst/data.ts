@@ -10,7 +10,7 @@ import { pageLabelPosition, pageNumberingOf } from "../pageLabel";
 import { documentBlocks, type Block, type ExportProject, type Inline } from "../document";
 import { createEndnoteBlocks } from "../document/notes";
 import { placeSpans } from "../document/tables";
-import { tocEntries } from "../document/toc";
+import { contentsEntries, tocEntries } from "../document/toc";
 import { frontMatterBlockCount } from "../frontMatter";
 import { noteParagraphs } from "../pdf/notes";
 import type { FontPlan, TypstBlock, TypstCell, TypstData, TypstLang, TypstRun, TypstText } from "./types";
@@ -87,6 +87,7 @@ function runsOf(inlines: Inline[], ctx: Ctx): TypstRun[] {
           ...(r.underline ? { underline: true } : {}),
           ...(r.strike ? { strike: true } : {}),
           ...(r.superscript ? { sup: true } : {}),
+          ...(r.subscript ? { sub: true } : {}),
           ...(typeof r.fontSize === "number" && Number.isFinite(r.fontSize) && r.fontSize >= 1 ? { size: r.fontSize } : {}),
           ...(r.color && HEX.test(r.color) ? { color: r.color } : {}),
           ...(r.highlight && HEX.test(r.highlight) ? { highlight: r.highlight } : {}),
@@ -109,9 +110,11 @@ function textBlock(b: Block, ctx: Ctx, inCell: boolean): TypstText {
   const text = plainText(b.runs);
   const lang = kind === "code" ? "en" : langOf(text);
   const m = marker(b);
+  // What the contents lists for this heading, by the rule every file shares.
+  const listed = inCell ? undefined : tocEntries([b])[0];
   return {
     kind,
-    ...(kind === "heading" ? { level: b.level ?? 1, outlined: !inCell && (b.level ?? 1) <= 2 } : {}),
+    ...(kind === "heading" ? { level: b.level ?? 1, outlined: !!listed, ...(listed ? { plain: listed.text } : {}) } : {}),
     runs: kind === "code" ? [] : runsOf(b.runs, ctx),
     ...(kind === "code" ? { text } : {}),
     ...(b.align && ALIGNS.includes(b.align) ? { align: b.align as TypstText["align"] } : {}),
@@ -201,18 +204,18 @@ export function typstData(
     seen: new Set(),
   };
   // Endnotes follow the body under a Notes heading, as the old exporter draws them.
-  const all: Block[] = footnotes
-    ? model.blocks
-    : [...model.blocks, ...createEndnoteBlocks(model.notes, Object.fromEntries(project.entries.map((e) => [e.id, e.title])), s.noteNumbering)];
-  const titlePageFirst = projectLayout(project).titlePageUnnumbered;
+  const all: Block[] = footnotes ? model.blocks : [...model.blocks, ...createEndnoteBlocks(model.notes)];
+  const layout = projectLayout(project);
   // Where the contents go: after the title page, or after the title line, or first (as the old exporter does).
   const firstBreak = all.findIndex((b) => b.kind === "pageBreak");
-  const contentsAt = !s.toc || !tocEntries(all).length ? -1 : titlePageFirst ? (firstBreak >= 0 ? firstBreak + 1 : 0) : project.title.trim() ? 1 : 0;
+  const contentsAt = !s.toc || !contentsEntries(all).length ? -1 : layout.titlePage ? (firstBreak >= 0 ? firstBreak + 1 : 0) : model.titleLine ? 1 : 0;
   const bodyAt = frontMatterBlockCount(project, assets) || -1;
   const blocks: TypstBlock[] = [];
   all.forEach((b, i) => {
     if (i === contentsAt) blocks.push({ kind: "contents" });
     if (i === bodyAt) blocks.push({ kind: "bodyStart" });
+    // The page is already new after the title page and at the body's start: a section that opens with its own break leaves no empty one.
+    if (b.kind === "pageBreak" && (i === bodyAt || (layout.titlePage && i === firstBreak + 1))) return;
     blocks.push(convert(b, ctx)!);
   });
   if (contentsAt === all.length) blocks.push({ kind: "contents" });
@@ -249,12 +252,13 @@ export function typstData(
         footerText: numbering.footerText,
         style: numbering.style,
         firstDifferent: !!s.pageFirstDifferent,
+        band: { alone: model.headerBand.alone, side: model.headerBand.side },
       },
       endnotes: s.notes === "end",
     },
     layout: {
       id: options.layoutId ?? (citationStyleOf(project.research) === "apa" ? "apa" : "default"),
-      titlePageFirst,
+      titlePageFirst: layout.titlePageUnnumbered,
       bibliographyTitle,
     },
     blocks,

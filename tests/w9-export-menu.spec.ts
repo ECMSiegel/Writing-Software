@@ -20,13 +20,13 @@ test("header has an Export menu next to Snapshot, in the planned order", async (
   await exportButton(page).click();
   await expect(menu(page)).toBeVisible();
   await expect(menu(page).getByRole("menuitem")).toHaveText([
-    /^Word \(\.docx\)$/,
+    /^Preview the PDF\.\.\.$/,
     /^PDF$/,
+    /^Word \(\.docx\)$/,
     /^Markdown$/,
     /^Markdown with images \(\.zip\)$/,
     /^Plain text$/,
-    /^Preview PDF$/,
-    /^Complete project \(\.json\)$/,
+    /^Complete project \(\.pwproject\)$/,
   ]);
   await expect(menu(page).locator("hr, [role=separator]")).toHaveCount(3);
 });
@@ -61,6 +61,7 @@ test("Cmd+Shift+E opens the menu with focus on the first item; keyboard works", 
   // Enter on an item chooses it.
   await page.keyboard.press("Meta+Shift+e");
   await expect(menu(page).getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");

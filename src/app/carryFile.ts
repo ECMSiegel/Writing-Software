@@ -1,30 +1,40 @@
 import type { RefObject } from "react";
+import { saveCompleteCopy } from "../carry/saveCopy";
 import type { Project } from "../model";
 import { recoveredProject } from "../organization/duplicate";
-import { createProjectArchive, readProjectArchive } from "../projectArchive";
+import { readProjectArchive } from "../projectArchive";
 import type { SaveQueue } from "../save-queue";
 import { storage } from "../storage";
+import { saveEverything } from "./saveGate";
 
 type CarryFileDeps = {
   queue: SaveQueue;
   current: RefObject<Project | null>;
   project: Project | null;
-  download(name: string, data: string, type: string): void;
+  setNotice(text: string): void;
   enter(project: Project, pending: boolean): void;
 };
 
-export function makeCarryFile({ queue, current, project, download, enter }: CarryFileDeps) {
+export function makeCarryFile({ queue, current, project, setNotice, enter }: CarryFileDeps) {
   const exportCompleteProject = async () => {
-    await queue.flush();
     const p = current.current ?? project;
     if (!p) return;
-    const archive = await createProjectArchive(p, (id) => {
-      const source = p.research?.sources.find((item) => item.snapshot?.assetId === id);
-      return source
-        ? storage.readPageCopy(p.id, source.id, id)
-        : storage.readAsset(p.id, id);
-    });
-    download(p.title + ".json", archive, "application/json");
+    const everything = await saveEverything();
+    if (!everything.saved)
+      return setNotice(
+        "Your latest changes are not saved yet, so the file would miss them: " + everything.message +
+          // A tab not opened yet with writing left from before only saves once it is opened.
+          (everything.message.includes(`“${p.title}”`) ? "" : " Open that project's tab, then try again."),
+      );
+    try {
+      const { result, missing } = await saveCompleteCopy({ id: p.id, title: p.title, record: true });
+      if (result.outcome === "cancelled") return;
+      if (result.outcome === "failed") throw result.message;
+      const lacked = missing.length ? ` The project itself lacked: ${missing.join(", ")}.` : "";
+      setNotice((result.outcome === "saved" ? `Saved to ${result.path}.` : "A copy was handed to your browser.") + lacked);
+    } catch (e) {
+      setNotice("A copy could not be made: " + (e instanceof Error ? e.message : String(e)));
+    }
   };
   const importProject = async (file: File) => {
     const text = await file.text();

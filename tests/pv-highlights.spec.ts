@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
+import { tabKey } from "./helpers/tab";
 
 // PV-7: select text in the PDF pane, highlight it, see the highlight come back after a restart, remove it.
 // Test PDFs are made here with pdf-lib; no file in the repository and none of the owner's PDFs.
@@ -126,7 +127,7 @@ test("(c) a highlight reached with Tab is removed with Delete", async ({ page })
   await highlightTheLine(page);
   await expect(marks(page)).toHaveCount(1);
   await region(page, "marks.pdf").focus();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey(page));
   await expect(marks(page).first()).toBeFocused();
   await page.keyboard.press("Delete");
   await expect(marks(page)).toHaveCount(0);
@@ -188,8 +189,10 @@ for (const palette of ["plain", "color"] as const) {
         const name = `${palette}-${scheme}-${width}`;
         await clickBlankPage(page);
         await page.screenshot({ path: testInfo.outputPath(`${name}-rest.png`) });
+        // Off and on again: after a click, WebKit's Tab goes on from the clicked spot, which lies past the highlight.
+        await region(page, "marks.pdf").evaluate((el: HTMLElement) => el.blur());
         await region(page, "marks.pdf").focus();
-        await page.keyboard.press("Tab");
+        await page.keyboard.press(tabKey(page));
         await expect(marks(page).first()).toBeFocused();
         await page.screenshot({ path: testInfo.outputPath(`${name}-focus-highlight.png`) });
         await removeButton(page).hover();

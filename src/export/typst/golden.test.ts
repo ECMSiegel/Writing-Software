@@ -9,6 +9,7 @@ import { newProject } from "../../model";
 import type { ExportProject } from "../document";
 import { imageAssets, PNG_ID } from "../media-fixtures";
 import { hostileStrings } from "./hostileStrings";
+import { PARITY_SIDEBAR_NAMES, PARITY_TITLE, parityFacts, parityProject } from "../parityFixture";
 import { typstData } from "./data";
 import type { FontPlan, TypstBlock, TypstCell, TypstData, TypstRun, TypstText } from "./types";
 
@@ -39,6 +40,7 @@ const li = (...content: JSONContent[]): JSONContent => ({ type: "listItem", cont
 function richProject(): ExportProject {
   const pr = newProject("Rich") as ExportProject;
   pr.title = H.title;
+  pr.templateId = "essay"; // the template that prints the project's name, so the hostile title stays covered
   pr.entries[0].title = "";
   pr.entries[0].content = {
     type: "doc",
@@ -166,22 +168,29 @@ describe("the rich test project", () => {
     exact("image caption", H.caption);
     exact("code block", H.code);
     // The title is the first heading; the header text is a setting; the bibliography entry holds the title of a source.
-    expect((data.blocks[0] as TypstText).runs).toEqual([{ text: H.title }]);
+    expect((data.blocks[0] as TypstText).runs).toEqual([{ text: H.title, bold: true }]);
     expect(data.meta.title).toBe(H.title);
     expect(data.settings.numbers.headerText).toBe(H.header);
     expect(allRuns(data).some((r) => r.text === H.bibliography || (r.text ?? "").includes(H.bibliography))).toBe(true);
     // No run ever holds markup the data module made up: every key is a known one.
-    const known = new Set(["text", "bold", "italic", "underline", "strike", "sup", "size", "color", "highlight", "font", "tab", "br", "note"]);
+    const known = new Set(["text", "bold", "italic", "underline", "strike", "sup", "sub", "size", "color", "highlight", "font", "tab", "br", "note"]);
     for (const r of allRuns(data)) expect(Object.keys(r).every((k) => known.has(k))).toBe(true);
   });
 
-  it("matches the golden file the cargo test compiles", () => {
-    const { data } = rich();
-    const text = JSON.stringify(data, null, 1);
-    if (process.env.UPDATE_TYPST_GOLDEN === "1") {
-      writeFileSync(GOLDEN, text);
-      return;
-    }
-    expect(text).toBe(readFileSync(GOLDEN, "utf8"));
+  it("matches the golden file the cargo test compiles", () => golden(GOLDEN, rich().data));
+});
+
+/** The file holds `data` as it is now; with UPDATE_TYPST_GOLDEN=1 it is written instead. */
+function golden(file: string, data: object) {
+  const text = JSON.stringify(data, null, 1);
+  if (process.env.UPDATE_TYPST_GOLDEN === "1") writeFileSync(file, text);
+  else expect(text).toBe(readFileSync(file, "utf8"));
+}
+
+// The three parity projects, with what every file must print of them, for `tests_parity.rs` (the template reads none of `facts`).
+describe("the parity projects", () => {
+  it.each(["blank", "screenplay", "chicago"] as const)("%s matches the golden file the cargo test compiles", (which) => {
+    const facts = { ...parityFacts[which], title: PARITY_TITLE, sidebar: PARITY_SIDEBAR_NAMES };
+    golden(`src-tauri/src/typst_export/fixtures/parity-${which}.json`, { ...typstData(parityProject(which), new Map(), plan).data, facts });
   });
 });

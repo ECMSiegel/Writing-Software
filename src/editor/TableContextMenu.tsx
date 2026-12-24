@@ -43,7 +43,8 @@ export function TableContextMenu({
 
   const close = () => {
     onClose();
-    editor.commands.focus();
+    // At once: `commands.focus()` waits a frame, and would take the focus back from a menu opened again before it.
+    editor.view.focus();
   };
 
   const canAddRow = editor.can().addRowAfter();

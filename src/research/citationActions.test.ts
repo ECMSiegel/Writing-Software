@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addCitation, addLookedUpSource, addManualSource, patchFootnote, patchSource, patchResearchNote, removeSource, sourceSummary, firstWords, kindLabels } from "./citationActions";
+import { addCitation, addLookedUpSource, addManualSource, blankSource, draftHasText, patchFootnote, patchSource, patchResearchNote, removeSource, sourceSummary, firstWords, kindLabels } from "./citationActions";
 import type { ResearchData } from "./types";
 const base: ResearchData = {
   sources: [{ id: "s1", kind: "book", title: "  Lamps  ", authors: ["Marguerite Halloway"], year: "2019" }],
@@ -7,6 +7,37 @@ const base: ResearchData = {
   footnotes: [{ id: "f1", text: "Text", sourceId: "s1" }],
 };
 describe("pure citation actions", () => {
+  it("creates a blank book source with a fresh id each call and keeps addManualSource equal", () => {
+    const first = blankSource();
+    const second = blankSource();
+    expect(first.id).not.toBe("");
+    expect(first.id).not.toBe(second.id);
+    expect(first).toEqual({ id: first.id, kind: "book", title: "", authors: [] });
+    expect(blankSource(() => "s3")).toEqual({ id: "s3", kind: "book", title: "", authors: [] });
+    expect(addManualSource(base, () => "s3")).toEqual({
+      data: { ...base, sources: [...base.sources, { id: "s3", kind: "book", title: "", authors: [] }] },
+      id: "s3",
+    });
+  });
+  it("tells typed text in a draft from a choice made in a list", () => {
+    const draft = blankSource(() => "d");
+    const thesis = { ...draft, kind: "thesis" as const };
+    expect(draftHasText(draft, {})).toBe(false);
+    expect(draftHasText(draft, { title: "" })).toBe(false);
+    expect(draftHasText(draft, { authors: ["", ""] })).toBe(false);
+    expect(draftHasText(draft, { kind: "journal" })).toBe(false);
+    expect(draftHasText(draft, { medium: "video" })).toBe(false);
+    expect(draftHasText(draft, { periodicalKind: "magazine" })).toBe(false);
+    expect(draftHasText(draft, { unpublished: true })).toBe(false);
+    expect(draftHasText(thesis, { genre: "PhD diss." })).toBe(false);
+    expect(draftHasText(draft, { creators: [{ role: "editor", literal: "" }], authors: [] })).toBe(false);
+    expect(draftHasText(draft, { title: " " })).toBe(true);
+    expect(draftHasText(draft, { title: "S" })).toBe(true);
+    expect(draftHasText(thesis, { genre: "B" })).toBe(true);
+    expect(draftHasText({ ...draft, kind: "other" }, { genre: "unpublished manuscript" })).toBe(true);
+    expect(draftHasText(draft, { authors: ["Ada"] })).toBe(true);
+    expect(draftHasText(draft, { creators: [{ role: "editor", literal: "Jane" }] })).toBe(true);
+  });
   it("adds looked-up, manual and linked or text-only citations with injected ids", () => {
     const looked = addLookedUpSource(base, { kind: "website", title: "Site", authors: [] }, () => "s2");
     expect(looked.id).toBe("s2"); expect(looked.data.sources.at(-1)?.id).toBe("s2");

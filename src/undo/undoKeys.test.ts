@@ -1,14 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Editor } from "@tiptap/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { runAction } from "../actions/registry";
+import * as find from "../editor/find";
 import { newProject, type Project } from "../model";
-import type { AppContext } from "../actions/context";
-import { canRedo, clearUndo, pushUndo, recordEditorTransaction, undoLast } from "./stack";
+import { pushUndo } from "./stack";
+import { adoptTimeline, moveItem, pushMark, redoAvailable, setMarkPort, setUndoProject, timelineOf, type MarkPort } from "./timeline";
 import { handleUndoRedoKey, type UndoKeyEnv } from "./undoKeys";
 
 type Chord = "edit.undo" | "redo" | null;
-const editorDom = { name: "editor" };
+const editorDom = { closest: (s: string) => (s.includes("contenteditable") || s.includes("writing-surface") ? editorDom : null), matches: (s: string) => s === ".writing-surface" };
 const row = { closest: () => null };
-const textField = { closest: (s: string) => (s.includes("textarea") ? {} : null) };
+const textField = { closest: (s: string) => (s.includes("textarea") ? textField : null), matches: () => false };
 const dialogButton = { closest: (s: string) => (s.includes("dialog") ? {} : null) };
 const slider = { closest: (s: string) => (s.includes("slider") ? {} : null) };
 
@@ -17,164 +18,168 @@ function press(target: unknown, chord: Chord) {
 }
 
 // A project one change ahead of `before`, with the undo entry that goes between them.
-function projectWithEntry() {
+function projectWithEntry(at = 1000) {
   const before = newProject("Before");
   const after: Project = { ...before, title: "After", revision: before.revision + 1 };
-  pushUndo({ label: "Rename project", before, after: after.revision, at: 1000 });
+  adoptTimeline(after);
+  setUndoProject(after.id);
+  pushUndo({ label: "Rename project", before, at, afterProject: after });
   return { before, after };
 }
 
-function makeEnv(project: Project | null, opts: { editorCanUndo?: boolean } = {}) {
-  const run = vi.fn((_id: "edit.undo" | "redo") => true);
-  const undo = vi.fn();
-  const editor = {
-    view: { dom: { contains: (t: unknown) => t === editorDom } },
-    can: () => ({ undo: () => !!opts.editorCanUndo }),
-    commands: { undo },
-  } as unknown as Editor;
+function makeEnv(project: Project | null) {
+  const perform = vi.fn((_id: "edit.undo" | "redo") => {});
   const env: UndoKeyEnv = {
     getProject: () => project,
-    getEditor: () => editor,
-    getActiveEntryId: () => "e1",
+    getEditor: () => null,
     chordOf: (event) => (event as unknown as { chord: Chord }).chord,
-    run,
+    perform,
   };
-  return { env, run, undo };
+  return { env, perform };
+}
+/** One typing step in a section on screen, or in one that is not. */
+function typed(project: Project, onScreen: boolean) {
+  adoptTimeline(project);
+  setMarkPort({ onScreen: () => onScreen } as unknown as MarkPort);
+  pushMark(project.id, { sectionId: "e1", editorId: "editor", at: 5000 });
 }
 
 // Puts a real redo entry on the stack: the project one change ahead, then undone.
 function projectWithRedo(): Project {
-  const { before, after } = projectWithEntry();
-  const ctx = {
-    project: after,
-    activeEntryId: null,
-    editor: null,
-    mutate: (change: (p: Project) => Project) => {
-      ctx.project = { ...change(ctx.project), revision: ctx.project.revision + 1 };
-    },
-    notify: () => {},
-  } as unknown as AppContext & { project: Project };
-  expect(undoLast(ctx)).toBe(true);
-  expect(ctx.project.title).toBe(before.title);
-  expect(canRedo(ctx.project.id, ctx.project.revision)).toBe(true);
-  return ctx.project;
+  const { after } = projectWithEntry();
+  moveItem(after.id, timelineOf(after.id).done[0], "undo");
+  expect(redoAvailable(after.id)).toBe(true);
+  return after;
 }
 
-beforeEach(() => clearUndo());
+beforeEach(() => setUndoProject(null));
+afterEach(() => setMarkPort(null));
 
 describe("Cmd+Z", () => {
   it("leaves a key that is not Undo or Redo alone", () => {
     const { after } = projectWithEntry();
-    const { env, run } = makeEnv(after);
+    const { env, perform } = makeEnv(after);
     const event = press(row, null);
     expect(handleUndoRedoKey(event as unknown as KeyboardEvent, env)).toBe(false);
-    expect(run).not.toHaveBeenCalled();
+    expect(perform).not.toHaveBeenCalled();
   });
 
   it("is left to a text field outside the editor", () => {
     const { after } = projectWithEntry();
-    const { env, run } = makeEnv(after);
+    const { env, perform } = makeEnv(after);
     const event = press(textField, "edit.undo");
     expect(handleUndoRedoKey(event as unknown as KeyboardEvent, env)).toBe(false);
-    expect(run).not.toHaveBeenCalled();
+    expect(perform).not.toHaveBeenCalled();
     expect(event.preventDefault).not.toHaveBeenCalled();
   });
 
   it("is taken from a sidebar row when the stack can undo", () => {
     const { after } = projectWithEntry();
-    const { env, run } = makeEnv(after);
+    const { env, perform } = makeEnv(after);
     const event = press(row, "edit.undo");
     expect(handleUndoRedoKey(event as unknown as KeyboardEvent, env)).toBe(true);
-    expect(run).toHaveBeenCalledWith("edit.undo");
+    expect(perform).toHaveBeenCalledWith("edit.undo");
     expect(event.preventDefault).toHaveBeenCalled();
     expect(event.stopPropagation).toHaveBeenCalled();
   });
 
-  it("is taken from a sidebar row when only the editor can undo and its edit is newer", () => {
+  it.each([["a sidebar row", row], ["the editor", editorDom]])("is taken from %s when only typing on screen can be undone", (_where, target) => {
     const project = newProject("Only typing");
-    recordEditorTransaction("e1", 5000);
-    const { env, run } = makeEnv(project, { editorCanUndo: true });
-    expect(handleUndoRedoKey(press(row, "edit.undo") as unknown as KeyboardEvent, env)).toBe(true);
-    expect(run).toHaveBeenCalledWith("edit.undo");
+    typed(project, true);
+    const { env, perform } = makeEnv(project);
+    expect(handleUndoRedoKey(press(target, "edit.undo") as unknown as KeyboardEvent, env)).toBe(true);
+    expect(perform).toHaveBeenCalledWith("edit.undo");
   });
 
-  it("is left alone from a sidebar row when the editor's edit is older than the project change", () => {
-    const { after } = projectWithEntry();
-    recordEditorTransaction("e1", 10);
-    const { env } = makeEnv({ ...after, revision: after.revision + 5 }, { editorCanUndo: true });
-    // The entry is no longer current (the project moved on) and the typing is older than it: nothing to take.
+  it("is left alone while the only typing is in a section off the screen, and when there is nothing", () => {
+    const project = newProject("Only typing");
+    const { env, perform } = makeEnv(project);
     expect(handleUndoRedoKey(press(row, "edit.undo") as unknown as KeyboardEvent, env)).toBe(false);
+    typed(project, false);
+    expect(handleUndoRedoKey(press(row, "edit.undo") as unknown as KeyboardEvent, env)).toBe(false);
+    expect(perform).not.toHaveBeenCalled();
   });
 
-  it("is left to the editor's own history while the editor has focus and the stack cannot undo", () => {
-    const { env, run } = makeEnv(newProject("Typing"), { editorCanUndo: true });
-    recordEditorTransaction("e1", 5000);
-    expect(handleUndoRedoKey(press(editorDom, "edit.undo") as unknown as KeyboardEvent, env)).toBe(false);
-    expect(run).not.toHaveBeenCalled();
-  });
-
-  it("is taken in the editor when the stack can undo", () => {
+  it("is taken in the editor when the list can undo", () => {
     const { after } = projectWithEntry();
-    const { env, run } = makeEnv(after);
+    const { env, perform } = makeEnv(after);
     expect(handleUndoRedoKey(press(editorDom, "edit.undo") as unknown as KeyboardEvent, env)).toBe(true);
-    expect(run).toHaveBeenCalledWith("edit.undo");
+    expect(perform).toHaveBeenCalledWith("edit.undo");
+  });
+
+  it("in the find bar is the box's own, right after Replace all too, and the project's from one of its buttons", () => {
+    const { after } = projectWithEntry();
+    const { env, perform } = makeEnv(after);
+    const bar = (inner: { closest: (s: string) => unknown }) => ({ ...inner, closest: (s: string) => (s === ".find-bar" ? {} : inner.closest(s)) });
+    const pending = vi.spyOn(find, "replaceAllPending").mockReturnValue(true);
+    expect(handleUndoRedoKey(press(bar(textField), "edit.undo") as unknown as KeyboardEvent, env)).toBe(false);
+    expect(perform).not.toHaveBeenCalled();
+    expect(handleUndoRedoKey(press(bar(row), "edit.undo") as unknown as KeyboardEvent, env)).toBe(true);
+    expect(perform).toHaveBeenCalledTimes(1);
+    pending.mockRestore();
   });
 
   it("is never taken from behind a dialog or menu", () => {
     const { after } = projectWithEntry();
-    const { env, run } = makeEnv(after, { editorCanUndo: true });
-    recordEditorTransaction("e1", 5000);
+    const { env, perform } = makeEnv(after);
     expect(handleUndoRedoKey(press(dialogButton, "edit.undo") as unknown as KeyboardEvent, env)).toBe(false);
-    expect(run).not.toHaveBeenCalled();
+    expect(perform).not.toHaveBeenCalled();
   });
 
   it("is taken from a slider when the stack can undo", () => {
     const { after } = projectWithEntry();
-    const { env, run } = makeEnv(after);
+    const { env, perform } = makeEnv(after);
     expect(handleUndoRedoKey(press(slider, "edit.undo") as unknown as KeyboardEvent, env)).toBe(true);
-    expect(run).toHaveBeenCalledWith("edit.undo");
+    expect(perform).toHaveBeenCalledWith("edit.undo");
   });
 });
 
 describe("Shift+Cmd+Z", () => {
-  it("is taken from a sidebar row only when canRedo is true", () => {
+  it("is taken from a sidebar row only when redoAvailable is true", () => {
     const project = projectWithRedo();
-    const { env, run } = makeEnv(project);
+    const { env, perform } = makeEnv(project);
     const event = press(row, "redo");
     expect(handleUndoRedoKey(event as unknown as KeyboardEvent, env)).toBe(true);
-    expect(run).toHaveBeenCalledWith("redo");
+    expect(perform).toHaveBeenCalledWith("redo");
     expect(event.preventDefault).toHaveBeenCalled();
     expect(event.stopPropagation).toHaveBeenCalled();
   });
 
-  it("is taken in the editor when canRedo is true", () => {
+  it("is taken in the editor when redoAvailable is true", () => {
     const project = projectWithRedo();
-    const { env, run } = makeEnv(project);
+    const { env, perform } = makeEnv(project);
     expect(handleUndoRedoKey(press(editorDom, "redo") as unknown as KeyboardEvent, env)).toBe(true);
-    expect(run).toHaveBeenCalledWith("redo");
+    expect(perform).toHaveBeenCalledWith("redo");
   });
 
-  it("is left alone when canRedo is false", () => {
+  it("is left alone when redoAvailable is false", () => {
     const { after } = projectWithEntry();
-    const { env, run } = makeEnv(after);
+    const { env, perform } = makeEnv(after);
     const event = press(row, "redo");
     expect(handleUndoRedoKey(event as unknown as KeyboardEvent, env)).toBe(false);
-    expect(run).not.toHaveBeenCalled();
+    expect(perform).not.toHaveBeenCalled();
     expect(event.preventDefault).not.toHaveBeenCalled();
-  });
-
-  it("is left alone when the project moved on since the undo", () => {
-    const project = projectWithRedo();
-    const { env, run } = makeEnv({ ...project, revision: project.revision + 1 });
-    expect(handleUndoRedoKey(press(row, "redo") as unknown as KeyboardEvent, env)).toBe(false);
-    expect(run).not.toHaveBeenCalled();
   });
 
   it("is never taken from a text field outside the editor or from behind a dialog or menu", () => {
     const project = projectWithRedo();
-    const { env, run } = makeEnv(project);
+    const { env, perform } = makeEnv(project);
     expect(handleUndoRedoKey(press(textField, "redo") as unknown as KeyboardEvent, env)).toBe(false);
     expect(handleUndoRedoKey(press(dialogButton, "redo") as unknown as KeyboardEvent, env)).toBe(false);
-    expect(run).not.toHaveBeenCalled();
+    expect(perform).not.toHaveBeenCalled();
+  });
+});
+
+describe("the actions", () => {
+  it("Undo and Redo ask the list and never the editor, whose own undo would leave the project behind", () => {
+    const project = projectWithRedo();
+    const [performUndo, performRedo, own] = [vi.fn(), vi.fn(), vi.fn()];
+    const ctx = { project, editor: { can: own, chain: own, commands: { undo: own, redo: own } }, performUndo, performRedo } as never;
+    runAction("redo", ctx);
+    expect(performRedo).toHaveBeenCalledWith("palette");
+    moveItem(project.id, timelineOf(project.id).undone[0], "redo");
+    runAction("edit.undo", ctx);
+    expect(performUndo).toHaveBeenCalledWith("palette");
+    expect(own).not.toHaveBeenCalled();
   });
 });

@@ -4,6 +4,7 @@ import {
   createCommentAnchor,
   migrateLegacyCommentAnchor,
   resolveCommentAnchor,
+  withoutLost,
 } from "../editor/commentAnchors";
 import { documentExtensions } from "../editor/extensions";
 import { entry, now, textOf, type Annotation, type Entry, type Project } from "../model";
@@ -25,7 +26,7 @@ function readDocument(content: JSONContent) {
 function detached(annotation: Annotation, entryId: string, revision: number): Annotation {
   const { anchor, ...rest } = annotation;
   return anchor
-    ? { ...rest, entryId, anchor: { ...anchor, entryRevision: revision, status: "detached" } }
+    ? { ...rest, entryId, anchor: { ...withoutLost(anchor), entryRevision: revision, status: "detached" } }
     : { ...rest, entryId };
 }
 
@@ -58,7 +59,8 @@ function updatedAnnotationsForSplit(
   secondId: string,
 ): Annotation[] {
   const previousRevision = original.contentRevision ?? 0;
-  const firstRevision = previousRevision + 1;
+  // A split after the last word leaves the first section's text, and so its revision, as they were.
+  const firstRevision = previousRevision + (firstDoc.eq(originalDoc) ? 0 : 1);
   const secondRevision = 1;
   return annotations.map((originalAnnotation) => {
     if (originalAnnotation.entryId !== original.id) return originalAnnotation;
@@ -111,7 +113,7 @@ export function splitEntry(
   const splitDepth = doc.resolve(pos).depth;
   const secondOffset = pos - splitDepth;
   const timestamp = now();
-  const nextRevision = (original.contentRevision ?? 0) + 1;
+  const nextRevision = (original.contentRevision ?? 0) + (firstDoc.eq(doc) ? 0 : 1);
   const nextOriginal = {
     ...original,
     content: firstDoc.toJSON(),

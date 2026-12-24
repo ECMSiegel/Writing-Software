@@ -1,4 +1,5 @@
-import type { Footnote, ResearchData, ResearchNote, Source } from "./types";
+import type { ProjectRider } from "../editor/projectRider";
+import { emptyResearch, type Footnote, type ResearchData, type ResearchNote, type Source, type SourceCreator } from "./types";
 
 export type NewId = () => string;
 const id = () => crypto.randomUUID();
@@ -25,14 +26,40 @@ export function addLookedUpSource(data: ResearchData, source: Omit<Source, "id">
   const sourceId = newId();
   return { data: { ...data, sources: [...data.sources, { id: sourceId, ...source }] }, id: sourceId };
 }
+export function blankSource(newId: NewId = id): Source {
+  return { id: newId(), kind: "book", title: "", authors: [] };
+}
 export function addManualSource(data: ResearchData, newId: NewId = id) {
-  const sourceId = newId();
-  return { data: { ...data, sources: [...data.sources, { id: sourceId, kind: "book" as const, title: "", authors: [] }] }, id: sourceId };
+  const source = blankSource(newId);
+  return { data: { ...data, sources: [...data.sources, source] }, id: source.id };
+}
+
+// A choice from a list is not typing: the source type and its kin, and the ready-made types of work of a thesis.
+const pickedKeys = ["kind", "medium", "periodicalKind"];
+const thesisWorkTypes = ["PhD diss.", "master's thesis", "unpublished manuscript"];
+
+/** Whether a change to a blank draft carries typed text (a space counts), so the draft is now a source. */
+export function draftHasText(draft: Source, patch: Partial<Source>): boolean {
+  return Object.entries(patch).some(([key, value]) => {
+    if (pickedKeys.includes(key)) return false;
+    if (key === "genre" && draft.kind === "thesis" && thesisWorkTypes.includes(String(value))) return false;
+    if (key === "authors") return (value as string[]).some((name) => name !== "");
+    if (key === "creators") return (value as SourceCreator[]).some((c) => !!(c.literal || c.given || c.family || c.suffix || c.abbreviation));
+    return typeof value === "string" && value !== "";
+  });
 }
 export function addCitation(data: ResearchData, sourceId: string | undefined, newId: NewId = id) {
   const footnoteId = newId();
   return { data: { ...data, footnotes: [...data.footnotes, { id: footnoteId, text: "", ...(sourceId ? { sourceId } : {}) }] }, footnoteId };
 }
+/** Cite here: the citation's record, and a blank draft with it, ride on the mark: one step, and nothing when it is refused. */
+export const citeRider = (id: string, source: Source, blank: boolean): ProjectRider => ({
+  label: "Cite here",
+  amend: (p) => {
+    const research = p.research ?? emptyResearch();
+    return { ...p, research: addCitation(blank ? { ...research, sources: [...research.sources, source] } : research, source.id, () => id).data };
+  },
+});
 export function patchSource(data: ResearchData, id: string, patch: Partial<Source>): ResearchData {
   return { ...data, sources: data.sources.map((s) => s.id === id ? { ...s, ...patch } : s) };
 }

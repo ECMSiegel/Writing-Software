@@ -1,4 +1,4 @@
-import type { PageLayout } from "../editor/formatting";
+import type { PageLayout, PaperId } from "../editor/formatting";
 import type { DocumentSettings } from "../research/types";
 
 export type FourSides = {
@@ -115,4 +115,25 @@ export function pageLayoutFromExport<L extends { margin: number; margins?: FourS
       ? { margins: { top: inches.top * 96, right: inches.right * 96, bottom: inches.bottom * 96, left: inches.left * 96 } }
       : {}),
   };
+}
+
+export type MarginUnit = "in" | "cm";
+
+/** US paper reads in inches, the A sizes and B5 in centimetres. */
+export const marginUnitOf = (paper: PaperId): MarginUnit =>
+  paper === "letter" || paper === "legal" || paper === "executive" ? "in" : "cm";
+
+const CM_PER_INCH = 2.54;
+
+/** A screen margin as the writer reads it: "1 in", "2.54 cm". Halves round up (1.905 cm reads 1.91). */
+export function formatMargin(px: number, unit: MarginUnit): string {
+  const value = (px / 96) * (unit === "cm" ? CM_PER_INCH : 1);
+  return `${Math.round(value * 100 + 1e-7) / 100} ${unit}`;
+}
+
+/** The px of a typed margin, kept in the 0.5 to 2 inch range. The 1e-6 px rounding only drops float noise. */
+export function marginFromUnit(value: number, unit: MarginUnit): number {
+  const px = (value / (unit === "cm" ? CM_PER_INCH : 1)) * 96;
+  const clamped = Math.min(MARGIN_MAX_INCHES * 96, Math.max(MARGIN_MIN_INCHES * 96, px));
+  return Math.round(clamped * 1e6) / 1e6;
 }

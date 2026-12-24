@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { create } from "./pages-helpers";
-import { openSettings } from "./helpers/settings";
+import { openSettings, openList } from "./helpers/settings";
 
 // WS-25 (0.7.0): in Settings > Writing > Footer, a row moved by Option+Up/Down keeps the keyboard ring on its checkbox,
 // as a moved row of the Customise-toolbar list does (KB-1's focusByKey).
@@ -10,6 +10,7 @@ test("a Footer items row moved by Option+Up keeps focus with its keyboard ring",
   await page.emulateMedia({ colorScheme: "light" });
   await create(page, "Footer ring");
   const settings = await openSettings(page, "Writing");
+  await openList(page, "footer.items");
   const chosen = settings.locator("[data-footer-item]").filter({ has: page.locator("input:checked") });
   expect(await chosen.count(), "at least two footer items are chosen by default").toBeGreaterThanOrEqual(2);
   const id = (await chosen.nth(1).getAttribute("data-footer-item"))!;

@@ -16,8 +16,8 @@ describe("Settings group order", () => {
   it("the order is the one written down, and byGroup keeps it", () => {
     expect(GROUPS).toEqual({
       general: ["Launch", "My setup"],
-      appearance: ["Look", "App icon", "Sidebar", "Caret and selection", "Personal colours"],
-      writing: ["Export", "Focus mode", "Prose check", "Reading", "Page", "This document", "Toolbar", "Footer", "Templates"],
+      appearance: ["Theme", "Sidebar", "Dock", "Font and size", "Page and accent colours", "Caret and selection"],
+      writing: ["Focus mode", "Toolbar and strip", "PDF", "Prose check", "Page", "Reading", "This document"],
       shortcuts: [],
       goals: [],
       storage: ["Recently deleted", "Backups"],

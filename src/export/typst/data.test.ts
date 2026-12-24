@@ -7,6 +7,7 @@ import type { ExportProject } from "../document";
 import { withApaFormatting } from "../apaExport";
 import { typstData } from "./data";
 import { hostileStrings } from "./hostileStrings";
+import { parityProject } from "../parityFixture";
 import type { FontPlan, TypstBlock, TypstText } from "./types";
 
 const plan: FontPlan = { body: "", mono: "Courier New", runFamily: () => null };
@@ -214,7 +215,7 @@ describe("typstData", () => {
     );
     expect(data.settings.margins).toEqual({ top: 72, right: 144, bottom: 72, left: 36 });
     expect(data.settings.paper.width).toBeGreaterThan(500);
-    expect(data.settings.numbers).toEqual({ show: true, position: "top-left", headerText: "Smith", footerText: "Foot", style: "n-of-total", firstDifferent: true });
+    expect(data.settings.numbers).toEqual({ show: true, position: "top-left", headerText: "Smith", footerText: "Foot", style: "n-of-total", firstDifferent: true, band: { alone: false, side: "left" } });
     expect(data.settings.hyphenate).toBe(true);
     expect(data.settings.endnotes).toBe(true);
   });
@@ -237,9 +238,11 @@ describe("typstData", () => {
       walk(data);
       const [para, head, code] = bodyOf(data.blocks);
       expect(para.runs).toEqual([{ text: s }]);
-      expect(head.runs).toEqual([{ text: s }]);
+      expect(head.runs).toEqual([{ text: s, size: 16 }]);
+      expect(head.plain).toBe(s.replace(/ +/g, " ").trim());
       expect(code.text).toBe(s);
-      expect(strings.filter((x) => x === s).length).toBe(3);
+      // The paragraph, the heading's run, the code block, and the heading's plain words for the contents.
+      expect(strings.filter((x) => x === s).length).toBe(s === head.plain ? 4 : 3);
       expect(strings.filter((x) => x !== s && x.includes(s))).toEqual([]);
       expect(keys.filter((k) => k.includes(s))).toEqual([]);
     }
@@ -368,7 +371,7 @@ describe("typstData", () => {
     const bs = data.blocks;
     const at = bs.findIndex((b) => b.kind === "pageBreak");
     expect(at).toBe(3);
-    expect((bs[at + 1] as TypstText).runs).toEqual([{ text: "Notes" }]);
+    expect((bs[at + 1] as TypstText).runs).toEqual([{ text: "Notes", bold: true }]);
     expect((bs[at + 1] as TypstText).kind).toBe("heading");
     expect((bs[at + 2] as TypstText).runs).toEqual([{ text: "1", sup: true }, { text: ". " }, { text: "Alpha note." }]);
     expect((bs[at + 2] as TypstText).firstLine).toBe(0);
@@ -390,18 +393,73 @@ describe("typstData", () => {
     expect(typstData(pr, new Map(), plan).data.bibliography).toBeNull();
   });
 
-  it("3f: the contents block sits where the old exporter puts it, and only when asked", () => {
+  it("3f: the contents block sits after the title page or the title line, else first, and only when asked", () => {
     const content = doc({ type: "heading", attrs: { level: 1 }, content: [t("One")] }, p(t("x")), { type: "pageBreak" }, p(t("y")));
     const kinds = (pr: ExportProject) => typstData(pr, new Map(), plan).data.blocks.map((b) => b.kind);
     expect(kinds(project(content, { documentSettings: { toc: true } }))).toEqual(["contents", "heading", "paragraph", "pageBreak", "paragraph"]);
     expect(kinds(project(content, { documentSettings: { toc: false } }))).not.toContain("contents");
+    // A project name that does not print takes no place; the essay template prints it, and the contents follow it.
     const titled = { ...project(content, { documentSettings: { toc: true } }), title: "Whole" };
-    expect(kinds(titled)).toEqual(["heading", "contents", "heading", "paragraph", "pageBreak", "paragraph"]);
-    const key = ["template", "Id"].join("");
-    const chicago = project(doc(p(t("Title page")), { type: "pageBreak" }, { type: "heading", attrs: { level: 1 }, content: [t("One")] }), { documentSettings: { toc: true }, [key]: "chicago" } as Partial<ExportProject>);
+    expect(kinds(titled)).toEqual(["contents", "heading", "paragraph", "pageBreak", "paragraph"]);
+    expect(kinds({ ...titled, templateId: "essay" })).toEqual(["heading", "contents", "heading", "paragraph", "pageBreak", "paragraph"]);
+    const chicago = project(doc(p(t("Title page")), { type: "pageBreak" }, { type: "heading", attrs: { level: 1 }, content: [t("One")] }), { documentSettings: { toc: true }, templateId: "chicago" });
     expect(kinds(chicago)).toEqual(["paragraph", "pageBreak", "contents", "heading", "pageBreak"]); // the model ends a Chicago first section with its own break
-    const noHeadings = project(doc(p(t("x"))), { documentSettings: { toc: true } });
-    expect(kinds(noHeadings)).not.toContain("contents");
+  });
+
+  it("3f2: an APA Chicago paper keeps its contents after the title page", async () => {
+    const pr = parityProject("chicago");
+    pr.templateId = "apa";
+    pr.research!.citationStyle = "apa";
+    const { data } = typstData(await withApaFormatting(pr), new Map(), plan);
+    expect(data.blocks.slice(0, 4).map((b) => b.kind)).toEqual(["paragraph", "pageBreak", "contents", "heading"]);
+  }, 120_000);
+
+  it("3f3: no typed heading, no contents block, whatever else would print", () => {
+    const bare = doc(p(t("x"), { type: "footnoteReference", attrs: { id: "n" } }));
+    for (const settings of [{ toc: true, notes: "end" as const }, { toc: true, bibliography: true, bibliographyScope: "all" as const }]) {
+      const pr = project(bare, { documentSettings: settings });
+      pr.research = { sources: [{ id: "s", kind: "book", title: "A Book", authors: [] }], notes: [], footnotes: [{ id: "n", text: "Note." }] };
+      expect(typstData(pr, new Map(), plan).data.blocks.map((b) => b.kind)).not.toContain("contents");
+    }
+  });
+
+  it("3i: the contents lists by the shared rule: a heading that is only a note is not outlined", () => {
+    const pr = project(
+      doc(
+        { type: "heading", attrs: { level: 1 }, content: [t("Intro  words")] },
+        { type: "heading", attrs: { level: 1 }, content: [{ type: "footnoteReference", attrs: { id: "n" } }] },
+        { type: "heading", attrs: { level: 3 }, content: [t("Deep")] },
+      ),
+    );
+    pr.research = { sources: [], notes: [], footnotes: [{ id: "n", text: "Note." }] };
+    const [intro, note, deep] = bodyOf(typstData(pr, new Map(), plan).data.blocks);
+    expect([intro.outlined, intro.plain]).toEqual([true, "Intro words"]);
+    expect([note.outlined, note.plain]).toEqual([false, undefined]);
+    expect([deep.outlined, deep.plain]).toEqual([false, undefined]);
+  });
+
+  it("3j: lowered text and the place of header words alone", () => {
+    const pr = project(doc(p(t("H"), t("2", [{ type: "subscript" }]))), { documentSettings: { pageNumberPosition: "bottom-center" } });
+    const { data } = typstData(pr, new Map(), plan);
+    expect(bodyOf(data.blocks)[0].runs).toEqual([{ text: "H" }, { text: "2", sub: true }]);
+    expect(data.settings.numbers.band).toEqual({ alone: true, side: "left" });
+  });
+
+  it("3f4: a section that opens with a page break leaves no empty page after the title page or where the body starts", () => {
+    const br = { type: "pageBreak" };
+    const kinds = (templateId: string, frontMatterEnd?: string) => {
+      const pr = project(doc(p(t("Front"))), { templateId, documentSettings: { ...(frontMatterEnd ? { frontMatterEnd } : {}) } });
+      const content = doc(br, p(t("Body")), br, br, p(t("After an empty page of the writer's own")));
+      pr.entries.push({ ...entry("section", ""), id: "body", content });
+      pr.order = [...pr.order, "body"];
+      return typstData(pr, new Map(), plan).data.blocks.map((b) => b.kind);
+    };
+    const rest = ["paragraph", "pageBreak", "pageBreak", "paragraph"];
+    expect(kinds("chicago")).toEqual(["paragraph", "pageBreak", ...rest]);
+    expect(kinds("chicago", "body")).toEqual(["paragraph", "pageBreak", "bodyStart", ...rest]);
+    expect(kinds("blank", "body")).toEqual(["paragraph", "bodyStart", ...rest]);
+    // With neither, the break is the only one and stays.
+    expect(kinds("blank")).toEqual(["paragraph", "pageBreak", ...rest]);
   });
 
   it("3g: bodyStart sits before the first body block, only when front matter is set", () => {
@@ -459,24 +517,16 @@ describe("typstData under APA (AP-21)", () => {
     expect((data.blocks[0] as TypstText).runs.some((r) => "note" in r)).toBe(false);
   }, 120_000);
 
-  it("an APA section title carries align center and stays an outlined level 2 heading (RD-2)", async () => {
-    // The APA template's first section is its title page (no heading), so the title is the second section's.
+  it("neither an APA nor a Chicago project prints a section's name", async () => {
     const pr = apaProject();
     const method = entry("section", "Method");
     pr.entries.push(method);
     pr.order = [...pr.order, method.id];
-    const { data } = typstData(await withApaFormatting(pr), new Map(), plan);
-    const title = bodyOf(data.blocks).find((b) => b.kind === "heading" && b.runs[0]?.text === "Method")!;
-    expect(title).toMatchObject({ kind: "heading", level: 2, outlined: true, align: "center" });
-  }, 120_000);
-
-  it("a Chicago project's section title has no align (RD-2)", () => {
+    expect(JSON.stringify(typstData(await withApaFormatting(pr), new Map(), plan).data.blocks)).not.toContain("Method");
     const chicago = project(doc(p(t("x"))));
     chicago.entries[0].title = "Introduction";
-    const title = bodyOf(typstData(chicago, new Map(), plan).data.blocks).find((b) => b.kind === "heading")!;
-    expect(title.runs[0]?.text).toBe("Introduction");
-    expect(title.align).toBeUndefined();
-  });
+    expect(JSON.stringify(typstData(chicago, new Map(), plan).data.blocks)).not.toContain("Introduction");
+  }, 120_000);
 
   it("a Chicago project's layout and list title are what they were", () => {
     const chicago = project(doc(p(t("x"))), { templateId: "chicago" } as Partial<ExportProject>);

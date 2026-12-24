@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { exportTemplateFile, parseDocumentSettingsPart, readTemplateFile } from "./templateFile";
+import { RUNNING_KEYS, exportTemplateFile, parseDocumentSettingsPart, readTemplateFile, withoutRunningKeys } from "./templateFile";
 import { defaultDocumentSettings } from "../research/types";
 import type { WritingTemplate } from "../templates";
+
+describe("running keys", () => {
+  it("are the four keys that hold header, footer, front-matter and screen-face words", () => {
+    expect([...RUNNING_KEYS]).toEqual(["pageHeaderText", "pageFooterText", "frontMatterEnd", "screenFont"]);
+  });
+  it("withoutRunningKeys returns a copy without them, keeps the rest, and leaves the input alone", () => {
+    const part = { lineSpacing: 1, pageHeaderText: "Siegel", pageFooterText: "Draft", frontMatterEnd: "Contents", screenFont: "Georgia" };
+    expect(withoutRunningKeys(part)).toEqual({ lineSpacing: 1 });
+    expect(part.pageHeaderText).toBe("Siegel");
+  });
+});
 
 const T: WritingTemplate = {
   id: "t1", name: "Thesis", description: "Chapters.", custom: true,

@@ -123,15 +123,11 @@ describe("APA Word file", () => {
     }
   });
 
-  it("centres the section title and makes it bold, and keeps it a Heading 2 (RD-2)", () => {
-    const section = find(apa.document, "Opening")!;
-    expect(section).toContain('<w:jc w:val="center"/>');
-    expect(bold(section)).toBe(true);
-    expect(section).toContain('<w:pStyle w:val="Heading2"/>');
-  });
-
-  it("leaves the heading styles alone, so a Chicago project keeps its look", () => {
-    expect(apa.styles).toContain('w:styleId="Heading1"');
+  it("prints no section name, and its heading styles are bold at the body's size", () => {
+    expect(apa.document).not.toContain("Opening");
+    const style = apa.styles.match(/<w:style [^>]*w:styleId="Heading1"[\s\S]*?<\/w:style>/)![0];
+    expect(bold(style)).toBe(true);
+    expect(style).toContain('<w:sz w:val="24"/>');
   });
 
   it("a real note still shows in the Word notes part and is counted", async () => {
@@ -182,6 +178,5 @@ describe("a Chicago project", () => {
     const three = find(document, "Level three")!;
     expect(/<w:i[ />]/.test(three)).toBe(false);
     expect(find(document, "Level one")).toContain('<w:jc w:val="left"/>');
-    expect(find(document, "Opening")).toContain('<w:jc w:val="left"/>');
   });
 });

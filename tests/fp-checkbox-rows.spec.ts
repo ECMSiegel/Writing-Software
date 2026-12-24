@@ -1,8 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
-import { showTuckedSidebar } from "./helpers/settings";
+import { openList, showTuckedSidebar } from "./helpers/settings";
 
-// FP21: footer items, toolbar groups and Prose check rules share one checkbox row (CheckboxListRow).
+// FP21: footer items, toolbar groups and Prose check rules share one checkbox row (CheckboxListRow): Settings' tick
+// row (J4, J10). The first two lists open from a "Choose..." button, one at a time (J10).
 
 test.use({ viewport: { width: 1280, height: 900 } });
 
@@ -48,25 +49,36 @@ async function dragFrom(page: Page, from: { x: number; y: number }, to: Locator)
 }
 
 for (const scheme of ["light", "dark"] as const) {
-  test(`the three checkbox lists share one layout (${scheme})`, async ({ page }, testInfo) => {
+  test(`the checkbox lists' layout: footer, toolbar and Prose rules all tick rows (${scheme})`, async ({ page }, testInfo) => {
     await page.emulateMedia({ colorScheme: scheme });
     for (const width of [900, 1280, 1600]) {
       await page.setViewportSize({ width, height: 900 });
       await openWriting(page);
-      const [f, t, r] = [await measure(footer(page)), await measure(toolbar(page)), await measure(rules(page))];
+      const r = await measure(rules(page));
+      await openList(page, "footer.items");
+      const f = await measure(footer(page).locator(".footer-items"));
+      await page.keyboard.press("Escape");
+      await openList(page, "toolbar.order");
+      const t = await measure(toolbar(page));
       for (const list of [f, t, r]) expect(list.length).toBeGreaterThan(2);
       const boxX = f[0]!.box;
       const nameX = f[0]!.name;
-      for (const list of [f, t, r]) {
-        for (const row of list) {
-          expect(Math.abs(row.box - boxX), `checkbox x at ${width}`).toBeLessThan(1);
-          expect(Math.abs(row.name - nameX), `name x at ${width}`).toBeLessThan(1);
+      // The Prose boxes stand on the group's left edge, where the row's name does, one tick row apart.
+      const ruleEdge = (await rules(page).locator(".settings-label").boundingBox())!.x;
+      for (const [i, row] of r.entries()) {
+        expect(Math.abs(row.box - ruleEdge), `rule box x at ${width}`).toBeLessThan(1);
+        expect(Math.abs(row.name - r[0]!.name), `rule name x at ${width}`).toBeLessThan(1);
+        if (i) expect(Math.abs(row.top - r[i - 1]!.top - 32), `rule pitch at ${width}`).toBeLessThan(1);
+      }
+      for (const list of [f, t]) {
+        for (const [i, row] of list.entries()) {
+          expect(Math.abs(row.box - list[0]!.box), `checkbox x at ${width}`).toBeLessThan(1);
+          expect(Math.abs(row.name - list[0]!.name), `name x at ${width}`).toBeLessThan(1);
+          if (i) expect(Math.abs(row.top - list[i - 1]!.top - 32), `footer and toolbar pitch at ${width}`).toBeLessThan(1);
         }
       }
-      const pitch = (l: typeof f) => l[1]!.top - l[0]!.top;
-      expect(Math.abs(pitch(f) - pitch(t)), "footer and toolbar pitch").toBeLessThan(1);
-      expect(Math.abs(pitch(f) - pitch(r)), "footer and rules pitch").toBeLessThan(1);
-      expect(pitch(f), "pitch is tighter than the old 32 px footer row").toBeLessThan(30);
+      // The two lists open at one place in their rows: the control column.
+      expect(Math.abs(t[0]!.box - f[0]!.box), `toolbar and footer box x at ${width}`).toBeLessThan(1);
       await page.screenshot({ path: testInfo.outputPath(`lists-${scheme}-${width}.png`) });
     }
   });
@@ -74,13 +86,17 @@ for (const scheme of ["light", "dark"] as const) {
 
 test("dots show in the footer and toolbar lists, not in Rules", async ({ page }) => {
   await openWriting(page);
-  await expect(footer(page).locator("svg").first()).toBeVisible();
-  await expect(toolbar(page).locator("svg").first()).toBeVisible();
   await expect(rules(page).locator("svg:visible")).toHaveCount(0);
+  await openList(page, "footer.items");
+  await expect(footer(page).locator(".footer-items svg").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await openList(page, "toolbar.order");
+  await expect(toolbar(page).locator("svg").first()).toBeVisible();
 });
 
 test("a drag from the name, the empty part of the row, or the dots reorders; a click on the name only toggles", async ({ page }) => {
   await openWriting(page);
+  await openList(page, "toolbar.order");
   const list = toolbar(page);
   const rows = list.locator("[data-toolbar-setting-group]");
   const spots = ["name", "empty", "dots"] as const;
@@ -123,6 +139,7 @@ test("a drag from the name, the empty part of the row, or the dots reorders; a c
 
 test("Alt+Down moves a row in the footer and toolbar lists", async ({ page }) => {
   await openWriting(page);
+  await openList(page, "footer.items");
   const f = footer(page);
   const firstFooter = f.locator("[data-footer-item] input").first();
   const before = await order(f, "data-footer-item");
@@ -132,6 +149,8 @@ test("Alt+Down moves a row in the footer and toolbar lists", async ({ page }) =>
   // The list puts the focus back on the moved row a frame later.
   await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
 
+  await page.keyboard.press("Escape");
+  await openList(page, "toolbar.order");
   const t = toolbar(page);
   const tb = await order(t, "data-toolbar-setting-group");
   await t.locator("[data-toolbar-setting-group]").first().focus();

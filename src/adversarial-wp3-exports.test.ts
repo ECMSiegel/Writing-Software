@@ -126,7 +126,7 @@ describe("Adversarial WP3 — Export Asset Resolution & Resolver Lifecycle", () 
       );
     });
 
-    it("projectMarkdown throws when image is missing inside table cell, blockquote, or fragment", () => {
+    it("projectMarkdown throws when image is missing inside table cell or blockquote, not for a fragment", () => {
       const emptyAssets = new Map<AssetId, PendingAsset>();
 
       // Table cell
@@ -150,7 +150,7 @@ describe("Adversarial WP3 — Export Asset Resolution & Resolver Lifecycle", () 
         /An image is missing from this export \(asset ffffffffffff\)/,
       );
 
-      // Fragment
+      // A fragment is not in the file, so its lost picture stops nothing.
       const pFrag = newProject("Frag Missing");
       const frag = entry("fragment", "Sidebar diagram");
       frag.content = {
@@ -158,9 +158,7 @@ describe("Adversarial WP3 — Export Asset Resolution & Resolver Lifecycle", () 
         content: [image(MISSING_ID, { alt: "Fragment image" })],
       };
       pFrag.entries.push(frag);
-      expect(() => projectMarkdown(pFrag, emptyAssets)).toThrow(
-        /An image is missing from this export \(asset ffffffffffff\)/,
-      );
+      expect(projectMarkdown(pFrag, emptyAssets)).not.toContain("Fragment image");
     });
 
     it("projectPlainText throws with descriptive error when image asset is missing", () => {
@@ -172,7 +170,7 @@ describe("Adversarial WP3 — Export Asset Resolution & Resolver Lifecycle", () 
       );
     });
 
-    it("projectPlainText throws when image is missing inside table cell or fragment", () => {
+    it("projectPlainText throws when image is missing inside table cell, not for a fragment", () => {
       const emptyAssets = new Map<AssetId, PendingAsset>();
 
       const pTable = projectWithMissingTableImage();
@@ -187,9 +185,7 @@ describe("Adversarial WP3 — Export Asset Resolution & Resolver Lifecycle", () 
         content: [image(MISSING_ID, { alt: "Fragment plain image" })],
       };
       pFrag.entries.push(frag);
-      expect(() => projectPlainText(pFrag, emptyAssets)).toThrow(
-        /An image is missing from this export \(asset ffffffffffff\)/,
-      );
+      expect(projectPlainText(pFrag, emptyAssets)).not.toContain("Fragment plain image");
     });
 
     it("ExportPanel asset collection verifies storage.readAsset rejection message format", async () => {
@@ -252,12 +248,12 @@ describe("Adversarial WP3 — Export Asset Resolution & Resolver Lifecycle", () 
 
       // markdown
       const md = projectMarkdown(p, new Map());
-      expect(md).toContain("# Zero Assets Document");
+      expect(md).not.toContain("Zero Assets Document");
       expect(md).not.toContain("![");
 
       // plain text
       const txt = projectPlainText(p, new Map());
-      expect(txt).toContain("Zero Assets Document");
+      expect(txt).not.toContain("Zero Assets Document");
       expect(txt).not.toContain("[Image");
     });
 
@@ -391,7 +387,7 @@ describe("Adversarial WP3 — Export Asset Resolution & Resolver Lifecycle", () 
       expect(elapsed).toBeLessThan(10_000);
     });
 
-    it("ASYMMETRY DISCOVERY: documentBlocks (DOCX/PDF) excludes fragments, but textExport includes them", async () => {
+    it("leaves fragments out of documentBlocks (DOCX/PDF) and the text files alike", async () => {
       const p = newProject("Fragment Asymmetry Project");
       const asset = await createPendingAsset(tinyPng);
       const assetsMap = new Map([[asset.id, asset]]);
@@ -403,11 +399,9 @@ describe("Adversarial WP3 — Export Asset Resolution & Resolver Lifecycle", () 
       };
       p.entries.push(frag);
 
-      // Markdown and plain text export include the fragment image
-      const md = projectMarkdown(p, assetsMap);
-      expect(md).toContain("Fragment Only Image");
-      const txt = projectPlainText(p, assetsMap);
-      expect(txt).toContain("[Image: Fragment Only Image]");
+      // Neither Markdown nor plain text holds the fragment image
+      expect(projectMarkdown(p, assetsMap)).not.toContain("Fragment Only Image");
+      expect(projectPlainText(p, assetsMap)).not.toContain("Fragment Only Image");
 
       // DOCX and PDF documentBlocks omit fragments
       const doc = documentBlocks(p, assetsMap);

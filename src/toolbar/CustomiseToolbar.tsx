@@ -1,7 +1,7 @@
 import { CheckboxListRow } from "../components/CheckboxListRow";
 import { focusByKey } from "../components/focusByKey";
 import { useDragReorder } from "../components/useDragReorder";
-import { mergedGroupIds } from "./registry";
+import { getToolbarGroup, mergedGroupIds } from "./registry";
 import { toolbarHidden, toolbarOrder } from "../settings/defs/toolbar";
 import { useSetting } from "../settings/store";
 import "./toolbar-extra.css";
@@ -10,16 +10,16 @@ export const LABELS: Record<string, string> = {
   aids: "Writing aids",
   align: "Alignment",
   colour: "Text colour",
+  comment: "Comment",
   font: "Font",
+  fragments: "Move to Fragments",
   history: "History",
   indent: "Indent",
   insert: "Insert",
-  link: "Links",
   lists: "Lists",
   marks: "Marks",
   outline: "Headings",
   paragraph: "Paragraph",
-  right: "Comment",
   setup: "Page setup",
   size: "Font size",
   spacing: "Spacing",
@@ -31,8 +31,6 @@ export const LABELS: Record<string, string> = {
 export function groupLabel(id: string): string {
   return LABELS[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
 }
-
-const FIXED_VISIBLE = new Set(["history", "right"]);
 
 export function CustomiseToolbar() {
   const [savedOrder, setOrder] = useSetting(toolbarOrder);
@@ -50,8 +48,8 @@ export function CustomiseToolbar() {
   });
 
   return (
-    <div className="toolbar-customise stack gap-1" role="region" aria-label="Customise toolbar">
-      <div className="toolbar-customise-list stack gap-1" role="list">
+    <div className="toolbar-customise stack gap-0" role="region" aria-label="Customise toolbar">
+      <div className="toolbar-customise-list stack gap-0" role="list">
         {order.map((id, index) => {
           const label = groupLabel(id);
           return (
@@ -60,10 +58,10 @@ export function CustomiseToolbar() {
               label={label}
               checkboxLabel={`Show ${label}`}
               checked={!hidden.includes(id)}
-              disabled={FIXED_VISIBLE.has(id)}
+              disabled={getToolbarGroup(id)?.fixed}
               onChange={(checked) => setHidden(checked ? hidden.filter((value) => value !== id) : [...hidden, id])}
               drag={drag.rowProps(index)}
-              grip="show"
+              grip="drag"
               rowProps={{
                 ...({ "data-toolbar-setting-group": id } as object),
                 tabIndex: 0,

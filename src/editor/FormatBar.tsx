@@ -2,7 +2,7 @@ import type { Editor } from "@tiptap/react";
 import { NodeSelection } from "@tiptap/pm/state";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { Ellipsis, type LucideIcon } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import {
   useState,
   useEffect,
@@ -16,7 +16,7 @@ import {
 import { createPortal } from "react-dom";
 import type { PageLayout } from "./formatting";
 import type { ProseIssue } from "./proseCheck";
-import { PanelButton } from "./ToolbarControls";
+import { PanelButton, ToolbarTip } from "./ToolbarControls";
 import { useRovingLists } from "../components/rovingList";
 import { focusByKey } from "../components/focusByKey";
 import {
@@ -25,6 +25,7 @@ import {
   configuredOverflowOrder,
   configuredToolbarOrder,
   getToolbarGroup,
+  type IconButtonSpec,
   type ToolbarContext,
   type ToolbarPanel,
 } from "../toolbar/registry";
@@ -33,6 +34,7 @@ import type { AppContext } from "../actions/context";
 import type { DocumentSettings } from "../research/types";
 import type { Entry } from "../model";
 import { sameFont } from "../fonts/names";
+import { shownSize, type HeadingStyle } from "../page/headingLook";
 
 type ToolbarGroup = string;
 
@@ -60,6 +62,7 @@ export interface FormatBarProps {
   documentFontOptions: ToolbarContext["documentFontOptions"];
   defaultFont: string;
   defaultSize: number;
+  headingStyle: HeadingStyle;
   defaultLine: number;
   focusMode: boolean;
   onToggleFocusMode?: () => void;
@@ -106,7 +109,7 @@ export function FormatBar({
   editImageAltRef,
   documentFontOptions,
   defaultFont,
-  defaultSize,
+  defaultSize, headingStyle,
   defaultLine,
   focusMode,
   onToggleFocusMode,
@@ -329,7 +332,6 @@ export function FormatBar({
     linkActive,
     tableActive,
     documentSettings?.font,
-    documentSettings?.screenFont,
     layout.mode,
     overflowCount,
     showToolbar,
@@ -392,9 +394,7 @@ export function FormatBar({
   const fontValue =
     fontCandidates.find((candidate) => sameFont(candidate, rawFontValue)) ??
     rawFontValue;
-  const size =
-    parseFloat(editor.getAttributes("textFormat").fontSize ?? "") ||
-    defaultSize;
+  const size = shownSize(editor, headingStyle, defaultSize);
   const setSize = (n: number) =>
     editor
       .chain()
@@ -418,35 +418,29 @@ export function FormatBar({
       )}
     </>
   );
-  const iconButton = (
-    t: {
-      label: string;
-      icon: LucideIcon;
-      active: boolean;
-      run: () => void;
-    },
-    inMore: boolean,
-  ) => (
-    <button
-      key={t.label}
-      type="button"
-      className={inMore ? "toolbar-icon" : "toolbar-icon slot-toolbar"}
-      {...popoverItem(inMore)}
-      title={t.label}
-      aria-label={t.label}
-      aria-pressed={t.active}
-      onClick={(e) => {
-        t.run();
-        if (inMore) setPanel(null);
-        // Tiptap's focus() defers view.focus() one frame; for a pointer click
-        // focus now so a key typed right after does not land on this button.
-        // Keyboard activation (detail 0) keeps its old behaviour.
-        if (e.detail > 0) editor.view.focus();
-      }}
-    >
-      <t.icon size={16} aria-hidden="true" />
-      {toolbarLabel(t.label, inMore)}
-    </button>
+  const iconButton = (t: IconButtonSpec, inMore: boolean) => (
+    <ToolbarTip key={t.label} label={t.label} hint={t.hint} inMore={inMore}>
+      <button
+        type="button"
+        className={inMore ? "toolbar-icon" : "toolbar-icon slot-toolbar"}
+        {...popoverItem(inMore)}
+        aria-label={t.label}
+        aria-pressed={t.active}
+        disabled={t.disabled}
+        data-toolbar-button={t.id}
+        onClick={(e) => {
+          t.run();
+          if (inMore) setPanel(null);
+          // Tiptap's focus() defers view.focus() one frame; for a pointer click
+          // focus now so a key typed right after does not land on this button.
+          // Keyboard activation (detail 0) keeps its old behaviour.
+          if (e.detail > 0) editor.view.focus();
+        }}
+      >
+        <t.icon size={16} aria-hidden="true" />
+        {toolbarLabel(t.label, inMore)}
+      </button>
+    </ToolbarTip>
   );
   const groupBody = (id: ToolbarGroup, inMore = false): ReactNode => {
     const mp = popoverItem(inMore);
@@ -566,14 +560,10 @@ export function FormatBar({
         );
     }
   };
-  const renderGroup = (id: ToolbarGroup, inMore = false) => (
+  const renderGroup = (id: ToolbarGroup, inMore = false, body = groupBody(id, inMore), edge = "") => (
     <span
       key={id}
-      className={
-        "toolbar-group cluster gap-0" +
-        (id === "right" ? " is-end flush-end" : "") +
-        (inMore ? " in-more" : "")
-      }
+      className={"toolbar-group cluster gap-0" + edge + (inMore ? " in-more" : "")}
       ref={
         inMore
           ? undefined
@@ -582,12 +572,17 @@ export function FormatBar({
             }
       }
     >
-      {!inMore && id !== "history" && id !== "right" && (
+      {!inMore && !getToolbarGroup(id)?.fixed && !getToolbarGroup(id)?.end && (
         <span className="bar-divider" aria-hidden="true" />
       )}
-      {groupBody(id, inMore)}
+      {body}
     </span>
   );
+  const shown = TOOLBAR_ORDER.filter((id) => (id === "more" ? hidden.length > 0 : !hidden.includes(id)));
+  const bodies = shown.map((id) => [id, groupBody(id)] as const);
+  // The first end group takes the free space; an end group that draws the last button stands on the edge.
+  const firstEnd = shown.find((id) => getToolbarGroup(id)?.end);
+  const lastDrawn = bodies.reduce((last, [id, body]) => (body ? id : last), "");
   const bar = showToolbar ? (
     <div
       className="format-bar bar bar-main gap-0 work-column"
@@ -623,9 +618,9 @@ export function FormatBar({
         roving.onKeyDown(event);
       }}
     >
-      {TOOLBAR_ORDER.filter((id) =>
-        id === "more" ? hidden.length > 0 : !hidden.includes(id),
-      ).map((id) => renderGroup(id))}
+      {bodies.map(([id, body]) =>
+        renderGroup(id, false, body, (id === firstEnd ? " is-end" : "") + (id === lastDrawn && getToolbarGroup(id)?.end ? " flush-end" : "")),
+      )}
     </div>
   ) : null;
   return toolbarTarget === undefined

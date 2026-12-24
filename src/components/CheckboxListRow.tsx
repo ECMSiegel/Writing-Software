@@ -20,10 +20,9 @@ type DragProps = {
  * check rules, so all three line up. A press anywhere on the row except the checkbox may start a drag; a click on
  * the name toggles the checkbox.
  *
- * `grip` picks the first column and the row's shape. "drag", "hidden" and "none" draw the shared tick row
- * (`.tick-row`: the grip, an invisible grip that keeps its place, or nothing), in a `.stack.gap-0` list, with an
- * optional `end` at the far edge; a list in a menu adds `.tick-inset`, so its boxes start where the menu's words
- * do. "show" and "reserve" are the older shape, for the lists that have not moved yet.
+ * It is the shared tick row (`.tick-row`), in a `.stack.gap-0` list, with an optional `end` at the far edge; a list
+ * in a menu adds `.tick-inset`, so its boxes start where the menu's words do. `grip` picks the first column: the
+ * grip ("drag"), an invisible one that keeps its place ("hidden"), or nothing ("none").
  */
 export function CheckboxListRow({
   label,
@@ -42,11 +41,10 @@ export function CheckboxListRow({
   disabled?: boolean;
   onChange: (checked: boolean) => void;
   drag?: DragProps;
-  grip: "drag" | "hidden" | "none" | "show" | "reserve";
+  grip: "drag" | "hidden" | "none";
   end?: ReactNode;
   rowProps?: HTMLAttributes<HTMLDivElement>;
 }) {
-  const tick = grip === "drag" || grip === "hidden" || grip === "none";
   const dragAttrs = drag
     ? {
         "data-drag-index": drag["data-drag-index"],
@@ -67,10 +65,10 @@ export function CheckboxListRow({
       role="listitem"
       {...rowProps}
       {...dragAttrs}
-      className={tick ? `checkbox-list-row tick-row${grip === "drag" ? " is-draggable" : ""}` : `checkbox-list-row cluster gap-2${drag ? " is-draggable" : ""}`}
+      className={`checkbox-list-row tick-row${grip === "drag" ? " is-draggable" : ""}`}
     >
-      {grip !== "none" && <GripVertical size={16} aria-hidden="true" style={grip === "reserve" || grip === "hidden" ? { visibility: "hidden" } : undefined} />}
-      <label className={tick ? "tick-label cluster gap-2" : "cluster gap-2"}>
+      {grip !== "none" && <GripVertical size={16} aria-hidden="true" style={grip === "hidden" ? { visibility: "hidden" } : undefined} />}
+      <label className="tick-label cluster gap-2">
         <input
           type="checkbox"
           aria-label={checkboxLabel}
@@ -80,7 +78,7 @@ export function CheckboxListRow({
         />
         {label}
       </label>
-      {tick && end ? <span className="row-trail">{end}</span> : null}
+      {end ? <span className="row-trail">{end}</span> : null}
     </div>
   );
 }

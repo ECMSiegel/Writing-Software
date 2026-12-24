@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { showTuckedSidebar } from "./helpers/settings";
+import { tabKey, backTabKey } from "./helpers/tab";
 
 // AP-15: in an APA project the Research panel speaks APA (In-text / Narrative / Reference previews, "References",
 // no Citation rules box, an APA help line, no Note form); in a Chicago project everything is as before.
@@ -75,7 +76,7 @@ test("Chicago: the panel is as before", async ({ page }) => {
   const panel = await openPanel(page, "Chicago panel", false);
   await expect(panel.locator(".citation-previews .research-collapse-toggle")).toHaveText(["Note", "Shortened note", "Bibliography"]);
   await expect(panel.locator(".research-bibliography summary")).toHaveText("Bibliography");
-  await expect(panel.locator(".citation-rules summary")).toHaveText("Citation rules");
+  await expect(panel.locator(".citation-rules .fold-title")).toHaveText("Citation rules");
   await expect(panel.locator(".research-help a")).toHaveText(["citation guide", "Student paper layout"]);
   await panel.locator(".source-more summary").click();
   await expect(panel.getByLabel("Manual full note")).toBeVisible();
@@ -114,8 +115,8 @@ for (const palette of ["Plain", "Color"] as const) {
         await shoot("panel-hover");
         await page.mouse.move(0, 0);
         await toggle.focus();
-        await page.keyboard.press("Shift+Tab");
-        await page.keyboard.press("Tab");
+        await page.keyboard.press(backTabKey(page));
+        await page.keyboard.press(tabKey(page));
         await expect(toggle).toBeFocused();
         await shoot("panel-focus");
       }

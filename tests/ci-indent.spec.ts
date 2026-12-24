@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
+import { lineStartKey } from "./helpers/tab";
 
 async function createProject(page: any, title: string, template: string) {
   await page.addInitScript(() =>
@@ -70,7 +71,7 @@ test("Blank start indent survives undo, redo, save, and reload", async ({
   await paragraph.click();
   await savedEdit(page, async () => {
     await editor.pressSequentially("A blank-template paragraph.");
-    await editor.press("Home");
+    await editor.press(lineStartKey(page));
     // Browser Home updates the DOM selection before ProseMirror consumes it.
     // Wait for the command's actual selection, not a transient DOM offset.
     await expect
@@ -117,7 +118,7 @@ test("Chicago inherited indent uses left indent and survives undo, redo, and rel
   await paragraph.click();
   await savedEdit(page, async () => {
     await editor.pressSequentially("An inherited Chicago paragraph.");
-    await editor.press("Home");
+    await editor.press(lineStartKey(page));
     // Browser Home updates the DOM selection before ProseMirror consumes it.
     // Wait for the command's actual selection, not a transient DOM offset.
     await expect
@@ -187,7 +188,7 @@ test("Backspace at the start of a Tab-indented paragraph removes the indent firs
   const indented = editor.locator("p").nth(1);
   await expect(indented).toHaveAttribute("style", /text-indent: 0\.5in/);
 
-  await editor.press("Home");
+  await editor.press(lineStartKey(page));
   await expect
     .poll(() =>
       editor.evaluate((element: any) => ({
@@ -233,7 +234,7 @@ test("Keyboard focus: Blank start indent survives undo, redo, save, and reload",
     await editor.pressSequentially("A blank-template paragraph.");
     // ProseMirror puts the caret back if it lands on the doc start within 200 ms of focus.
     await page.waitForTimeout(250);
-    await editor.press("Home");
+    await editor.press(lineStartKey(page));
     // Browser Home updates the DOM selection before ProseMirror consumes it.
     // Wait for the command's actual selection, not a transient DOM offset.
     await expect
@@ -280,7 +281,7 @@ test("Keyboard focus: Chicago inherited indent uses left indent and survives und
     await editor.pressSequentially("An inherited Chicago paragraph.");
     // ProseMirror puts the caret back if it lands on the doc start within 200 ms of focus.
     await page.waitForTimeout(250);
-    await editor.press("Home");
+    await editor.press(lineStartKey(page));
     // Browser Home updates the DOM selection before ProseMirror consumes it.
     // Wait for the command's actual selection, not a transient DOM offset.
     await expect

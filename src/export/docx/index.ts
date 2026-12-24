@@ -17,15 +17,15 @@ import { projectLayout } from "../../layoutTraits";
 import { citationStyleOf, listTitle } from "../../research/citationStyle";
 import { withApaFormatting } from "../apaExport";
 import { documentBlocks, type Block, type ExportProject } from "../document";
+import { headingLook, headingStyleOf } from "../../page/headingLook";
 import { defaultFontSource, type ExportFontSource } from "../fontSource";
 import {
   endnoteProperties,
-  endnotesFor,
   footnoteProperties,
-  footnotesFor,
+  noteBodies,
 } from "./notes";
 import { createEndnoteBlocks } from "../document/notes";
-import { tocEntries } from "../document/toc";
+import { contentsEntries, type TocEntry } from "../document/toc";
 import { createPageLabels, hyphenationOptions, LAST_PAGE_BOOKMARK, sectionPage, type SectionRole } from "./page";
 import { frontMatterBlockCount } from "../frontMatter";
 import { pageNumberingOf } from "../pageLabel";
@@ -48,15 +48,26 @@ const wordsIn = (blocks: Block[]): number =>
     0,
   );
 
-/** True when the packed file's contents has entries and every one shows a page number (a blank one means Word would show none). */
-async function everyEntryHasNumber(blob: Blob): Promise<boolean> {
+/**
+ * The packed file with the shared list's words in its contents (the library's own entries carry note numbers and
+ * citations). Undefined when its entries are not that list's, one for one in count and level, or one has no page
+ * number (a blank one means Word would show none).
+ */
+async function withListedWords(blob: Blob, list: TocEntry[]): Promise<Blob | undefined> {
   const { default: JSZip } = await import("jszip");
-  const xml = (await (await JSZip.loadAsync(await blob.arrayBuffer())).file("word/document.xml")?.async("string")) ?? "";
-  const sdt = xml.match(/<w:sdt>[\s\S]*?<\/w:sdt>/)?.[0] ?? "";
-  const entries = sdt.match(/PAGEREF _Toc[^<]*<\/w:instrText>/g)?.length ?? 0;
-  const numbered =
-    sdt.match(/PAGEREF _Toc[^<]*<\/w:instrText><w:fldChar w:fldCharType="separate"\/><w:t[^>]*>[^<]+<\/w:t>/g)?.length ?? 0;
-  return entries > 0 && entries === numbered;
+  const zip = await JSZip.loadAsync(await blob.arrayBuffer());
+  const xml = (await zip.file("word/document.xml")?.async("string")) ?? "";
+  const entry = /<w:p><w:pPr><w:pStyle w:val="TOC(\d)"\/>[\s\S]*?<\/w:p>/g;
+  const written = [...xml.matchAll(entry)];
+  const numbered = /PAGEREF _Toc[^<]*<\/w:instrText><w:fldChar w:fldCharType="separate"\/><w:t[^>]*>[^<]+<\/w:t>/;
+  if (written.length !== list.length || written.some(([line, level], i) => Number(level) !== list[i].level || !numbered.test(line)))
+    return undefined;
+  let i = 0;
+  const escaped = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const next = xml.replace(entry, (line) => line.replace(/(<w:t(?: [^>]*)?>)[^<]*/, (_, tag) => tag + escaped(list[i++].text)));
+  if (next === xml) return blob;
+  zip.file("word/document.xml", next);
+  return zip.generateAsync({ type: "blob", compression: "DEFLATE", mimeType: blob.type });
 }
 
 export async function exportDocx(
@@ -78,7 +89,8 @@ export async function exportDocx(
       : s.font === "sans"
         ? "Arial"
         : (customTypeface(s.font) ?? "Times New Roman");
-  const paragraph = createParagraph(s, layout.headingLook);
+  const headings = headingStyleOf(project.templateId, layout.headingLook);
+  const paragraph = createParagraph(s, headings);
   const tableWidthTwips = tableWidth(project.pageLayout?.paper, exportMargins(s).left, exportMargins(s).right);
   const blockToDocx = createBlockToDocx(paragraph, tableWidthTwips);
   const numbering = pageNumberingOf(project);
@@ -95,17 +107,11 @@ export async function exportDocx(
   const { footer, header } = createPageLabels(s, { ...numbering, totalPages, ofTotal }, labelWidth);
   // Roman front pages read "ii", never "page ii of 6": the PDF does the same.
   const front = createPageLabels(s, { ...numbering, style: "n" }, labelWidth);
-  const endnoteTitles = Object.fromEntries(
-    project.entries
-      .filter((entry) => entry.kind === "section")
-      .map((entry) => [entry.id, entry.title]),
-  );
-  // Endnotes that restart per section cannot be native in Word (the library numbers an endnote on its
-  // first paragraph, which would be the section title): Word gets the PDF's form, plain superscript
+  // Endnotes that restart per section are not native in Word: Word gets the PDF's form, plain superscript
   // markers and a Notes section at the end. Continuous endnotes stay native.
   const gathered = s.notes === "end" && s.noteNumbering === "per-section";
-  // The Notes heading over native endnotes; an APA paper with only in-text citations has no notes and no heading.
-  const notesHeading = s.notes === "end" && !gathered && (!apaStyle || d.notes.length > 0);
+  // The Notes heading over native endnotes: none without a note.
+  const notesHeading = s.notes === "end" && !gathered && d.notes.length > 0;
   const plain = <T,>(value: T): T => {
     if (Array.isArray(value)) return value.map(plain) as T;
     if (value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
@@ -119,7 +125,10 @@ export async function exportDocx(
       ? d.sections
       : [{ id: "", title: "", blocks: d.blocks }]
   ).map((section) => (gathered ? { ...section, blocks: plain(section.blocks) } : section));
-  const gatheredNotes = gathered ? createEndnoteBlocks(d.notes, endnoteTitles, "per-section") : [];
+  // The gathered "Notes" heading keeps the body's size under Heading 1, as "Bibliography" and "Notes" below do.
+  const gatheredNotes = (gathered ? createEndnoteBlocks(d.notes) : []).map((block) =>
+    block.kind === "heading" ? { ...block, runs: block.runs.map((r) => ({ ...r, fontSize: s.fontSize })) } : block,
+  );
   // Contents (setting off: nothing changes). A real Word table-of-contents field over Heading 1-2, written after the
   // title page (Chicago) or the title line; Word shows the cached headings now and the page numbers once fields update.
   const contentsTitle = (breakBefore: boolean) =>
@@ -132,13 +141,12 @@ export async function exportDocx(
   // `numbered`: the library writes the entries itself from the document's Heading 1-2 paragraphs, each linked to a
   // bookmark, which is what lets it write the page numbers (it cannot number the cached entries below: they have no
   // bookmark to ask about). The headings it finds are the ones listed below, in the same order.
-  const contentsEntries = [
-    ...tocEntries([...d.blocks, ...gatheredNotes]),
-    // The list (Bibliography, or References under APA) and Notes headings are Heading 1 paragraphs written after the body (see below).
-    ...(d.bibliography.length ? [{ level: 1, text: listTitle(project.research) }] : []),
-    ...(notesHeading ? [{ level: 1, text: "Notes" }] : []),
-  ];
-  const contents = !!s.toc && contentsEntries.length > 0;
+  const listed = contentsEntries([...d.blocks, ...gatheredNotes], {
+    list: d.bibliography.length ? listTitle(project.research) : undefined,
+    notes: notesHeading,
+    // A Word run cannot hold a tab or a soft hyphen as plain text.
+  }).map((entry) => ({ ...entry, text: entry.text.replace(/\t/g, " ").replace(/\u00AD/g, "") }));
+  const contents = !!s.toc && listed.length > 0;
   const contentsField = (numbered: boolean) =>
     new TableOfContents("Contents", {
       hyperlink: true,
@@ -146,7 +154,7 @@ export async function exportDocx(
       ...(numbered
         ? {}
         : {
-            cachedEntries: contentsEntries.map(({ level, text }) => ({ title: text, level })),
+            cachedEntries: listed.map(({ level, text }) => ({ title: text, level })),
           }),
     });
   // A centred line on a new page that Word lists in the contents: Heading 1, with the Heading 1 look (bold, spacing) held off.
@@ -156,7 +164,7 @@ export async function exportDocx(
       pageBreakBefore: true,
       alignment: AlignmentType.CENTER,
       spacing: { before: 0, after: 0 },
-      children: [new TextRun({ text, bold: false })],
+      children: [new TextRun({ text, bold: false, size: s.fontSize * 2 })],
     });
   // APA References: "References" is a level 1 heading (bold, centred) on a new page, at the body's line spacing.
   const referenceLine = Math.round(s.lineSpacing * 240);
@@ -178,7 +186,7 @@ export async function exportDocx(
       const at =
         layout.titlePage
           ? blocks.findIndex((block) => block.kind === "pageBreak") + 1
-          : project.title.trim() ? 1 : 0;
+          : d.titleLine ? 1 : 0;
       items.splice(at, 0, { contents: "title" }, { contents: "field" }, { contents: "break" });
     }
     const isBreak = (item: Item) => ("block" in item ? item.block.kind === "pageBreak" : item.contents === "break");
@@ -294,15 +302,32 @@ export async function exportDocx(
     numbering: { config: numberingConfig(d.blocks) },
     styles: {
       paragraphStyles: [
-        ...[1, 2, 3, 4, 5, 6].map((level) => ({
-          id: `Heading${level}`,
-          name: `Heading ${level}`,
+        // The project-name line: no heading style and no outline level, so no contents or Navigation pane lists it.
+        {
+          id: "Title",
+          name: "Title",
           basedOn: "Normal",
           next: "Normal",
           quickFormat: true,
           run: { font, size: s.fontSize * 2, color: "000000", bold: true },
-          paragraph: { spacing: { before: 240, after: 120 } },
-        })),
+          paragraph: { alignment: AlignmentType.LEFT, spacing: { before: 0, after: 0 } },
+        },
+        ...[1, 2, 3, 4, 5, 6].flatMap((level) => {
+          const look = headingLook(level, headings, s.fontSize);
+          return [
+            {
+              id: `Heading${level}`,
+              name: `Heading ${level}`,
+              basedOn: "Normal",
+              next: "Normal",
+              quickFormat: true,
+              run: { font, size: look.sizePt * 2, color: "000000", bold: look.bold },
+              paragraph: { spacing: { before: look.spaceBeforePt * 20, after: 0 } },
+            },
+            // The same look for a heading no contents lists: in a table cell, or only a note number or a citation.
+            { id: `TableHeading${level}`, name: `Table Heading ${level}`, basedOn: `Heading${level}`, next: "Normal", paragraph: { outlineLevel: 9 } },
+          ];
+        }),
         // The contents styles Word writes itself, with the document font, so an updated contents keeps it.
         ...[
           ["TOC1", "toc 1"],
@@ -331,17 +356,7 @@ export async function exportDocx(
         },
       },
     },
-    ...(s.notes === "end" && gathered
-      ? {}
-      : s.notes === "end"
-      ? {
-          endnotes: endnotesFor(
-            d.notes,
-            endnoteTitles,
-            s.noteNumbering ?? "continuous",
-          ),
-        }
-      : { footnotes: footnotesFor(d.notes) }),
+    ...(gathered ? {} : s.notes === "end" ? { endnotes: noteBodies(d.notes) } : { footnotes: noteBodies(d.notes) }),
     sections: wordSections(numbered),
     });
   };
@@ -355,8 +370,7 @@ export async function exportDocx(
     try {
       const { estimatePageNumbers, layoutDocument } = await import("docx/layout");
       if (layoutDocument(buildDoc(docFonts, true)).stoppedAt !== undefined) return undefined;
-      const blob = await Packer.toBlob(buildDoc(docFonts, true, estimatePageNumbers));
-      return (await everyEntryHasNumber(blob)) ? blob : undefined;
+      return await withListedWords(await Packer.toBlob(buildDoc(docFonts, true, estimatePageNumbers)), listed);
     } catch {
       return undefined;
     }

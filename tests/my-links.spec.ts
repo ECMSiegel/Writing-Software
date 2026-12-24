@@ -102,14 +102,18 @@ test("a project in the Trash is not reopened from a leftover recovery journal", 
   expect(await page.evaluate((id) => localStorage.getItem("folio.preview.project." + id), one.id)).toBeNull();
 });
 
-test("a link while a dialog is open gives a notice and the dialog stays", async ({ page }) => {
+test("a link while a dialog is open keeps the dialog, and the notice says why once it is closed", async ({ page }) => {
   await twoProjects(page);
   const one = (await stored(page, "Link one"))!;
   await page.getByRole("button", { name: "Snapshot", exact: true }).click();
   await expect(page.getByLabel("Snapshot name")).toBeVisible();
   await sendLink(page, one.id);
-  await expect(page.locator(".notice")).toContainText("Finish what is open first");
+  // No notice is drawn over a dialog: it waits (M2).
+  await expect(page.locator(".notice")).toHaveCount(0);
   await expect(page.getByLabel("Snapshot name")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("Snapshot name")).toHaveCount(0);
+  await expect(page.locator(".notice")).toContainText("Finish what is open first");
 });
 
 test("unsaved edits in the open project are saved before a link switches projects", async ({ page }) => {
@@ -172,7 +176,7 @@ test("a link to the project already open selects the section and keeps its undo 
   await expect(editor).toBeVisible();
 });
 
-test("a rename does not reload the editor: typing is still undone by Cmd+Z", async ({ page }) => {
+test("a rename does not reload the editor: its undo keeps typing history", async ({ page }) => {
   await page.goto("/");
   await createProject(page, "No remount");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
@@ -182,6 +186,9 @@ test("a rename does not reload the editor: typing is still undone by Cmd+Z", asy
   await page.getByLabel("Title", { exact: true }).fill("Renamed");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("button", { name: "Rename section" })).toHaveText("Renamed");
+  await editor.press("ControlOrMeta+z");
+  await expect(page.getByRole("button", { name: "Rename section" })).toHaveText("Opening");
+  await expect(editor).toHaveText("Typed words");
   await editor.press("ControlOrMeta+z");
   await expect(editor).not.toContainText("Typed words");
 });

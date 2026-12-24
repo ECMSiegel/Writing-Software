@@ -2,14 +2,18 @@
 // None may answer to another command's whole name, as "save as" and "page view" did: registry.test.ts checks.
 
 export const EVERYDAY_WORDS: Record<string, string[]> = {
-  documentSetup: [
-    "page setup", "margin", "margins", "paper", "page size", "letter", "a4", "header", "footer",
-    "page number", "line spacing", "double space", "single space", "indent", "font", "font size",
-    "typeface", "ruler",
-  ],
-  "footnote.insert": ["footnote", "note", "endnote"],
-  "help.userGuide": ["help", "guide", "manual", "how do i", "instructions", "shortcuts"],
+  "file.print": ["printer"],
   exportDocument: ["pdf", "word", "docx", "download"],
+  "edit.find": ["search"],
+  zoomIn: ["bigger"],
+  zoomOut: ["smaller"],
+  "view.pageView": ["continuous", "pageless"],
+  toggleAppearance: ["dark mode", "light mode", "theme"],
+  focusMode: ["distraction free"],
+  snapshot: ["version"],
+  commentOnSelection: ["annotate"],
+  newFragment: ["idea"],
+  strikethrough: ["cross out", "strike through", "line through"],
 };
 
 export function wordsFor(id: string): string[] {

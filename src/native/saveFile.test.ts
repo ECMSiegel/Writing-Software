@@ -42,9 +42,11 @@ it("passes filters and waits for the native text write before reporting saved", 
   expect(await result).toEqual({ outcome: "saved", path });
 });
 
-it("writes bytes as a number array", async () => {
-  expect(await saveFile({ ...file, data: Uint8Array.of(0, 255) })).toEqual({ outcome: "saved", path });
-  expect(invoke).toHaveBeenCalledWith("export_bytes", { path, data: [0, 255] });
+it("sends bytes as they are, with the path beside them", async () => {
+  const data = Uint8Array.of(0, 255);
+  expect(await saveFile({ ...file, data })).toEqual({ outcome: "saved", path });
+  const headers = { path: Buffer.from(path).toString("base64") };
+  expect(invoke).toHaveBeenCalledWith("export_bytes", data, { headers });
 });
 
 it("reports native write errors", async () => {

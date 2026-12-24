@@ -48,14 +48,17 @@ export function footnoteText(note: Footnote, data: ResearchData, form?: Resolved
     .map((p) => p.text)
     .join("");
 }
+const dropArticle = (text: string): string =>
+  text.replace(/^(?:a|an|the)\s+/i, "") || text;
+
 export function bibliography(data: ResearchData) {
   return [...data.sources]
-    .sort((a, b) =>
-      (kinds[a.kind].sortKey?.(a) ?? (leadingName(a, true) || a.title)).localeCompare(
-        kinds[b.kind].sortKey?.(b) ?? (leadingName(b, true) || b.title),
-      ),
-    )
-    .map((s) => {
+    .map((s) => ({
+      s,
+      key: dropArticle(kinds[s.kind].sortKey?.(s) ?? (leadingName(s, true) || s.title)),
+    }))
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .map(({ s }) => {
       const parts = citationParts(s, "bibliography");
       const printed = parts.map((p) => p.text).join("");
       return {

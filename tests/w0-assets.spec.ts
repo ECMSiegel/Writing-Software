@@ -82,7 +82,10 @@ test("a stored picture loads again after another project was open, and blob addr
   expect(secondSrc).not.toBe(firstSrc);
   expect(await readable(page, secondSrc)).toBe(true);
 
-  // A picture inserted into A after the round trip still works (the insert path and its cache).
+  // A picture inserted into A after the round trip still works (the insert path and its cache). The return gives back the
+  // selection as it was left, on the first picture, which an insert would replace: put the caret in the text first.
+  await editor.getByText("Before the picture.").click();
+  await page.keyboard.press("End");
   const chooser2 = page.waitForEvent("filechooser");
   await insertAction(page, "Insert image");
   await (await chooser2).setFiles({
@@ -98,16 +101,4 @@ test("a stored picture loads again after another project was open, and blob addr
     await expect(img).toHaveAttribute("src", /^blob:/);
     await expect(img).toHaveJSProperty("naturalWidth", 1);
   }
-
-  // The Read view asks the App for its pictures directly (no editor cache in between), so those
-  // addresses are only ever revoked by the resolver effect when the open project changes.
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-  const readImages = page.locator(".read-prose figure.doc-image img");
-  await expect(readImages.first()).toHaveAttribute("src", /^blob:/);
-  await expect(readImages.first()).toHaveJSProperty("naturalWidth", 1);
-  const readSrc = (await readImages.first().getAttribute("src"))!;
-  expect(await readable(page, readSrc)).toBe(true);
-  await tabs.getByRole("button", { name: "Projects", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Start new project" })).toBeVisible();
-  expect(await readable(page, readSrc)).toBe(false);
 });

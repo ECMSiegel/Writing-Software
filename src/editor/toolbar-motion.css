@@ -61,6 +61,9 @@
 .writer[data-focus-toolbar] > .writer-scroll {
   padding-top: calc(var(--control-height) + 2 * var(--space-1));
   box-sizing: border-box;
+  /* The band stands for the bar, so nothing moved. WebKit's scroll anchoring saw text pushed down inside the scroller
+     and scrolled it back up, under the revealed bar. */
+  overflow-anchor: none;
 }
 /* Page view: the reserved band belongs to the desk (the paged viewport's own surface),
    not to the white scroll area, so it reads as desk in every palette and mode. */

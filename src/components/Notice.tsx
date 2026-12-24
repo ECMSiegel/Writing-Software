@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { X } from "lucide-react";
 import { reportsUnzoomedRects, totalZoom } from "./floating";
 
@@ -8,6 +8,11 @@ type NoticeProps = {
   action?: NoticeAction;
   style?: CSSProperties;
   onDismiss: () => void;
+  /** How long it stays, from when it came or was last held. */
+  lingerMs: number;
+  boxRef: RefObject<HTMLDivElement | null>;
+  /** Which notice it is: another one starts the time again. */
+  turn: number;
 };
 
 type Box = { left: number; right: number; top: number; bottom: number };
@@ -85,15 +90,23 @@ function findCaretBox(): { scroller: HTMLElement; box: Box } | null {
   };
 }
 
-export default function Notice({ text, action, style, onDismiss }: NoticeProps) {
-  const ref = useRef<HTMLDivElement>(null);
+export default function Notice({ text, action, style, onDismiss, lingerMs, boxRef: ref, turn }: NoticeProps) {
   const didScroll = useRef(false);
   const dismiss = useRef(onDismiss);
   useEffect(() => { dismiss.current = onDismiss; }, [onDismiss]);
+  // It waits while the pointer is on one of its buttons (the rest of it lets the pointer through) or focus is
+  // inside it, and then has its whole time again.
+  const [pointed, setPointed] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const point = { onPointerEnter: () => setPointed(true), onPointerLeave: () => setPointed(false) };
+  const held = pointed || focused;
+  const since = useRef(0);
+  useEffect(() => { since.current = performance.now(); }, [held, turn]);
   useEffect(() => {
-    const timer = window.setTimeout(() => dismiss.current(), action ? 10_000 : 6_000);
+    if (held) return;
+    const timer = window.setTimeout(() => dismiss.current(), since.current + lingerMs - performance.now());
     return () => window.clearTimeout(timer);
-  }, [!!action, text]);
+  }, [held, turn, lingerMs]);
 
   useLayoutEffect(() => {
     didScroll.current = false;
@@ -182,19 +195,24 @@ export default function Notice({ text, action, style, onDismiss }: NoticeProps) 
     window.addEventListener("pointerup", up, true);
     window.addEventListener("pointercancel", up, true);
     const ro = new ResizeObserver(place);
-    document.querySelectorAll<HTMLElement>(".pane-footer").forEach((f) => ro.observe(f));
+    // Also the footers that come after it, as when a project is opened while it shows.
+    const watchFooters = () => document.querySelectorAll<HTMLElement>(".pane-footer").forEach((f) => ro.observe(f));
+    watchFooters();
     window.addEventListener("resize", place);
     // A menu opening or closing, or the sidebar overlay showing or hiding, while the notice shows
     // places it again (before that frame paints).
     // Only those changes run it, not every edit to the page (no layout reads while typing).
-    const isMenu = (n: Node) => n instanceof Element && (n.matches(".popover") || !!n.querySelector(".popover"));
+    const isMenu = (n: Node) => n instanceof Element && (n.matches(".popover, .pane-footer") || !!n.querySelector(".popover, .pane-footer"));
     const menus = new MutationObserver((records) => {
       const moved = records.some((r) =>
         r.type === "attributes"
           ? (r.target as Element).classList.contains("sidebar-shell")
           : [...r.addedNodes, ...r.removedNodes].some(isMenu),
       );
-      if (moved) place();
+      if (moved) {
+        watchFooters();
+        place();
+      }
     });
     menus.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
     return () => {
@@ -209,10 +227,10 @@ export default function Notice({ text, action, style, onDismiss }: NoticeProps) 
   }, [!!action, text, style?.right]);
 
   return (
-    <div ref={ref} className="notice" role="status" style={style}>
+    <div ref={ref} className="notice" role="status" style={style} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
       <span>{text}</span>
-      {action && <button onClick={action.run}>{action.label}</button>}
-      <button aria-label="Dismiss notification" onClick={onDismiss}>
+      {action && <button {...point} onClick={action.run}>{action.label}</button>}
+      <button {...point} aria-label="Dismiss notification" onClick={onDismiss}>
         <X size={16} />
       </button>
     </div>

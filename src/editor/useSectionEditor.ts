@@ -39,8 +39,11 @@ import { parseChord, sameChord } from "../shortcuts/chords";
 import type { DocumentSettings } from "../research/types";
 import type { Entry } from "../model";
 import { onScreenFace } from "./documentFont";
+import { editorSettings } from "../research/documentSettingsDefaults";
+import { paragraphsOf } from "../setup/rows";
 import { CurrentLine } from "./currentLine";
 import { composeHeld, heldRepair, holdOnMount, isHolding, isMountRepair, releaseHeld } from "./mountRepair";
+import { passRiders } from "./projectRider";
 import type { SectionHistoryPort } from "./sectionHistory";
 import { edgeMove } from "./sectionEdgeKeys";
 import { liveExtensions } from "./live";
@@ -150,7 +153,7 @@ function sectionEditorParts(
     }),
     indentKeys(
       () => onScreenFace(get().settingsRef.current) === "mono",
-      () => (get().settingsRef.current?.firstLineIndent ? 0.5 : 0),
+      () => (paragraphsOf(editorSettings(get().settingsRef.current)) === "indent" ? 0.5 : 0),
     ),
     Placeholder.configure({ placeholder: "" }),
     CurrentLine,
@@ -305,6 +308,7 @@ function sectionCallbacks(get: () => SectionPorts, contentRef: { current: JSONCo
             entryId: itemRef.current.id,
             revision: (itemRef.current.contentRevision ?? 0) + 1,
           };
+        passRiders(transaction, appendedTransactions, sent);
         onEdit(content, editor.getText(), sent);
         if (holding) releaseHeld(editor);
       }

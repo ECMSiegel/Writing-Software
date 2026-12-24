@@ -160,8 +160,8 @@ export function buildMenuModel(
   // Redirected items go at the end of their new group, after its own actions.
   const moved: [ActionGroup, MenuItem][] = [];
   for (const action of actions) {
-    // History commands are pinned at the top of Edit and routed by MenuBridge.
-    if (["edit.undo", "redo", "openSettings"].includes(action.id)) continue;
+    // These are pinned at the top of Edit; History is routed by MenuBridge.
+    if (["edit.undo", "redo", "openSettings", "pasteWithoutFormatting"].includes(action.id)) continue;
     // The find bar's own buttons stay off the menu bar (owner, 2026-12-02, decision 33).
     if (FIND_BAR_ONLY.includes(action.id)) continue;
     // Actions that need a clicked row stay in that row's menu, not in the menu bar.
@@ -266,6 +266,7 @@ export function buildMenuModel(
         accelerator: "Cmd+V",
         enabled: true,
       },
+      ...actions.filter((action) => action.id === "pasteWithoutFormatting").map((action) => item(action, ctx)),
       {
         id: "system.selectAll",
         label: "Select All",

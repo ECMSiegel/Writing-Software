@@ -67,8 +67,8 @@ it("numbers references by encounter and includes only cited sources", () => {
   const d = documentBlocks(fixture());
   expect(d.notes[0].number).toBe(1);
   expect(d.notes[0].text).toContain("Jane Smith");
-  // blocks 0 and 1 are the project and section title headings, 2 the paragraph.
-  expect(d.blocks[3].kind).toBe("pageBreak");
+  // Neither the project's nor the section's name is printed: block 0 is the paragraph.
+  expect(d.blocks[1].kind).toBe("pageBreak");
   expect(d.bibliography.map((x) => x.id)).toEqual(["s"]);
 });
 it("exports the ruler's document margin to Word and excludes the screen-only top gap", async () => {
@@ -170,7 +170,7 @@ it("uses project note settings for section-local endnote markers in the public d
   expect(d.notes.map((n) => n.number)).toEqual([1, 1]);
   expect(d.blocks.flatMap((block) => block.runs).filter((run) => run.endnote).map((run) => run.endnote)).toEqual([1, 2]);
 });
-it("builds per-section endnote blocks under Notes", () => {
+it("builds per-section endnote blocks under Notes, with no section names", () => {
   const p = fixture();
   p.research!.footnotes.push({
     id: "n2",
@@ -194,9 +194,9 @@ it("builds per-section endnote blocks under Notes", () => {
   expect(blocks[1].runs.map((run) => run.text).join("")).toBe("Notes");
   expect(blocks.filter((block) => block.kind === "heading").map((block) => block.runs.map((run) => run.text).join(""))).toEqual([
     "Notes",
-    "First section",
-    "Second section",
   ]);
+  // Bold on the run: no engine makes a heading bold by itself.
+  expect(blocks[1].runs[0].bold).toBe(true);
   expect(blocks.filter((block) => block.kind === "paragraph").map((block) => block.runs.map((run) => run.text).join(""))).toEqual([
     "1. A supporting note. Jane Smith, A Book (Press, 2026), 4.",
     "1. A second note.",
@@ -350,13 +350,13 @@ it("rejects scripts that need shaping instead of exporting corrupted PDF text", 
     ],
   };
   await expect(exportPdf(p)).rejects.toThrow("needs script shaping");
-  await expect(exportPdf(p)).rejects.toThrow("choose Typst under PDF engine in the Export menu");
+  await expect(exportPdf(p)).rejects.toThrow("choose Typst under PDF engine in Settings > Writing.");
 });
 
 it("refuses a footnote too long for one legacy PDF page instead of truncating it, while DOCX still exports", async () => {
   const p = fixture();
   p.research!.footnotes = [
-    { id: "long", text: "A very long note sentence. ".repeat(600) },
+    { id: "long", text: "A very long note sentence. ".repeat(800) },
   ];
   p.entries[0].content = {
     type: "doc",
@@ -450,7 +450,7 @@ it("writes native endnotes with decimal numbers in a two-section DOCX when numbe
   expect(endnotes).toContain("A second section note.");
 });
 
-it("places PDF endnotes after a two-section body and groups them under section titles", async () => {
+it("places PDF endnotes after a two-section body, with no section names", async () => {
   const p = fixture();
   p.research!.footnotes.push({ id: "n2", text: "A second section note." });
   p.entries[0].title = "First section";
@@ -490,8 +490,7 @@ it("places PDF endnotes after a two-section body and groups them under section t
   }
   const all = drawn.map((item) => item.text).join("");
   expect(all.indexOf("Second section body.")).toBeLessThan(all.indexOf("Notes"));
-  expect(all).toContain("First section");
-  expect(all).toContain("Second section");
+  expect(all.slice(all.indexOf("Notes"))).not.toMatch(/First section|Second section/);
   expect(all).toContain("A supporting note.");
   expect(all).toContain("A second section note.");
 }, 30_000);
@@ -754,9 +753,10 @@ it("throws instead of clipping a table row taller than a page", async () => {
   // DOCX can still flow it.
   await expect(exportDocx(p)).resolves.toBeInstanceOf(Blob);
 }, 30_000);
-// T054: section titles and the project title in Word and PDF.
-function titledProject() {
+// The project's name prints only for the templates that carry one; section names never print.
+function titledProject(templateId?: string) {
   const p = fixture();
+  p.templateId = templateId;
   p.title = "Lighthouse Letters";
   p.entries[0].title = "Opening";
   p.entries.push({
@@ -776,31 +776,17 @@ const docxXml = async (p: ReturnType<typeof fixture>) =>
   (await JSZip.loadAsync(await (await exportDocx(p)).arrayBuffer()))
     .file("word/document.xml")!
     .async("string");
-it("puts the project title and each section title in the shared document as headings", () => {
-  expect(headingTexts(titledProject())).toEqual([
-    "1:Lighthouse Letters",
-    "2:Opening",
-    "2:Second Watch",
-  ]);
-  const blocks = documentBlocks(titledProject()).blocks;
-  // Each section title sits directly before that section's own content.
-  expect(blocks.map((b) => (b.kind === "heading" ? "H" : b.kind))).toEqual([
-    "H", "H", "paragraph", "pageBreak", "paragraph", "H", "paragraph",
-  ]);
+it("puts the project's name first for a titled template, and no section names", () => {
+  expect(headingTexts(titledProject("essay"))).toEqual(["1:Lighthouse Letters"]);
+  expect(documentBlocks(titledProject("essay")).blocks.map((b) => b.kind)).toEqual(["heading", "paragraph", "pageBreak", "paragraph", "paragraph"]);
 });
-it("leaves untitled sections and untitled projects without a heading", () => {
-  const p = titledProject();
+it("prints no names for the other templates, nor an empty name", () => {
+  for (const id of [undefined, "blank", "chicago", "custom-1"]) expect(headingTexts(titledProject(id)), String(id)).toEqual([]);
+  const p = titledProject("essay");
   p.title = "  ";
-  p.entries[1].title = "";
-  expect(headingTexts(p)).toEqual(["2:Opening"]);
+  expect(headingTexts(p)).toEqual([]);
 });
-it("Chicago keeps the project title and the title-page section's title off the page", () => {
-  const p = titledProject();
-  p.templateId = "chicago";
-  // The first section is the title page; later sections keep their headings.
-  expect(headingTexts(p)).toEqual(["2:Second Watch"]);
-});
-it("Chicago PDF page 1 does not print the first section's title", async () => {
+it("a Chicago PDF prints neither the project's name nor a section's", async () => {
   const p = titledProject();
   p.templateId = "chicago";
   const drawn: { text: string; page: number }[] = [];
@@ -816,31 +802,20 @@ it("Chicago PDF page 1 does not print the first section's title", async () => {
   }
   const page1 = drawn.filter((d) => d.page === 0).map((d) => d.text).join("");
   expect(page1).toContain("Writing with a note.");
-  expect(page1).not.toContain("Opening");
-  expect(page1).not.toContain("Lighthouse Letters");
-  expect(drawn.filter((d) => d.page > 0).map((d) => d.text).join("")).toContain("Second Watch");
+  expect(drawn.map((d) => d.text).join("")).not.toMatch(/Opening|Lighthouse Letters|Second Watch/);
 }, 30_000);
-it("Markdown and DOCX name the same project and section titles", () => {
-  const p = titledProject();
-  const markdownTitles = projectMarkdown(p)
-    .split("\n")
-    .filter((l) => /^#{1,2} /.test(l))
-    .map((l) => l.replace(/^#{1,2} /, ""))
-    .filter((t) => t !== "Notes" && t !== "Bibliography");
-  expect(headingTexts(p).map((h) => h.replace(/^\d:/, ""))).toEqual(markdownTitles);
+it("Markdown names the project where the shared document does", () => {
+  const p = titledProject("essay");
+  const names = projectMarkdown(p).split("\n").filter((l) => l.startsWith("# "));
+  expect(headingTexts(p)).toEqual(names.map((l) => l.replace("# ", "1:")));
 });
-it("DOCX writes the project title as Heading1 and each section title as Heading2", async () => {
-  const xml = await docxXml(titledProject());
-  const headingParagraph = (style: string, title: string) =>
-    new RegExp(`<w:p>(?:(?!</w:p>)[\\s\\S])*<w:pStyle w:val="${style}"/>(?:(?!</w:p>)[\\s\\S])*${title}`);
-  expect(xml).toMatch(headingParagraph("Heading1", "Lighthouse Letters"));
-  expect(xml).toMatch(headingParagraph("Heading2", "Opening"));
-  expect(xml).toMatch(headingParagraph("Heading2", "Second Watch"));
-  expect(xml.indexOf("Lighthouse Letters")).toBeLessThan(xml.indexOf("Opening"));
-  expect(xml.indexOf("Opening")).toBeLessThan(xml.indexOf("Writing with a note."));
-  expect(xml.indexOf("Second Watch")).toBeLessThan(xml.indexOf("Second section body."));
+it("DOCX writes the project's name before the body, and no section names", async () => {
+  const xml = await docxXml(titledProject("essay"));
+  expect(xml).toContain("Lighthouse Letters");
+  expect(xml.indexOf("Lighthouse Letters")).toBeLessThan(xml.indexOf("Writing with a note."));
+  expect(xml).not.toMatch(/Opening|Second Watch/);
 });
-it("PDF page 1 prints the project title and the first section title, in order", async () => {
+it("PDF page 1 prints the project's name before the body, and no section names", async () => {
   const drawn: { text: string; page: number }[] = [];
   const real = PDFPage.prototype.drawText;
   vi.spyOn(PDFPage.prototype, "drawText").mockImplementation(function (this: PDFPage, t, o) {
@@ -848,15 +823,14 @@ it("PDF page 1 prints the project title and the first section title, in order", 
     return real.call(this, t, o);
   });
   try {
-    await exportPdf(titledProject());
+    await exportPdf(titledProject("essay"));
   } finally {
     vi.restoreAllMocks();
   }
   const page1 = drawn.filter((d) => d.page === 0).map((d) => d.text).join("");
   expect(page1).toContain("Lighthouse Letters");
-  expect(page1.indexOf("Lighthouse Letters")).toBeLessThan(page1.indexOf("Opening"));
-  expect(page1.indexOf("Opening")).toBeLessThan(page1.indexOf("Writing with a note."));
-  expect(drawn.filter((d) => d.page > 0).map((d) => d.text).join("")).toContain("Second Watch");
+  expect(page1.indexOf("Lighthouse Letters")).toBeLessThan(page1.indexOf("Writing with a note."));
+  expect(drawn.map((d) => d.text).join("")).not.toMatch(/Opening|Second Watch/);
 }, 30_000);
 // Pre-fix hashes: produced by the pre-T054 documentBlocks (HEAD 72732d8) on this exact project.
 const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
@@ -972,10 +946,8 @@ for (const [notes, numbering, numbers] of combos) {
       const text = (xml: string) => [...xml.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map((m) => m[1]).join("");
       const after = paragraphs.slice(paragraphs.findIndex((x) => text(x) === "Notes"));
       expect(after.map(text).filter((t) => t)).toEqual([
-        "Notes", "First section", "1. Alpha note.", "2. Beta note.", "Second section", "1. Gamma note.",
+        "Notes", "1. Alpha note.", "2. Beta note.", "1. Gamma note.",
       ]);
-      const heading = after.filter((x) => text(x) === "First section" || text(x) === "Second section");
-      expect(heading.every((x) => !/superscript|vertAlign/.test(x))).toBe(true);
       expect(after.filter((x) => /<w:vertAlign w:val="superscript"\/>/.test(x))).toHaveLength(3);
     } else {
       const part = notes === "end" ? "endnotes" : "footnotes";
@@ -1015,14 +987,7 @@ for (const [notes, numbering, numbers] of combos) {
     if (notes === "end") {
       expect(all.indexOf("Notes")).toBeGreaterThan(all.indexOf("Body x3."));
       expect(all.indexOf("Alpha note.")).toBeGreaterThan(all.indexOf("Notes"));
-      const heading = (title: string) => all.indexOf(title, all.indexOf("Notes"));
-      if (numbering === "per-section") {
-        expect(heading("First section")).toBeGreaterThan(-1);
-        expect(heading("Second section")).toBeGreaterThan(heading("First section"));
-        expect(heading("Gamma note.")).toBeGreaterThan(heading("Second section"));
-      } else {
-        expect(heading("First section")).toBe(-1);
-      }
+      expect(all).not.toMatch(/First section|Second section/);
     } else {
       expect(all).not.toContain("Notes");
     }

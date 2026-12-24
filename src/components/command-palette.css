@@ -13,7 +13,9 @@
   flex-direction: column;
   width: min(560px, calc(100vw - var(--space-5) * 2));
   max-height: min(420px, 70vh);
-  transform: translateX(-50%);
+  /* The centring stands apart from `transform`, so the arrival and leave animations may move
+     the box without ever uncentring it. */
+  translate: -50% 0;
   background: var(--elevation-raised);
   border: 1px solid var(--line);
   border-radius: 0;
@@ -27,18 +29,6 @@
 .command-palette *::before,
 .command-palette *::after {
   box-sizing: border-box;
-}
-.command-palette[data-animate] {
-  transition: opacity var(--duration-base) var(--ease-out), transform var(--duration-base) var(--ease-out);
-}
-.command-palette[data-animate]:not([data-shown]) {
-  opacity: 0;
-  transform: translateX(-50%) translateY(calc(-1 * var(--space-2)));
-}
-@media (prefers-reduced-motion: reduce) {
-  .command-palette[data-animate] {
-    transition: none;
-  }
 }
 .command-palette-input {
   /* A flex item of the palette's column: without this it gives up height when a long list fills the palette. */

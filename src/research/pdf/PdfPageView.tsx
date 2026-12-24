@@ -56,6 +56,8 @@ type Props = {
   /** This page's search hits and the key of the current one (null when none is current). */
   hitMarks: readonly DrawnMark[];
   currentHitKey: string | null;
+  /** The picture of the page only: no text layer, no highlights and no search hits (a thumbnail, the PDF preview). */
+  plain?: boolean;
 };
 
 const sameSize = (a: Size | null, b: Size) => !!a && Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5;
@@ -64,7 +66,7 @@ const sameSize = (a: Size | null, b: Size) => !!a && Math.abs(a.width - b.width)
  * One page: a placeholder box until it is live, then a canvas plus a transparent text layer on top of it.
  * A redraw (zoom) is made in a hidden layer and swapped in when finished, so the page never goes blank.
  */
-function PdfPageViewInner({ doc, index, percent, base, live, register, highlights, selectedId, onSelectHighlight, onRemoveHighlight, hitMarks, currentHitKey }: Props) {
+function PdfPageViewInner({ doc, index, percent, base, live, register, highlights, selectedId, onSelectHighlight, onRemoveHighlight, hitMarks, currentHitKey, plain }: Props) {
   const boxRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState<Size | null>(null);
   const drawn = useRef<Drawn | null>(null);
@@ -115,27 +117,32 @@ function PdfPageViewInner({ doc, index, percent, base, live, register, highlight
         canvas.height = Math.max(1, Math.floor(drawViewport.height));
         canvas.style.width = `${cssViewport.width}px`;
         canvas.style.height = `${cssViewport.height}px`;
-        const textDiv = document.createElement("div");
-        textDiv.className = "textLayer";
-        textDiv.style.setProperty("--scale-factor", String(scale));
-        textDiv.style.setProperty("--total-scale-factor", String(scale));
-        wrapper.append(canvas, textDiv);
+        const textDiv = plain ? null : document.createElement("div");
+        wrapper.append(canvas);
+        if (textDiv) {
+          textDiv.className = "textLayer";
+          textDiv.style.setProperty("--scale-factor", String(scale));
+          textDiv.style.setProperty("--total-scale-factor", String(scale));
+          wrapper.append(textDiv);
+        }
         box.append(wrapper);
-        const content = page.getTextContent();
-        content.catch(() => undefined);
+        const content = textDiv ? page.getTextContent() : null;
+        content?.catch(() => undefined);
         if (cancelled) return;
         const task = page.render({ canvas, viewport: drawViewport });
         cancelRender = () => task.cancel();
         await task.promise;
         if (cancelled) return;
-        const layer = new pdfjs.TextLayer({ textContentSource: await content, container: textDiv, viewport: cssViewport });
-        const previousCancel = cancelRender;
-        cancelRender = () => {
-          previousCancel?.();
-          layer.cancel();
-        };
-        await layer.render();
-        if (cancelled) return;
+        if (textDiv && content) {
+          const layer = new pdfjs.TextLayer({ textContentSource: await content, container: textDiv, viewport: cssViewport });
+          const previousCancel = cancelRender;
+          cancelRender = () => {
+            previousCancel?.();
+            layer.cancel();
+          };
+          await layer.render();
+          if (cancelled) return;
+        }
         const old = drawn.current;
         drawn.current = { wrapper, canvas, page };
         promoted = true;
@@ -156,7 +163,7 @@ function PdfPageViewInner({ doc, index, percent, base, live, register, highlight
       cancelled = true;
       cancelRender?.();
     };
-  }, [doc, index, percent, live]);
+  }, [doc, index, percent, live, plain]);
 
   useEffect(() => release, []);
 
@@ -177,10 +184,10 @@ function PdfPageViewInner({ doc, index, percent, base, live, register, highlight
       data-page-index={index}
       style={style}
     >
-      {live && highlights.length > 0 && (
+      {!plain && live && highlights.length > 0 && (
         <HighlightLayer highlights={highlights} selectedId={selectedId} onSelect={onSelectHighlight} onRemove={onRemoveHighlight} />
       )}
-      {live && hitMarks.length > 0 && <HitLayer marks={hitMarks} currentKey={currentHitKey} />}
+      {!plain && live && hitMarks.length > 0 && <HitLayer marks={hitMarks} currentKey={currentHitKey} />}
     </div>
   );
 }

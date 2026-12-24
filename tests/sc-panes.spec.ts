@@ -92,12 +92,15 @@ test("(a) beside a PDF: scroll stays, PDF keeps its page as caret moves, split s
   expect(await page.evaluate((k) => JSON.parse(localStorage.getItem(k)!).panes[0].id, splitKey)).toBe(ids[1]);
 });
 
-test("(b) & (c) second writing pane pauses the mode without changing the setting; closing it returns with caret section at top", async ({ page }) => {
+test("(b) & (c) second writing pane pauses the mode without changing the setting; closing it returns to where the view was", async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1440 }); // the owner's window: the word count may not move there
   await watchWrites(page);
   const ids = await seedSections(page, { count: 6, scroll: true });
   await editorOf(page, 2).click();
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const before = await slotTop(page, ids[1]);
 
-  // Open Section 4 beside -> paused: two ordinary single-section panes, setting still true, no pause notice.
+  // Open Section 4 beside -> paused: two ordinary single-section panes, setting still true, and the left footer says so.
   await row(page, "Section 4").click({ modifiers: ["ControlOrMeta"] });
   await expect(page.locator(".split-pane")).toHaveCount(2);
   await expect(page.locator(".section-scroll")).toHaveCount(0);
@@ -107,45 +110,81 @@ test("(b) & (c) second writing pane pauses the mode without changing the setting
     return JSON.parse(localStorage.getItem(k)!).settings?.["writing.scrollThroughSections"];
   });
   expect(storedScroll).toBe(true);
-  await expect(page.getByText(/paused/i)).toHaveCount(0);
+  await expect(page.getByText("Scrolling through sections is paused while two panes are open")).toHaveCount(1);
+  await expect(page.locator('.split-pane[data-side="left"] .pane-footer').getByText(/paused/i)).toHaveCount(1);
 
-  // Close the right pane (Section 4) -> scroll returns with Section 2 (caret's section) at the top.
+  // The line stands before the word count: the count is where it is in the same split with the mode off.
+  const countX = async () => (await page.locator('.split-pane[data-side="left"] .pane-footer-words').boundingBox())!.x;
+  const toggleScroll = async () => {
+    await page.keyboard.press("Meta+Shift+p");
+    await page.getByRole("combobox", { name: "Search commands" }).fill("Scroll through");
+    await expect(page.locator(".command-palette-option")).toHaveCount(1);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("combobox", { name: "Search commands" })).toHaveCount(0);
+  };
+  await toggleScroll();
+  await expect(page.getByText(/paused/i)).toHaveCount(0);
+  const plainX = await countX();
+  await toggleScroll();
+  await expect(page.getByText(/paused/i)).toHaveCount(1);
+  expect(await countX()).toBeCloseTo(plainX, 0);
+
+  // Close the right pane (Section 4) -> scroll returns to where the view was (A5).
   await page.getByRole("button", { name: "Close right pane" }).click();
   await expect(page.locator(".split-pane")).toHaveCount(1);
   await expect(page.locator(".section-scroll")).toHaveCount(1);
-  await expectSlotAtTop(page, ids[1]);
+  await expect(page.getByText(/paused/i)).toHaveCount(0);
+  await expect.poll(() => slotTop(page, ids[1]), { timeout: 10_000 }).toBeCloseTo(before, -1);
+  await expect(editorOf(page, 2)).toBeFocused();
 });
 
-test("(d) & (e) reopening from Projects, Read and back, Comments and back: caret section at top, nothing mounted in Read", async ({ page }) => {
+test("(d) & (e) reopening from Projects, Bibliography and back, Comments and back: the view and the caret where they were, nothing mounted away from Manuscript", async ({ page }) => {
   await watchWrites(page);
   const ids = await seedSections(page, { count: 6, scroll: true });
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
+    const p = JSON.parse(localStorage.getItem(key)!);
+    p.research = {
+      sources: [{ id: "src-1", kind: "book", title: "Coastal Methods", authors: ["Tunde Okafor"], year: "2019" }],
+      notes: [],
+      footnotes: [],
+    };
+    localStorage.setItem(key, JSON.stringify(p));
+    localStorage.setItem("personal-word.restoreTabs", "true");
+    localStorage.setItem("folio.lastProject", p.id);
+  });
+  await page.reload();
+  await expect(page.locator(".section-scroll")).toHaveCount(1);
 
   // Caret in Section 2, scroll Section 5 into view.
   await editorOf(page, 2).click();
   await scrollToSlotTop(page, ids[4]);
 
-  // (d) Leave for Projects page and reopen in the same session -> Section 2 at top.
+  // (d) Leave for Projects page and reopen in the same session -> Section 5 still at the top, the caret in Section 2 (A5).
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await page.locator(".project-row").filter({ hasText: "Scroll trial" }).locator("button").first().click();
   await expect(page.locator(".section-scroll")).toHaveCount(1);
-  await expectSlotAtTop(page, ids[1]);
+  await expectSlotAtTop(page, ids[4]);
+  await expect(editorOf(page, 2)).toBeFocused();
 
-  // (e) Read and back: nothing mounted in Read, returns with Section 2 at top.
+  // (e) Bibliography and back: nothing mounted on Bibliography, returns to Section 5 at the top.
   await scrollToSlotTop(page, ids[4]);
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
+  await page.getByRole("complementary", { name: "Project sidebar" }).getByRole("button", { name: "Bibliography", exact: true }).click();
   await expect(page.locator(".section-scroll")).toHaveCount(0);
   await expect(page.locator(".section-slot")).toHaveCount(0);
   await page.locator(".sidebar .group-title").filter({ hasText: /^Manuscript$/ }).click();
   await expect(page.locator(".section-scroll")).toHaveCount(1);
-  await expectSlotAtTop(page, ids[1]);
+  await expectSlotAtTop(page, ids[4]);
+  await expect(editorOf(page, 2)).toBeFocused();
 
-  // Comments and back: nothing mounted in Comments, returns with Section 2 at top.
+  // Comments and back: nothing mounted in Comments, returns to Section 5 at the top.
   await scrollToSlotTop(page, ids[4]);
   await page.getByRole("button", { name: "Comments", exact: true }).click();
   await expect(page.locator(".section-scroll")).toHaveCount(0);
   await page.locator(".sidebar .group-title").filter({ hasText: /^Manuscript$/ }).click();
   await expect(page.locator(".section-scroll")).toHaveCount(1);
-  await expectSlotAtTop(page, ids[1]);
+  await expectSlotAtTop(page, ids[4]);
+  await expect(editorOf(page, 2)).toBeFocused();
 });
 
 test("(f) & (g) Research and Fragments panels keep mode on and scroll offset; opening a fragment in sole writer is inactive", async ({ page }) => {
@@ -158,7 +197,7 @@ test("(f) & (g) Research and Fragments panels keep mode on and scroll offset; op
   await page.keyboard.press("Enter");
   await page.keyboard.type("Fragment alpha words.");
   await editorOf(page, 1).locator("p", { hasText: "Fragment alpha words." }).click({ clickCount: 3 });
-  await page.getByRole("button", { name: "Keep as fragment" }).click();
+  await page.getByRole("button", { name: "Move to Fragments" }).click();
 
   await editorOf(page, 3).click();
   await scrollToSlotTop(page, ids[2]);

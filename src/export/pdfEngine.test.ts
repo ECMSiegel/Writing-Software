@@ -47,16 +47,27 @@ describe("exportPdfChosen", () => {
     isTauriMock.mockReturnValue(true);
   });
 
-  it("a: with nothing stored, Classic runs: exportPdf once with the default font source and its Blob returned", async () => {
+  it("a: with nothing stored in the Mac app, Typst runs: exportTypstPdf once with the default font source and its Blob returned", async () => {
     useEngine(null);
+    const made = blob("typst");
+    exportTypstMock.mockResolvedValue(made);
+    const out = await exportPdfChosen(project, undefined, assets);
+    expect(exportTypstMock).toHaveBeenCalledTimes(1);
+    expect(exportTypstMock).toHaveBeenCalledWith(project, assets, expect.objectContaining({ resolve: expect.any(Function) }));
+    expect(out).toBe(made);
+    expect(exportPdfMock).not.toHaveBeenCalled();
+    expect(defaultFontSource().resolve).toEqual(expect.any(Function));
+  });
+
+  it("with nothing stored in a browser, Classic runs once and Typst never", async () => {
+    useEngine(null);
+    isTauriMock.mockReturnValue(false);
     const made = blob("classic");
     exportPdfMock.mockResolvedValue(made);
     const out = await exportPdfChosen(project, undefined, assets);
     expect(exportPdfMock).toHaveBeenCalledTimes(1);
-    expect(exportPdfMock).toHaveBeenCalledWith(project, undefined, assets, expect.objectContaining({ resolve: expect.any(Function) }));
     expect(out).toBe(made);
     expect(exportTypstMock).not.toHaveBeenCalled();
-    expect(defaultFontSource().resolve).toEqual(expect.any(Function));
   });
 
   it("b: with \"classic\" stored, the same Classic path runs", async () => {
@@ -87,12 +98,12 @@ describe("exportPdfChosen", () => {
     expect(exportTypstMock).not.toHaveBeenCalled();
   });
 
-  it("e: a stored unknown value reads as Classic", async () => {
+  it("e: an unknown stored value reads as the default", async () => {
     useEngine("x");
-    exportPdfMock.mockResolvedValue(blob("classic"));
+    exportTypstMock.mockResolvedValue(blob("typst"));
     await exportPdfChosen(project, undefined, assets);
-    expect(exportPdfMock).toHaveBeenCalledTimes(1);
-    expect(exportTypstMock).not.toHaveBeenCalled();
+    expect(exportTypstMock).toHaveBeenCalledTimes(1);
+    expect(exportPdfMock).not.toHaveBeenCalled();
   });
 
   it("f: injected font bytes reach exportPdf unchanged, and are ignored by Typst", async () => {
@@ -109,13 +120,37 @@ describe("exportPdfChosen", () => {
     expect(exportTypstMock.mock.calls[0]).toHaveLength(3);
   });
 
-  it("the setting itself is Classic by default and writing Typst stores it", () => {
+  it("the setting itself is Typst by default and writing Classic stores it", () => {
     useEngine(null);
-    expect(pdfEngineSetting.default).toBe("classic");
-    writeSetting(pdfEngineSetting, "typst");
-    exportTypstMock.mockResolvedValue(blob("typst"));
+    expect(pdfEngineSetting.default).toBe("typst");
+    writeSetting(pdfEngineSetting, "classic");
+    exportPdfMock.mockResolvedValue(blob("classic"));
     return exportPdfChosen(project, undefined, assets).then(() => {
-      expect(exportTypstMock).toHaveBeenCalledTimes(1);
+      expect(exportPdfMock).toHaveBeenCalledTimes(1);
+      expect(exportTypstMock).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("exportPdfChosen onFacts", () => {
+  const source = defaultFontSource();
+  const onFacts = () => {};
+
+  beforeEach(() => {
+    exportPdfMock.mockReset().mockResolvedValue(blob("classic"));
+    exportTypstMock.mockReset().mockResolvedValue(blob("typst"));
+    isTauriMock.mockReturnValue(true);
+  });
+
+  it("is handed to Classic as its last argument", async () => {
+    useEngine("classic");
+    await exportPdfChosen(project, undefined, assets, source, onFacts);
+    expect(exportPdfMock).toHaveBeenCalledWith(project, undefined, assets, source, onFacts);
+  });
+
+  it("is handed to Typst as its last argument", async () => {
+    useEngine("typst");
+    await exportPdfChosen(project, undefined, assets, source, onFacts);
+    expect(exportTypstMock).toHaveBeenCalledWith(project, assets, source, onFacts);
   });
 });

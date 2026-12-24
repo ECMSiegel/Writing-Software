@@ -60,10 +60,11 @@ describe("prose settings", () => {
       ...newProject("Prose settings"),
       settings: { "other.setting": true },
     };
-    let mutate: (change: (project: Project) => Project) => void;
+    let mutate: (change: (project: Project) => Project) => null;
     mutate = (change) => {
       project = change(project);
       bindProject(project, mutate);
+      return null;
     };
     bindProject(project, mutate);
 

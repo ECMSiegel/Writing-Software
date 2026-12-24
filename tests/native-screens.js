@@ -323,7 +323,7 @@
     screens.push(await snapshot("floating-card"));
     // Wave 6 every-state: a toast raised while the card is open.
     await state("state-toast-card", async () => {
-      await click("Snapshot");
+      (await wait(() => document.querySelector('button[aria-label="Snapshot"]'), "Snapshot")).click();
       await input("Snapshot name", "A snapshot while the card is open");
       await click("Save");
       await wait(() => document.querySelector(".notice"), "toast");
@@ -396,10 +396,10 @@
     await state("state-toolbar-rest", async () => {
       await delay(200);
       const bar = document.querySelector(".format-bar");
-      return { bar: rect(bar), extract: rect(".format-bar .extract") };
+      return { bar: rect(bar), extract: rect('.format-bar [data-toolbar-button="fragments"]') };
     });
     await state("state-toolbar-magnified", async () => {
-      const target = await wait(() => document.querySelector(".format-bar .extract"), "scissor", 100);
+      const target = await wait(() => document.querySelector('.format-bar [data-toolbar-button="fragments"]'), "Move to Fragments button", 100);
       const r = target.getBoundingClientRect();
       const bar = target.closest(".format-bar") ?? target.parentElement;
       const init = { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerType: "mouse" };

@@ -13,7 +13,9 @@ export * from "./core";
  *  its nearest default left neighbour (or first, when nothing precedes it). */
 export function mergedGroupIds(order: readonly string[]): string[] {
   const defaults = registeredGroups().map((group) => group.id);
-  const result = order.filter((id, i) => defaults.includes(id) && order.indexOf(id) === i);
+  // K4: an order saved when Comment and Move to Fragments were one group, "right", keeps them where it stood.
+  const saved = order.flatMap((id) => (id === "right" ? ["comment", "fragments"] : [id]));
+  const result = saved.filter((id, i) => defaults.includes(id) && saved.indexOf(id) === i);
   defaults.forEach((id, index) => {
     if (result.includes(id)) return;
     let at = 0;
@@ -32,14 +34,14 @@ export function toolbarGroups(order?: readonly string[], hidden?: readonly strin
   const byId = new Map(registeredGroups().map((group) => [group.id, group]));
   return mergedGroupIds(order)
     .map((id) => byId.get(id)!)
-    .filter((group) => !hidden.includes(group.id) || group.overflowRank === "always");
+    .filter((group) => !hidden.includes(group.id) || group.fixed);
 }
 
 export function configuredToolbarOrder(order: readonly string[], hidden: readonly string[]): string[] {
   const groups = toolbarGroups(order, hidden);
-  const right = groups.findIndex((group) => group.id === "right");
+  const end = groups.findIndex((group) => group.end);
   const ids = groups.map((group) => group.id);
-  ids.splice(right < 0 ? ids.length : right, 0, "more");
+  ids.splice(end < 0 ? ids.length : end, 0, "more");
   return ids;
 }
 

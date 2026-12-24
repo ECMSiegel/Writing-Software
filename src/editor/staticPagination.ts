@@ -2,6 +2,7 @@
 // planner as the editor (`planPages`) decides the breaks; here the blocks are
 // the direct children of a plain writing surface and the spacers are real
 // elements inserted into that DOM (and removed exactly before every new pass).
+import { scriptShift } from "./pageMeasure";
 import { glyphLines, planPages, type BlockBox, type PageGeometry } from "./pagination";
 
 const SPACER = "page-spacer";
@@ -25,7 +26,7 @@ const glyphCache = new WeakMap<BlockBox, () => Glyphs>();
 
 /**
  * One box per direct child of `surface`, in document order, in unzoomed px
- * from the surface's top. Headings are h1-h3 and `.read-title`; only
+ * from the surface's top. Headings are h1-h6 and `.read-title`; only
  * paragraphs report lines (so only they split between lines).
  */
 export function measureStatic(surface: HTMLElement): BlockBox[] {
@@ -45,7 +46,7 @@ export function measureStatic(surface: HTMLElement): BlockBox[] {
       mb: parseFloat(style.marginBottom) || 0,
       spacer: false,
       pageBreak: false,
-      heading: /^h[1-3]$/.test(tag) || el.classList.contains("read-title"),
+      heading: /^h[1-6]$/.test(tag) || el.classList.contains("read-title"),
       lines:
         tag === "p"
           ? () => {
@@ -70,13 +71,13 @@ function firstTextBelow(el: HTMLElement, below: number): { node: Text; offset: n
     range.setEnd(node, k + 1);
     const rects = range.getClientRects();
     const r = rects[rects.length - 1];
-    return r ? r.top + r.height : -Infinity;
+    return r ? r.top + r.height + scriptShift(node, el) : -Infinity;
   };
   const walker = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
     const n = node.data.length;
     // A raised note number belongs to the line it is raised on.
-    if (node.parentElement?.closest("sup") && el.contains(node.parentElement.closest("sup"))) continue;
+    if (node.parentElement?.closest("sup:not(.script)") && el.contains(node.parentElement.closest("sup:not(.script)"))) continue;
     if (!n || bottom(node, n - 1) <= below) continue;
     let lo = 0;
     let hi = n - 1;

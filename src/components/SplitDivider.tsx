@@ -1,4 +1,5 @@
-import { useRef, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
+import { dragDivider } from "../app/asideResizer";
 
 /** A draggable line between two split panes; `position` is where it sits, as a share of the full width. */
 export function SplitDivider({
@@ -17,7 +18,6 @@ export function SplitDivider({
   max?: number;
   style?: CSSProperties;
 }) {
-  const dragging = useRef(false);
   return (
     <div
       className="split-divider"
@@ -31,20 +31,11 @@ export function SplitDivider({
       tabIndex={0}
       onPointerDown={(event) => {
         event.preventDefault();
-        event.currentTarget.setPointerCapture(event.pointerId);
-        dragging.current = true;
-      }}
-      onPointerMove={(event) => {
-        const panes = event.currentTarget.parentElement;
-        if (!dragging.current || !panes) return;
-        const box = panes.getBoundingClientRect();
-        if (box.width > 0) onPosition((event.clientX - box.left) / box.width);
-      }}
-      onPointerUp={() => {
-        dragging.current = false;
-      }}
-      onPointerCancel={() => {
-        dragging.current = false;
+        const panes = event.currentTarget.parentElement!;
+        dragDivider(event, "split", (e) => {
+          const box = panes.getBoundingClientRect();
+          if (box.width > 0) onPosition((e.clientX - box.left) / box.width);
+        }, () => onPosition(position));
       }}
       onKeyDown={(event) => {
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;

@@ -213,3 +213,46 @@ for (const scheme of ["light", "dark"] as const) {
     }
   });
 }
+
+test("place lines show section, note count, and APA citation wording", async ({ page }) => {
+  const three: Item[] = [
+    { quote: SENTENCE, locator: "2" },
+    { quote: SENTENCE, locator: "2" },
+    { quote: SENTENCE, locator: "2" },
+  ];
+  await oneSourceProject(page, "Quote place three", await textPdf(PAGES), three);
+  await tab(page).click();
+  await check(page).click();
+  await expect(rows(page)).toHaveCount(3);
+  await expect(rows(page).nth(0).locator(".quiet-note")).toHaveText("in Opening -- note 1 of 3");
+  await expect(rows(page).nth(2).locator(".quiet-note")).toHaveText("in Opening -- note 3 of 3");
+  await expect(rows(page).nth(0).getByRole("button", { name: "Go to citation" })).toHaveAccessibleDescription("in Opening -- note 1 of 3");
+  await expect(rows(page).nth(2).getByRole("button", { name: "Go to citation" })).toHaveAccessibleDescription("in Opening -- note 3 of 3");
+
+  // Single quote in a section has no number
+  await seed(page, "Quote place three", [{ quote: SENTENCE, locator: "2" }]);
+  await tab(page).click();
+  await check(page).click();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).nth(0).locator(".quiet-note")).toHaveText("in Opening");
+  await expect(rows(page).nth(0).getByRole("button", { name: "Go to citation" })).toHaveAccessibleDescription("in Opening");
+
+  // APA project says "citation"
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
+    const project = JSON.parse(localStorage.getItem(key)!);
+    project.research.citationStyle = "apa";
+    localStorage.setItem(key, JSON.stringify(project));
+  });
+  await page.reload();
+  await page.getByText("Quote place three").first().click();
+  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
+  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+  await expect(page.locator(".research-panel")).toBeVisible();
+  await seed(page, "Quote place three", three);
+  await tab(page).click();
+  await check(page).click();
+  await expect(rows(page)).toHaveCount(3);
+  await expect(rows(page).nth(2).locator(".quiet-note")).toHaveText("in Opening -- citation 3 of 3");
+  await expect(rows(page).nth(2).getByRole("button", { name: "Go to citation" })).toHaveAccessibleDescription("in Opening -- citation 3 of 3");
+});

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { ChevronDown, ChevronRight, Folder as FolderIcon, Pin, Trash2 } from "lucide-react";
 import { formatCount as count, formatDate as date, type OutlineRow } from "./outline";
 import { keyboardMove } from "../components/dragReorder";
+import { OverflowTip } from "../components/OverflowTip";
 import { useRovingLists } from "../components/rovingList";
 import type { LibraryColumn, LibrarySort } from "../libraryPreferences";
 import { PropertyCell } from "./PropertyCell";
@@ -220,15 +221,17 @@ export function Outline({
   const pinMark = (tint?: string) => (
     <Pin size={16} className="outline-icon outline-pin" role="img" aria-label="Pinned" style={tint ? { color: tint } : undefined} />
   );
-  /** The name cell: the title (it alone ellipsizes), then "-- <folder path>" (search, or a lifted
-   *  row from a folder), which never shrinks. */
+  /** The name cell: the title, then "-- <folder path>" (search, or a lifted row from a folder). The path
+   *  is cut first, then the title; the shared tip has both in full. */
   const nameCell = (row: OutlineRow, title: string, className: string) => {
     const path = (showPaths || bandTop.has(row.key)) && row.path;
     return (
-      <span className={`outline-name ${className} cluster gap-1`}>
-        <span className="outline-title">{title}</span>
-        {path && <span className="project-path">{" "}-- {path}</span>}
-      </span>
+      <OverflowTip label={path ? `${title} -- ${path}` : title} rowFocus cut=".outline-title, .project-path">
+        <span className={`outline-name ${className} cluster gap-1`}>
+          <span className="outline-title">{title}</span>
+          {path && <span className="project-path">{" "}-- {path}</span>}
+        </span>
+      </OverflowTip>
     );
   };
 

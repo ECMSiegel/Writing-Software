@@ -35,8 +35,8 @@ export function noteParagraphs(parts: Inline[]): Inline[][] {
 // Second and later paragraphs of a note: 12 pt (240 twips) first-line indent, the measure the PDF uses.
 const LATER_PARAGRAPH_INDENT = 240;
 
-// Footnote bodies for Word, keyed by the reference id used in each marker.
-export const footnotesFor = (notes: { number: number; referenceId?: number; parts: Inline[] }[]) =>
+// Footnote and endnote bodies for Word, keyed by the reference id used in each marker.
+export const noteBodies = (notes: { number: number; referenceId?: number; parts: Inline[] }[]) =>
   Object.fromEntries(
     notes.map((n) => [
       n.referenceId ?? n.number,
@@ -55,43 +55,6 @@ export const footnotesFor = (notes: { number: number; referenceId?: number; part
       },
     ]),
   );
-
-/** Word endnote bodies use the same paragraph formatting as footnotes. */
-export const endnotesFor = (
-  notes: { referenceId?: number; number: number; parts: Inline[]; sectionId?: string }[],
-  sectionTitles: Record<string, string> = {},
-  numbering: "continuous" | "per-section" = "continuous",
-) => {
-  const firstBySection = new Set<string>();
-  return Object.fromEntries(
-    notes.map((note) => {
-      const children: Paragraph[] = [];
-      if (numbering === "per-section" && note.sectionId && !firstBySection.has(note.sectionId)) {
-        firstBySection.add(note.sectionId);
-        const title = sectionTitles[note.sectionId]?.trim();
-        if (title)
-          children.push(
-            new Paragraph({
-              heading: "Heading2",
-              children: [new TextRun({ text: title, bold: true })],
-            }),
-          );
-      }
-      const paragraphs = noteParagraphs(note.parts);
-      children.push(
-        ...paragraphs.map(
-          (para, i) =>
-            new Paragraph({
-              spacing: { line: 240 },
-              ...(i > 0 ? { indent: { firstLine: LATER_PARAGRAPH_INDENT } } : {}),
-              children: para.map((part) => new TextRun({ text: part.text, italics: part.italic, size: 20 })),
-            }),
-        ),
-      );
-      return [note.referenceId ?? note.number, { children }];
-    }),
-  );
-};
 
 export function footnoteProperties(numbering: "continuous" | "per-section"): IFootnotePropertiesOptions | undefined {
   if (numbering === "continuous") return undefined;

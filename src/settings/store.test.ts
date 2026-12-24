@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import settingsPageSource from "./SettingsPage.tsx?raw";
 import { allSettings } from "./registry";
 import {
@@ -14,6 +14,9 @@ import { reader } from "./defs/reader";
 import { focusDim } from "./defs/focus";
 import { asideWidth, documentSettings, pageLayout, rulerSide, rulerTop, splitRatio } from "./defs/page";
 import { noteNumbering, notePlacement } from "./defs/notes";
+import { scrollThroughSections } from "./defs/scrollThroughSections";
+import { paragraphLook } from "./defs/paragraphLook";
+import { proseProjectIgnore } from "./defs/prose";
 import type { Project } from "../model";
 
 function fakeStorage(initial: Record<string, string> = {}): Storage & { data: Map<string, string> } {
@@ -105,7 +108,7 @@ describe("note settings", () => {
       order: [],
       documentSettings: { fontSize: 14 },
     } as unknown as Project;
-    bindProject(current, (change) => { current = change(current); });
+    bindProject(current, (change) => { current = change(current); return null; });
 
     expect(readSetting(notePlacement)).toBe("foot");
     expect(readSetting(noteNumbering)).toBe("continuous");
@@ -143,10 +146,10 @@ describe("the list", () => {
   it("a project setting writes through the bound change function", () => {
     const p = { id: "p1", entries: [], order: [] } as unknown as Project;
     let current = p;
-    bindProject(current, (change) => { current = change(current); });
+    bindProject(current, (change) => { current = change(current); return null; });
     writeSetting(sidebarHidden, ["history", "read"]);
-    expect(current.sidebarHidden).toEqual(["read", "history"]);
-    expect(readSetting(sidebarHidden, current)).toEqual(["read", "history"]);
+    expect(current.sidebarHidden).toEqual(["history", "read"]);
+    expect(readSetting(sidebarHidden, current)).toEqual(["history", "read"]);
     bindProject(null, null);
   });
 });
@@ -180,17 +183,17 @@ describe("repair 1 (T349 review)", () => {
     const a = { id: "A", entries: [], order: [], sidebarHidden: ["read"] } as unknown as Project;
     const b = { id: "B", entries: [], order: [], sidebarHidden: ["history"] } as unknown as Project;
     let current = a;
-    const mutate = (change: (p: Project) => Project) => { current = change(current); };
+    const mutate = (change: (p: Project) => Project) => { current = change(current); return null; };
     bindProject(a, mutate);
     current = b; // the app switched project; the binding still shows A
     writeSetting(sidebarHidden, (prev) => [...prev, "comments"]);
     expect(current.id).toBe("B");
-    expect(current.sidebarHidden).toEqual(["comments", "history"]);
+    expect(current.sidebarHidden).toEqual(["history", "comments"]);
     bindProject(null, null);
   });
   it("a project updater starts from the default when the project has no value", () => {
     let current = { id: "A", entries: [], order: [] } as unknown as Project;
-    bindProject(current, (change) => { current = change(current); });
+    bindProject(current, (change) => { current = change(current); return null; });
     writeSetting(goals, (prev) => ({ ...prev, dailyWords: 500 } as typeof prev));
     expect(current.goals).toMatchObject({ dailyWords: 500 });
     bindProject(null, null);
@@ -200,7 +203,7 @@ describe("repair 1 (T349 review)", () => {
   });
   it("goals, page layout and document settings read and write through the project", () => {
     let current = { id: "A", entries: [], order: [] } as unknown as Project;
-    bindProject(current, (change) => { current = change(current); });
+    bindProject(current, (change) => { current = change(current); return null; });
     expect(readSetting(goals, current)).toEqual({});
     expect(readSetting(pageLayout, current)).toBeUndefined();
     expect(readSetting(documentSettings, current)).toEqual({});
@@ -229,5 +232,44 @@ describe("range control kind (MY60f)", () => {
     expect(focusDim.default).toBe(0.35);
     expect(focusDim.parse(0.05)).toBe(0.1);
     expect(focusDim.parse(0.9)).toBe(0.6);
+  });
+});
+
+describe("project settings and undo", () => {
+  const bind = () => {
+    const calls: { undo: unknown; changed: boolean }[] = [];
+    let current = {} as Project;
+    bindProject(current, (change, _edit, undo) => {
+      const next = change(current);
+      calls.push({ undo, changed: next !== current });
+      current = next;
+      return null;
+    });
+    return calls;
+  };
+  afterEach(() => bindProject(null, null));
+
+  it("a project setting is a step named after its row, and its nudges fold by its id", () => {
+    const calls = bind();
+    writeSetting(paragraphLook, "space");
+    resetSetting(paragraphLook);
+    const step = { label: "Paragraph look", undo: true, group: "page.paragraphLook" };
+    expect(calls).toEqual([{ undo: step, changed: true }, { undo: step, changed: true }]);
+  });
+  it("a setting that only changes how the writing is shown is no step", () => {
+    const calls = bind();
+    writeSetting(scrollThroughSections, true);
+    expect(calls).toEqual([{ undo: { label: "Scroll through sections", undo: false }, changed: true }]);
+  });
+  it("a setting for the whole app never reaches the project", () => {
+    const calls = bind();
+    writeSetting(focusMode, true);
+    resetSetting(focusMode);
+    expect(calls).toEqual([]);
+  });
+  it("writing the value a project setting already has changes nothing", () => {
+    const calls = bind();
+    writeSetting(proseProjectIgnore, []);
+    expect(calls.map((c) => c.changed)).toEqual([false]);
   });
 });

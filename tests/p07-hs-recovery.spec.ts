@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { showTuckedSidebar } from "./helpers/settings";
+import { tabKey } from "./helpers/tab";
 
 // HS-6: in Recovery history "Restore this" and the date it restores are on screen together at both ends of the
 // slider; the panel's heading and tabs stay where they were; an open version stays open when the tab changes.
@@ -121,7 +122,7 @@ test("HS-6 (a2): with 20 snapshots, scrolling the list keeps the heading and tab
   // At rest, the keyboard focus ring of Take snapshot (just under the gap) is not hidden by the stuck group's cover:
   // the point on the ring's top line hits the panel, not .versions-top.
   await aside.getByRole("button", { name: "Recovery history" }).focus();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey(page));
   const take = aside.getByRole("button", { name: "Take snapshot" });
   await expect(take).toBeFocused();
   const ringTopHit = await take.evaluate((el) => {

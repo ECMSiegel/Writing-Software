@@ -70,6 +70,28 @@ test("aids stay off for a new session by default", async ({ page }) => {
   await expect(page.getByRole("checkbox", { name: "On", exact: true })).not.toBeChecked();
 });
 
+test("prose check says only that it is off until On is ticked", async ({ page }) => {
+  await page.goto("/");
+  await create(page, "Prose check off");
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await showAids(page);
+  await page.getByRole("button", { name: "Prose check", exact: true }).click();
+  const issues = page.getByRole("region", { name: "Prose issues" });
+  // Off, on a new project: the header line only; no count, no "No issues found.", no list, no page buttons.
+  await expect(issues).toHaveText("Prose check is off.");
+  await expect(issues).not.toContainText(/\d+ issues?|No issues found/);
+  await expect(issues.getByRole("button")).toHaveCount(0);
+  // Ticked, with a repeated word: the list comes back.
+  await editor.fill("The the cat.");
+  await page.getByRole("checkbox", { name: "On", exact: true }).check();
+  await expect(issues.getByRole("button", { name: /Repeated word: the/ })).toBeVisible();
+  await expect(issues).not.toContainText("Prose check is off.");
+  // Unticked again with an issue still known: the header line only, and no stale row.
+  await page.getByRole("checkbox", { name: "On", exact: true }).uncheck();
+  await expect(issues).toHaveText("Prose check is off.");
+  await expect(issues.getByRole("button")).toHaveCount(0);
+});
+
 test("the issue index pages every result while decorations stay bounded", async ({ page }) => {
   await page.goto("/");
   await create(page, "Complete prose issue index");
@@ -182,6 +204,11 @@ test.describe("focus mode hides the toolbar until needed (X1)", () => {
     await bar(page).locator("button:not(:disabled)").first().focus();
     await expect(bar(page)).toHaveCSS("opacity", "1", { timeout: 100 });
     expect(await bar(page).evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0s");
+    // The button's tip shows with the keyboard, and Escape takes a tip first (K2): the bar stays for one press.
+    await expect(page.getByRole("tooltip")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await expect(bar(page)).toHaveCSS("opacity", "1");
     await page.keyboard.press("Escape");
     await expect(bar(page)).toHaveCSS("opacity", "0");
     await expect(editor).toBeFocused();
@@ -225,6 +252,7 @@ test.describe("revealed focus-mode toolbar never covers text (X1b)", () => {
       await editor.press("ControlOrMeta+Shift+F");
       const bar = page.getByRole("toolbar", { name: "Formatting" });
       await expect(bar).toHaveCSS("opacity", "0");
+      await page.waitForTimeout(800); // WebKit's own late scroll, when there was one, came within half a second
       const hiddenTop = await firstLineTop();
       expect(Math.abs(hiddenTop - normalTop)).toBeLessThanOrEqual(1);
       await page.keyboard.press("Meta+Alt+t");

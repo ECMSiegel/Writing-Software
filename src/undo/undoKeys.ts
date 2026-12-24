@@ -1,16 +1,15 @@
 import type { Editor } from "@tiptap/react";
 import type { Project } from "../model";
-import { clearReplaceAllPending, replaceAllAt, replaceAllPending } from "../editor/find";
-import { canRedo, canUndo, lastEditorTransactionAt, lastUndoAt } from "./stack";
+import { redoAvailable, undoAvailable } from "./timeline";
 
 // What the window-level Undo / Redo key handler needs from the app. Everything is read when a key is
 // pressed, never earlier, so the handler always sees this render's project, editor and shortcuts.
 export type UndoKeyEnv = {
   getProject: () => Project | null;
   getEditor: () => Editor | null;
-  getActiveEntryId: () => string | null;
   chordOf: (event: KeyboardEvent) => string | null;
-  run: (id: "edit.undo" | "redo") => boolean;
+  /** One press of the project's own undo or redo (`performUndo`, `performRedo`). */
+  perform: (id: "edit.undo" | "redo") => void;
 };
 
 // A text field outside the editor (a toolbar panel's "Page header text") keeps its own undo and redo.
@@ -23,56 +22,38 @@ function inside(target: EventTarget | null, selector: string): boolean {
   return !!element && typeof element.closest === "function" && !!element.closest(selector);
 }
 
-// Runs before the editor's own keymap (capture phase), so a project change (a delete, a ruler move)
-// is undone ahead of an older typing step, and Shift+Cmd+Z puts a project change back. It only takes
-// a key while the project stack can act on it; otherwise the editor undoes or redoes its own typing.
+const fieldOf = (el: unknown) => (el as Element | null)?.closest?.(TEXT_FIELD) ?? null;
+/** In a text field that is not the writing itself (a picture's caption counts as one): it keeps its own undo and redo. */
+export const inTextField = (el: unknown) => fieldOf(el)?.matches(".writing-surface") === false;
+
+// The browser keeps ONE undo list for the whole page. Its newest step may belong to the writing, or to another
+// field, and it announces that step there (`beforeinput`, historyUndo or historyRedo) wherever the focus is; the
+// editor would then undo its own typing, in the project too. So such a step may only change the field that has the
+// focus. While nothing that takes text has it, the writing on the page may answer, as before.
+export function refuseStrayHistory(event: InputEvent): boolean {
+  if (event.inputType !== "historyUndo" && event.inputType !== "historyRedo") return false;
+  const [focus, target] = [fieldOf(document.activeElement), fieldOf(event.target)];
+  if (focus ? focus === target : !!target?.isConnected && target.matches(".writing-surface")) return false;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  return true;
+}
+
+// Runs before the editor's own keymap (capture phase), in the text and away from it: one press takes back whatever was
+// done last, typing or a change of the project (undo/timeline.ts). A text field, and a dialog or a menu that is no
+// toolbar panel, keep the key.
 export function handleUndoRedoKey(event: KeyboardEvent, env: UndoKeyEnv): boolean {
   const id = env.chordOf(event);
   if (id !== "edit.undo" && id !== "redo") return false;
-  const editor = env.getEditor();
-  const project = env.getProject();
-  const target = event.target;
-  const editorTarget = !!target && !!editor?.view.dom.contains(target as Node);
-  const inDialogOrMenu = !editorTarget && inside(target, DIALOG_OR_MENU);
-  const inOtherTextField = !editorTarget && inside(target, TEXT_FIELD);
+  const { target } = event;
   const take = () => {
-    if (!env.run(id)) return false;
+    env.perform(id);
     event.preventDefault();
     event.stopPropagation();
     return true;
   };
-
-  if (id === "redo") {
-    if (inOtherTextField || inDialogOrMenu) return false;
-    return canRedo(project?.id, project?.revision) ? take() : false;
-  }
-
-  // Right after Replace all, Cmd+Z in the find bar (a box or a button) takes the replacement back;
-  // so does Cmd+Z on the page itself while the bar shows (macOS WebKit does not focus a clicked button).
-  const onPage = typeof document !== "undefined" && (target === document.body || target === document.documentElement);
-  if ((inside(target, ".find-bar") || (onPage && !!document.querySelector(".find-bar"))) &&
-    replaceAllPending(editor) && lastUndoAt() <= replaceAllAt()) {
-    clearReplaceAllPending();
-    editor?.commands.undo();
-    event.preventDefault();
-    event.stopPropagation();
-    return true;
-  }
-  if (inOtherTextField) return false;
-  const layoutTarget = !editorTarget && inside(target, LAYOUT_CONTROL);
-  const stackCanUndo = canUndo(project?.id, project?.revision);
-  const editorCanUndo = !!editor?.can().undo();
-  const editorIsNewer = lastEditorTransactionAt(env.getActiveEntryId()) > lastUndoAt();
-  // Focus on the page, a sidebar row or a button (after a delete or duplicate from the sidebar) also
-  // takes the key, except behind an open dialog or menu. In the editor itself the editor's own history
-  // handles typing, so the key is taken only for a project change.
-  const elsewhere = !editorTarget && !layoutTarget && !inDialogOrMenu;
-  const wanted = editorTarget
-    ? stackCanUndo
-    : elsewhere
-      // Away from the editor an edit that is newer than the last project change is still undone: a
-      // Replace all, with its bar closed, has no project entry of its own.
-      ? stackCanUndo || (editorCanUndo && editorIsNewer)
-      : layoutTarget && (stackCanUndo || (editorCanUndo && editorIsNewer));
-  return wanted ? take() : false;
+  if (inTextField(target)) return false;
+  if (inside(target, DIALOG_OR_MENU) && !inside(target, `.writing-surface, ${LAYOUT_CONTROL}`)) return false;
+  const projectId = env.getProject()?.id;
+  return (id === "redo" ? redoAvailable(projectId) : undoAvailable(projectId)) && take();
 }

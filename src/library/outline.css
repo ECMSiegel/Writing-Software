@@ -105,7 +105,7 @@
 }
 
 /* Names: body size, normal text colour; folders bold, projects regular. The name cell is a cluster
-   (layout.css): the title ellipsizes inside it, and the path after it never shrinks. */
+   (layout.css): the path takes the room the title leaves and is cut first, down to 3.5em; then the title. */
 .outline .outline-name {
   font-size: var(--type-body);
   font-weight: 400;
@@ -133,7 +133,10 @@
   --row-height: 0px;
 }
 .outline .project-path {
-  flex: none;
+  flex: 1 1 0;
+  min-width: min(3.5em, 50%);
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 400;
   color: var(--muted);
 }

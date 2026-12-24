@@ -422,8 +422,8 @@ test("switching sections from the sidebar and back brings the same section and i
   await expect(page.getByRole("button", { name: "Rename section" })).toHaveText("Two");
   await row(page, "Opening").click();
   await expect(page.getByRole("button", { name: "Rename section" })).toHaveText("Opening");
-  // Not kept today, so not asserted (see "Today's behaviour" in the notes): the caret goes to the start of the
-  // section, no mark is held, and the focused element is the sidebar row. The text itself is what the round trip keeps.
+  // The caret, the line on screen and the keyboard also come back (0.8.0, card A3): asserted in place-return.spec.ts.
+  // A mark held for the next letter is not kept, so not asserted.
   await expect(editorBox(page)).toContainText("First paragraph.");
   await expect(editorBox(page)).toContainText("Second bolded tail");
   await expect(editorBox(page).locator("strong")).toHaveText("bolded");

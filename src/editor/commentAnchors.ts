@@ -1,9 +1,14 @@
-import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import type { Fragment, Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { EditorState, type Transaction } from "@tiptap/pm/state";
+import { StepMap } from "@tiptap/pm/transform";
 import { getSchema, type JSONContent } from "@tiptap/core";
 import type { Annotation, CommentAnchor, Entry, Project } from "../model";
 import { documentExtensions } from "./extensions";
 import { isBlockQuote } from "../research/quoteText";
+import { mapAt, mapPieces, mapSpan, putBack, type PutBack, type Span } from "./commentMapping";
+import { carryMemory, forget, forgetEntry, hasRoom, isLeftOf, longer, owed, recall, remember } from "./commentMemory";
+import { comeBack, written } from "./commentReattach";
+import { wholeText } from "../wholeText";
 
 const CONTEXT_LENGTH = 48;
 const documentSchema = getSchema(documentExtensions());
@@ -20,12 +25,12 @@ function isValidRange(doc: ProseMirrorNode, from: number, to: number) {
 
 function context(doc: ProseMirrorNode, from: number, to: number) {
   return {
-    prefix: doc
+    prefix: wholeText(doc
       .textBetween(Math.max(0, from - CONTEXT_LENGTH), from, "\n")
-      .slice(-CONTEXT_LENGTH),
-    suffix: doc
+      .slice(-CONTEXT_LENGTH)),
+    suffix: wholeText(doc
       .textBetween(to, Math.min(doc.content.size, to + CONTEXT_LENGTH), "\n")
-      .slice(0, CONTEXT_LENGTH),
+      .slice(0, CONTEXT_LENGTH)),
   };
 }
 
@@ -50,7 +55,11 @@ export function createCommentAnchor(
   )
     return null;
   const text = doc.textBetween(from, to, "\n");
-  if (!text) return null;
+  return text ? attachedAnchor(doc, from, to, entryRevision) : null;
+}
+
+/** The anchor of a range known to hold words. */
+function attachedAnchor(doc: ProseMirrorNode, from: number, to: number, entryRevision: number): CommentAnchor {
   return {
     version: 1,
     from,
@@ -80,6 +89,7 @@ export function resolveCommentAnchor(
 }
 
 type TextStream = { text: string; boundaries: number[] };
+const streamsOf = new WeakMap<ProseMirrorNode, TextStream[]>(); // many comments are looked for in one document
 
 function appendText(stream: TextStream, text: string, from: number) {
   for (let index = 0; index < text.length; index += 1) {
@@ -89,7 +99,10 @@ function appendText(stream: TextStream, text: string, from: number) {
 }
 
 function textStreams(doc: ProseMirrorNode): TextStream[] {
+  const known = streamsOf.get(doc);
+  if (known) return known;
   const streams: TextStream[] = [];
+  streamsOf.set(doc, streams);
   let priorBlockLastRun: TextStream | undefined;
   let priorBlockHadAtom = false;
   doc.descendants((block, blockPos) => {
@@ -140,7 +153,20 @@ function textStreams(doc: ProseMirrorNode): TextStream[] {
   return streams;
 }
 
-function matchingRanges(doc: ProseMirrorNode, quote: string) {
+/** The words `quote` where they start at `at`, and nowhere else. */
+export function matchAt(doc: ProseMirrorNode, at: number, quote: string): Span | null {
+  if (!quote) return null;
+  for (const { text, boundaries } of textStreams(doc)) {
+    if (at < boundaries[0] || at > boundaries[boundaries.length - 1]) continue;
+    const start = boundaries.indexOf(at);
+    const to = start >= 0 && text.startsWith(quote, start) ? boundaries[start + quote.length] : undefined;
+    if (to !== undefined && to > at) return { from: at, to };
+  }
+  return null;
+}
+
+export function matchingRanges(doc: ProseMirrorNode, quote: string) {
+  if (!quote) return []; // K7.4: indexOf("", n) never ends
   const matches: { from: number; to: number }[] = [];
   for (const stream of textStreams(doc)) {
     let cursor = 0;
@@ -212,6 +238,41 @@ export function migrateLegacyCommentAnchor(
       };
 }
 
+/** An anchor whose lost spot nothing carried through a change: the spot is not trusted (K7.3). The key goes, never `false`. */
+export function withoutLost(anchor: CommentAnchor): CommentAnchor {
+  const { lost: _untrusted, ...rest } = anchor;
+  return rest;
+}
+
+/**
+ * From the first to the last letter a comment still has of its own (`pieces`: what of it was not deleted). Null when
+ * only spaces or paragraph breaks of it are left, whatever the change put between them.
+ */
+export function wordsLeft(doc: ProseMirrorNode, pieces: Span[], quote: string): Span | null {
+  const word = /\S/.test(quote) ? /\S/ : /\s/;
+  let left: Span | null = null;
+  for (const piece of pieces) {
+    if (!word.test(doc.textBetween(piece.from, piece.to, "\n"))) continue;
+    doc.nodesBetween(piece.from, piece.to, (node, pos) => {
+      if (node.isText) left = { from: left?.from ?? Math.max(pos, piece.from), to: Math.min(pos + node.nodeSize, piece.to) };
+    });
+  }
+  return left;
+}
+
+/** What of a comment is left. Text put back (`back`) counts only when no words but the comment's own then stand between its ends. */
+function piecesLeft(span: Span, quote: string, { mapping, doc }: Transaction, back: PutBack[]): ReturnType<typeof mapPieces> {
+  const all = mapPieces(span, mapping, back);
+  if (!back.length || "lost" in all) return all;
+  const space = /\S/.test(quote) ? /\s/g : /\n/g;
+  const length = (from: number, to: number) => doc.textBetween(from, to).replace(space, "").length;
+  const pieces = all.filter((piece) => length(piece.from, piece.to)); // a space or a paragraph's edge may be left behind
+  const own = pieces.reduce((sum, piece) => sum + length(piece.from, piece.to), 0);
+  if (own && length(pieces[0].from, pieces[pieces.length - 1].to) === own) return pieces;
+  const stayed = mapPieces(span, mapping);
+  return "lost" in stayed ? { lost: true, at: mapAt(span.from, mapping, back) } : stayed;
+}
+
 export function mapCommentAnchors(
   annotations: Annotation[],
   entryId: string,
@@ -220,18 +281,48 @@ export function mapCommentAnchors(
   // OW-1: the editor's document before the edit, when the mapping starts from the saved one instead (a comment made
   // in the editor took its context there).
   madeIn?: ProseMirrorNode,
+  // C1: whose comments these are, for the memory of whole comments (K7.2). Without it nothing is remembered.
+  projectId?: string,
 ): Annotation[] {
   if (!transaction.docChanged) return annotations;
-  return annotations.map((annotation) => {
+  const { mapping, before, doc } = transaction;
+  const back = putBack(transaction); // once for the change, not once for each comment
+  const undone = (transaction.getMeta("history$") as { redo: boolean } | undefined)?.redo === false; // the key of ProseMirror's history
+  // The comments that had lost words before this change: only those can get words back from it.
+  const earlier = new Set<string>();
+  if (projectId) {
+    const lost = new Set<string>();
+    for (const annotation of annotations) {
+      const anchor = annotation.entryId === entryId ? annotation.anchor : undefined;
+      if (!anchor) continue;
+      if (anchor.lost && anchor.entryRevision === nextEntryRevision - 1) {
+        lost.add(annotation.id);
+        // Lost in an earlier session: remembered when a change reaches its spot, to count what goes beside it.
+        if (hasRoom() && deletes(mapping, anchor.from)) remember(projectId, annotation, anchor.from, anchor.entryRevision);
+      }
+      const whole = recall(projectId, entryId, annotation.id);
+      if (anchor.lost || (whole && whole.quote !== annotation.quote)) earlier.add(annotation.id);
+    }
+    carryMemory(projectId, entryId, mapping, nextEntryRevision, back, lost, transaction.docs, undone);
+  }
+  const lostAt = (annotation: Annotation, anchor: CommentAnchor, at: number): Annotation => ({
+    ...annotation,
+    anchor: { ...anchor, from: at, to: at, entryRevision: nextEntryRevision, status: "detached", lost: true },
+  });
+  const mapped = annotations.map((annotation): Annotation => {
     const anchor = annotation.anchor;
-    if (annotation.entryId !== entryId || !anchor || anchor.status !== "attached")
-      return annotation;
+    if (annotation.entryId !== entryId || !anchor) return annotation;
+    if (anchor.lost)
+      return anchor.entryRevision === nextEntryRevision - 1 && anchor.from <= before.content.size
+        ? lostAt(annotation, anchor, mapAt(anchor.from, mapping, back))
+        : { ...annotation, anchor: withoutLost(anchor) };
+    if (anchor.status !== "attached") return annotation;
     if (
       anchor.version !== 1 ||
       anchor.entryRevision !== nextEntryRevision - 1 ||
-      !isValidRange(transaction.before, anchor.from, anchor.to) ||
-      !(hasCurrentContext(anchor, transaction.before) || (madeIn && hasCurrentContext(anchor, madeIn))) ||
-      transaction.before.textBetween(anchor.from, anchor.to, "\n") !== annotation.quote
+      !isValidRange(before, anchor.from, anchor.to) ||
+      !(hasCurrentContext(anchor, before) || (madeIn && hasCurrentContext(anchor, madeIn))) ||
+      before.textBetween(anchor.from, anchor.to, "\n") !== annotation.quote
     ) {
       return {
         ...annotation,
@@ -243,47 +334,75 @@ export function mapCommentAnchors(
       };
     }
 
-    let from = anchor.from;
-    let to = anchor.to;
-    let wasReplaced = false;
-    for (const stepMap of transaction.mapping.maps) {
-      stepMap.forEach((oldStart, oldEnd) => {
-        if (oldEnd > oldStart && oldStart < to && oldEnd > from)
-          wasReplaced = true;
-      });
-      if (wasReplaced) break;
-      from = stepMap.map(from, 1);
-      to = stepMap.map(to, -1);
-    }
-    if (wasReplaced || !isValidRange(transaction.doc, from, to))
-      return {
-        ...annotation,
-        anchor: {
-          ...anchor,
-          entryRevision: nextEntryRevision,
-          status: "detached",
-        },
-      };
-
-    const mapped = createCommentAnchor(transaction.doc, from, to, nextEntryRevision);
-    if (!mapped)
-      return {
-        ...annotation,
-        anchor: {
-          ...anchor,
-          entryRevision: nextEntryRevision,
-          status: "detached",
-        },
-      };
-    return {
-      ...annotation,
-      quote: transaction.doc.textBetween(from, to, "\n"),
-      anchor: mapped,
+    const pieces = piecesLeft(anchor, annotation.quote, transaction, back);
+    const spot = () => mapAt(anchor.from, mapping, back);
+    // A paragraph that moved took its own text along: nothing of it is owed back.
+    const note = (projectId: string, left = "") => {
+      const whole = recall(projectId, entryId, annotation.id)?.quote;
+      // Written in since: those words are no longer the ones to bring back.
+      if (whole !== undefined && !isLeftOf(annotation.quote, whole) && !(left && isLeftOf(left, whole))) forget(projectId, entryId, annotation.id);
+      remember(projectId, annotation, spot(), undefined, spot() === mapAt(anchor.from, mapping) ? owed(anchor.from, mapping) : undefined, before.content.size + longer(mapping, undone));
     };
+    if ("lost" in pieces) {
+      if (projectId) note(projectId);
+      return lostAt(annotation, anchor, pieces.at);
+    }
+    let from = pieces[0].from;
+    let to = pieces[pieces.length - 1].to;
+    let quote = doc.textBetween(from, to, "\n");
+    if (quote !== annotation.quote) {
+      if (projectId) note(projectId, quote);
+      const left = wordsLeft(doc, pieces, annotation.quote);
+      if (!left) return lostAt(annotation, anchor, spot());
+      ({ from, to } = left);
+      quote = doc.textBetween(from, to, "\n");
+      if (projectId && recall(projectId, entryId, annotation.id)?.quote === quote) forget(projectId, entryId, annotation.id);
+    }
+    return { ...annotation, quote, anchor: attachedAnchor(doc, from, to, nextEntryRevision) };
+  });
+  if (!projectId) return mapped;
+  let put: Span[] | undefined;
+  const changes = () => (put ??= written(transaction)); // once, and only when a comment has a memory
+  return mapped.map((annotation) =>
+    annotation.entryId === entryId && earlier.has(annotation.id) ? comeBack(projectId, annotation, doc, nextEntryRevision, changes, undone) : annotation);
+}
+
+/** Whether the change deletes anything that reaches `at`. */
+function deletes(mapping: Transaction["mapping"], at: number): boolean {
+  return mapping.maps.some((map) => {
+    let hit = false;
+    map.forEach((from, to) => void (hit ||= from <= at && at <= to && to > from));
+    at = map.map(at, -1);
+    return hit;
   });
 }
 
-function readEntryDocument(
+/**
+ * For a change with no transaction: the one stretch that differs, as a map of what moved. Equal letters can let it
+ * stand in more than one place; `unsure` is then all it can cover, and no comment there can be told from its twin (K7).
+ */
+export function stretchOf(was: Fragment, now: Fragment, at = 0) {
+  const from = was.findDiffStart(now, at);
+  if (from === null) return null;
+  const end = was.findDiffEnd(now, at + was.size, at + now.size)!;
+  const extra = Math.max(0, from - Math.min(end.a, end.b));
+  return {
+    map: new StepMap([from, end.a + extra - from, end.b + extra - from]),
+    unsure: extra ? { from: from - extra, to: end.a + extra } : null,
+  };
+}
+
+export const touches = (span: Span, part: Span | null | undefined): boolean => !!part && span.from < part.to && span.to > part.from;
+
+/** Where `span` of `was` stands in `now`, when all its words are beside the stretch that differs; else null. */
+export function besideChange(span: Span, was: ProseMirrorNode, now: ProseMirrorNode, stretch = stretchOf(was.content, now.content)): Span | null {
+  if (!stretch) return span;
+  if (touches(span, stretch.unsure)) return null;
+  const moved = mapSpan(span, stretch.map);
+  return "lost" in moved || now.textBetween(moved.from, moved.to, "\n") !== was.textBetween(span.from, span.to, "\n") ? null : moved;
+}
+
+export function readEntryDocument(
   entry: Entry,
   schema = documentSchema,
 ): ProseMirrorNode | null {
@@ -299,7 +418,7 @@ function detachedAnnotation(annotation: Annotation, entryRevision: number) {
   return {
     ...annotation,
     anchor: {
-      ...(annotation.anchor ?? {
+      ...(annotation.anchor ? withoutLost(annotation.anchor) : {
         version: 1 as const,
         from: 0,
         to: 0,
@@ -313,21 +432,18 @@ function detachedAnnotation(annotation: Annotation, entryRevision: number) {
 }
 
 /**
- * True when split or merge already rebased this annotation to the new entry
- * revision and it still resolves in the new document. Anything else is
- * detached by the caller.
+ * A comment of a section changed without a transaction: a restored version or passage, Append fragment, Delete
+ * footnote. One that split, merge or a passage restore has already placed is kept. One of the text that was there
+ * moves with its words. One that came with the new text (a restored version's own) is where its words are. Any other
+ * lets go, also of a lost spot: nothing carried it (K7.3).
  */
-function keepsValidRebase(
-  annotation: Annotation,
-  entryRevision: number,
-  doc: ProseMirrorNode | null,
-) {
-  return (
-    annotation.anchor?.status === "attached" &&
-    annotation.anchor.entryRevision === entryRevision &&
-    doc !== null &&
-    resolveCommentAnchor(annotation, doc) !== null
-  );
+function unmapped(annotation: Annotation, was: ProseMirrorNode | null, now: ProseMirrorNode | null, revision: number, stretch: ReturnType<typeof stretchOf>): Annotation {
+  const { anchor } = annotation;
+  if (anchor?.entryRevision === revision + 1 && (anchor.lost || (now && resolveCommentAnchor(annotation, now)))) return annotation;
+  const there = was && anchor?.entryRevision === revision ? resolveCommentAnchor(annotation, was) : null;
+  const span = now && (there ? besideChange(there, was!, now, stretch) : resolveCommentAnchor(annotation, now));
+  const placed = span && createCommentAnchor(now!, span.from, span.to, revision + 1);
+  return placed ? { ...annotation, anchor: placed } : detachedAnnotation(annotation, revision + 1);
 }
 
 function withEntryRevision(entry: Entry, revision: number) {
@@ -369,6 +485,17 @@ export function withCommentRevisions(
 ): Project {
   let annotations = next.annotations;
   let annotationsChanged = false;
+  if (previous.annotations && previous.annotations !== annotations) {
+    // A deleted comment takes its memory with it (K7.2).
+    const kept = new Set(annotations?.map((annotation) => annotation.id));
+    for (const { id, entryId } of previous.annotations) if (!kept.has(id)) forget(next.id, entryId, id);
+  }
+  const replace = (updated: Annotation[] | undefined) => {
+    if (updated?.some((annotation, index) => annotation !== annotations![index])) {
+      annotations = updated;
+      annotationsChanged = true;
+    }
+  };
   const nextEntries = next.entries.map((candidate) => {
     const prior = previous.entries.find((entry) => entry.id === candidate.id);
     if (!prior) return candidate;
@@ -406,8 +533,15 @@ export function withCommentRevisions(
       nextDoc &&
       priorDoc.eq(nextDoc) &&
       !mapping?.docChanged
-    )
+    ) {
+      // A restored version's comments carry the revision of their day: the same words, so the same places.
+      replace(annotations?.map((annotation) =>
+        annotation.entryId === candidate.id && annotation.anchor && annotation.anchor.entryRevision !== priorRevision &&
+        resolveCommentAnchor(annotation, nextDoc)
+          ? { ...annotation, anchor: { ...annotation.anchor, entryRevision: priorRevision } }
+          : annotation));
       return withEntryRevision(candidate, priorRevision);
+    }
 
     const nextRevision = priorRevision + 1;
     const versioned = { ...candidate, contentRevision: nextRevision };
@@ -428,19 +562,19 @@ export function withCommentRevisions(
         mapping,
         nextRevision,
         mapping === transaction ? undefined : transaction!.before,
+        next.id,
       );
     } else {
+      forgetEntry(next.id, candidate.id); // no spot is carried through this change (K7.3)
+      const stretch = priorDoc && nextDoc && stretchOf(priorDoc.content, nextDoc.content); // once, not once for each comment
+      // Something was only added at the end: every word still stands where it stood. Not so when an older version (it has
+      // its own revision) ends in two of a line: the live text can have lost the first of them.
+      if (priorDoc && nextDoc && stretch?.unsure && nextDoc.content.size > priorDoc.content.size && nextDoc.content.cut(0, priorDoc.content.size).eq(priorDoc.content) &&
+        (candidate.contentRevision === prior.contentRevision || !nextDoc.lastChild!.eq(priorDoc.lastChild!))) stretch.unsure = null;
       updated = annotations.map((annotation) =>
-        annotation.entryId === candidate.id &&
-        !keepsValidRebase(annotation, nextRevision, nextDoc)
-          ? detachedAnnotation(annotation, nextRevision)
-          : annotation,
-      );
+        annotation.entryId === candidate.id ? unmapped(annotation, priorDoc, nextDoc, priorRevision, stretch) : annotation);
     }
-    if (updated.some((annotation, index) => annotation !== annotations![index])) {
-      annotations = updated;
-      annotationsChanged = true;
-    }
+    replace(updated);
     return versioned;
   });
 

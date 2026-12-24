@@ -1,5 +1,6 @@
 import { Focus, SpellCheck } from "lucide-react";
 import { ProsePanel } from "../../components/ProseIssues";
+import { ToolbarTip } from "../../editor/ToolbarControls";
 import { defineToolbarGroup } from "../core";
 
 defineToolbarGroup({
@@ -10,18 +11,19 @@ defineToolbarGroup({
     const { editor, ic, mp, lab, panel: panelButton, focusMode, onToggleFocusMode, proseCheck, onToggleProseCheck, proseIssues, dismissedIssues, setDismissedIssues, prosePending, proseUnavailable, prosePage, setProsePage } = t;
     return (
       <>
-        <button
-          type="button"
-          className={ic}
-          {...mp}
-          title="Focus mode"
-          aria-label="Focus mode"
-          aria-pressed={focusMode}
-          onClick={() => onToggleFocusMode?.()}
-        >
-          <Focus size={16} aria-hidden="true" />
-          {lab("Focus mode")}
-        </button>
+        <ToolbarTip label="Focus mode" inMore={t.inMore}>
+          <button
+            type="button"
+            className={ic}
+            {...mp}
+            aria-label="Focus mode"
+            aria-pressed={focusMode}
+            onClick={() => onToggleFocusMode?.()}
+          >
+            <Focus size={16} aria-hidden="true" />
+            {lab("Focus mode")}
+          </button>
+        </ToolbarTip>
         {panelButton("aids", "Prose check", SpellCheck,
           <div className="toolbar-popover-body panel prose-check-panel">
             <label className="row">
@@ -34,6 +36,7 @@ defineToolbarGroup({
             </label>
             <ProsePanel
               editor={editor}
+              off={!proseCheck}
               issues={proseIssues.filter(
                 (issue) => !dismissedIssues.has(issue.id ?? ""),
               )}

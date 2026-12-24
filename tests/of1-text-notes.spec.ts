@@ -22,7 +22,9 @@ test("Text-only notes live on the Notes tab, not the Sources tab", async ({ page
   // Sources tab: nothing about text-only notes.
   await expect(tab(page, "Sources")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("heading", { name: "Text-only notes" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Insert footnote at cursor" })).toHaveCount(0);
+  // L4: the one button here is the Citations and notes block's own.
+  await expect(page.locator(".research-group")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Insert footnote at cursor" })).toHaveCount(1);
 
   // Notes tab: the whole block.
   await tab(page, "Notes").click();
@@ -78,7 +80,7 @@ async function twoNotes(page: Page, openSection: "One" | "Two") {
   await expect(page.locator(".research-group .footnote-item")).toHaveCount(2);
   if (openSection === "One") {
     await sidebarRow(page, "One").click();
-    // Opening a section closes Research: reopen it on Notes.
+    // Research stays open beside the section (A7): its row leads back to it, on Notes.
     await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
     await tab(page, "Notes").click();
   }
@@ -103,7 +105,7 @@ test("Delete in a section that is not open: confirm, cancel, snapshot, renumber,
   await expect.poll(async () => (await storedFootnotes(page)).length, { timeout: 15000 }).toBe(2);
   await sidebarRow(page, "Two").click();
   await expect(editorBox(page).locator("[data-footnote-id]")).toHaveCount(2);
-  // Opening Two closes Research: reopen it on Notes, as twoNotes does.
+  // Research, on Notes, as twoNotes does.
   await sidebarRow(page, "One").click();
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await tab(page, "Notes").click();

@@ -493,8 +493,9 @@ test("field rows: a field that comes first keeps its button beside it until ther
 
 test("two columns from 992 px, never splitting a group", async ({ page }) => {
   await start(page);
-  for (const heights of [[260, 90, 180, 120, 200, 70], [260, 90, 32, 120, 200, 70]]) {
-    const markup = (width: number) => `<div class="columns-host" style="width:${width}px"><div class="columns-2">${heights
+  // With each, the height the columns wrap at: the taller column of the best split in order, and a little.
+  for (const [heights, wrap] of [[[260, 90, 180, 120, 200, 70], 628], [[260, 90, 32, 120, 200, 70], 488]] as const) {
+    const markup = (width: number) => `<div class="columns-host" style="width:${width}px"><div class="columns-2" style="--measured-height:${wrap}px">${heights
       .map((h, i) => `<section><div style="height:${h}px;background:var(--surface)">Group ${i + 1}</div></section>`).join("")}</div></div>`;
     await show(page, markup(991));
     expect(await columnFaults(page, 1)).toEqual([]);

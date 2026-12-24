@@ -32,7 +32,7 @@ async function customTip(page: Page) {
   const headingBox = (await page.locator('.sidebar-groups [data-group="manuscript"] .group-title').boundingBox())!;
   await page.mouse.click(headingBox.x + 20, headingBox.y + headingBox.height / 2, { button: "right" });
   const menu = page.getByRole("menu");
-  await expect(menu).toHaveAttribute("data-shown", "");
+  await expect(menu).toBeVisible();
   await menu.evaluate(async (el) => {
     await Promise.all(el.getAnimations().map((a) => a.finished));
   });

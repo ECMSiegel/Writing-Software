@@ -6,6 +6,8 @@ import type { AppContext } from "../../actions/context";
 import { buildMenuModel, createMenuSender, MENU_REFRESH, observeMenuEditor } from "../../actions/menuModel";
 import { defineOverlay } from "../overlays";
 import { onMenuClick, setAppMenu } from "../../native/menu";
+import { inTextField } from "../../undo/undoKeys";
+import { noteInput } from "../../inputMode";
 import { useShortcutOverrides } from "../../shortcuts/store";
 import { RECENT_CHANGED } from "../recent";
 
@@ -81,18 +83,10 @@ function MenuBridge({ ctx }: { ctx: AppContext }) {
     let stop: (() => void) | undefined;
     let cancelled = false;
     void onMenuClick((id) => {
-      // AppKit's webview-wide history can replay a different section's DOM edits.
-      // Only ordinary form fields should ask WebKit to manage their own input.
+      // A menu bar command counts as a key, clicked or typed: the page gets no keydown for a Mac accelerator.
+      noteInput("key");
       const ctx = currentContext.current;
-      const focus = document.activeElement;
-      if (id === "edit.undo" || id === "redo") {
-        if (focus?.matches("input, textarea") || (focus instanceof HTMLElement && focus.isContentEditable && !focus.closest(".writing-surface"))) {
-          document.execCommand(id === "redo" ? "redo" : "undo");
-          return;
-        }
-        if (focus?.closest(".writing-surface") && !ctx.editor?.view.dom.contains(focus)) return;
-        if (focus?.closest('[role="dialog"]') && !focus.closest(".writing-surface")) return;
-      }
+      if (id === "edit.undo" || id === "redo") return historyClick(id, ctx);
       // Finish the editor hand-off before WebKit delivers the next keystroke.
       if (id === "view.scrollThroughSections") flushSync(() => runAction(id, ctx));
       else runAction(id, ctx);
@@ -110,6 +104,18 @@ function MenuBridge({ ctx }: { ctx: AppContext }) {
     };
   }, []);
   return null;
+}
+
+/**
+ * Edit > Undo and Redo. WebKit's own history of the page can replay another section's changes, so only a text field
+ * asks WebKit to manage its input; behind a dialog nothing is taken back.
+ */
+export function historyClick(id: "edit.undo" | "redo", ctx: AppContext): void {
+  const focus = document.activeElement;
+  if (inTextField(focus)) document.execCommand(id === "redo" ? "redo" : "undo");
+  else if (focus?.closest('[role="dialog"]') && !focus.closest(".writing-surface, [data-toolbar-panel]")) return;
+  else if (id === "redo") ctx.performRedo("menu");
+  else ctx.performUndo("menu");
 }
 
 defineOverlay({ id: "menuBridge", render: (ctx) => <MenuBridge ctx={ctx} /> });

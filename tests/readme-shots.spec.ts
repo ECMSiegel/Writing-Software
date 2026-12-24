@@ -213,7 +213,7 @@ test.describe("README screenshots", () => {
       await page.keyboard.press("Enter");
       await page.keyboard.insertText(text);
       await editor(page).locator("p").last().click({ clickCount: 3 });
-      await page.getByRole("button", { name: "Keep as fragment" }).click();
+      await page.getByRole("button", { name: "Move to Fragments" }).click();
     }
     await expect(groupTitle(page, "Fragments")).toBeVisible();
 

@@ -58,7 +58,7 @@ describe("which home", () => {
     expect(invoke).not.toHaveBeenCalled();
 
     web();
-    await expect(storage.list()).rejects.toThrow("The web home is not built yet.");
+    await expect(storage.list()).rejects.toThrow("This browser does not let Writing Software keep projects."); // no IndexedDB here
 
     setDesktopForTesting(true);
     await storage.list();
@@ -82,10 +82,8 @@ describe("which home", () => {
   });
 
   it("has stand-ins that refuse until their cards", async () => {
-    for (const other of [macHome, previewHome]) {
+    for (const other of [macHome, previewHome])
       await expect(other.importComplete({} as never)).rejects.toThrow("This is not built yet.");
-      await expect(other.keepRecoveryCopy({} as never)).rejects.toThrow("This is not built yet.");
-    }
     expect(lastCopyKey("abc")).toBe("folio.web.lastCopy.abc");
   });
 });

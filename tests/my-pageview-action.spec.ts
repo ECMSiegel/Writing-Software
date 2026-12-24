@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-test.use({ viewport: { width: 1440, height: 900 } });
+test.use({ viewport: { width: 1280, height: 800 } });
 
 async function createProject(page: Page, title: string) {
   await page.goto("/");
@@ -12,7 +12,8 @@ async function createProject(page: Page, title: string) {
 }
 
 async function pageViewPressed(page: Page) {
-  // At 1440 px the toggle lives in More formatting; read it there, then close the popover.
+  // At 1280 px the toggle lives in More formatting (since the bar lost buttons in 0.8.0, everything fits at 1440);
+  // read it there, then close the popover.
   await page.getByRole("button", { name: "More formatting", exact: true }).click();
   const more = page.getByRole("dialog", { name: "More formatting" });
   const value = await more.getByRole("button", { name: "Page view", exact: true }).getAttribute("aria-pressed");
@@ -40,7 +41,7 @@ test("Page view is available and runs from the command palette", async ({
   await expect.poll(() => pageViewPressed(page)).toBe("false");
 });
 
-test("Page view still toggles from More formatting at 1440 px", async ({
+test("Page view still toggles from More formatting at 1280 px", async ({
   page,
 }) => {
   await createProject(page, "Page view in More");

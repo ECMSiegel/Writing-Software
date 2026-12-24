@@ -162,7 +162,6 @@
   font: inherit;
 }
 .writer .format-bar .toolbar-icon:focus-visible,
-.writer .format-bar .extract:focus-visible,
 .writer .format-bar .toolbar-text-button:focus-visible,
 .writer .format-bar .toolbar-presets button:focus-visible {
   outline: var(--focus-ring);
@@ -210,26 +209,6 @@
   height: var(--row-height);
   border: 1px solid var(--line);
 }
-/* The scissor is a .slot-toolbar like the icons; its text label stays hidden. */
-.writer .format-bar .extract {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  white-space: nowrap;
-}
-.writer .format-bar .extract:hover:not(:disabled) {
-  color: var(--text);
-}
-.writer .format-bar .extract:active:not(:disabled) {
-  transform: scale(0.99);
-}
-.writer .format-bar .extract:disabled {
-  opacity: var(--disabled-opacity);
-}
 .writer .format-bar .toolbar-label {
   display: none;
   margin-left: var(--space-1);
@@ -238,9 +217,6 @@
 }
 .writer .toolbar-popover.is-more .toolbar-label {
   display: inline;
-}
-.writer .format-bar .extract span {
-  display: none;
 }
 .writer .toolbar-anchor {
   position: relative;
@@ -375,6 +351,9 @@
 .writer-slot {
   box-sizing: border-box;
   max-width: calc(var(--slot-width, var(--page-width, 816px)) * var(--paper-zoom, 1) * var(--page-scale, 1));
+  /* A7: with the page, when it stands off the middle of its pane. */
+  position: relative;
+  left: calc((var(--page-pad-start, 0px) - var(--page-pad-end, 0px)) / 2);
   margin: 16px auto;
   padding: 0 calc(var(--slot-inset-right, 0px) * var(--paper-zoom, 1)) 0
     calc(var(--slot-inset-left, 0px) * var(--paper-zoom, 1));
@@ -433,7 +412,8 @@
 }
 .editor-viewport {
   max-width: 100%;
-  padding: 2px;
+  --page-inset: 2px;
+  padding: 2px var(--page-inset);
 }
 .is-continuous {
   overflow: visible;
@@ -620,7 +600,8 @@
 }
 .is-paged {
   background: var(--desk);
-  padding: 16px calc(16px * max(1, var(--paper-zoom, 1)));
+  --page-inset: calc(16px * max(1, var(--paper-zoom, 1)));
+  padding: 16px var(--page-inset);
   /* clip, not hidden: hidden makes this box the scroller, and the sticky ruler
      would then have nothing to stick to (.writer-scroll is the real scroller). */
   overflow-x: clip;
@@ -670,8 +651,6 @@
   position: sticky;
   top: 0;
   z-index: 5;
-  margin: 0 calc(-16px * max(1, var(--paper-zoom, 1)));
-  padding: 0 calc(16px * max(1, var(--paper-zoom, 1)));
   background: var(--desk);
 }
 /* Page sheets (Writer.tsx): real boxes at p * (page height + gap), drawn

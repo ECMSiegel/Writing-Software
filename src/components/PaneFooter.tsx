@@ -26,6 +26,7 @@ export function PaneFooter({
   side = "single",
   items = DEFAULT_FOOTER_ITEMS,
   sessionWords,
+  paused,
 }: {
   status?: { current: number; total: number };
   words?: number;
@@ -35,6 +36,8 @@ export function PaneFooter({
   items?: FooterItem[];
   /** Words added to the project since it was opened in this run. */
   sessionWords?: number;
+  /** Scroll through sections is on, but a second writing pane holds it back. Not one of the chosen items. */
+  paused?: boolean;
 }) {
   const selected = useSelectedWords(items.includes("selection"));
   const shown = (item: FooterItem): ReactNode => {
@@ -67,9 +70,15 @@ export function PaneFooter({
         return sessionWords !== undefined && <span key={item}>{sessionWords.toLocaleString()} this session</span>;
     }
   };
+  const list = items.map((item) => shown(item));
+  // Just before the word count, which .pane-footer-words holds at the far end: after it, the line would push it inward.
+  if (paused) {
+    const at = items.indexOf("words");
+    list.splice(at < 0 ? list.length : at, 0, <span key="paused">Scrolling through sections is paused while two panes are open</span>);
+  }
   return (
     <footer className="pane-footer bar bar-compact bar-main work-column" data-side={side}>
-      {items.map((item) => shown(item))}
+      {list}
     </footer>
   );
 }

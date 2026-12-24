@@ -1,5 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { showTuckedSidebar } from "./helpers/settings";
+import { ink } from "./layout-helpers";
+import { para, seedBlocks } from "./pages-helpers";
 
 async function createProject(page: Page, title: string) {
   await page.goto("/");
@@ -150,22 +152,21 @@ test("two versions with the same name each show their own date", async ({ page }
 test("any sidebar navigation leaves the version page", async ({ page }) => {
   const editor = await versionOpen(page, "Leave by sidebar");
   const pages = page.locator(".version-pages");
+  // At 1280 px the sidebar steps out of History's way.
   const reopen = async () => {
+    await showTuckedSidebar(page);
     await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
     await page.locator(".versions").getByRole("button", { name: /Keep first/ }).click();
     await expect(pages).toBeVisible();
   };
   // The section already open: nothing about the selection changes, yet the version goes.
+  await showTuckedSidebar(page);
   await page.locator(".sidebar .entry-main").filter({ hasText: /^Opening/ }).click();
   await expect(pages).toHaveCount(0);
   await expect(editor).toContainText("Third wording");
 
   await reopen();
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-  await expect(pages).toHaveCount(0);
-  await expect(page.locator(".manuscript-read")).toContainText("Third wording");
-
-  await reopen();
+  await showTuckedSidebar(page);
   await page.getByRole("button", { name: "Comments", exact: true }).click();
   await expect(pages).toHaveCount(0);
 });
@@ -292,5 +293,72 @@ for (const scheme of ["light", "dark"] as const) {
       await page.waitForTimeout(250);
       await page.screenshot({ path: testInfo.outputPath(`version-scrolled-${scheme}-${width}x${height}.png`) });
     }
+  });
+}
+
+// I8: a saved version is drawn in the type and heading look of its own template and settings, as the page is.
+const LOOK = [1, 2, 3, 4].map((level) => ({ type: "heading", attrs: { level }, content: [{ type: "text", text: `Head ${level}` }] }));
+
+/** How the first block holding `words` is drawn inside `sheet`: its type, the space around it, and the height of its ink. */
+async function drawn(sheet: Locator, words: string) {
+  const block = sheet.locator(":is(h1, h2, h3, h4, h5, h6, p)").filter({ hasText: words }).first();
+  const { type, space } = await block.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { type: [s.fontFamily, s.fontSize, s.fontWeight, s.fontStyle, s.lineHeight], space: [s.marginTop, s.marginBottom] };
+  });
+  const box = await ink(block);
+  return { type, space, ink: box.bottom - box.top };
+}
+
+for (const template of ["Blank", "Chicago"]) {
+  test(`a saved version of a ${template} project keeps the page's type and heading look`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    if (template === "Blank") await createProject(page, "Look kept");
+    else {
+      await page.goto("/");
+      await page.getByRole("button", { name: "Start new project" }).click();
+      await page.getByRole("button", { name: /^Chicago/ }).click();
+      await page.getByLabel("Project title").fill("Look kept");
+      await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+    }
+    await saved(page);
+    const marked = [["Raised "], ["up", "superscript"], [" and "], ["down", "subscript"], [" words."]]
+      .map(([text, type]) => ({ type: "text", text, ...(type ? { marks: [{ type }] } : {}) }));
+    await seedBlocks(page, [...LOOK, para("Body words."), { type: "paragraph", content: marked }]);
+    const words = [...LOOK.map((h) => h.content[0].text), "Body words."];
+    const sheet = page.locator(".writing-surface.ProseMirror");
+    const onPage = [];
+    for (const w of words) onPage.push(await drawn(sheet, w));
+    const paperWidth = (await page.locator(".editor-paper").boundingBox())!.width;
+
+    await makeSnapshot(page, "Look");
+    await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
+    await page.locator(".versions").getByRole("button", { name: /Look/ }).first().click();
+    await page.getByRole("button", { name: "Close snapshots & history" }).click();
+    const version = page.locator(".version-pages .writing-surface");
+    await expect(version).toContainText("Body words.");
+    // The History panel has left and the sheet has its full width again.
+    await expect.poll(async () => (await page.locator(".version-pages .editor-paper").boundingBox())!.width, { message: "both sheets at one scale" }).toBeCloseTo(paperWidth, 0);
+
+    for (const [i, w] of words.entries()) {
+      const inHistory = await drawn(version, w);
+      expect.soft(inHistory.type, `${w}: family, size, weight, style, line height`).toEqual(onPage[i].type);
+      expect.soft(inHistory.space, `${w}: space above and below`).toEqual(onPage[i].space);
+      expect.soft(Math.abs(inHistory.ink - onPage[i].ink), `${w}: ink height`).toBeLessThanOrEqual(1);
+    }
+    expect((await drawn(version, "Look kept")).type, "the version's title takes the level 1 look").toEqual(onPage[0].type);
+
+    // Raised and lowered words stand off the line, and their line is no taller than a plain one.
+    const line = version.locator("p").filter({ hasText: "Raised up" }).first();
+    expect(await line.locator("sup.script, sub.script").count(), "raised and lowered words are marked").toBe(2);
+    const shift = await line.evaluate((p) => {
+      const foot = (el: Element) => el.getBoundingClientRect().bottom;
+      const plain = foot(p.querySelector("span")!);
+      return { up: plain - foot(p.querySelector("sup")!), down: foot(p.querySelector("sub")!) - plain, height: p.getBoundingClientRect().height };
+    });
+    expect(shift.up, "the raised word ends above the line's foot").toBeGreaterThan(2);
+    expect(shift.down, "the lowered word ends below it").toBeGreaterThan(1);
+    const twin = await version.locator("p").filter({ hasText: "Body words." }).first().evaluate((p) => p.getBoundingClientRect().height);
+    expect(Math.abs(shift.height - twin), "line pitch").toBeLessThanOrEqual(0.5);
   });
 }

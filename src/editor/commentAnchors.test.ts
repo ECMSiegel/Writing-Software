@@ -513,7 +513,7 @@ describe("persistent comment anchors", () => {
     const oldDoc = docWithText("Keep passage");
     const previous = projectWithDoc(oldDoc, 3);
 
-    // Stale revision: anchor was made at revision 3, text still resolves, but the entry moved to 4.
+    // A comment of the live section (revision 3): only the "!" is new.
     const staleRevision = {
       ...annotation(oldDoc, 1, 5, "Keep"),
       anchor: createCommentAnchor(oldDoc, 1, 5, 3)!,
@@ -522,8 +522,8 @@ describe("persistent comment anchors", () => {
       previous,
       projectWithDoc(docWithText("Keep passage!"), 4, [staleRevision]),
     );
-    expect(staleUpdated.annotations?.[0].anchor?.status).toBe("detached");
-    expect(staleUpdated.annotations?.[0].anchor?.entryRevision).toBe(4);
+    // C3: the words are all beside the one stretch that differs, so the comment stays on them.
+    expect(staleUpdated.annotations?.[0].anchor).toMatchObject({ status: "attached", from: 1, to: 5, entryRevision: 4 });
 
     // Right revision, but the passage no longer exists in the new text.
     const unresolvable = annotation(oldDoc, 1, 5, "Keep");
@@ -532,6 +532,136 @@ describe("persistent comment anchors", () => {
       projectWithDoc(docWithText("Changed passage"), 4, [unresolvable]),
     );
     expect(unresolvableUpdated.annotations?.[0].anchor?.status).toBe("detached");
+  });
+
+  // C3: a change with no editor transaction behind it (a restored version, Append fragment, Delete footnote).
+  describe("restore and other changes without a transaction", () => {
+    const paragraphs = (...texts: string[]) => schema.nodes.doc.create(null, texts.map((text) =>
+      schema.nodes.paragraph.create(null, text ? schema.text(text) : null)));
+    /** A comment on the `nth` place `words` stand in `doc`, stamped as of `revision`. */
+    function on(doc: ProseMirrorNode, words: string, revision: number, nth = 0, id = words): Annotation {
+      const found: number[] = [];
+      doc.descendants((node, pos) => {
+        if (!node.isText) return;
+        for (let at = node.text!.indexOf(words); at >= 0; at = node.text!.indexOf(words, at + 1)) found.push(pos + at);
+      });
+      return { ...annotation(doc, found[nth], found[nth] + words.length, words), id, anchor: createCommentAnchor(doc, found[nth], found[nth] + words.length, revision)! };
+    }
+    /** Each comment as the app shows it: the words under it, or how it was let go. */
+    const shown = (p: Project) => p.annotations!.map((a) => {
+      const doc = schema.nodeFromJSON(p.entries[0].content);
+      return a.anchor!.status === "attached"
+        ? resolveCommentAnchor(a, doc) && a.anchor!.entryRevision === p.entries[0].contentRevision
+          ? doc.textBetween(a.anchor!.from, a.anchor!.to, "\n") + "@" + a.anchor!.from : "unresolved"
+        : a.anchor!.lost ? "lost" : "detached";
+    });
+    /** The next letter the writer types: it lets go of a comment whose stamp is not the section's. */
+    function typed(p: Project): Project {
+      const doc = schema.nodeFromJSON(p.entries[0].content);
+      const transaction = EditorState.create({ doc }).tr.insertText("z", 1);
+      return withCommentRevisions(p, { ...p, entries: [{ ...p.entries[0], content: transaction.doc.toJSON() }] }, { entryId, transaction });
+    }
+    const changed = (p: Project, doc: ProseMirrorNode) => withCommentRevisions(p, { ...p, entries: [{ ...p.entries[0], content: doc.toJSON() }] });
+
+    it("keeps the comments of a restored version whose words are unchanged, also through the next letter", () => {
+      // As useProjectActions.restoreVersion calls it: the version's own text, revision and comments.
+      const versionDoc = paragraphs("Echo stays here.", "Old second line.");
+      const version = projectWithDoc(versionDoc, 3, [on(versionDoc, "stays", 3)]);
+      const current = projectWithDoc(paragraphs("Echo stays here.", "A new second line."), 7, []);
+
+      const restored = withCommentRevisions(current, { ...version, revision: 9 });
+
+      expect(shown(restored)).toEqual(["stays@6"]);
+      expect(shown(typed(restored))).toEqual(["stays@7"]);
+    });
+
+    it("restamps the comments of a version whose text is the live text at an older revision", () => {
+      const doc = paragraphs("Echo stays here.");
+      const version = projectWithDoc(doc, 3, [on(doc, "stays", 3)]);
+
+      const restored = withCommentRevisions(projectWithDoc(doc, 7, []), version);
+
+      expect(restored.entries[0].contentRevision).toBe(7);
+      expect(shown(typed(restored))).toEqual(["stays@7"]);
+    });
+
+    it("leaves a lost comment of a restored version detached and not lost", () => {
+      const versionDoc = paragraphs("Say now.");
+      const lost = on(paragraphs("Say Echo now."), "Echo", 3);
+      lost.anchor = { ...lost.anchor!, to: lost.anchor!.from, status: "detached", lost: true };
+
+      const restored = withCommentRevisions(projectWithDoc(paragraphs("Say Echo now."), 7, []), projectWithDoc(versionDoc, 3, [lost]));
+
+      expect(restored.annotations![0].anchor!.status).toBe("detached");
+      expect("lost" in restored.annotations![0].anchor!).toBe(false);
+    });
+
+    it("keeps every comment when a fragment is appended", () => {
+      const doc = paragraphs("Say Echo now and more.");
+      const project = projectWithDoc(doc, 3, [on(doc, "Say", 3), on(doc, "Echo", 3), on(doc, "more", 3)]);
+
+      const appended = changed(project, paragraphs("Say Echo now and more.", "A fragment, appended"));
+
+      expect(shown(appended)).toEqual(["Say@1", "Echo@5", "more@18"]);
+      expect(shown(typed(appended))).toEqual(["Say@2", "Echo@6", "more@19"]);
+    });
+
+    it("keeps a comment on the section's last sentence when what is appended ends the same way", () => {
+      const doc = paragraphs("Say Echo now.");
+      const project = projectWithDoc(doc, 3, [on(doc, "Echo now.", 3)]);
+
+      const appended = changed(project, paragraphs("Say Echo now.", "Another line."));
+
+      expect(shown(appended)).toEqual(["Echo now.@5"]);
+    });
+
+    it("lets go of a comment on the last line when the older version ends in two of it, and of none when a copy is appended", () => {
+      // The first "Row on." was deleted: the comment is on what was the second.
+      const doc = paragraphs("The sea.", "Row on.");
+      const project = projectWithDoc(doc, 5, [on(doc, "sea", 5), on(doc, "Row on.", 5)]);
+      const two = paragraphs("The sea.", "Row on.", "Row on.");
+
+      const restored = withCommentRevisions(project, { ...project, entries: [{ ...project.entries[0], contentRevision: 3, content: two.toJSON() }] });
+
+      expect(shown(restored)).toEqual(["sea@5", "detached"]);
+      expect(shown(changed(project, two))).toEqual(["sea@5", "Row on.@11"]);
+
+      // Another last line: the full stop they share lets go of nothing.
+      const more = withCommentRevisions(project, { ...project, entries: [{ ...project.entries[0], contentRevision: 3, content: paragraphs("The sea.", "Row on.", "Home again.").toJSON() }] });
+      expect(shown(more)).toEqual(["sea@5", "Row on.@11"]);
+    });
+
+    it("moves a comment behind a deleted footnote marker along with its words", () => {
+      const note = schema.nodes.footnoteReference.create({ id: "n" });
+      const doc = schema.nodes.doc.create(null, [schema.nodes.paragraph.create(null, [schema.text("Say Echo now"), note, schema.text(" and Kelp.")])]);
+      const project = projectWithDoc(doc, 3, [on(doc, "Echo", 3), on(doc, "Kelp", 3)]);
+
+      const after = changed(project, paragraphs("Say Echo now and Kelp."));
+
+      expect(shown(after)).toEqual(["Echo@5", "Kelp@18"]);
+    });
+
+    it("lets go of a comment that touches the part equal letters leave uncertain, and of no other", () => {
+      // "ab " went: any of the three could be the one.
+      const doc = paragraphs("Go: ab ab ab. End");
+      const project = projectWithDoc(doc, 3, [
+        on(doc, "Go:", 3), on(doc, "Go: ", 3), on(doc, "ab", 3, 0, "first"), on(doc, "ab", 3, 1, "second"), on(doc, "ab", 3, 2, "third"), on(doc, ". End", 3),
+      ]);
+
+      const after = changed(project, paragraphs("Go: ab ab. End"));
+
+      expect(shown(after)).toEqual(["Go:@1", "detached", "detached", "detached", "detached", ". End@10"]);
+    });
+
+    it("drops the spot of a lost comment that nothing carried", () => {
+      const doc = paragraphs("Say now.");
+      const lost = on(paragraphs("Say Echo now."), "Echo", 3);
+      lost.anchor = { ...lost.anchor!, to: lost.anchor!.from, status: "detached", lost: true };
+
+      const after = changed(projectWithDoc(doc, 3, [lost]), paragraphs("Say now.", "More."));
+
+      expect("lost" in after.annotations![0].anchor!).toBe(false);
+    });
   });
 
   // D2 durability fixture: two comments on the same phrase and one across an emoji/ZWJ sequence.

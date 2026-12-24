@@ -1,4 +1,4 @@
-import { BookMarked, BookOpen, History, Layers, Library, MessageSquare, type LucideIcon } from "lucide-react";
+import { BookMarked, BookOpen, History, Layers, Library, List, MessageSquare, type LucideIcon } from "lucide-react";
 import type { Project } from "../model";
 
 export type SidebarRow = {
@@ -14,9 +14,9 @@ export type SidebarRow = {
 
 /** The sidebar's built-in rows, declared once. The bottom rows are in their default order. */
 export const sidebarRows: SidebarRow[] = [
-  { id: "contents", label: "Contents", icon: null, place: "top", hideable: false, goLabel: "Contents" },
-  { id: "fragments", label: "Fragments", icon: Layers, place: "contents", hideable: false, goLabel: "Fragments" },
-  { id: "research", label: "Research", icon: BookMarked, place: "contents", hideable: false, goLabel: "Research" },
+  { id: "contents", label: "Contents", icon: List, place: "top", hideable: true, goLabel: "Contents" },
+  { id: "fragments", label: "Fragments", icon: Layers, place: "contents", hideable: true, goLabel: "Fragments" },
+  { id: "research", label: "Research", icon: BookMarked, place: "contents", hideable: true, goLabel: "Research" },
   { id: "bibliography", label: "Bibliography", icon: Library, place: "contents", hideable: false, goLabel: "Bibliography" },
   { id: "read", label: "Read manuscript", icon: BookOpen, place: "bottom", hideable: true, goLabel: "Read" },
   { id: "comments", label: "Comments", icon: MessageSquare, place: "bottom", hideable: true, goLabel: "Comments" },

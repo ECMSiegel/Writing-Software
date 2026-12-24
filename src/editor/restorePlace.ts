@@ -25,8 +25,12 @@ export function placeCaret(editor: Editor, caret: RevealCaret, focus: boolean) {
 
 // WebKit can drop focus to the body when React finishes mounting the
 // editor. Restore it before the next key, unless focus has moved elsewhere.
+// It also scrolls to an off-screen caret, `preventScroll` or not: the view is put back.
 export function focusMounted(editor: Editor) {
+  const scroller = editor.view.dom.closest(".writer-scroll");
+  const top = scroller?.scrollTop;
   editor.view.focus();
+  if (scroller && scroller.scrollTop !== top) scroller.scrollTop = top!;
   queueMicrotask(() => {
     if (!editor.isDestroyed && drawnIn(editor) && document.activeElement === document.body)
       editor.view.focus();
@@ -59,11 +63,22 @@ export function relativeLine(editor: Editor, scroller: HTMLElement, pos = editor
   return ((line.start + line.end) / 2 - bounds.top) / bounds.height;
 }
 
+/** `relativeLine` of the caret; null while it is off screen. */
+export function caretLine(editor: Editor, scroller: HTMLElement) {
+  const offset = relativeLine(editor, scroller);
+  return offset !== null && offset > 0 && offset < 1 ? offset : null;
+}
+
 export function visibleLine(editor: Editor) {
   const scroller = editor.view.dom.closest<HTMLElement>(".writer-scroll");
-  const offset = scroller && relativeLine(editor, scroller);
-  return offset != null && offset > 0 && offset < 1 ? offset : 0.5;
+  return (scroller && caretLine(editor, scroller)) ?? 0.5;
 }
+
+/** Whether `line` is in the section's first line: a quarter of its run is above that line's foot. A smaller run starts
+ *  lower than the run the line is measured from (a subscript after a superscript shares 0.3 with it, single-spaced
+ *  lines at most 0.17). */
+export const inFirstLine = (editor: Editor, line: ReturnType<typeof lineSpan>) =>
+  !!line && (3 * line.start + line.end) / 4 <= (lineSpan(editor, Selection.atStart(editor.state.doc).head)?.end ?? 0);
 
 /** Follow a restored selection through WebKit focus scrolling, resize and
  * pagination. Stop on user input, even if the selection itself stays put. */
@@ -97,13 +112,17 @@ export function followCaret(editor: Editor, { lineOffset, schedule = requestAnim
   return stop;
 }
 
-/** The first position whose line's middle is below the view's top: found by halving, on the rects the editor draws.
+/** The first position whose line's middle is below the view's top (`below`, a fraction of its height, skips a pinned
+ *  ruler strip): found by halving, on the rects the editor draws.
  *  Halving needs text that only runs down the page, and the next cell of a table starts higher up again. So a table
  *  counts as one step, by where it ends, and the one at the view's top is searched cell by cell for its highest line.
  *  Positions where nothing is drawn are passed over; when none after the view's top is drawn, the last one above it. */
-function topLine(editor: Editor, scroller: HTMLElement) {
+export function topLine(editor: Editor, scroller: HTMLElement, below = 0) {
   const { doc } = editor.state;
-  const y = (pos: number) => relativeLine(editor, scroller, pos);
+  const y = (pos: number) => {
+    const line = relativeLine(editor, scroller, pos);
+    return line === null ? null : line - below;
+  };
   const first = (from: number, to: number, at = (pos: number) => pos) => {
     const drawn = (pos: number, end: number) => {
       while (pos < end && y(at(pos)) === null) pos++;
@@ -142,18 +161,24 @@ function topLine(editor: Editor, scroller: HTMLElement) {
   return top;
 }
 
-/** Reads the live, drawn editor and remembers where the writer is in this section: the caret's line while it is on
- *  screen, else the line at the top of the view. */
-export function recordPlace(projectId: string, entryId: string, editor: Editor): Place {
+/** Where the writer is in the live, drawn editor: the caret's line while it is on screen, else the line at the top of
+ *  the view. Without the text, which is slow to read. */
+export function measurePlace(editor: Editor): Omit<Place, "content"> {
   const scroller = editor.view.dom.closest<HTMLElement>(".writer-scroll")!;
-  const { from, to } = editor.state.selection;
+  const { selection } = editor.state;
+  const { from, to } = selection;
   let pos = from;
-  let y = relativeLine(editor, scroller);
-  if (y === null || !(y > 0 && y < 1)) {
+  let y = caretLine(editor, scroller);
+  if (y === null) {
     pos = topLine(editor, scroller);
     y = relativeLine(editor, scroller, pos) ?? 0; // 0: nothing in the section is drawn
   }
-  const place: Place = { sel: { from, to }, line: { pos, y }, content: editor.getJSON(), atTop: scroller.scrollTop < 1 };
+  return { sel: { from, to }, made: selection.toJSON(), line: { pos, y }, atTop: scroller.scrollTop < 1 };
+}
+
+/** Measures the place and remembers it with the section's text. */
+export function recordPlace(projectId: string, entryId: string, editor: Editor): Place {
+  const place: Place = { ...measurePlace(editor), content: editor.getJSON() };
   placeMemory.set(projectId, entryId, place);
   return place;
 }

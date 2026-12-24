@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MutableRefObject } from "react";
+import { getSchema } from "@tiptap/core";
 import type { Editor } from "@tiptap/react";
-import type { Annotation } from "../model";
-import { makeCommentJump } from "./commentJump";
+import { documentExtensions } from "../editor/extensions";
+import { newProject, type Annotation, type Project } from "../model";
+import { makeCommentJump, resolvePendingJump } from "./commentJump";
+import { showPassage } from "./useSectionScroll";
+
+vi.mock("./useSectionScroll", () => ({ showPassage: vi.fn() }));
 
 type Jump = { id: string; entryId: string } | null;
 
@@ -76,5 +81,44 @@ describe("makeCommentJump", () => {
     const s = setup(true);
     s.jump(annotation());
     expect(s.pendingFootnote.current).toBeNull();
+  });
+});
+
+describe("resolvePendingJump", () => {
+  const schema = getSchema(documentExtensions());
+  const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Tides matter here." }] }] };
+
+  function jumpTo(comment: Annotation) {
+    const project = newProject("Jump");
+    const open: Project = {
+      ...project,
+      entries: project.entries.map((e, i) => (i === 0 ? { ...e, content } : e)),
+      annotations: [{ ...comment, entryId: project.entries[0].id }],
+    };
+    const entryId = project.entries[0].id;
+    const mutate = vi.fn((_change: (p: Project) => Project, _edit?: unknown, _undo?: unknown) => null);
+    const pendingJump = ref<Jump>({ id: comment.id, entryId });
+    const editor = { schema, state: { doc: schema.nodeFromJSON(content) }, commands: { focus: vi.fn() } } as unknown as Editor;
+    vi.mocked(showPassage).mockClear();
+    resolvePendingJump({ editor, entryId, current: ref<Project | null>(open), pendingJump, mutate, setNotice: vi.fn() });
+    return { open, mutate, pendingJump };
+  }
+
+  it("gives an old comment its place, as a change that is no undo step, and shows the passage", () => {
+    const s = jumpTo(annotation({ quote: "matter" }));
+    expect(s.mutate).toHaveBeenCalledTimes(1);
+    const [change, edit, undo] = s.mutate.mock.calls[0];
+    expect(edit).toBeUndefined();
+    expect(undo).toEqual({ undo: false });
+    expect(change(s.open).annotations![0].anchor).toMatchObject({ from: 7, to: 13, status: "attached" });
+    expect(showPassage).toHaveBeenCalledTimes(1);
+    expect(s.pendingJump.current).toBeNull();
+  });
+
+  it("changes nothing for a comment that has its place already", () => {
+    const anchor = { version: 1 as const, from: 7, to: 13, entryRevision: 0, prefix: "Tides ", suffix: " here.", status: "attached" as const };
+    const s = jumpTo(annotation({ quote: "matter", anchor }));
+    expect(s.mutate).not.toHaveBeenCalled();
+    expect(showPassage).toHaveBeenCalledTimes(1);
   });
 });

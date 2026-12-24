@@ -18,11 +18,11 @@
 }
 /* ST-14: the Settings panel's group name sticks at its top while the panel is scrolled, so the top edge does not
    fade there (it would fade the name); the bottom fade stays. A panel with no group name (Shortcuts) keeps both. */
-.settings-page .tabs-set > .tabs-panel[data-scroll-top]:not([data-scroll-bottom]):has(.settings-section > h2) {
+.settings-page .tabs-set > .tabs-panel[data-scroll-top]:not([data-scroll-bottom]):has(.settings-section h2) {
   -webkit-mask-image: none;
   mask-image: none;
 }
-.settings-page .tabs-set > .tabs-panel[data-scroll-top][data-scroll-bottom]:has(.settings-section > h2):not(:has(.popover, .modal-backdrop)) {
+.settings-page .tabs-set > .tabs-panel[data-scroll-top][data-scroll-bottom]:has(.settings-section h2):not(:has(.popover, .modal-backdrop)) {
   -webkit-mask-image: linear-gradient(to bottom, var(--text) calc(100% - var(--space-4)), transparent);
   mask-image: linear-gradient(to bottom, var(--text) calc(100% - var(--space-4)), transparent);
 }
@@ -70,6 +70,8 @@
   .proximity-nav,
   .sidebar-groups,
   .find-hits,
+  .preview-thumbs,
+  .preview-pages,
   .settings-page .tabs-set > .tabs-panel,
   div.project-settings
 ) {
@@ -96,6 +98,8 @@
   .proximity-nav,
   .sidebar-groups,
   .find-hits,
+  .preview-thumbs,
+  .preview-pages,
   .settings-page .tabs-set > .tabs-panel,
   div.project-settings
 )::-webkit-scrollbar {

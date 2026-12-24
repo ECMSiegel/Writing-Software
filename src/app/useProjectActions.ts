@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { withCommentRevisions } from "../editor/commentAnchors";
+import { requestArrival } from "../editor/arrival";
 import { previewWriting } from "../import/docxImport";
 import { fileProject, parseLibrary } from "../library/folders";
 import { now, validateProject, type Entry, type Project } from "../model";
@@ -11,10 +11,12 @@ import { storage } from "../storage";
 import { repairForRestore } from "../tableRepair";
 import { writingTemplates, type WritingTemplate } from "../templates";
 import { buildProjectFromTemplate } from "../templates/buildProject";
+import { clearRedo } from "../undo/timeline";
 import type { Destination } from "./destinations";
 import type { ImportDialogsProps } from "./ImportDialogs";
 import type { NameDialog } from "./ProjectDialogs";
 import { rememberLastProject } from "./sessionState";
+import type { Mutate } from "./useProjectMutation";
 import type { KeptHistory } from "./useSectionScroll";
 
 type ProjectActionDeps = Pick<ImportDialogsProps, "run" | "importPreview" | "setImportPreview"> & {
@@ -22,7 +24,7 @@ type ProjectActionDeps = Pick<ImportDialogsProps, "run" | "importPreview" | "set
   current: RefObject<Project | null>;
   enter(project: Project, pending: boolean): void;
   apply(project: Project): void;
-  mutate(change: (project: Project) => Project): void;
+  mutate: Mutate;
   keptHistory: RefObject<KeptHistory | null>;
   remountEditors(): void;
   openEntry(id: string): void;
@@ -45,43 +47,74 @@ type ProjectActionDeps = Pick<ImportDialogsProps, "run" | "importPreview" | "set
   setImportBusy(value: ImportDialogsProps["importBusy"]): void;
 };
 
+// Compares complete JSON state without relying on Rust/JavaScript key order.
+const signature = (value: unknown) => JSON.stringify(value, (_key, item) =>
+  item && typeof item === "object" && !Array.isArray(item)
+    ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, item[key]])) : item);
+
+const KEPT_CHANGING = "The project kept changing while the safety snapshot was taken. Nothing was restored.";
+
+type SafetyDeps = {
+  flush(): Promise<unknown>;
+  live(): Project | null;
+  snapshot(id: string, name: string): Promise<string>;
+  version(id: string, key: string): Promise<Project>;
+};
+/**
+ * Takes a safety snapshot of the open project and reads it back. Answers with the project it holds: the writing that
+ * is about to be replaced. If the project moved on meanwhile, it is taken again (never restore over writing the
+ * snapshot lacks).
+ */
+export async function takeSafetySnapshot({ flush, live, snapshot, version }: SafetyDeps, name: string): Promise<Project> {
+  const id = live()?.id;
+  const same = () => {
+    const open = live();
+    if (!open || open.id !== id) throw new Error("This version belongs to another project. Nothing was restored.");
+    return open;
+  };
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await flush();
+    const seen = same();
+    const key = await snapshot(seen.id, name);
+    const copy = await version(seen.id, key);
+    if (same().revision !== seen.revision) continue;
+    if (signature(copy) !== signature(seen))
+      throw new Error("The safety snapshot did not match the current writing. Nothing was restored.");
+    return seen;
+  }
+  throw new Error(KEPT_CHANGING);
+}
+
 export function useProjectActions({
   queue, current, run, enter, apply, mutate, keptHistory, remountEditors, openEntry,
   preview, previewName, setPreview, setVersions, setSplit, setActive, setMode,
   setDestination, resetPanels, setNotice, setError, setQuery, setNameDialog,
   customTemplates, startSession, importAbort, importPreview, setImportBusy, setImportPreview,
 }: ProjectActionDeps) {
+  /** Both restores: one step of undo. A refused one (edits are held) must not say it was done: the version stays open. */
+  const replace = (change: (project: Project) => Project) => {
+    const held = current.current;
+    const step = mutate(change, undefined, { label: "Restore version", undo: true, discrete: true });
+    if (current.current === held) throw new Error("Your writing was being saved. Nothing was restored; try again.");
+    // A version that reads like the project is no step: a Redo from before it must not change what was just restored.
+    if (step === null) clearRedo(held!.id);
+  };
+
   const restoreVersion = (target: Project | null = preview, targetName = previewName) =>
     void run(async () => {
       if (!target || !current.current) return;
       if (target.id !== current.current.id) throw new Error("This version belongs to another project. Nothing was restored.");
       const fix = repairForRestore(target, targetName); // OW-5: a table that does not fit comes back repaired
-      // The safety snapshot must hold exactly what is about to be replaced: if the project moved on
-      // while it was being taken, take it again (never restore over writing the snapshot lacks).
-      let settled = false;
-      for (let attempt = 0; attempt < 3 && !settled; attempt++) {
-        await queue.flush();
-        const seen = current.current;
-        const safetyId = await storage.snapshot(seen.id, "Before restoring " + targetName);
-        settled = !!current.current && current.current.id === seen.id && current.current.revision === seen.revision;
-        if (!settled) continue;
-        // Same check restoreEntry makes: the snapshot must hold exactly the writing about to be replaced.
-        const signature = (value: unknown) => JSON.stringify(value, (_key, item) =>
-          item && typeof item === "object" && !Array.isArray(item)
-            ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, item[key]])) : item);
-        const safety = await storage.version(seen.id, safetyId, false);
-        if (signature(safety) !== signature(seen))
-          throw new Error("The safety snapshot did not match the current writing. Nothing was restored.");
-      }
-      if (!settled || !current.current)
-        throw new Error("The project kept changing while the safety snapshot was taken. Nothing was restored.");
-      if (target.id !== current.current.id) throw new Error("This version belongs to another project. Nothing was restored.");
-      apply(withCommentRevisions(current.current, {
-        ...(fix?.project ?? target),
-        id: current.current.id,
-        revision: current.current.revision + 1,
-        updatedAt: now(),
-      }));
+      const seen = await takeSafetySnapshot({
+        flush: () => queue.flush(),
+        live: () => current.current,
+        snapshot: (id, name) => storage.snapshot(id, name),
+        version: (id, key) => storage.version(id, key, false),
+      }, "Before restoring " + targetName);
+      replace((p) => {
+        if (p.id !== seen.id || p.revision !== seen.revision) throw new Error(KEPT_CHANGING);
+        return { ...(fix?.project ?? target), id: p.id };
+      });
       keptHistory.current?.restored();
       // Remount now, before the save: an editor still showing the old text must not write over the
       // restore, and a failed save must not leave that editor mounted.
@@ -103,6 +136,7 @@ export function useProjectActions({
       title: "A new writing project",
       label: "Project title",
       value: "",
+      confirm: { label: "Create", busy: "Creating…" },
       action: async (title) => {
         await queue.flush();
         const template =
@@ -114,6 +148,7 @@ export function useProjectActions({
         setVersions(null);
         setPreview(null);
         setQuery("");
+        requestArrival({ projectId: p.id, entryId: p.order[0], from: "open", focus: true });
         startSession(p);
         apply(applyNewProjectDefaults(p));
         setActive(p.order[0]);
@@ -186,10 +221,6 @@ export function useProjectActions({
       const historical = preview;
       if (!before || !historical || historical.id !== before.id || !historical.entries.some((e) => e.id === old.id))
         throw new Error("Open a snapshot of this project before restoring a passage.");
-      // Compare complete JSON state without relying on Rust/JavaScript key order.
-      const signature = (value: unknown) => JSON.stringify(value, (_key, item) =>
-        item && typeof item === "object" && !Array.isArray(item)
-          ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, item[key]])) : item);
       const original = signature(before);
       const unchanged = () => {
         if (!current.current || signature(current.current) !== original)
@@ -222,7 +253,7 @@ export function useProjectActions({
       if (signature(safety) !== original)
         throw new Error("The safety snapshot did not match the current writing. Nothing was restored.");
       unchanged();
-      mutate((p) => {
+      replace((p) => {
         unchanged();
         const next = restored(p);
         validateProject(next);

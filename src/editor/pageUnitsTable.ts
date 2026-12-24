@@ -96,6 +96,10 @@ function heightOf(rowDom: (index: number) => unknown, from: number, to: number, 
   return height;
 }
 
+/** The gap between the table's last row and the foot of its box, in unzoomed px. */
+const boxedGap = (box: HTMLElement, last: unknown, scale: number) =>
+  last instanceof HTMLElement ? Math.max(0, (box.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom) / scale) : 0;
+
 export const collectTable: UnitCollector = (node, offset, dom, depth, ctx, api) => {
   if (!tableSwitch.rows) return false;
   const merged = hasRowspan(node);
@@ -128,13 +132,17 @@ export const collectTable: UnitCollector = (node, offset, dom, depth, ctx, api) 
         extra.mb = 0;
         if (index === groups.length - 1) {
           const last = rowDom(to);
-          const after = dom.nextElementSibling;
+          // A table that ends a quote or a list item: the spacer stands after the outermost of them.
+          let box: Element = dom;
+          while (!box.nextElementSibling && box.parentElement && box.parentElement !== ctx.surface) box = box.parentElement;
+          const after = box.nextElementSibling;
           if (last instanceof HTMLElement && after?.classList.contains("page-spacer") && !(after as HTMLElement).dataset.inline) {
             const gap = (after.getBoundingClientRect().top - last.getBoundingClientRect().bottom) / ctx.scale;
             if (gap >= 0) extra.mb = gap;
           }
         }
       }
+      if (index === groups.length - 1) extra.boxed = boxedGap(dom, rowDom(to), ctx.scale);
       api.leaf(rows[from].node, rows[from].offset, first, depth + 1, extra);
     });
     return true;
@@ -157,7 +165,8 @@ export const collectTable: UnitCollector = (node, offset, dom, depth, ctx, api) 
       if (index < header) out.heading = true;
       else out.repeat = repeat;
     }
-    return out.row || out.heading || out.repeat ? out : undefined;
+    if (index >= 0 && index === rowEls.length - 1) out.boxed = boxedGap(dom, rowEls[index], ctx.scale);
+    return out.row || out.heading || out.repeat || out.boxed ? out : undefined;
   });
   return true;
 };

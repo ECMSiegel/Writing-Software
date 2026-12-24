@@ -33,6 +33,9 @@ export const macHome: StoreHome = {
     return invoke("list_projects");
   },
   async loadRaw(id) {
+    return invoke<Project | null>("read_project", { id });
+  },
+  async loadToOpen(id) {
     return invoke<Project>("load_project", { id });
   },
   async rawProject(id) {
@@ -88,8 +91,8 @@ export const macHome: StoreHome = {
   async importComplete() {
     throw new Error("This is not built yet.");
   },
-  async keepRecoveryCopy() {
-    throw new Error("This is not built yet.");
+  async keepRecoveryCopy(copy) {
+    return invoke<string>("keep_recovery_copy", { id: copy.projectId, copy: JSON.stringify(copy) });
   },
   /** Sets aside, then records the deletion date; false when only the date could not be written. */
   async setAside(id) {

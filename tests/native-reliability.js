@@ -144,7 +144,7 @@
     await closeWindow();
   };
   const createNamedSnapshot = async () => {
-    await click("Snapshot");
+    (await wait(() => document.querySelector('button[aria-label="Snapshot"]'), "Snapshot")).click();
     await input("Snapshot name", "D1 baseline");
     await click("Save");
     await wait(() => !document.querySelector('[role="dialog"]'), "named snapshot saved");
@@ -322,7 +322,7 @@
       if (dialogTitle !== expectedTitle)
         throw Error(`Expected recovery dialog ${expectedTitle}, received ${dialogTitle}`);
       if (!raw) throw Error("The recovery journal was removed before an explicit choice");
-      const action = scenario === "journal-conflict" ? "Keep disk copy" : "Discard and open";
+      const action = scenario === "journal-conflict" ? "Keep disk copy" : "Set aside and open";
       await click(action);
       await wait(() => editor(), "disk project opened after explicit recovery choice");
       const current = await invoke("load_project", { id });
@@ -358,7 +358,8 @@
         saveStatus: status(),
         errorBanner: document.querySelector(".error-banner")?.textContent || "",
         journalHeader: localStorage.getItem(`folio.recovery.${id}`),
-        journalEntry: localStorage.getItem(`folio.recovery-entry.${id}.${firstEntry.id}`),
+        // The key ends in the letter the header names (.a or .b).
+        journalEntry: localStorage.getItem(Object.keys(localStorage).find((key) => key.startsWith(`folio.recovery-entry.${id}.${firstEntry.id}`)) ?? ""),
       };
       await report(reportData);
       return;

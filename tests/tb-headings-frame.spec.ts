@@ -33,10 +33,10 @@ async function openMore(page: Page) {
   return more;
 }
 
-test("TB-10 steps 1 & 3: inside More at 1240 x 840, Headings, Page setup, Spacing and Prose check have no second frame; panels on the bar keep 1 px frame", async ({
+test("TB-10 steps 1 & 3: inside More at 1180 x 840, Headings, Page setup, Spacing and Prose check have no second frame; panels on the bar keep 1 px frame", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1240, height: 840 });
+  await page.setViewportSize({ width: 1180, height: 840 }); // the widest step where all four are in More since 0.8.0
   await setupProject(page, "TB10 frame");
 
   // Confirm sidebar is visible so More holds Headings, Spacing, Prose check, Page setup.

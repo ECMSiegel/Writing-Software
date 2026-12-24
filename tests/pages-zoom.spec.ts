@@ -285,13 +285,13 @@ async function stableState(page: Page, editor: Locator) {
 const breakKey = (b: Break) => `${b.page}@${b.pos}${b.inline ? " inline" : ""}${b.nested ? " nested" : ""}`;
 
 // Each case fails today, by cause (a) of card FX-11 (docs/agent-work/2026-12-13-0.7.0/notes/FX-11.md):
-// the engine lays the page out at its drawn size, so the System face changes optical size and table
+// the engine lays the page out at its drawn size, so a face with optical sizes (the System face) changes and table
 // borders snap to whole device pixels. The owner picks a route; until then the cases are marked as
 // failing where they fail (they still run, and turn red the day a fix makes them pass).
 const FACES = [
-  { name: "System face at 14 pt (the hand check's)", settings: { font: "sans", fontSize: 14 }, failsIn: ["chromium", "webkit"] },
-  // Blank stores font "sans" at 12 pt: the interface font, which is the System stack by default.
-  { name: "the default face (Blank: the System stack at 12 pt)", settings: {}, failsIn: ["webkit"] },
+  { name: "Sans (Arial) at 14 pt (the hand check's)", settings: { font: "sans", fontSize: 14 }, failsIn: ["chromium"] },
+  // Blank stores font "sans" at 12 pt: Arial on the page since 0.8.0.
+  { name: "the default face (Blank: Sans at 12 pt)", settings: {}, failsIn: ["webkit"] },
   // No optical sizes: tells the face from the zoom (its table still moves by a row).
   { name: "Times New Roman at 14 pt", settings: { font: "serif", fontSize: 14 }, failsIn: ["chromium", "webkit"] },
 ];

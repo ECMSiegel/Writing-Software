@@ -49,7 +49,7 @@ export function FooterItemsList<T extends string>({
   };
 
   return (
-    <div className="stack gap-1 footer-items" role="list">
+    <div className="stack gap-0 footer-items" role="list">
       {chosen.map((id, index) => (
         <CheckboxListRow
           key={id}
@@ -57,7 +57,7 @@ export function FooterItemsList<T extends string>({
           checked
           onChange={() => toggle(id)}
           drag={drag.rowProps(index)}
-          grip="show"
+          grip="drag"
           rowProps={{
             ...({ "data-footer-item": id } as object),
             onKeyDown: (event) => {
@@ -74,7 +74,7 @@ export function FooterItemsList<T extends string>({
           label={labels[id]}
           checked={false}
           onChange={() => toggle(id)}
-          grip="reserve"
+          grip="hidden"
           rowProps={{ ...({ "data-footer-item": id } as object) }}
         />
       ))}

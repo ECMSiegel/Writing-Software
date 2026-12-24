@@ -4,7 +4,7 @@ import { EditorState, type Transaction } from "@tiptap/pm/state";
 import { fixTables } from "@tiptap/pm/tables";
 import { documentExtensions } from "./editor/extensions";
 import { repairTables, tableIsValid } from "./editor/tables";
-import { migrateLegacyCommentAnchor, withCommentRevisions } from "./editor/commentAnchors";
+import { migrateLegacyCommentAnchor, resolveCommentAnchor, withCommentRevisions } from "./editor/commentAnchors";
 import { TableShapeError, textOf, validateProject, type Project } from "./model";
 
 // OW-2 (owner, 2026-12-16): a stored project refused only because a table's grid does not fit opens with that grid
@@ -88,13 +88,16 @@ function splice(content: JSONContent, before: PMNode, after: PMNode): JSONConten
   return i === now.length && schema.nodeFromJSON(spliced).eq(after) ? spliced : null;
 }
 
-/** Comments the repair detached (repairTables replaces a whole table) are put back on their words when the quote is found exactly once. */
-function reattach(before: Project, after: Project, entryId: string, doc: PMNode): Project {
+/**
+ * Comments the repair detached (repairTables replaces a whole table) are put back on their words when the quote is found
+ * exactly once. Only those that stood on them before: with an older section under them, the quote is another sentence's.
+ */
+function reattach(before: Project, after: Project, entryId: string, old: PMNode, doc: PMNode): Project {
   const revision = after.entries.find((e) => e.id === entryId)?.contentRevision ?? 0;
   let changed = false;
   const annotations = after.annotations?.map((a, i) => {
     const was = before.annotations?.[i];
-    if (a.entryId !== entryId || was?.id !== a.id || was.anchor?.status !== "attached" || a.anchor?.status === "attached") return a;
+    if (a.entryId !== entryId || was?.id !== a.id || !resolveCommentAnchor(was, old) || a.anchor?.status === "attached") return a;
     const found = migrateLegacyCommentAnchor({ ...a, anchor: undefined }, doc, revision);
     if (found.anchor?.status !== "attached") return a;
     changed = true;
@@ -126,7 +129,7 @@ export function repairProjectTables(stored: Project): { project: Project; sectio
     const content = splice(e.content, doc, repair.tr.doc);
     if (!content) return null;
     const next = { ...project, entries: project.entries.map((x) => (x.id === e.id ? { ...x, content, text: textOf(content) } : x)) };
-    project = reattach(project, withCommentRevisions(project, next, { entryId: e.id, transaction: repair.tr }), e.id, repair.tr.doc);
+    project = reattach(project, withCommentRevisions(project, next, { entryId: e.id, transaction: repair.tr }), e.id, doc, repair.tr.doc);
     sections.push(e.title);
     count += repair.count;
   }

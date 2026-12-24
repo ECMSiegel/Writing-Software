@@ -19,7 +19,7 @@ async function keepAsFragment(page: Page, text: string) {
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill(text);
   await editor.press("ControlOrMeta+a");
-  await page.getByRole("button", { name: "Keep as fragment" }).click();
+  await page.getByRole("button", { name: "Move to Fragments" }).click();
   await expect(editor).not.toContainText(text.split(" ")[0]);
 }
 
@@ -93,7 +93,7 @@ test("empty library explains how to make a fragment", async ({ page }) => {
   await openFragments(page);
   await expect(page.locator(".fragment-count")).toHaveText("0 fragments");
   await expect(page.locator(".fragment-empty")).toContainText(
-    "No fragments yet. Select text in a section and choose Keep as fragment",
+    "No fragments yet. Select text in a section and choose Move to Fragments",
   );
 });
 
@@ -304,8 +304,9 @@ test("an unsplit fragment opens in the editor without a restore strip", async ({
   await expect(page.getByRole("button", { name: "Append to section" })).toHaveCount(0);
 });
 
-// FX-6: Keep as fragment is one project step. Cmd+Z takes back the text and the new fragment
-// together, and each extraction is its own step however quickly the next follows.
+// FX-6: Move to Fragments is one project step. Cmd+Z takes back the text and the new fragment
+// together, and each extraction is its own step however quickly the next follows. B4: the line goes with
+// its paragraph, and undo selects the passage again.
 const fragmentRows = (page: Page) =>
   page.locator('.sidebar-group[data-group="fragments"] .entry-row');
 
@@ -320,6 +321,13 @@ async function textAndRows(page: Page) {
   const rows = (await fragmentRows(page).allInnerTexts()).map((t) => t.trim());
   return { paragraphs, rows };
 }
+
+/** The words the editor has selected, and whether it has the keyboard. */
+const selection = (page: Page) =>
+  page.getByRole("textbox", { name: "Writing editor" }).evaluate((el: any) => {
+    const { view, state } = el.editor;
+    return { text: state.doc.textBetween(state.selection.from, state.selection.to, "\n"), focused: view.hasFocus() };
+  });
 
 /** Select one paragraph as a person would (triple click) and wait until the editor has read it. */
 async function selectParagraph(page: Page, text: string) {
@@ -346,33 +354,35 @@ async function twoParagraphs(page: Page, first: string, second: string) {
   await expect.poll(() => textAndRows(page)).toEqual({ paragraphs: [first, second], rows: [] });
 }
 
-test("FX-6 (a): Cmd+Z takes back Keep as fragment whole, once, and Shift+Cmd+Z puts it back", async ({ page }) => {
+test("FX-6 (a): Cmd+Z takes back Move to Fragments whole, once, and Shift+Cmd+Z puts it back", async ({ page }) => {
   await create(page, "Fragment undo");
   await twoParagraphs(page, "Keep this line.", "Take this away.");
   await selectParagraph(page, "Take this away.");
-  await page.getByRole("button", { name: "Keep as fragment" }).click();
-  await expect.poll(() => textAndRows(page)).toEqual({ paragraphs: ["Keep this line.", ""], rows: ["Take this away."] });
+  await page.getByRole("button", { name: "Move to Fragments" }).click();
+  await expect.poll(() => textAndRows(page)).toEqual({ paragraphs: ["Keep this line."], rows: ["Take this away."] });
+  await expect(page.locator(".notice")).toContainText("Moved to Fragments.");
 
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.locator("p", { hasText: "Keep this line." }).click();
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => textAndRows(page)).toEqual({ paragraphs: ["Keep this line.", "Take this away."], rows: [] });
+  await expect.poll(() => selection(page)).toEqual({ text: "Take this away.", focused: true });
 
   await page.keyboard.press("Shift+ControlOrMeta+z");
-  await expect.poll(() => textAndRows(page)).toEqual({ paragraphs: ["Keep this line.", ""], rows: ["Take this away."] });
+  await expect.poll(() => textAndRows(page)).toEqual({ paragraphs: ["Keep this line."], rows: ["Take this away."] });
 });
 
 test("FX-6 (b): two extractions within a second are two steps, undone and redone one at a time", async ({ page }) => {
   await create(page, "Fragment undo twice");
   await twoParagraphs(page, "One.", "Two.");
-  const keep = page.getByRole("button", { name: "Keep as fragment" });
+  const keep = page.getByRole("button", { name: "Move to Fragments" });
 
   // The time between the two clicks, as the page sees them.
   await page.evaluate(() => {
     const w = window as unknown as { __keepClicks: number[] };
     w.__keepClicks = [];
     document.addEventListener("click", (event) => {
-      if ((event.target as Element).closest?.('button[aria-label="Keep as fragment"]')) w.__keepClicks.push(performance.now());
+      if ((event.target as Element).closest?.('button[aria-label="Move to Fragments"]')) w.__keepClicks.push(performance.now());
     }, true);
   });
   await selectParagraph(page, "One.");
@@ -390,17 +400,18 @@ test("FX-6 (b): two extractions within a second are two steps, undone and redone
   expect(clicks).toHaveLength(2);
   // The case only means something if the two extractions were inside the undo stack's one-second fold.
   expect(clicks[1] - clicks[0], "not run: the two extractions were not within 900 ms").toBeLessThan(900);
-  await expect.poll(() => textAndRows(page)).toEqual({ paragraphs: ["", ""], rows: ["One.", "Two."] });
+  // The first line went with its text; the last one left is kept.
+  await expect.poll(() => textAndRows(page)).toEqual({ paragraphs: [""], rows: ["One.", "Two."] });
 
   await page.getByRole("textbox", { name: "Writing editor" }).click();
   await page.keyboard.press("ControlOrMeta+z");
-  await expect.poll(() => textAndRows(page), { message: "undo 1" }).toEqual({ paragraphs: ["", "Two."], rows: ["One."] });
+  await expect.poll(() => textAndRows(page), { message: "undo 1" }).toEqual({ paragraphs: ["Two."], rows: ["One."] });
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => textAndRows(page), { message: "undo 2" }).toEqual({ paragraphs: ["One.", "Two."], rows: [] });
   await page.keyboard.press("Shift+ControlOrMeta+z");
-  await expect.poll(() => textAndRows(page), { message: "redo 1" }).toEqual({ paragraphs: ["", "Two."], rows: ["One."] });
+  await expect.poll(() => textAndRows(page), { message: "redo 1" }).toEqual({ paragraphs: ["Two."], rows: ["One."] });
   await page.keyboard.press("Shift+ControlOrMeta+z");
-  await expect.poll(() => textAndRows(page), { message: "redo 2" }).toEqual({ paragraphs: ["", ""], rows: ["One.", "Two."] });
+  await expect.poll(() => textAndRows(page), { message: "redo 2" }).toEqual({ paragraphs: [""], rows: ["One.", "Two."] });
 });
 
 test.describe("FP39 screenshots", () => {
@@ -457,3 +468,97 @@ for (const paged of [true, false]) {
     }
   });
 }
+
+// B8: what the library does to the project is a step of undo.
+
+/** What is saved of the sections and of the one fragment. */
+const savedWork = (page: Page) =>
+  page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
+    const p = JSON.parse(localStorage.getItem(key)!);
+    const fragment = p.entries.find((e: any) => e.kind === "fragment");
+    return {
+      // A step remakes `text` with one newline between paragraphs, the editor writes two.
+      sections: p.order.map((id: string) => p.entries.find((e: any) => e.id === id).text.trim().replace(/\n+/g, "\n")),
+      uses: (fragment.uses ?? []).length as number,
+      tags: (fragment.tags ?? []).join(","),
+    };
+  });
+
+/** One fragment, open in the library beside the section that `before` words were then typed in. */
+async function library(page: Page, before: string) {
+  await keepAsFragment(page, "Borrowed words.");
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await editor.click();
+  await page.keyboard.type(before);
+  await openFragments(page);
+  await openFragment(page, "Borrowed words.");
+  return editor;
+}
+
+/** The change just made is taken back by one press, and put back by one. */
+async function undoneAndRedone(page: Page, before: object, after: object) {
+  await expect.poll(() => savedWork(page)).toEqual(after);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => savedWork(page), { message: "undo" }).toEqual(before);
+  await page.keyboard.press("Shift+ControlOrMeta+z");
+  await expect.poll(() => savedWork(page), { message: "redo" }).toEqual(after);
+}
+
+test("insert at cursor is one step: one press takes back the words and the use", async ({ page }) => {
+  await create(page, "Undo an insert");
+  const editor = await library(page, "Mine.");
+  const before = { sections: ["Mine."], uses: 0, tags: "" };
+  await expect.poll(() => savedWork(page)).toEqual(before);
+  await page.getByRole("button", { name: /Insert .* at cursor/ }).click();
+  await expect(editor).toContainText("Borrowed words.");
+  await expect.poll(async () => (await savedWork(page)).uses).toBe(1);
+  await undoneAndRedone(page, before, await savedWork(page));
+});
+
+test("append to the open section is one step", async ({ page }) => {
+  await create(page, "Undo an append");
+  const editor = await library(page, "Mine.");
+  const before = { sections: ["Mine."], uses: 0, tags: "" };
+  await expect.poll(() => savedWork(page)).toEqual(before);
+  await page.getByRole("button", { name: /Append .* to section/ }).click();
+  await expect(editor).toContainText("Borrowed words.");
+  await expect.poll(async () => (await savedWork(page)).uses).toBe(1);
+  await undoneAndRedone(page, before, await savedWork(page));
+});
+
+test("append to a section that is not open is one step", async ({ page }) => {
+  await create(page, "Undo a closed append");
+  await keepAsFragment(page, "Borrowed words.");
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await page.getByRole("button", { name: "New section", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Second");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await editor.fill("Other.");
+  await page.locator('[data-group="manuscript"] .entry-main').first().click();
+  await openFragments(page);
+  await openFragment(page, "Borrowed words.");
+  await page.getByRole("button", { name: /Section to append/ }).click();
+  await page.getByRole("option", { name: "Second" }).click();
+  const before = { sections: ["", "Other."], uses: 0, tags: "" };
+  await expect.poll(() => savedWork(page)).toEqual(before);
+  await page.getByRole("button", { name: /Append .* to section/ }).click();
+  await expect.poll(async () => (await savedWork(page)).uses).toBe(1);
+  const after = await savedWork(page);
+  expect(after.sections[1]).toContain("Borrowed words.");
+  await undoneAndRedone(page, before, after);
+});
+
+test("a tag edit is undone and redone, and the field follows", async ({ page }) => {
+  await create(page, "Undo a tag");
+  const editor = await library(page, "Mine.");
+  const tags = page.getByRole("textbox", { name: "Tags for Borrowed words." });
+  const before = { sections: ["Mine."], uses: 0, tags: "" };
+  await expect.poll(() => savedWork(page)).toEqual(before);
+  await tags.fill("alpha, beta");
+  await editor.click(); // the field keeps its tags when it is left
+  await undoneAndRedone(page, before, { ...before, tags: "alpha,beta" });
+  await expect(tags).toHaveValue("alpha, beta");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(tags).toHaveValue("");
+});

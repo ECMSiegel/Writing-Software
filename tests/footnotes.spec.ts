@@ -117,7 +117,7 @@ test("Cmd-Z after Backspace restores the empty text-only footnote record and mar
   await page.keyboard.press("Backspace");
   await expect(editor.locator("[data-footnote-id]")).toHaveCount(0);
   await expect.poll(async () => (await storedFootnotes(page)).length).toBe(0);
-  await expect(page.locator(".notice")).toContainText("Undo is available");
+  await expect(page.locator(".notice")).toHaveText("Deleted footnote.Undo");
 
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(async () => (await storedFootnotes(page)).length).toBe(1);

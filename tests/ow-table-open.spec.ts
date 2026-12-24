@@ -89,7 +89,7 @@ test("a ragged table opens repaired after a snapshot, with one notice, and the o
   await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
   await page.locator(".versions").getByRole("button", { name: /Before repairing a table/ }).first().click();
   // The kept version's page draws the original table (the compare above it lists the changed table too).
-  await expect(page.locator(".read-prose").getByRole("cell", { name: "East", exact: true }).first()).toBeVisible();
+  await expect(page.locator(".version-pages .paged-sheet").getByRole("cell", { name: "East", exact: true }).first()).toBeVisible();
   await expect(page.locator(".error-banner")).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("ow2-kept-version-2560.png") });
 });

@@ -1,14 +1,25 @@
 import { useEffect, useLayoutEffect, useRef, useId, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
+import type { Editor } from "@tiptap/react";
+import { flushArrival } from "../editor/arrival";
+import { focusMounted } from "../editor/restorePlace";
 import { LogoMark } from "../components/LogoMark";
 import "./modal-frame.css";
 
-export type NameDialog = { title: string; label: string; value: string; quote?: string; action: (name: string) => Promise<void> | void };
+export type NameDialog = { title: string; label: string; value: string; quote?: string; confirm?: { label: string; busy: string }; action: (name: string) => Promise<void> | void };
 export type ChoiceRow = { id: string; name: string; note?: string; actions: { label: string; run: () => void; disabled?: boolean; destructive?: boolean }[] };
 export type ChoiceDialog = { title: string; body: string; list?: ChoiceRow[]; result?: string; actions: { label: string; run: () => Promise<void> | void; primary?: boolean; destructive?: boolean; keep?: boolean }[] };
 
 /** The open dialogs, oldest first: with focus outside every dialog, Escape closes only the newest one. */
 const openFrames: HTMLElement[] = [];
+const frameListeners = new Set<() => void>();
+/** Whether a dialog, the preview or Settings is open: each is a `ModalFrame`. */
+export const frameOpen = (): boolean => openFrames.length > 0;
+export function onFramesChange(listener: () => void): () => void {
+  frameListeners.add(listener);
+  return () => void frameListeners.delete(listener);
+}
+const framesChanged = () => frameListeners.forEach((listener) => listener());
 
 /** Owns dialog focus only; project mutations and asynchronous state remain in App. The two large sizes,
  *  "grand" and "preview", have one header row: `lead`, the title, `aside`, then the X. `pinned` holds the window's
@@ -28,11 +39,27 @@ export function ModalFrame({ title, busy = false, size = "normal", focusClose = 
     (focus ?? box.current)?.focus();
     const self = box.current;
     if (self) openFrames.push(self);
+    framesChanged();
     return () => {
       if (self) openFrames.splice(openFrames.indexOf(self), 1);
-      if (prior?.isConnected) prior.focus();
+      framesChanged();
+      const text = (prior as { editor?: Editor } | null)?.editor;
+      if (prior?.isConnected) text ? focusMounted(text) : prior.focus(); // the text: its caret and its view as they were
+      queueMicrotask(flushArrival); // once the dialog has left the page: what was made behind it takes the keyboard
     };
   }, []);
+  // The pressed button rests while the dialog is busy, and a resting button loses the focus to the page. If the dialog
+  // is still here afterwards, the button gets it back, or the first control when that button is gone.
+  const pressed = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (busy) {
+      const at = document.activeElement;
+      pressed.current = at?.matches(":disabled") && box.current?.contains(at) ? at : null;
+    } else if (pressed.current && document.activeElement === document.body) {
+      const back = pressed.current.isConnected ? pressed.current : box.current?.querySelector("button:not([disabled]):not(.dialog-close)");
+      (back as HTMLElement | null)?.focus();
+    }
+  }, [busy]);
   // Escape must close the dialog even when focus has left it (a click on the backdrop drops focus to the page).
   const cancelRef = useRef(onCancel);
   cancelRef.current = onCancel;
@@ -101,7 +128,7 @@ export function ProjectDialogs({ name, choice, busy, setName, setChoice, setBusy
       <form className="stack gap-5" onSubmit={(e) => { e.preventDefault(); if (!name.value.trim() || busy) return; setBusy(true); void run(async () => { await name.action(name.value.trim()); setName(null); }).finally(() => setBusy(false)); }}>
         {name.quote?.trim() && <p className="panel-help">{shownQuote(name.quote)}</p>}
         <label className="stack gap-2">{name.label}<input value={name.value} onChange={(e) => setName({ ...name, value: e.target.value })} /></label>
-        <div className="dialog-actions cluster gap-4"><button type="button" disabled={busy} onClick={() => setName(null)}>Cancel</button><button className="primary" type="submit" disabled={!name.value.trim() || busy}>{busy ? "Saving…" : "Save"}</button></div>
+        <div className="dialog-actions cluster gap-4"><button type="button" disabled={busy} onClick={() => setName(null)}>Cancel</button><button className="primary" type="submit" disabled={!name.value.trim() || busy}>{busy ? (name.confirm?.busy ?? "Saving…") : (name.confirm?.label ?? "Save")}</button></div>
       </form>
     </ModalFrame>}
     {choice && <ModalFrame key="choice" title={choice.title} busy={busy} onCancel={() => setChoice(null)}>

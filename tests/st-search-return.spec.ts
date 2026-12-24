@@ -79,6 +79,37 @@ for (const font of FONTS) for (const [width, height] of SCOPE_SIZES) {
   });
 }
 
+// J9: answers first, then what leads elsewhere, then what only an explanation says.
+test("(h) what only an explanation says stands below the answers, under its own heading", async ({ page }) => {
+  const { search, results } = await openWith(page, "System", 1240, 840);
+  await search.fill("citation");
+  const parts = [
+    results.locator('[data-setting="research.citationStyle"]'),
+    results.getByRole("button", { name: "Citation style -- in Research", exact: true }),
+    results.getByRole("heading", { name: "Mentioned in a description", exact: true }),
+    results.locator('[data-setting="sidebar.floating"]'),
+  ];
+  const tops: number[] = [];
+  for (const part of parts) {
+    await expect(part).toBeVisible();
+    tops.push((await part.boundingBox())!.y);
+  }
+  expect(tops).toEqual([...tops].sort((a, b) => a - b));
+});
+
+for (const how of ["click", "Enter"] as const) {
+  test(`(i) a row that points elsewhere closes Settings and shows the place (${how})`, async ({ page }) => {
+    const { dialog, search, results } = await openWith(page, "System", 1240, 840);
+    await expect(page.locator(".research-aside")).toHaveCount(0);
+    await search.fill("citation");
+    const pointer = results.getByRole("button", { name: "Citation style -- in Research", exact: true });
+    if (how === "click") await pointer.click();
+    else await pointer.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator(".research-aside")).toBeVisible();
+  });
+}
+
 for (const font of FONTS) for (const [width, height] of SIZES) {
   const at = `${font} at ${width} x ${height}`;
   test.describe(at, () => {
@@ -169,5 +200,31 @@ for (const [width, height] of [[2560, 1415], [1240, 840], [862, 682]] as const) 
       await page.emulateMedia({ colorScheme: scheme });
       await page.screenshot({ path: testInfo.outputPath(`st15-after-clear-${width}x${height}-${scheme}.png`) });
     }
+  });
+}
+
+// J9 pictures, taken only when J9_SHOTS names a folder.
+for (const [width, height] of [[1440, 900], [2560, 1440]] as const) {
+  test(`J9 shots: answers, a pointer and mentions, and the Shortcuts tab at ${width} x ${height}`, async ({ page }, testInfo) => {
+    const folder = process.env.J9_SHOTS;
+    test.skip(!folder, "set J9_SHOTS to take them");
+    const { dialog, search, results } = await openWith(page, "System", width, height);
+    const shot = async (name: string) => {
+      await page.mouse.move(0, 0);
+      for (const scheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.screenshot({ path: `${folder}/${testInfo.project.use.browserName ?? process.env.PW_BROWSER}-${width}x${height}-${name}-${scheme}.png` });
+      }
+    };
+    for (const query of ["citation", "margin", "throughout"]) {
+      await search.fill(query);
+      await expect(results).toBeVisible();
+      await shot(`search-${query}`);
+    }
+    await search.fill("");
+    await dialog.getByRole("tab", { name: "Shortcuts", exact: true }).click();
+    await shot("shortcuts");
+    await dialog.getByLabel("Filter shortcuts").fill("cross out");
+    await shot("shortcuts-filter");
   });
 }

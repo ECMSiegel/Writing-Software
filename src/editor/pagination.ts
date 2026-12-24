@@ -5,7 +5,7 @@
 import { Extension } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
 import { DecorationSet, type EditorView } from "@tiptap/pm/view";
-import { arrowAcrossGap, clickSpacer, deleteAcrossBreak, noteSelection } from "./pageKeys";
+import { arrowAcrossGap, clickHeaderCopy, clickSpacer, deleteAcrossBreak, noteSelection } from "./pageKeys";
 import { firstCharBelow, resetMarginCache } from "./pageMeasure";
 import { planPages } from "./pagePlanner";
 import { paginationKey, type Boundary, type NotePlan, type PaginationState } from "./pageState";
@@ -276,7 +276,7 @@ export const Pagination = Extension.create({
           handleKeyDown: (view, event) =>
             deleteAcrossBreak(view, event) || arrowAcrossGap(view, event),
           handleDOMEvents: {
-            mousedown: (view, event) => clickSpacer(view, event),
+            mousedown: (view, event) => clickSpacer(view, event) || clickHeaderCopy(view, event),
             compositionend: () => {
               // ProseMirror clears `composing` right after this handler.
               schedule();

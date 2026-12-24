@@ -19,6 +19,14 @@ const focusToolbarChord = () => chordOf("focusToolbar");
 const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 const bar = (page: Page) => page.locator(".format-bar");
 
+/** Escape out of the bar by key: the focused button's tip goes first (K2), the next press hides the bar. */
+async function leaveBar(page: Page) {
+  await expect(page.getByRole("tooltip")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+}
+
 async function frames(page: Page, n = 3) {
   await page.evaluate(
     (count) =>
@@ -150,7 +158,7 @@ test("two panes at 1800 x 900: Focus mode hides the shared bar; the key and the 
   expect(shown.bottom, "(c) the bar overlaps the pane headers").toBeGreaterThan(header.y);
   expect(shown.top, "(c) from the top of the panes").toBeLessThanOrEqual(header.y + 0.5);
   same(await still(page), before, "(f) revealed by key", false);
-  await page.keyboard.press("Escape");
+  await leaveBar(page);
   await expect.poll(async () => (await barState(page)).revealed).toBe(false);
   await expect(editor(page)).toBeFocused();
   same(await still(page), before, "(f) hidden again after Escape", true);
@@ -184,7 +192,7 @@ test("one pane at 1800 x 900: revealing and hiding the bar in Focus mode moves n
   await page.keyboard.press(chord);
   await expect.poll(async () => (await barState(page)).revealed).toBe(true);
   same(await still(page), before, "(f) one pane, revealed by key", false);
-  await page.keyboard.press("Escape");
+  await leaveBar(page);
   await expect.poll(async () => (await barState(page)).revealed).toBe(false);
   await expect(editor(page)).toBeFocused();
   same(await still(page), before, "(f) one pane, hidden after Escape", true);
@@ -212,7 +220,7 @@ for (const size of [{ width: 2560, height: 1415 }, { width: 1240, height: 840 }]
       await expect.poll(async () => (await barState(page)).revealed).toBe(true);
       await frames(page);
       await page.screenshot({ path: testInfo.outputPath(`ws11-split-focus-revealed-${size.width}x${size.height}-${scheme}.png`) });
-      await page.keyboard.press("Escape");
+      await leaveBar(page);
       await expect.poll(async () => (await barState(page)).revealed).toBe(false);
     }
   });

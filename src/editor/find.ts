@@ -1,10 +1,11 @@
 import { Extension } from "@tiptap/core";
-import type { Editor } from "@tiptap/core";
+import type { Editor } from "@tiptap/react";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { closeHistory } from "@tiptap/pm/history";
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { LEAF, findTextRanges } from "../organization/findCore";
+import { followCaret } from "./restorePlace";
 
 export type FindMatch = { from: number; to: number };
 export type FindState = {
@@ -101,6 +102,8 @@ function send(editor: Editor, meta: Partial<FindState>, select = false) {
     if (m) tr.setSelection(TextSelection.create(tr.doc, m.from, m.to)).scrollIntoView();
   }
   editor.view.dispatch(tr);
+  // With the keyboard in the bar the engine leaves its own scroll out.
+  if (select && !editor.isFocused) followCaret(editor);
 }
 
 /** Changes the query or an option; the current match returns to the first one at or after the caret. */

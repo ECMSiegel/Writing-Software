@@ -73,6 +73,7 @@ async function fill(page: Page, name: string) {
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
   await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
   await page.getByLabel("Footnote text", { exact: true }).last().fill(`A footnote for ${name} whose final word is endword`);
+  await page.locator(".research-tabs").getByRole("button", { name: "Sources", exact: true }).click(); // Research reopens on the tab it was closed on
   await page.getByRole("button", { name: "Close research", exact: true }).click();
   await expect(editor.locator("[data-footnote-id]:not(.cite-inline)")).toHaveCount(1);
 }
@@ -555,6 +556,8 @@ for (const panel of [390, 577, 720]) {
 
 test("rulers on: while a pane is clipped and scrolled down and sideways, the ruler strip stays at the top of its scroller", async ({ page }) => {
   test.setTimeout(120_000);
+  // A7: in a split the sidebar gives way before the panel, so only a panel wider than 390 still leaves a pane too narrow.
+  await page.addInitScript(() => localStorage.setItem("personal-word.asidePanelWidth", "430"));
   await page.addInitScript(() => {
     localStorage.setItem("folio.workspace.ruler", "true");
     localStorage.setItem("folio.workspace.side-ruler", "true");
@@ -599,6 +602,8 @@ for (const font of ["System", "Futura"] as const) {
     await dialog.getByLabel("Interface font", { exact: true }).click();
     await page.getByRole("option", { name: font, exact: true }).click();
     await closeSettings(page);
+    // A7: the sidebar is tucked here and was shown to reach Settings: put it away again.
+    if (await page.locator(".sidebar-shell.is-overlay.is-revealed").count()) await page.keyboard.press("Escape");
     const family = await page.locator(".sidebar-groups .entry-row").first().evaluate((el) => getComputedStyle(el).fontFamily);
     console.log(`${font} 850: sidebar row font-family ${family}`);
     expect(family).toMatch(font === "Futura" ? /^Futura/ : /^-apple-system/);
@@ -632,11 +637,8 @@ test("850 x 600, a caret in each pane: the sidebar is revealed and dismissed by 
   // The pointer rests over the pane area, never over the sidebar: a pointer on the sidebar's strip reveals it by hover,
   // which would make this a pointer test (the earlier runs' "shown" without a keyboard reveal).
   await page.mouse.move(430, 330);
-  // Unpin by keyboard (Toggle sidebar), then reveal by keyboard (Show sidebar) and dismiss it (Escape).
-  await page.getByRole("button", { name: "Toggle sidebar" }).focus();
-  await page.keyboard.press("Enter");
-  await expect(page.locator(".sidebar-shell")).toHaveClass(/is-overlay/);
-  // The unpin re-fits the workspace a few frames later (WS-26: a tuck lands after the resize); let it settle first.
+  // The sidebar is tucked beside Research (A7): reveal it by keyboard (Show sidebar) and dismiss it (Escape).
+  // A tuck lands a few frames after the resize (WS-26); let it settle first.
   await frames(page, 10);
   await expect(page.locator(".sidebar-shell")).toHaveClass(/is-overlay/);
   await page.getByRole("button", { name: "Show sidebar" }).focus();
@@ -708,6 +710,8 @@ test("850 x 600, two even writers and the Fragments panel: every writing pane is
 // the same caret (the end of the right pane's first paragraph, after "QR" was typed there).
 test("WS-19 shots: 2560 x 1415 before, 850 x 600 (caret, then the right edge), and 2560 x 1415 recovered", async ({ page }, testInfo) => {
   test.setTimeout(180_000);
+  // A7: in a split the sidebar gives way before the panel, so only a panel wider than 390 still leaves a pane too narrow.
+  await page.addInitScript(() => localStorage.setItem("personal-word.asidePanelWidth", "430"));
   await twoSections(page, "Narrow shots");
   await row(page, "Opening").click();
   await row(page, "Two").click({ modifiers: ["ControlOrMeta"] });

@@ -62,7 +62,6 @@ const book = () => {
 const TITLES = [
   "Synthetic front matter",
   "After the page break",
-  "Body",
   "Synthetic body",
   "A second-level heading",
   "Bibliography",

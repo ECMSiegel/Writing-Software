@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import JSZip from "jszip";
+import { closeSettings, openSettings } from "./helpers/settings";
 
 // RD-11 step 6: the two "Section headings" settings stay independent, through the real controls.
 // (a) Read's setting off leaves every export as it was; (b) Export's setting off leaves the Read paper as it was,
@@ -109,12 +110,13 @@ async function exportAll(page: Page): Promise<Exports> {
 }
 
 async function setExportHeadings(page: Page, on: boolean) {
-  await openExport(page);
-  const box = popover(page).getByRole("checkbox", { name: "Section headings" });
+  // I1 (0.8.0): the Export popover has no Section headings tick; the same project setting is in Settings.
+  const settings = await openSettings(page, "Writing");
+  const box = settings.locator('[data-setting="export.sectionHeadings"]').getByRole("checkbox", { name: "Section headings" });
   if (on) await box.check();
   else await box.uncheck();
   await expect(box).toBeChecked({ checked: on });
-  await page.keyboard.press("Escape");
+  await closeSettings(page);
   await expect.poll(() => storedExport(page), "the export setting is saved").toBe(String(on));
 }
 
@@ -157,9 +159,9 @@ test("Section headings: Read's and Export's settings are independent; absent and
 
   // (a) Read's setting off leaves the exports unchanged.
   const first = await exportAll(page);
-  expect(first.markdown, "the first Markdown has the section titles").toContain("## Field notes");
-  expect(titleLines(first.plain), "the first Plain text has the section-title lines").toBe(SECTIONS.length);
-  expect(first.word, "the first Word file lists the section titles").toContain("Empty section");
+  expect(first.markdown, "the first Markdown has the heading typed in a section").toContain("## Field notes");
+  expect(titleLines(first.plain), "Plain text never holds a section's name").toBe(0);
+  expect(first.word, "the Word file never holds a section's name").not.toContain("Empty section");
   let read = await openRead(page);
   await expect(readBox(read)).toBeChecked();
   await readBox(read).uncheck();

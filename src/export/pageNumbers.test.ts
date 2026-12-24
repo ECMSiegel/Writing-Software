@@ -169,6 +169,15 @@ it("page header text: PDF draws 'Siegel 2' on page two, true right-aligned, top 
   expect(second.text).not.toBe(base.text);
 }, 30000);
 
+it("page header text: with the number at the bottom, PDF draws the words alone at the top left", async () => {
+  const second = await pdfNumberDraw(withHeader("bottom-right", { pageHeaderText: "Siegel" }), 1);
+  const top = second.draws.filter((d) => d.y > second.height - 72);
+  expect(top.map((d) => d.x)).toEqual([72]);
+  const foot = second.draws.filter((d) => d.y < 72);
+  expect(foot.length).toBe(1);
+  expect(foot[0].x).toBeGreaterThan(second.width - 72 - 20);
+}, 30000);
+
 it("page header text: different first page leaves PDF page one without a label", async () => {
   const plain = await pdfNumberDraw(project("top-right"), 0);
   const first = await pdfNumberDraw(
@@ -204,8 +213,9 @@ it("page header text: Word header holds 'Siegel ' and a PAGE field; titlePg when
   const textOnly = await docxParts(
     withHeader("bottom-right", { pageHeaderText: "Siegel", pageNumbers: false }),
   );
-  expect(textOnly.footers.join("")).toMatch(/Siegel/);
-  expect(textOnly.footers.join("")).not.toMatch(/PAGE/);
+  // Words go to the top of the page even when the number's place is at the foot.
+  expect(textOnly.headers.join("")).toMatch(/Siegel/);
+  expect(textOnly.footers.join("")).not.toMatch(/Siegel|PAGE/);
 });
 
 it("neither new setting: Word XML is the same as before", async () => {
@@ -226,3 +236,12 @@ it("page header text: Cyrillic and Greek text is drawn with a covering font", as
   expect(labelDraws.length).toBeGreaterThanOrEqual(2);
   expect(labelDraws[0].x).toBe(72);
 }, 30000);
+
+it("page header text: with the number at the bottom Word puts the words alone at the top", async () => {
+  const { headers, footers } = await docxParts(withHeader("bottom-right", { pageHeaderText: "Siegel" }));
+  expect(headers.join("")).toMatch(/>Siegel</);
+  expect(headers.join("")).toMatch(/w:jc w:val="left"/);
+  expect(headers.join("")).not.toMatch(/PAGE/);
+  expect(footers.join("")).toMatch(/PAGE/);
+  expect(footers.join("")).not.toMatch(/Siegel/);
+});

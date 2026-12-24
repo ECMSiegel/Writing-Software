@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
-import { closeSettings, openSettings, showTuckedSidebar } from "./helpers/settings";
+import { closeSettings, openSettings, showTuckedSidebar, openList } from "./helpers/settings";
 
 // WS-8 (investigate, ledger WS-f): in a narrow pane the footer wraps onto a second line and, in 0.6.0, the window's
 // bottom edge cut that line ("107 words"). Here the footer is made to wrap and every footer item must be whole inside
@@ -46,11 +46,13 @@ async function longFooter(page: Page) {
   await dialog.getByLabel("Daily word goal", { exact: true }).fill("10");
   await dialog.getByLabel("Total word goal", { exact: true }).fill("500");
   await dialog.getByRole("tab", { name: "Writing", exact: true }).click();
+  await openList(page, "footer.items");
   for (const label of ["Writing goal", "Character count", "Reading time (250 words a minute)", "Words this session"]) {
     const box = dialog.getByLabel(label);
     await box.scrollIntoViewIfNeeded();
     if (!(await box.isChecked())) await box.check();
   }
+  await page.keyboard.press("Escape");
   await closeSettings(page);
 }
 
@@ -107,7 +109,7 @@ function expectWhole(seen: Seen, panes: number) {
 for (const paged of [true, false]) {
   const view = paged ? "Page view" : "Continuous view";
 
-  test(`one pane at 850 x 600, sidebar brought back by hand, Research dragged to 390: the wrapped footer is whole (${view})`, async ({ page }) => {
+  test(`one pane at 850 x 600, sidebar brought back by hand, Research dragged wide: the wrapped footer is whole (${view})`, async ({ page }) => {
     await page.setViewportSize({ width: 850, height: 600 });
     await createProject(page, "Footer wrap one", paged);
     await longFooter(page);
@@ -120,7 +122,7 @@ for (const paged of [true, false]) {
     // Brought back by hand (Pin sidebar in the shown sidebar): the sidebar docks beside the panel.
     await page.getByRole("button", { name: "Pin sidebar", exact: true }).click();
     await expect(page.locator(".sidebar-shell")).toHaveClass(/is-pinned/);
-    // Research to 390 by dragging its resizer.
+    // Research towards 390 by dragging its resizer: it stops where the page is at its smallest (A7).
     const resizer = page.getByRole("separator", { name: "Resize side panel" });
     const r = (await resizer.boundingBox())!;
     const width = (await aside.boundingBox())!.width;
@@ -129,7 +131,7 @@ for (const paged of [true, false]) {
     await page.mouse.move(r.x + r.width / 2 - (390 - width) / 2, r.y + r.height / 2, { steps: 4 });
     await page.mouse.move(r.x + r.width / 2 - (390 - width), r.y + r.height / 2, { steps: 4 });
     await page.mouse.up();
-    await expect.poll(async () => Math.round((await aside.boundingBox())!.width)).toBeGreaterThanOrEqual(388);
+    await expect.poll(async () => Math.round((await aside.boundingBox())!.width)).toBeGreaterThanOrEqual(340);
     await expect(page.locator(".sidebar-shell")).toHaveClass(/is-pinned/);
     expectWhole(await footers(page, `850x600 one pane ${view}`), 1);
   });

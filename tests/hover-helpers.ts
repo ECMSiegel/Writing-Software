@@ -51,7 +51,7 @@ export async function crawlControls(page: Page, screen: string): Promise<Control
         let t = "";
         const walk = (n: Node) => {
           if (n.nodeType === 3) t += n.textContent ?? "";
-          else if (n instanceof Element && n.getAttribute("aria-hidden") !== "true" && n.tagName !== "SVG" && n.tagName !== "svg" && getComputedStyle(n).display !== "none")
+          else if (n instanceof Element && n.getAttribute("aria-hidden") !== "true" && n.tagName !== "SVG" && n.tagName !== "svg" && !n.classList.contains("visually-hidden") && getComputedStyle(n).display !== "none")
             n.childNodes.forEach(walk);
         };
         el.childNodes.forEach(walk);

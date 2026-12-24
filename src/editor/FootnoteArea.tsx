@@ -6,6 +6,7 @@ import {
 } from "react";
 import type { CitationPart } from "../research/citations";
 import { Cite } from "../research/Cite";
+import { endTypingVisit } from "../undo/timeline";
 
 export type FootnoteNote = {
   id: string;
@@ -156,6 +157,7 @@ function FootnoteTextarea({
       rows={1}
       value={note.text}
       autoFocus
+      onFocus={endTypingVisit}
       onChange={(event) => onTextChange?.(note.id, event.target.value)}
       onBlur={onDone}
       onKeyDown={(event) => {

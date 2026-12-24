@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { mkdir, readFile, writeFile, appendFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { setPageView } from "./pages-helpers";
+import { openList } from "./helpers/settings";
 
 // README gallery (board task T495). Only runs with README_SHOTS=1:
 //   README_SHOTS=1 PLAYWRIGHT_PREVIEW=1 npm run test:e2e -- tests/readme-gallery.spec.ts --workers 1 [--grep "G07"]
@@ -362,7 +363,7 @@ test.describe("README gallery", () => {
       await page.keyboard.press("Enter");
       await page.keyboard.insertText(text);
       await editor(page).locator("p").last().click({ clickCount: 3 });
-      await page.getByRole("button", { name: "Keep as fragment" }).click();
+      await page.getByRole("button", { name: "Move to Fragments" }).click();
     }
     await expect(groupTitle(page, "Fragments")).toBeVisible();
 
@@ -597,15 +598,14 @@ test.describe("README gallery", () => {
     await attempt("customise mid-drag", async () => {
       await openSettings(page, "Writing");
       const customise = page.getByRole("region", { name: "Customise toolbar" });
-      await customise.scrollIntoViewIfNeeded();
       const rows = customise.locator("[data-toolbar-setting-group]");
-      await rows.first().scrollIntoViewIfNeeded();
       // Put the "Toolbar" heading at the top of the scroller, clear of the top fade, so no heading is cut in half.
-      await page.getByRole("heading", { name: "Toolbar", exact: true }).evaluate((h) => {
+      await page.getByRole("heading", { name: "Toolbar and strip", exact: true }).evaluate((h) => {
         let s = h.parentElement;
         while (s && !(s.scrollHeight > s.clientHeight && /(auto|scroll)/.test(getComputedStyle(s).overflowY))) s = s.parentElement;
         if (s) s.scrollTop += h.getBoundingClientRect().top - s.getBoundingClientRect().top - 32;
       });
+      await openList(page, "toolbar.order");
       await settle(page);
       const n = await rows.count();
       await dragRow(page, rows.nth(Math.min(3, n - 1)), rows.nth(1));
@@ -728,7 +728,7 @@ test.describe("README gallery", () => {
     await openSettings(page, "Writing");
     await attempt("footer items", async () => {
       const list = page.locator('[data-setting="footer.items"]');
-      await list.scrollIntoViewIfNeeded();
+      await openList(page, "footer.items");
       const boxes = list.locator('input[type="checkbox"]');
       const n = await boxes.count();
       for (let i = 0; i < n; i++) await boxes.nth(i).check();

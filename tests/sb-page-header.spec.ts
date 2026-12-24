@@ -92,6 +92,11 @@ const boxes = (page: Page) =>
       const s = sheets[Number(el.dataset.page)];
       return {
         page: Number(el.dataset.page),
+        header: el.dataset.header === "true",
+        text: (el.textContent ?? "").trim(),
+        // How far the label's middle is from the middle of the top and of the bottom margin.
+        offTop: (r.top + r.bottom) / 2 - (s.top + margin / 2),
+        offBottom: (r.top + r.bottom) / 2 - (s.bottom - margin / 2),
         topBand: r.top >= s.top - 1 && r.bottom <= s.top + margin + 1,
         bottomBand: r.top >= s.bottom - margin - 1 && r.bottom <= s.bottom + 1,
         leftGap: r.left - area.left,
@@ -114,26 +119,50 @@ test("(a) text plus number in Top right on every page, inside the top margin", a
   }
 });
 
-test("(b) each corner lands in the matching band and side", async ({ page }) => {
+test("(b) header words are at the top with every position; the number goes to its own corner", async ({ page }) => {
   await threePages(page, "Header b");
   await configure(page, { numbers: true, text: "Siegel" });
-  const cases: [string, "topBand" | "bottomBand", "left" | "right" | "centre"][] = [
-    ["Top left", "topBand", "left"],
-    ["Top centre", "topBand", "centre"],
-    ["Top right", "topBand", "right"],
-    ["Bottom left", "bottomBand", "left"],
-    ["Bottom centre", "bottomBand", "centre"],
-    ["Bottom right", "bottomBand", "right"],
+  const sheets = await page.locator(".page-sheet").count();
+  type Box = Awaited<ReturnType<typeof boxes>>[number];
+  const atSide = (b: Box, side: "left" | "right" | "centre", name: string) => {
+    const gap = side === "left" ? b.leftGap : side === "right" ? b.rightGap : b.centreGap;
+    expect(Math.abs(gap), name).toBeLessThanOrEqual(1);
+  };
+  const atMiddle = (b: Box, band: "top" | "bottom", name: string) => {
+    expect(band === "top" ? b.topBand : b.bottomBand, `${name} ${band} band`).toBe(true);
+    expect(Math.abs(band === "top" ? b.offTop : b.offBottom), `${name} middle`).toBeLessThanOrEqual(1);
+  };
+  const cases: [string, "top" | "bottom", "left" | "right" | "centre"][] = [
+    ["Top left", "top", "left"],
+    ["Top centre", "top", "centre"],
+    ["Top right", "top", "right"],
+    ["Bottom left", "bottom", "left"],
+    ["Bottom centre", "bottom", "centre"],
+    ["Bottom right", "bottom", "right"],
   ];
   for (const [name, band, side] of cases) {
     await configure(page, { position: name });
     const all = await boxes(page);
-    expect(all.length, name).toBeGreaterThanOrEqual(3);
-    for (const b of all) {
-      expect(b[band], `${name} band`).toBe(true);
-      if (side === "left") expect(Math.abs(b.leftGap), name).toBeLessThanOrEqual(1);
-      if (side === "right") expect(Math.abs(b.rightGap), name).toBeLessThanOrEqual(1);
-      if (side === "centre") expect(Math.abs(b.centreGap), name).toBeLessThanOrEqual(1);
+    if (band === "top") {
+      // One joined label per sheet, as before.
+      expect(all.map((b) => b.text), name).toEqual(Array.from({ length: sheets }, (_, i) => `Siegel ${i + 1}`));
+      for (const b of all) {
+        atMiddle(b, "top", name);
+        atSide(b, side, name);
+      }
+    } else {
+      const header = all.filter((b) => b.header);
+      const number = all.filter((b) => !b.header);
+      expect(header.map((b) => b.text), name).toEqual(Array(sheets).fill("Siegel"));
+      expect(number.map((b) => b.text), name).toEqual(Array.from({ length: sheets }, (_, i) => `${i + 1}`));
+      for (const b of header) {
+        atMiddle(b, "top", name);
+        atSide(b, "left", name);
+      }
+      for (const b of number) {
+        atMiddle(b, "bottom", name);
+        atSide(b, side, name);
+      }
     }
   }
 });
@@ -152,6 +181,26 @@ test("(d) numbers off, text on: the text alone on every page", async ({ page }) 
   const got = await labels(page);
   expect(got.length).toBe(await page.locator(".page-sheet").count());
   got.forEach((l) => expect(l.text).toBe("Siegel"));
+  // A bottom position is for the number only: with numbers off the words are still at the top.
+  await configure(page, { position: "Bottom right" });
+  const all = await boxes(page);
+  expect(all.map((b) => b.text)).toEqual(Array(await page.locator(".page-sheet").count()).fill("Siegel"));
+  for (const b of all) {
+    expect(b.topBand).toBe(true);
+    expect(Math.abs(b.leftGap)).toBeLessThanOrEqual(1);
+  }
+});
+
+test("(d2) header words as long as the field takes stay between the margins", async ({ page }) => {
+  await threePages(page, "Header long");
+  await configure(page, { numbers: true, text: "W".repeat(60), position: "Bottom right" });
+  const header = (await boxes(page)).filter((b) => b.header);
+  expect(header.length).toBe(await page.locator(".page-sheet").count());
+  for (const b of header) {
+    expect(b.topBand).toBe(true);
+    expect(b.leftGap).toBeGreaterThanOrEqual(-1);
+    expect(b.rightGap).toBeGreaterThanOrEqual(-1);
+  }
 });
 
 test("(e) continuous view shows no labels", async ({ page }) => {

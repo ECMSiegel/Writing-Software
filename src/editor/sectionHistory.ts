@@ -1,5 +1,6 @@
 import type { Editor, JSONContent } from "@tiptap/core";
 import type { Project } from "../model";
+import { setOnScreen } from "../undo/editorMarks";
 import { heldRepair } from "./mountRepair";
 
 /** Identifies a parked section editor instance across a remount. */
@@ -81,6 +82,7 @@ export class SectionHistoryKeeper {
       destroyOnce(existing.editor);
     }
     this.parked.set(k, { key: { ...key }, editor });
+    setOnScreen(editor, false);
   }
 
   resume(key: SectionKey, content: JSONContent): Editor | null {
@@ -101,8 +103,7 @@ export class SectionHistoryKeeper {
       destroyOnce(editor);
       return null;
     }
-    this.out.set(sectionOf(key), { editor, epoch: key.epoch });
-    this.changedOutside.delete(sectionOf(key));
+    this.lend(key, editor);
     return editor;
   }
 
@@ -110,14 +111,20 @@ export class SectionHistoryKeeper {
   lend(key: SectionKey, editor: Editor): void {
     this.out.set(sectionOf(key), { editor, epoch: key.epoch });
     this.changedOutside.delete(sectionOf(key));
+    setOnScreen(editor, true);
   }
 
   /**
    * SC-9: a change made outside the section's editors changed or removed it (App's `mutate` without an edit): its
-   * parked editor is forgotten, and an editor it has out is known to differ from the saved content for that reason.
+   * parked editor is forgotten (unless the step ran in it too, and it shows the new words already), and an editor it
+   * has out is known to differ from the saved content for that reason.
    */
   outsideChange(projectId: string, entryId: string): void {
-    this.forget({ projectId, entryId });
+    for (const { key, editor } of [...this.parked.values()]) {
+      if (key.projectId !== projectId || key.entryId !== entryId) continue;
+      const saved = this.saved?.(key);
+      if (!saved || !showsContent(editor, saved)) this.forget(key);
+    }
     const section = `${projectId}:${entryId}`;
     if (this.out.has(section)) this.changedOutside.add(section);
   }

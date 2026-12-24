@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { insertAction } from "./helpers/toolbarMenus";
 import { create } from "./pages-helpers";
 
 // W22: with a toolbar menu (Align), a toolbar panel, a right-click menu or the table menu open over selected words, a
@@ -19,7 +20,7 @@ async function selectFour(page: Page, inTable = false, words = WORDS) {
   await expect(async () => {
     if (inTable) {
       const cell = editorOf(page).locator("th, td").first();
-      if (!(await cell.count())) await page.locator(".format-bar").getByRole("button", { name: "Insert table", exact: true }).click();
+      if (!(await cell.count())) await insertAction(page, "Insert table");
       await cell.click({ clickCount: 3 });
       await page.keyboard.type(WORDS);
     } else await editorOf(page).fill(words); // leaves the caret at the end

@@ -29,9 +29,10 @@ async function create(page: Page, title: string, template = "Blank") {
   await setPageView(page, false);
 }
 
-// Wave 9: the repeat-citation checkboxes sit in the collapsed "Citation rules" row.
+// L4: the repeat-citation checkboxes sit in the folded "Citation rules" section.
 async function openRules(page: Page) {
-  await page.locator("details.citation-rules").evaluate((el) => { (el as HTMLDetailsElement).open = true; });
+  const head = page.getByRole("button", { name: "Citation rules", exact: true });
+  if ((await head.getAttribute("aria-expanded")) === "false") await head.click();
 }
 
 async function openResearch(page: Page) {
@@ -332,7 +333,7 @@ test("opt-in Ibid. rules reach the page notes and research preview, persist, and
 });
 
 test("citation rules agree across page notes, preview and reader through section scope, reorder and reload", async ({ page }) => {
-  // This test reads the continuous Read/Bibliography markup (FB12 made page view the default).
+  // This test reads Read's continuous markup (FB12 made page view the default); the Bibliography is always pages.
   await page.addInitScript(() =>
     localStorage.setItem("personal-word.reader", JSON.stringify({ font: "var(--ui-font)", size: 18, spacing: 1.6, paged: false })),
   );
@@ -363,16 +364,19 @@ test("citation rules agree across page notes, preview and reader through section
   const full4 = "Marguerite Halloway, Lamps and Ledgers (Harbor Street Press, 2019), 4.";
   const full9 = "Marguerite Halloway, Lamps and Ledgers (Harbor Street Press, 2019), 9.";
   const reader = async (expected: string[]) => {
-    await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-    await expect(page.locator(".reader-footnotes p")).toHaveText(expected);
-    await page.locator(".entry-main").filter({ hasText: "Opening" }).click();
+    await openResearch(page);
+    if ((await page.locator(".footnote-item").count()) === 0) await page.locator(".source-toggle").click();
+    await expect(page.locator(".footnote-item .citation-preview")).toHaveText(
+      expected.map((line) => line.replace(/^\d+ /, "")),
+    );
+    await page.getByRole("button", { name: "Close research" }).click();
   };
   const notes = page.locator(".footnote-area");
   await expect(notes).toContainText("Halloway, Lamps and Ledgers, 9.");
   await reader([`1 ${full4}`, "2 Halloway, Lamps and Ledgers, 9.", "3 Halloway, Lamps and Ledgers, 9."]);
 
   await openResearch(page);
-  await page.locator(".source-toggle").click();
+  if ((await page.locator(".footnote-item").count()) === 0) await page.locator(".source-toggle").click();
   await openRules(page);
   await page.getByLabel("Use repeat citation rules", { exact: true }).check();
   await page.getByRole("button", { name: "Back-to-back repeat", exact: true }).click();
@@ -393,18 +397,26 @@ test("citation rules agree across page notes, preview and reader through section
 
   await page.locator(".entry-row").nth(1).dragTo(page.locator(".entry-row").nth(0));
   await expect(page.locator(".entry-main").first()).toContainText("Ending");
-  const reordered = [`1 ${full9}`, `2 ${full4}`, "3 Ibid., 9."];
+  // Research's "Used in" list keeps stored record order (n1, n2 in Opening; n3 in Ending), while the citation rules
+  // and numbering follow manuscript order: Opening's notes become 2 (full) and 3 (Ibid.), Ending's becomes 1 (full).
+  const reordered = [full4, "Ibid., 9.", full9];
+  await expect(page.getByRole("button", { name: "Edit footnote 2" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit footnote 3" })).toBeVisible();
   await reader(reordered);
   await expect(page.locator(".save-status")).toHaveText("Saved");
   await page.reload();
+  await expect(page.getByRole("button", { name: "Edit footnote 1" })).toBeVisible();
+  await page.locator(".entry-main").filter({ hasText: "Opening" }).click();
+  await expect(page.getByRole("button", { name: "Edit footnote 2" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit footnote 3" })).toBeVisible();
   await reader(reordered);
 });
 
-test("helper captions are gone; hints live in placeholder and a keyboard-reachable tooltip", async ({
+test("helper captions are gone; hints live in placeholder and the lookup privacy note is visible", async ({
   page,
 }) => {
   const privacy =
-    "Look up sends only this identifier to Crossref, Open Library, or the website.";
+    "Look up sends only this identifier to Crossref, Open Library or the website. It needs an internet connection; everything else works offline.";
   await page.goto("/");
   await create(page, "No captions");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
@@ -422,6 +434,21 @@ test("helper captions are gone; hints live in placeholder and a keyboard-reachab
   await expect(page.getByText("In Zotero, export CSL JSON or BibTeX")).toHaveCount(0);
   await expect(page.locator(".research-privacy")).toHaveCount(0);
 
+  // Privacy line: plain visible .quiet-note with nothing focused, linked by aria-describedby from the lookup input.
+  await expect(page.getByText("Lookup needs an internet connection -- everything else works offline.")).toHaveCount(0);
+  const input = page.getByRole("textbox", { name: "DOI, ISBN, or web address" });
+  const lookup = page.getByRole("button", { name: "Look up", exact: true });
+  await expect(input).not.toBeFocused();
+  await expect(lookup).not.toBeFocused();
+  const note = page.locator(".research-add p.quiet-note");
+  await expect(note).toBeVisible();
+  await expect(note).toHaveText(privacy);
+  const noteId = await note.getAttribute("id");
+  expect(noteId).toBeTruthy();
+  await expect(input).toHaveAttribute("aria-describedby", noteId!);
+  await expect(lookup).not.toHaveAttribute("title");
+  await expect(page.locator(".research-lookup .lookup-tip")).toHaveCount(0);
+
   // Authors hint is a placeholder only.
   await page.getByRole("button", { name: "Enter manually" }).click();
   await expect(page.getByLabel("Authors", { exact: true })).toHaveAttribute(
@@ -429,26 +456,12 @@ test("helper captions are gone; hints live in placeholder and a keyboard-reachab
     "One name per line, first name first",
   );
   await expect(page.getByText("One name per line, first name first")).toHaveCount(0);
-
-  // Privacy line: keyboard-reachable tooltip on Look up.
-  const input = page.getByRole("textbox", { name: "DOI, ISBN, or web address" });
-  await input.fill("10.1000/xyz");
-  await page.keyboard.press("Tab");
-  const lookup = page.getByRole("button", { name: "Look up", exact: true });
-  await expect(lookup).toBeFocused();
-  await expect(lookup).toHaveAttribute("title", privacy);
-  const tip = page.getByRole("tooltip", { name: privacy });
-  await expect(tip).toBeVisible();
-  await expect(tip).toHaveText(privacy);
-  const tipId = await tip.getAttribute("id");
-  expect(tipId).toBeTruthy();
-  await expect(lookup).toHaveAttribute("aria-describedby", tipId!);
 });
 
 test("Research sidebar lists Bibliography and sources; the Bibliography page orders, persists, matches Markdown and opens sources", async ({
   page,
 }) => {
-  // This test reads the continuous Read/Bibliography markup (FB12 made page view the default).
+  // This test reads Read's continuous markup (FB12 made page view the default); the Bibliography is always pages.
   await page.addInitScript(() =>
     localStorage.setItem("personal-word.reader", JSON.stringify({ font: "var(--ui-font)", size: 18, spacing: 1.6, paged: false })),
   );
@@ -493,7 +506,7 @@ test("Research sidebar lists Bibliography and sources; the Bibliography page ord
   await page.getByRole("option", { name: "By source type" }).click();
   await expect(bibliographyPage.locator(".bibliography-entries h2")).toHaveText(["Books", "Journal articles"]);
   const pageLines = await bibliographyPage
-    .locator(".bibliography-entries > *")
+    .locator(".bibliography-entries > :is(h2, p)")
     .evaluateAll((nodes) => nodes.map((node) => (node.tagName === "H2" ? "### " : "- ") + node.textContent));
 
   await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
@@ -503,10 +516,6 @@ test("Research sidebar lists Bibliography and sources; the Bibliography page ord
   await expect(bibliographyPage.getByLabel("Include uncited sources")).toBeChecked();
   await expect(bibliographyPage.getByRole("button", { name: "Bibliography order" })).toHaveText(/By source type/);
   await expect(bibliographyPage.locator(".bibliography-entries h2")).toHaveText(["Books", "Journal articles"]);
-
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-  await expect(page.locator(".reader-bibliography h3")).toHaveText(["Books", "Journal articles"]);
-  await expect(page.locator(".reader-bibliography p")).toHaveCount(2);
 
   await page.locator(".export-menu-button").click();
   await page.getByRole("menuitem", { name: "Markdown", exact: true }).click();
@@ -546,6 +555,7 @@ test("Research sidebar group: no Bibliography without sources, Chicago always ha
   // A prior source selection must not override the Notes tab when opening a
   // research note from the sidebar.
   await openResearch(page);
+  await page.getByRole("button", { name: "Sources", exact: true }).click(); // it reopens on Notes
   await page.getByRole("button", { name: "Enter manually" }).click();
   await page.getByLabel("Title", { exact: true }).fill("Lamps and Ledgers");
   await page.getByLabel("Authors", { exact: true }).fill("Marguerite Halloway");
@@ -557,7 +567,6 @@ test("Research sidebar group: no Bibliography without sources, Chicago always ha
     "Remember the tide table",
   ]);
 
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
   await rows.nth(1).click();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue(
     "Lamps and Ledgers",
@@ -602,14 +611,15 @@ test("research hints span the whole field row and the repeat-rule fields are spa
   await openRules(page);
   await page.getByLabel("Use repeat citation rules").check();
   const first = await page
-    .locator(".repeat-rules .field")
+    .locator(".citation-rules .dropdown-button")
     .nth(0)
     .evaluate((el) => el.getBoundingClientRect());
   const second = await page
-    .locator(".repeat-rules .field")
+    .locator(".citation-rules .dropdown-button")
     .nth(1)
     .evaluate((el) => el.getBoundingClientRect());
-  expect(second.top - first.bottom).toBeGreaterThanOrEqual(12);
+  // L4 (K16): rows of one list stand --space-1 apart.
+  expect(second.top - first.bottom).toBeGreaterThanOrEqual(4);
 });
 
 test("a note has a visible Note label and room above its field", async ({
@@ -766,6 +776,8 @@ test("Notes tab: exactly one rendered line between two notes, no two lines withi
       const st = getComputedStyle(el);
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0 || st.visibility === "hidden") continue;
+      // L4: the two sections after the tab's own content are lists of boxed dropdowns, not part of the notes.
+      if (el.closest('[data-fold="citations"], .citation-rules')) continue;
       const tab = !!el.closest(".research-tabs");
       const tag = el.tagName + "." + el.className.toString().slice(0, 30);
       const tw = parseFloat(st.borderTopWidth);
@@ -829,10 +841,11 @@ test("Upload PDF stores a standalone PDF with no source, opens beside, survives 
   await input.setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
   await expect(page.locator(".research-status.is-error")).toContainText("Only PDF");
   await expect(page.locator(".pdf-item")).toHaveCount(1);
-  // Enter manually still adds an empty source and opens its details.
+  // Enter manually opens a draft row without adding a source to the project until something is typed.
   await page.getByRole("button", { name: "Enter manually" }).click();
   await expect(page.locator(".source-item")).toHaveCount(1);
   await expect(page.getByLabel("Title", { exact: true })).toBeVisible();
+  await expect(page.locator('.sidebar [data-group="research"] .entry-main')).toHaveCount(1);
   await page.locator(".pdf-item").getByRole("button", { name: "Open beside" }).click();
   // PV-4: the pane is the viewer, a scroll region named for the PDF, not the browser's PDF frame.
   await expect(page.locator('[role="region"][aria-label="PDF: Loose Paper.pdf"]')).toBeVisible();

@@ -3,7 +3,7 @@ import { footnoteText } from "../research/citations";
 import { citationStyleOf, inlineParts, listTitle, markKind, noteParts, referenceItems } from "../research/citationStyle";
 import { footnoteIdsInOrder, resolveCitationContext } from "../research/noteForms";
 import { emptyResearch, type ResearchData } from "../research/types";
-import { sectionHeadingsOn } from "../research/documentSettingsDefaults";
+import { printsTitleLine } from "../layoutTraits";
 import type { ApaFormatted } from "../research/apa/types";
 import type { AssetId, PendingAsset } from "../assets/types";
 import type { ExportProject, Inline } from "./document";
@@ -11,17 +11,16 @@ import { placeCitations } from "./document/blocks";
 
 type Assets = Map<AssetId, PendingAsset>;
 
-const escapeMarkdown = (value: string) => value
+// `tags` is false only for an image's description, which the importers read raw.
+const escapeMarkdown = (value: string, tags = true) => value
   .replace(/[\\*_\[\]#`]/g, "\\$&")
+  // A typed <sup> or <sub> tag stays words, also when a mark Markdown drops splits it: the start of one at the end of a text.
+  .replace(tags ? /<(?=\/?su[bp]>|\/?(?:s(?:u[bp]?)?)?$)/g : /(?!)/, "\\<")
   .replace(/(^|\n)([ \t]*)(>)/g, (_match, lineStart: string, indentation: string, marker: string) => `${lineStart}${indentation}\\${marker}`)
   .replace(/(^|\n)([ \t]*)([-+]|[0-9]+\.)([ \t])/g, (_match, lineStart: string, indentation: string, marker: string, spacing: string) => {
     const escapedMarker = /^\d/.test(marker) ? marker.replace(/\.$/, "\\.") : `\\${marker}`;
     return `${lineStart}${indentation}${escapedMarker}${spacing}`;
   });
-
-function researchLocator(locator: string): string {
-  return /^(?:p|pp|ch)\.\s/i.test(locator.trim()) ? locator : `p. ${locator}`;
-}
 
 function codeSpan(value: string): string {
   const longest = Math.max(0, ...[...value.matchAll(/`+/g)].map((m) => m[0].length));
@@ -110,7 +109,11 @@ function inlineMarkdown(node: JSONContent, numbers: Map<string, number>, researc
     if (marks.some((m) => m.type === "strike")) text = `~~${text}~~`;
     const href = marks.find((m) => m.type === "link")?.attrs?.href;
     if (href) text = `[${text}](${String(href).replace(/[()\\]/g, "\\$&")})`;
-    return leading + text + trailing;
+    text = leading + text + trailing;
+    // Outside the other marks and around the spaces: tags, unlike asterisks, may touch a space.
+    if (marks.some((m) => m.type === "superscript")) return `<sup>${text}</sup>`;
+    if (marks.some((m) => m.type === "subscript")) return `<sub>${text}</sub>`;
+    return text;
   }
   return (node.content ?? []).map((n) => inlineMarkdown(n, numbers, research)).join("");
 }
@@ -173,7 +176,7 @@ function markdownBlocks(node: JSONContent, numbers: Map<string, number>, researc
       const asset = imageAsset(node, assets);
       const title = node.attrs?.title ? ` "${String(node.attrs.title).replace(/["\\]/g, "\\$&")}"` : "";
       const caption = typeof node.attrs?.caption === "string" && node.attrs.caption.trim() ? [`Figure: ${escapeMarkdown(node.attrs.caption)}`] : [];
-      return [`![${escapeMarkdown(String(node.attrs?.alt ?? ""))}](assets/${asset.id}.${asset.meta.mime === "image/png" ? "png" : "jpg"}${title})`, ...caption];
+      return [`![${escapeMarkdown(String(node.attrs?.alt ?? ""), false)}](assets/${asset.id}.${asset.meta.mime === "image/png" ? "png" : "jpg"}${title})`, ...caption];
     }
     case "table":
       return [markdownTable(node, numbers, research, assets)];
@@ -262,12 +265,11 @@ export function projectMarkdown(project: ExportProject, assets: Assets = new Map
 
 function markdownText(project: ExportProject, assets: Assets): string {
   const { research, numbers, notes } = projectParts(project);
-  const showHeadings = sectionHeadingsOn(project.documentSettings);
-  const sections: string[] = [`# ${escapeMarkdown(project.title)}`];
+  const sections: string[] = printsTitleLine(project) ? [`# ${escapeMarkdown(project.title)}`] : [];
   for (const id of project.order) {
     const entry = project.entries.find((e) => e.id === id && e.kind === "section");
     if (!entry) continue;
-    sections.push(...(showHeadings ? [`## ${escapeMarkdown(entry.title)}`] : []), ...markdownBlocks(entry.content, numbers, research, "", assets));
+    sections.push(...markdownBlocks(entry.content, numbers, research, "", assets));
   }
   if (notes.length) sections.push("## Notes", ...notes.map((note) => formatMarkdownFootnote(note.number, note.text)));
   const bib = project.documentSettings?.bibliography === false
@@ -283,14 +285,6 @@ function markdownText(project: ExportProject, assets: Assets): string {
       ),
     );
   }
-  const fragments = project.entries.filter((e) => e.kind === "fragment");
-  if (fragments.length) sections.push("## Fragments", ...fragments.flatMap((e) => [`### ${escapeMarkdown(e.title)}`, ...markdownBlocks(e.content, numbers, research, "", assets)]));
-  if (research.notes.length) sections.push("## Research notes", ...research.notes.flatMap((note) => {
-    const source = research.sources.find((s) => s.id === note.sourceId);
-    const locator = note.locator ? `${source ? ", " : ""}${researchLocator(note.locator)}` : "";
-    const attribution = source || locator ? `\n\n— ${source ? escapeMarkdown(source.title) : ""}${escapeMarkdown(locator)}` : "";
-    return [note.kind === "quote" ? `> ${escapeMarkdown(note.text).replace(/\n/g, "\n> ")}${attribution}` : `${escapeMarkdown(note.text)}${attribution}`];
-  }));
   return sections.join("\n\n").trimEnd() + "\n";
 }
 
@@ -357,12 +351,11 @@ export function projectPlainText(project: ExportProject, assets: Assets = new Ma
 
 function plainText(project: ExportProject, assets: Assets): string {
   const { research, numbers, notes } = projectParts(project);
-  const showHeadings = sectionHeadingsOn(project.documentSettings);
-  const sections = [`${project.title}\n${"=".repeat(Math.max(1, project.title.length))}`];
+  const sections = printsTitleLine(project) ? [`${project.title}\n${"=".repeat(Math.max(1, project.title.length))}`] : [];
   for (const id of project.order) {
     const entry = project.entries.find((e) => e.id === id && e.kind === "section");
     if (!entry) continue;
-    sections.push(...(showHeadings ? [`${entry.title}\n${"-".repeat(Math.max(1, entry.title.length))}`] : []), ...plainBlocks(entry.content, numbers, research, "", assets));
+    sections.push(...plainBlocks(entry.content, numbers, research, "", assets));
   }
   if (notes.length) sections.push("Notes", "-----", ...notes.map((note) => `${note.number}. ${note.text}`));
   const bib = project.documentSettings?.bibliography === false
@@ -372,12 +365,5 @@ function plainText(project: ExportProject, assets: Assets): string {
     const title = listTitle(project.research);
     sections.push(title, apaNow ? "-".repeat(title.length) : "-----------", ...bib.map((item) => item.text));
   }
-  const fragments = project.entries.filter((e) => e.kind === "fragment");
-  if (fragments.length) sections.push("Fragments", "---------", ...fragments.flatMap((e) => [e.title, ...plainBlocks(e.content, numbers, research, "", assets)]));
-  if (research.notes.length) sections.push("Research notes", "--------------", ...research.notes.map((note) => {
-    const source = research.sources.find((s) => s.id === note.sourceId);
-    const locator = note.locator ? `${source ? ", " : ""}${researchLocator(note.locator)}` : "";
-    return `${note.text}${source || locator ? `\n— ${source?.title ?? ""}${locator}` : ""}`;
-  }));
   return sections.join("\n\n").trimEnd() + "\n";
 }

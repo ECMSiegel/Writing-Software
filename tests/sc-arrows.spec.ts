@@ -594,11 +594,10 @@ for (const continuous of [false, true]) {
     await expect(editor(page, 25)).toBeFocused();
   });
 
-  // SC-10: a remount (here Cmd+Z of a Replace in project) restores the view's anchor in the first frame after the new
-  // scroller registers, and gives the caret back in a later frame (the restore has run by then: this case is the
-  // first moment a key can reach the editor). The frames are stepped one at a time and the arrow pressed in the first
-  // one where the caret's editor has the focus again: the crossing must end with the caret in view.
-  test(`${continuous ? "continuous view" : "Page view"}: an arrow crossing in the first frame the caret is back after a remount ends with the caret in view`, async ({ page }) => {
+  // SC-10: Cmd+Z of a Replace in project made a new scroller before 0.8.0 (a remount); it now keeps the one there is, and
+  // the caret with it. The frames are stepped one at a time and the arrow pressed in the first one where the caret's
+  // editor has the focus: the crossing must end with the caret in view.
+  test(`${continuous ? "continuous view" : "Page view"}: an arrow crossing in the first frame after Cmd+Z of a Replace in project ends with the caret in view`, async ({ page }) => {
     test.setTimeout(240_000);
     const ids = await openLayout(page, continuous, 40);
     await page.getByRole("textbox", { name: "Search project" }).fill("Section 30 body");
@@ -642,13 +641,13 @@ for (const continuous of [false, true]) {
     const remounted = await probe();
     await page.keyboard.press("ArrowDown");
     const crossed = await probe();
-    console.log(`SC-12 remount: the caret's editor focused again after ${focusedAt.frame} frames, scrollTop then ${focusedAt.st}`);
+    console.log(`SC-12 undo: the caret's editor focused again after ${focusedAt.frame} frames, scrollTop then ${focusedAt.st}`);
     await releaseFrames(page);
     await settle(page);
     await page.waitForTimeout(300);
     const after = await probe();
-    console.log(`SC-12 remount: before ${JSON.stringify(before)}, after Cmd+Z ${JSON.stringify(remounted)}, after the arrow ${JSON.stringify(crossed)}, after the frames ${JSON.stringify(after)}`);
-    expect(remounted.same, "Cmd+Z made a new scroller (a remount)").toBe(false);
+    console.log(`SC-12 undo: before ${JSON.stringify(before)}, after Cmd+Z ${JSON.stringify(remounted)}, after the arrow ${JSON.stringify(crossed)}, after the frames ${JSON.stringify(after)}`);
+    expect(remounted.same, "Cmd+Z keeps the scroller").toBe(true);
     await atEdge(page, 21, false);
     const v = await caretView(page, 21);
     expect(v.above, "the caret below the view's top").toBeGreaterThanOrEqual(-2);

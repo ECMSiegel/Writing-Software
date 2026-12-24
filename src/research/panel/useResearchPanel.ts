@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Project } from "../../model";
 import { useLookup } from "../useLookup";
-import { addCitation, addManualSource, patchResearchNote, patchSource as patchSourceData, patchFootnote as patchFootnoteData, removeSource } from "../citationActions";
+import { blankSource, citeRider, draftHasText, patchResearchNote, patchSource as patchSourceData, patchFootnote as patchFootnoteData, removeSource } from "../citationActions";
 import { useDragReorder } from "../../components/useDragReorder";
 import { bibliography } from "../citations";
 import type { BibliographyItem } from "../bibliography";
@@ -19,8 +19,11 @@ import {
   type ResearchNote,
   type Source,
 } from "../types";
+import { useFoldMap } from "../../components/FoldSection";
+import { useOptionalAppContext } from "../../actions/context";
+import { insertTextFootnote } from "../footnoteInsert";
+import type { ProjectRider } from "../../editor/projectRider";
 import { watchScrollFade } from "../../components/scrollFade";
-import { readCollapsed, writeCollapsed, type ResearchCollapseState } from "../collapsePreferences";
 import { useSourceIdentity, type SourceIdentity } from "../useSourceIdentity";
 import { useResearchRail } from "../useResearchRail";
 import type { FootnoteLocation } from "../../derived/footnoteLocations";
@@ -29,15 +32,34 @@ import type { FootnoteLocation } from "../../derived/footnoteLocations";
 // through ResearchPanelContext, so no part takes props of its own.
 
 export type ResearchTab = "sources" | "notes" | "folder" | "pdfs";
+/** How a change reads in Undo. Changes with one `group` fold while they follow closely; `discrete` never folds. */
+export type ResearchStep = { label: string; group?: string; discrete?: boolean };
+const once = (label: string): ResearchStep => ({ label, discrete: true });
+let pendingNoteFocusId: string | null = null;
+
+/** Asks the Research panel to focus this note once it is drawn (memory only, never saved). */
+export function requestNoteFocus(id: string): void {
+  pendingNoteFocusId = id;
+}
+
+/** Returns and clears the waiting note focus request, once. */
+export function takeNoteFocus(): string | null {
+  const id = pendingNoteFocusId;
+  pendingNoteFocusId = null;
+  return id;
+}
 const emptyResearchData: ResearchData = { sources: [], notes: [], footnotes: [] };
 const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? "" : "s"}`;
 
 export type ResearchPanelProps = {
   data?: ResearchData;
-  /** `undo`, when given, makes the change one step of the project's Undo (a note's typing: FX-7). */
-  onChange: (data: ResearchData, undo?: { label: string; group: string }) => void;
-  onInsertFootnote?: (id: string) => void;
+  /** Every change is a step of the project's Undo; `undo` names it. */
+  onChange: (data: ResearchData, undo?: ResearchStep) => void;
+  /** For what ends after the panel may have closed: the change is worked out on the research as it is by then. */
+  onUpdate?: (change: (data: ResearchData) => ResearchData, undo: ResearchStep) => void;
+  /** Puts the mark in; `rider` writes its record in the same step. False: nothing was put in. */
+  onInsertFootnote?: (id: string, rider: ProjectRider) => boolean;
   onInsertNote?: (note: ResearchNote) => void;
   initialTab?: ResearchTab | "footnotes";
   /** Opens Sources at the footnote's source and focuses its text. */
@@ -48,7 +70,8 @@ export type ResearchPanelProps = {
   onImportCsl?: (result: CslImportResult) => void;
   onCaptureQuote?: (note: ResearchNote, insert: boolean) => void;
   bibliography?: BibliographyItem[];
-  onAttachPdf?: (sourceId: string, file: File) => Promise<void>;
+  /** `fill` completes the source in the same write as the attachment. */
+  onAttachPdf?: (sourceId: string, file: File, fill?: (source: Source) => Source) => Promise<void>;
   /** Stores a PDF in Research without a source. */
   onUploadPdf?: (file: File) => Promise<void>;
   onOpenPdf?: (sourceId: string) => void;
@@ -68,6 +91,7 @@ export type ResearchPanelProps = {
 export function useResearchState({
   data = emptyResearchData,
   onChange,
+  onUpdate,
   onInsertFootnote,
   onInsertNote,
   initialTab = "sources",
@@ -89,23 +113,25 @@ export function useResearchState({
   onIdentity,
 }: ResearchPanelProps) {
   const [tab, setTab] = useState<ResearchTab>(
-    initialTab === "notes" ? "notes" : "sources",
+    initialTab === "footnotes" ? "sources" : initialTab,
   );
   const hasPdfs = data.sources.some((source) => source.pdf) || (data.pdfs ?? []).length > 0;
   useEffect(() => {
     if (tab === "pdfs" && !hasPdfs) setTab("sources");
   }, [tab, hasPdfs]);
-  const [collapsed, setCollapsed] = useState<ResearchCollapseState>(() => {
-    try {
-      return readCollapsed(window.localStorage);
-    } catch {
-      return { note: false, short: false, bibliography: false, usedIn: false };
-    }
-  });
+  const { folded: collapsed, toggle: toggleCollapsed } = useFoldMap(
+    "personal-word.researchCollapsed",
+    { citationRules: true },
+  );
   const [openId, setOpenId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Source | null>(null);
+  // Read by the handlers, which may run twice before the next render; written only together with `draft`.
+  const draftRef = useRef<Source | null>(null);
   const isApa = citationStyleOf(data) === "apa";
   // APA: the open source's In-text, Narrative and Reference previews come from the engine, asked about that source alone.
-  const openSource = openId ? data.sources.find((source) => source.id === openId) : undefined;
+  const openSource = openId
+    ? (draft && draft.id === openId ? draft : data.sources.find((source) => source.id === openId))
+    : undefined;
   const apaAsk = useMemo(() => {
     if (!isApa || !openSource) return undefined;
     const cite = { sourceId: openSource.id, locator: "" };
@@ -130,7 +156,6 @@ export function useResearchState({
   const lookupTipId = useId();
   const zoteroTipId = useId();
   const [zoteroTipShown, setZoteroTipShown] = useState(false);
-  const [lookupTipShown, setLookupTipShown] = useState(false);
   const [zoteroConnected, setZoteroConnected] = useState(false);
   const [zoteroLoading, setZoteroLoading] = useState(false);
   const [zoteroMessage, setZoteroMessage] = useState<string>("");
@@ -151,7 +176,7 @@ export function useResearchState({
   // Only `.research-body` scrolls (the title, tabs and close button stay fixed above it), so the fade goes on that.
   useEffect(() => {
     const scroller = body.current;
-    return scroller ? watchScrollFade(scroller) : undefined;
+    return scroller ? watchScrollFade(scroller, "y", true) : undefined;
   }, []);
   const latest = useRef(data);
   latest.current = data;
@@ -189,7 +214,13 @@ export function useResearchState({
       if (source) onReorderSources?.(source.id, to);
     },
   });
-  const lookup = useLookup(latest, onChange, project?.id, onFlush);
+  const update = (change: (data: ResearchData) => ResearchData, step: ResearchStep) => {
+    latest.current = change(latest.current); // this panel's own copy, for what the lookup asks of it next
+    if (onUpdate) onUpdate(change, step);
+    else onChange(latest.current, step);
+  };
+  // One lookup is one step: the source, then the copy of its page.
+  const lookup = useLookup(latest, (change, id) => update(change, { label: "Add source", group: `lookup:${id}` }), project?.id, onFlush, !!onUpdate);
   const { input, setInput, busy, status, notify, run: runLookup } = lookup;
 
   useEffect(() => {
@@ -214,13 +245,16 @@ export function useResearchState({
   }, [focusSourceId, openId, tab]);
 
   useEffect(() => {
-    if (!pendingFocus) return;
+    const requested = takeNoteFocus();
+    const target = requested ?? pendingFocus;
+    if (!target) return;
     const field = panel.current?.querySelector<HTMLTextAreaElement>(
-      `[data-research-id="${CSS.escape(pendingFocus)}"]`,
+      `[data-research-id="${CSS.escape(target)}"]`,
     );
     if (!field) {
-      const row = panel.current?.querySelector(`[data-research-row="${CSS.escape(pendingFocus)}"]`);
+      const row = panel.current?.querySelector(`[data-research-row="${CSS.escape(target)}"]`);
       if (row) setPendingFocus(null);
+      else if (requested) setPendingFocus(requested);
       return;
     }
     field.scrollIntoView({ block: "nearest" });
@@ -239,23 +273,33 @@ export function useResearchState({
 
   useEffect(() => () => cancelAnimationFrame(sourceAnnouncementFrame.current), []);
 
-  const patchSource = (id: string, patch: Partial<Source>) => onChange(patchSourceData(data, id, patch));
-  const patchNote = (id: string, patch: Partial<ResearchNote>) => onChange(patchResearchNote(data, id, patch));
+  const holdDraft = (next: Source | null) => {
+    draftRef.current = next;
+    setDraft(next);
+  };
+  // The one place a draft becomes a source: one change, with what was just typed already in it.
+  const commitDraft = (extra?: Partial<Source>): string => {
+    const held = draftRef.current;
+    if (!held) return "";
+    holdDraft(null);
+    latest.current = { ...latest.current, sources: [...latest.current.sources, { ...held, ...extra }] };
+    // Typed into being, it is one step with the typing that goes on.
+    onChange(latest.current, extra ? { label: "Edit source", group: `source:${held.id}` } : once("Add source"));
+    return held.id;
+  };
+  const patchSource = (id: string, patch: Partial<Source>) => {
+    const held = draftRef.current;
+    if (held?.id !== id) onChange(patchSourceData(data, id, patch), "pdf" in patch ? once("Remove PDF") : { label: "Edit source", group: `source:${id}` });
+    else if (draftHasText(held, patch)) commitDraft(patch);
+    else holdDraft({ ...held, ...patch });
+  };
+  const typing = (id: string) => ({ label: "Edit note", group: `note:${id}:${noteSessions.current.get(id) ?? 0}` });
+  const patchNote = (id: string, patch: Partial<ResearchNote>) => onChange(patchResearchNote(data, id, patch), typing(id));
   const patchFootnote = (id: string, patch: Partial<Footnote>) =>
     "text" in patch
-      ? onChange(patchFootnoteData(data, id, patch), { label: "Edit note", group: `note:${id}:${noteSessions.current.get(id) ?? 0}` })
-      : onChange(patchFootnoteData(data, id, patch));
-  const deleteNote = (id: string) => onChange({ ...data, notes: data.notes.filter((n) => n.id !== id) });
-
-  const toggleCollapsed = (key: keyof ResearchCollapseState) => {
-    const next = { ...collapsed, [key]: !collapsed[key] };
-    setCollapsed(next);
-    try {
-      writeCollapsed(window.localStorage, next);
-    } catch {
-      // Storage can be unavailable; the preference still works for this session.
-    }
-  };
+      ? onChange(patchFootnoteData(data, id, patch), typing(id))
+      : onChange(patchFootnoteData(data, id, patch), { label: "Edit citation", group: `citation:${id}` });
+  const deleteNote = (id: string) => onChange({ ...data, notes: data.notes.filter((n) => n.id !== id) }, once("Delete note"));
 
   const announceSourceMove = (text: string) => {
     cancelAnimationFrame(sourceAnnouncementFrame.current);
@@ -289,31 +333,29 @@ export function useResearchState({
     } catch {
       // Attaching a readable PDF does not depend on optional metadata being readable.
     }
-    const source = latest.current.sources.find((item) => item.id === sourceId);
-    if (!source) {
-      await onAttachPdf?.(sourceId, file);
-      return;
-    }
-    const patch: Partial<Source> = {};
-    if (!source.title.trim() && details.title) patch.title = details.title;
-    if (!source.authors.some((author) => author.trim()) && details.authors?.length)
-      patch.authors = details.authors;
-    if (!source.doi && details.doi) {
-      patch.doi = details.doi;
-    }
-    // pdfDetails deliberately reads a publication date, never the file creation date.
-    if (!source.year && details.year) patch.year = details.year;
-    // A panel that closed while the PDF was read holds an old copy of the research: it writes nothing.
-    if (Object.keys(patch).length && lookup.mounted.current) {
-      onChange(patchSourceData(latest.current, sourceId, patch));
+    // Only fields that are still empty, asked of the source as it is when the PDF is stored: one write, one step.
+    const missing = (source: Source): Partial<Source> => {
+      const patch: Partial<Source> = {};
+      if (!source.title.trim() && details.title) patch.title = details.title;
+      if (!source.authors.some((author) => author.trim()) && details.authors?.length)
+        patch.authors = details.authors;
+      if (!source.doi && details.doi) {
+        patch.doi = details.doi;
+      }
+      // pdfDetails deliberately reads a publication date, never the file creation date.
+      if (!source.year && details.year) patch.year = details.year;
+      return patch;
+    };
+    const held = latest.current.sources.find((item) => item.id === sourceId);
+    const found = !!held && Object.keys(missing(held)).length > 0;
+    await onAttachPdf?.(sourceId, file, (source) => ({ ...source, ...missing(source) }));
+    if (found && lookup.mounted.current) {
       const text = details.doi
         ? "PDF details added. Review them or look up the DOI to fill empty fields."
         : "PDF details added. Review them before citing.";
       notify(text);
       setDoiOffer(details.doi ? { sourceId, doi: details.doi, text } : null);
     }
-    // Apply source metadata first so the app's async attachment mutation builds on it.
-    await onAttachPdf?.(sourceId, file);
   };
 
   const lookupDoiForSource = async (offer: { sourceId: string; doi: string }) => {
@@ -321,45 +363,75 @@ export function useResearchState({
     notify("Looking up...");
     try {
       const found = (await lookupIdentifier(offer.doi)).source;
-      const source = latest.current.sources.find((item) => item.id === offer.sourceId);
-      if (!source || !lookup.mounted.current) return;
       // Only fields that are still empty: whatever the user typed or the PDF supplied stays.
-      const patch: Partial<Source> = {};
-      for (const key of ["title", "publisher", "year", "journal", "volume", "issue", "pages", "url", "container", "publishedDate", "lookupNote"] as const) {
-        if (!source[key]?.toString().trim() && found[key]) patch[key] = found[key];
-      }
-      if (!source.authors.some((author) => author.trim()) && found.authors.length) patch.authors = found.authors;
-      if (Object.keys(patch).length) onChange(patchSourceData(latest.current, offer.sourceId, patch));
+      const missing = (held: ResearchData): Partial<Source> => {
+        const source = held.sources.find((item) => item.id === offer.sourceId);
+        const patch: Partial<Source> = {};
+        if (!source) return patch;
+        for (const key of ["title", "publisher", "year", "journal", "volume", "issue", "pages", "url", "container", "publishedDate", "lookupNote"] as const) {
+          if (!source[key]?.toString().trim() && found[key]) patch[key] = found[key];
+        }
+        if (!source.authors.some((author) => author.trim()) && found.authors.length) patch.authors = found.authors;
+        return patch;
+      };
+      if (!latest.current.sources.some((item) => item.id === offer.sourceId)) return;
+      const patch = missing(latest.current);
+      // After a close this panel's copy is old, so what is empty is asked again of the research as it is.
+      if (Object.keys(patch).length) update((held) => patchSourceData(held, offer.sourceId, missing(held)), once("Fill from lookup"));
       notify(Object.keys(patch).length ? "Filled the empty fields -- review the details" : "Nothing new to fill -- every field already has a value");
     } catch (error) {
       notify(error instanceof Error ? error.message : "Lookup failed", true);
     }
   };
 
-  const addManual = () => {
-    const { data: next, id } = addManualSource(data);
-    onChange(next); setOpenId(id); notify("");
+  const dropDraft = () => {
+    const held = draftRef.current;
+    if (!held) return;
+    holdDraft(null);
+    setOpenId((current) => (current === held.id ? null : current));
   };
+  const startDraft = () => {
+    const held = draftRef.current ?? blankSource();
+    holdDraft(held);
+    setOpenId(held.id);
+    notify("");
+  };
+  // A draft lives only while its row is open on the Sources tab of its own project: leaving any of these drops it
+  // (closing the panel drops it with the panel's state).
+  useEffect(() => {
+    if (draft && (tab !== "sources" || openId !== draft.id)) dropDraft();
+  }, [draft, tab, openId]);
+  useEffect(() => dropDraft(), [project?.id]);
 
   const deleteSource = (source: Source) => {
+    if (draftRef.current?.id === source.id) {
+      dropDraft();
+      return;
+    }
     const result = removeSource(data, source.id);
     if ("error" in result) { notify(result.error, true); return; }
-    onChange(result.data); setOpenId(null); notify("");
+    onChange(result.data, once("Remove source")); setOpenId(null); notify("");
   };
 
   const citeHere = (source: Source) => {
-    const { data: next, footnoteId: id } = addCitation(data, source.id);
-    onChange(next); onInsertFootnote?.(id); setPendingFocus(id);
+    const held = draftRef.current?.id === source.id ? draftRef.current : null;
+    const id = crypto.randomUUID();
+    if (!onInsertFootnote?.(id, citeRider(id, held ?? source, !!held))) return;
+    if (held) holdDraft(null);
+    setPendingFocus(id);
   };
 
+  const appContext = useOptionalAppContext();
   const insertTextOnly = () => {
-    const { data: next, footnoteId: id } = addCitation(data, undefined);
-    onChange(next); onInsertFootnote?.(id); setPendingFocus(id);
+    const editor = appContext?.editor; // read at the press: the pane that has the caret now
+    const id = editor && insertTextFootnote(editor);
+    // The field to focus is on the Notes tab. Asked for from another tab, it would take the keyboard at a later visit.
+    if (id && tab === "notes") setPendingFocus(id);
   };
 
   const addNote = () => {
     const id = crypto.randomUUID();
-    onChange({ ...data, notes: [...data.notes, { id, kind: "personal", text: "" }] });
+    onChange({ ...data, notes: [...data.notes, { id, kind: "personal", text: "" }] }, once("Add note"));
     setPendingFocus(id);
   };
 
@@ -397,9 +469,9 @@ export function useResearchState({
     // Sources
     sourceIds, sourceDrag, sourceAnnouncement, moveSourceBy, sourceNotes, usedInCounts, citationCount, inText,
     savedCopySourceId, setSavedCopySourceId, apaPreview, captureSourceId, setCaptureSourceId, capturingQuote,
-    setCapturingQuote, attachPdfWithDetails, deleteSource, citeHere, addManual, importFile, pdfFile,
+    setCapturingQuote, attachPdfWithDetails, deleteSource, citeHere, draft, startDraft, commitDraft, dropDraft, importFile, pdfFile,
     // Add box and lookup
-    input, setInput, busy, status, runLookup: lookupSource, lookupTipId, lookupTipShown, setLookupTipShown,
+    input, setInput, busy, status, runLookup: lookupSource, lookupTipId,
     zoteroTipId, zoteroTipShown, setZoteroTipShown, zoteroConnected, setZoteroConnected, zoteroLoading,
     zoteroMessage, setZoteroMessage, refreshZotero, doiOffer, lookupDoiForSource,
     // Notes

@@ -1,6 +1,6 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { create } from "./pages-helpers";
-import { closeSettings, openSettings } from "./helpers/settings";
+import { closeSettings, openSettings, openList } from "./helpers/settings";
 
 // MY55: the footer shows the items chosen in Settings, in the order they were turned on; the launch
 // setting (Projects or tabs); and the Saved mark opens the health popover below it.
@@ -29,8 +29,10 @@ test("footer items chosen in Settings show in the order they were turned on", as
 
   await openSettings(page);
   await page.getByRole("tab", { name: "Writing", exact: true }).click();
+  await openList(page, "footer.items");
   await page.getByLabel("Reading time (250 words a minute)").check();
   await page.getByLabel("Words selected (only while text is selected)").check();
+  await page.keyboard.press("Escape");
   await closeSettings(page);
 
   // Reading time was turned on first, so it follows the word count; the selection count is hidden until text is selected.
@@ -214,7 +216,9 @@ test("Words this session counts a project created in this run from its first wor
   await create(page, "Session count");
   await openSettings(page);
   await page.getByRole("tab", { name: "Writing", exact: true }).click();
+  await openList(page, "footer.items");
   await page.getByLabel("Words this session", { exact: true }).check();
+  await page.keyboard.press("Escape");
   await closeSettings(page);
   await editor(page).click();
   await page.keyboard.insertText(words(12));

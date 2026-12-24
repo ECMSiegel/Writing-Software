@@ -214,6 +214,26 @@ describe("Markdown Bundle Export and Import (WP7)", () => {
     expect(draft.project.entries[0].text).toContain("Tall cell");
   });
 
+  it("writes raised and lowered words as tags, and takes no fragment or its picture along", async () => {
+    const { png } = await createTestAssets();
+    const project = newProject("Scripts");
+    project.entries[0].content = { type: "doc", content: [para(text("H"), { ...text("2"), marks: [{ type: "subscript" }] }, text("O and x"), { ...text("2"), marks: [{ type: "superscript" }] })] };
+    const picture = { type: "image", attrs: { assetId: png.id, alt: "Loose", title: null, width: null, height: null } };
+    project.entries.push({ ...project.entries[0], id: "loose", kind: "fragment", title: "Loose", content: { type: "doc", content: [picture] } });
+    // The fragment's picture is not even read, so a lost one stops nothing.
+    const zip = await JSZip.loadAsync(await (await exportMarkdownBundle(project, new Map())).arrayBuffer());
+    expect(await zip.file("manuscript.md")!.async("string")).toBe("H<sub>2</sub>O and x<sup>2</sup>\n");
+    expect(JSON.parse(await zip.file("manifest.json")!.async("string")).assets).toEqual([]);
+  });
+
+  it.each(["", "H<sub>2</sub>O, a <s"])("gives back the image description %j as it was: it is read raw", async (alt) => {
+    const { png, assetsMap } = await createTestAssets();
+    const project = newProject("Alt");
+    project.entries[0].content = { type: "doc", content: [{ type: "image", attrs: { assetId: png.id, alt, title: null, width: null, height: null } }] };
+    const draft = await importMarkdownBundle(await exportMarkdownBundle(project, assetsMap), "alt.zip");
+    expect(draft.project.entries[0].content.content?.[0].attrs?.alt).toBe(alt);
+  });
+
   describe("Security and Pre-Inflation Defenses", () => {
     it("rejects zip archives missing manuscript.md with a clear message", async () => {
       const zip = new JSZip();

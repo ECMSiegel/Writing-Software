@@ -357,7 +357,8 @@ impl Store {
             }))
         }
     }
-    pub fn load(&mut self, id: &str) -> Result<Project> {
+    /// The stored project after the checks an opening makes; the flag is true when a table fault was let through.
+    fn read_checked(&self, id: &str) -> Result<(Project, bool, Connection)> {
         let (p, tolerated) = self.read_tolerating_tables(id)?;
         let db = self.connect(id, false)?;
         let integrity: String = db
@@ -368,6 +369,18 @@ impl Store {
                 "Database check failed: {integrity}. Previous backup was preserved."
             ));
         }
+        Ok((p, tolerated, db))
+    }
+    /// A plain read: `load` without the previous-session backup and without queueing a mirror pass. None only when
+    /// there is no such project; a folder whose database is gone or damaged is an error, as in `load`.
+    pub fn read_project(&self, id: &str) -> Result<Option<Project>> {
+        if !self.dir(id)?.try_exists().map_err(err)? {
+            return Ok(None);
+        }
+        Ok(Some(self.read_checked(id)?.0))
+    }
+    pub fn load(&mut self, id: &str) -> Result<Project> {
+        let (p, tolerated, db) = self.read_checked(id)?;
         // OW-2: a project with a table fault is not open yet (the front end keeps it in a snapshot, then repairs and
         // saves it, or refuses it): the last good session's backup stays, and the strict mirror pass is not queued.
         if tolerated {
@@ -1040,9 +1053,20 @@ fn sync_mirrors_mode(
     only: Option<&str>,
     closing: bool,
 ) -> Vec<(String, Result<()>)> {
+    let writing = writing.lock().unwrap_or_else(|e| e.into_inner());
+    sync_mirrors_locked(store, &writing, only, closing)
+}
+
+/// A mirror pass for a caller that holds the mirror lock and keeps it, so that it can read the
+/// files just written before another pass replaces them. The store lock is only ever taken after it.
+pub(crate) fn sync_mirrors_locked(
+    store: &Mutex<Store>,
+    _writing: &std::sync::MutexGuard<'_, ()>,
+    only: Option<&str>,
+    closing: bool,
+) -> Vec<(String, Result<()>)> {
     #[cfg(feature = "native-smoke")]
     let explicit_flush = only.is_some();
-    let _writing = writing.lock().unwrap_or_else(|e| e.into_inner());
     let (reader, ids) = {
         let mut s = store.lock().unwrap_or_else(|e| e.into_inner());
         let ids: Vec<String> = s
@@ -1279,7 +1303,7 @@ fn validate_node_in_context(node: &Value, depth: usize, inside_table: bool, tole
     }
     if let Some(marks) = node.get("marks") {
         for mark in marks.as_array().ok_or("Invalid text marks")? {
-            if !["bold", "italic", "underline", "strike", "code", "link", "textFormat"]
+            if !["bold", "italic", "underline", "strike", "code", "link", "textFormat", "superscript", "subscript"]
                 .contains(&mark.get("type").and_then(Value::as_str).unwrap_or(""))
             {
                 return Err("Unsupported text formatting".into());
@@ -1391,9 +1415,15 @@ fn validate_node_in_context(node: &Value, depth: usize, inside_table: bool, tole
 pub(crate) fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let temp = path.with_extension(format!("folio-{}.tmp", Uuid::new_v4()));
     let mut file = File::create(&temp).map_err(err)?;
-    file.write_all(bytes).map_err(err)?;
-    file.sync_all().map_err(err)?;
-    fs::rename(&temp, path).map_err(err)?;
+    if let Err(e) = file
+        .write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .and_then(|()| fs::rename(&temp, path))
+    {
+        // A full disk must not be left fuller. Only this call's own file goes.
+        let _ = fs::remove_file(&temp);
+        return Err(err(e));
+    }
     File::open(path.parent().ok_or("Missing parent directory")?)
         .map_err(err)?
         .sync_all()
@@ -1424,6 +1454,23 @@ mod tests {
                 extra: Default::default(),
             }],
         }
+    }
+    #[test]
+    fn a_failed_write_removes_its_own_temporary_file_and_nothing_else() {
+        let t = tempfile::tempdir().unwrap();
+        // A folder that holds something cannot be replaced, so the rename fails after the bytes are written.
+        let target = t.path().join("Book.pwproject");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("kept.txt"), "kept").unwrap();
+        fs::write(t.path().join("Book.folio-other.tmp"), "another write's").unwrap();
+        assert!(atomic(&target, b"words").is_err());
+        let mut left: Vec<String> = fs::read_dir(t.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["Book.folio-other.tmp", "Book.pwproject"]);
+        assert_eq!(fs::read_to_string(target.join("kept.txt")).unwrap(), "kept");
     }
     #[test]
     fn library_file_round_trips_and_is_not_a_project() {
@@ -2169,6 +2216,27 @@ mod tests {
         assert!(validate_node(&image(serde_json::json!("Fig. 1")), 0).is_ok());
         assert!(validate_node(&image(serde_json::json!(5)), 0).unwrap_err().contains("Invalid image"));
     }
+    /// D2: raised and lowered text are two marks of the editor's schema; a project that uses them saves and
+    /// reopens with every one, and an unknown mark is still refused.
+    #[test]
+    fn raised_and_lowered_text_saves_and_reopens_and_other_marks_are_still_refused() {
+        let doc = |marks: Value| serde_json::json!({"type":"doc","content":[{"type":"paragraph","content":[
+            {"type":"text","text":"x"},{"type":"text","text":"2","marks":marks}]}]});
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::new(t.path().into()).unwrap();
+        let mut p = project();
+        for (i, mark) in ["superscript", "subscript"].into_iter().enumerate() {
+            p.revision += i64::from(i > 0);
+            p.entries[0].content = doc(serde_json::json!([{"type":"bold"},{"type":mark}]));
+            s.save(&p).unwrap();
+            assert_eq!(s.load(&p.id).unwrap(), p);
+        }
+        drop(s);
+        let mut again = Store::new(t.path().into()).unwrap();
+        assert_eq!(again.load(&p.id).unwrap(), p);
+        let refused = validate_node(&doc(serde_json::json!([{"type":"wiggle"}])), 0).unwrap_err();
+        assert!(refused.contains("Unsupported text formatting"));
+    }
     #[test]
     fn failed_sql_write_rolls_back() {
         let t = tempfile::tempdir().unwrap();
@@ -2309,6 +2377,47 @@ mod tests {
         assert!(store.read(&p.id).is_ok());
         let kept = store.version(&p.id, &p.revision.to_string(), true).unwrap();
         assert_eq!(kept.entries[0].content, doc(vec![ragged]));
+    }
+    /// E3: the read-back of a recovery must not replace the last good session's backup with what it has just written.
+    #[test]
+    fn a_plain_read_keeps_the_previous_session_backup_and_queues_no_mirror_pass() {
+        let t = tempfile::tempdir().unwrap();
+        let mut store = Store::new(t.path().into()).unwrap();
+        let mut p = project();
+        store.save(&p).unwrap();
+        store.load(&p.id).unwrap();
+        let backup = store.dir(&p.id).unwrap().join("previous-session.sqlite3");
+        let before = fs::read(&backup).unwrap();
+        p.revision += 1;
+        p.title = "Changed since the last session".into();
+        store.save(&p).unwrap();
+        store.dirty.clear();
+        assert_eq!(store.read_project(&p.id).unwrap(), Some(p.clone()));
+        assert_eq!(fs::read(&backup).unwrap(), before, "the backup is unchanged");
+        assert!(store.dirty.is_empty(), "no mirror pass is queued");
+
+        // Not there is an answer; a project whose database is gone, or an id that is none, is still an error.
+        assert_eq!(store.read_project(&Uuid::new_v4().to_string()).unwrap(), None);
+        let broken = Uuid::new_v4().to_string();
+        fs::create_dir(t.path().join(&broken)).unwrap();
+        assert!(store.read_project(&broken).unwrap_err().contains("missing"));
+        assert!(store.read_project("not-an-id").is_err());
+        fs::write(store.dir(&p.id).unwrap().join("project.sqlite3"), b"not a database").unwrap();
+        assert!(store.read_project(&p.id).is_err());
+    }
+    /// E3: a recovery compares what was sent with what comes back, so no number may shift on the way through SQLite.
+    #[test]
+    fn numbers_come_back_exactly_as_they_were_sent() {
+        let t = tempfile::tempdir().unwrap();
+        let mut store = Store::new(t.path().into()).unwrap();
+        let mut p = project();
+        let sent = [0.30000000000000004, 96.10000000000001, 72.37795275590551, 123456789.12345679, 1e21];
+        let text = format!("[{}]", sent.map(|n| n.to_string()).join(","));
+        p.extra.insert("numbers".into(), serde_json::from_str(&text).unwrap());
+        store.save(&p).unwrap();
+        let back = store.read_project(&p.id).unwrap().unwrap().extra["numbers"].clone();
+        let back: Vec<f64> = back.as_array().unwrap().iter().map(|n| n.as_f64().unwrap()).collect();
+        assert_eq!(back, sent);
     }
     #[test]
     fn extended_project_metadata_survives_save_and_restart() {

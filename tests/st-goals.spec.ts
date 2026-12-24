@@ -90,6 +90,12 @@ test("Goals baseline uses Dec 12, 2026 form, number fields show Not set + words,
   }
 });
 
+test("Goals has no Goal day row", async ({ page }) => {
+  await openGoals(page, "No goal day");
+  await expect(page.getByLabel("Goal scope", { exact: true })).toBeVisible();
+  await expect(page.getByRole("tabpanel").getByText("Goal day")).toHaveCount(0);
+});
+
 test("At 862 x 682 in Futura and System, each words unit sits within one gap of its input on the same line inside its row", async ({ page }) => {
   await page.setViewportSize({ width: 862, height: 682 });
   await openGoals(page, "ST-10 Geometry");

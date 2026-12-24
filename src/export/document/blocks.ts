@@ -3,8 +3,10 @@ import type { Block, Inline, ListInfo } from "./index";
 import { points } from "./inline";
 import { tableBlock } from "./tables";
 import { swapForCitation } from "../../research/apa/punctuation";
+import { textDescendants } from "../../organization/contents";
+import { headingLook, type HeadingLook, type HeadingStyle } from "../../page/headingLook";
 
-const isSpace = (run: Inline) => !run.apaCite && !run.lineBreak && !run.superscript && run.footnote === undefined && run.endnote === undefined && run.text.trim() === "";
+const isSpace = (run: Inline) => !run.apaCite && !run.lineBreak && !run.superscript && !run.subscript && run.footnote === undefined && run.endnote === undefined && run.text.trim() === "";
 
 /**
  * APA: puts each in-text citation in the sentence. The marks of one cluster (tagged runs with only spaces between)
@@ -39,6 +41,17 @@ export function placeCitations(runs: Inline[], inBlockQuote: boolean): Inline[] 
   return out;
 }
 
+/** A heading's size and weight go on its runs, so an engine draws them with no rule of its own. The writer's own size wins. */
+const stamped = (runs: Inline[], look: HeadingLook, size: number): Inline[] =>
+  runs.map((r) =>
+    r.lineBreak
+      ? r
+      : {
+          ...r,
+          ...(!r.fontSize && look.sizePt !== size ? { fontSize: look.sizePt } : {}),
+          ...(look.bold ? { bold: true } : {}),
+        });
+
 // Walks the document and appends blocks; one numbering id per source list.
 export function createVisit(
   blocks: Block[],
@@ -48,6 +61,7 @@ export function createVisit(
   look?: "indent" | "space",
   size = 12,
   quoteLook?: "single" | "body",
+  headings: HeadingStyle = "plain",
 ) {
   let nextListId = 0;
   let quoteDepth = 0;
@@ -70,12 +84,15 @@ export function createVisit(
       // The look is a default for body paragraphs (top level, not in a list or a table cell):
       // a paragraph's own indent or spacing always wins.
       const body = node.type === "paragraph" && out === blocks && !list && !!look;
+      const heading = node.type === "heading" ? headingLook(node.attrs?.level ?? 1, headings, size) : undefined;
+      const runs = placeCitations([...(prefix ? [{ text: prefix }] : []), ...inline(node)], quoteDepth > 0);
       out.push({
         kind: node.type!,
         level: node.attrs?.level,
+        ...(heading ? { words: textDescendants(node) } : {}),
         align: node.attrs?.textAlign,
         lineHeight: parseFloat(node.attrs?.lineHeight) || undefined,
-        spaceBefore: points(node.attrs?.spaceBefore),
+        spaceBefore: points(node.attrs?.spaceBefore) ?? heading?.spaceBeforePt,
         indentLeft: points(node.attrs?.indentLeft),
         indentRight: points(node.attrs?.indentRight),
         firstLineIndent:
@@ -88,7 +105,7 @@ export function createVisit(
           (body && look === "space" ? size : undefined),
         style: node.attrs?.paragraphStyle ?? node.attrs?.screenplayStyle,
         list,
-        runs: placeCitations([...(prefix ? [{ text: prefix }] : []), ...inline(node)], quoteDepth > 0),
+        runs: heading ? stamped(runs, heading, size) : runs,
       });
       return;
     }

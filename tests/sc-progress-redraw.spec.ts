@@ -121,6 +121,19 @@ test.beforeEach(async ({ page }) => {
 
 test("(a) one-section writer: scrolling 4,000 px moves the fill without redrawing App", async ({ page }, testInfo) => {
   await seedSections(page, { count: 3, blocks: longBlocks });
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
+    const p = JSON.parse(localStorage.getItem(key)!);
+    p.research = {
+      sources: [{ id: "src-1", kind: "book", title: "Coastal Methods", authors: ["Tunde Okafor"], year: "2019" }],
+      notes: [],
+      footnotes: [],
+    };
+    localStorage.setItem(key, JSON.stringify(p));
+    localStorage.setItem("personal-word.restoreTabs", "true");
+    localStorage.setItem("folio.lastProject", p.id);
+  });
+  await page.reload();
   const scroller = ".writer-scroll";
   await page.locator(scroller).evaluate((el) => (el.scrollTop = 0));
   await page.mouse.move(1800, 700);
@@ -166,19 +179,19 @@ test("(a) one-section writer: scrolling 4,000 px moves the fill without redrawin
   expect(await appRenders(page), "hiding and showing Manuscript is the sidebar's own").toBe(r1);
   expect(Math.abs(now.fill - now.expected), "after the rail is drawn again").toBeLessThanOrEqual(0.0015);
 
-  // Read and back, after another short move: Read's line is drawn by Read, and back in the writer the fill shows the
-  // editor's place again.
+  // Bibliography and back, after another short move: nothing in Manuscript is lit on Bibliography, and back in the
+  // writer the fill shows the editor's place again.
   await page.locator(scroller).evaluate((el) => (el.scrollTop += 120));
   await frames2(page);
-  await page.locator(".group-title").filter({ hasText: /^Read manuscript$/ }).click();
-  await expect(page.locator(".manuscript-read")).toBeVisible();
-  await expect(page.locator('.sidebar-group[data-group="manuscript"] .spy-line[data-state="active"][data-progress]')).toHaveCount(1);
+  await page.getByRole("complementary", { name: "Project sidebar" }).getByRole("button", { name: "Bibliography", exact: true }).click();
+  await expect(page.locator(".bibliography-page")).toBeVisible();
+  await expect(page.locator('.sidebar-group[data-group="manuscript"] .spy-line[data-state="active"]')).toHaveCount(0);
   await page.locator('.group-title[data-row-id="manuscript"]').click();
-  await expect(page.locator(".manuscript-read")).toHaveCount(0);
+  await expect(page.locator(".bibliography-page")).toHaveCount(0);
   await expect(page.locator(scroller)).toBeVisible();
   await frames2(page);
   now = await fillNow(page, scroller);
-  expect(Math.abs(now.fill - now.expected), "back from Read").toBeLessThanOrEqual(0.0015);
+  expect(Math.abs(now.fill - now.expected), "back from Bibliography").toBeLessThanOrEqual(0.0015);
 });
 
 test("(b) scrolling view: scrolling 4,000 px inside one section does not redraw App", async ({ page }, testInfo) => {

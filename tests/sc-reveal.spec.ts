@@ -143,6 +143,8 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
       await settleView(page);
       await expect(slot(page, ids[29]).locator(".section-placeholder")).toHaveCount(1); // far away, not live yet
       const mark = await writeMark(page);
+      const left = await topOf(page, ids[1]);
+      const caret = await caretAt(page, 2);
 
       const before = await startSampler(page, [ids[29]]);
       await rowOf(page, 30).click();
@@ -159,14 +161,14 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
       await expect(slot(page, ids[1]).locator(".ProseMirror")).toHaveCount(0); // Section 2 went out of the live set
       expect((await writesSince(page, mark)).filter((w) => writeKind(w.key) !== "ui")).toEqual([]);
 
-      // The return journey (R6): Section 2 at the top again, its text as it was, the caret at its start.
+      // The return journey (R6): Section 2 where it was left (A5), its text as it was, the caret where it was.
       const back = await startSampler(page, [ids[1]]);
       await rowOf(page, 2).click();
       await expect(editorOf(page, 2)).toBeFocused();
       await settleView(page);
-      oneMove(await stopSampler(page), back, ids[1], 0);
-      expect(Math.abs(await topOf(page, ids[1]))).toBeLessThanOrEqual(2);
-      expect(await caretAt(page, 2)).toEqual({ focus: true, from: 1, empty: true });
+      oneMove(await stopSampler(page), back, ids[1], left);
+      expect(Math.abs((await topOf(page, ids[1])) - left)).toBeLessThanOrEqual(2);
+      expect(await caretAt(page, 2)).toEqual(caret);
       await expect(editorOf(page, 2)).toHaveText("Section 2 body text.");
       await expect(page.locator(".breadcrumb-title")).toHaveText("Section 2");
       await expect(bold(page)).toHaveAttribute("aria-pressed", "false");
@@ -211,14 +213,20 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
       // The current section, with the view moved off its top and the caret in its text.
       await page.locator(".writer-scroll").evaluate((el) => { el.scrollTop += 37; });
       await settleView(page);
-      await page.keyboard.press("ArrowRight");
-      await page.keyboard.press("ArrowRight");
+      // Back into the text, not on into Section 3: the click left the caret at the section's end.
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("ArrowLeft");
       await settleView(page);
+      await page.waitForTimeout(300); // its place is noted at rest
+      await expect(editorOf(page, 2)).toBeFocused();
+      const left = await topOf(page, ids[1]);
+      const caret = await caretAt(page, 2);
       await rowOf(page, 2).click();
       await expect(editorOf(page, 2)).toBeFocused();
       await settleView(page);
-      expect(Math.abs(await topOf(page, ids[1]))).toBeLessThanOrEqual(2);
-      expect(await caretAt(page, 2)).toEqual({ focus: true, from: 1, empty: true });
+      // A5: the writer has not left this section: its row moves nothing.
+      expect(Math.abs((await topOf(page, ids[1])) - left)).toBeLessThanOrEqual(2);
+      expect(await caretAt(page, 2)).toEqual(caret);
       // The adjacent section, already live.
       const before = await startSampler(page, [ids[2]]);
       await rowOf(page, 3).click();
@@ -243,12 +251,13 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
       await expect(editorOf(page, 6)).toHaveText("Section 6 body text.");
     });
 
-    test("the caret's own section from the far end, settled: its row brings it back to the top, the caret at its start", async ({ page }) => {
-      // SC-13 and SC-15 reveal the caret's section this way ("keep" there; a row asks for "start").
+    test("the caret's own section from the far end, settled: its row brings it back to where it was left, the caret kept", async ({ page }) => {
       test.setTimeout(240_000);
       const ids = await open(page, layout);
       await slot(page, ids[1]).getByText("Section 2 body text.").click();
       await settleView(page);
+      const left = await topOf(page, ids[1]);
+      const caret = await caretAt(page, 2);
       await page.locator(".writer-scroll").evaluate((el) => { el.scrollTop = el.scrollHeight; });
       await settleView(page);
       await page.waitForTimeout(300);
@@ -259,9 +268,9 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
       await rowOf(page, 2).click();
       await expect(editorOf(page, 2)).toBeFocused();
       await settleView(page);
-      oneMove(await stopSampler(page), before, ids[1], 0);
-      expect(Math.abs(await topOf(page, ids[1]))).toBeLessThanOrEqual(2);
-      expect(await caretAt(page, 2)).toEqual({ focus: true, from: 1, empty: true });
+      oneMove(await stopSampler(page), before, ids[1], left);
+      expect(Math.abs((await topOf(page, ids[1])) - left)).toBeLessThanOrEqual(2);
+      expect(await caretAt(page, 2)).toEqual(caret);
     });
   });
 }

@@ -133,7 +133,8 @@ export function headingLevelOf(table: StyleTable, styleId: string | undefined, p
   const direct = num(child(pPr, "outlineLvl"), "val");
   if (direct !== undefined) return levelOfOutline(direct);
   for (const s of nearestFirst(table, styleId)) {
-    const m = /^heading\s*([1-6])$/i.exec(s.name) ?? /^heading\s*([1-6])$/i.exec(s.id);
+    // "Table Heading 1" is this app's own style for a heading no contents lists; its outline level says body text.
+    const m = /^(?:table )?heading\s*([1-6])$/i.exec(s.name) ?? /^heading\s*([1-6])$/i.exec(s.id);
     if (m) return Number(m[1]);
     if (s.name.toLowerCase() === "title") return 1;
     if (s.outline !== undefined) return levelOfOutline(s.outline);

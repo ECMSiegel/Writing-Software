@@ -54,15 +54,15 @@ async function expectHiddenNoFade(page: Page, loc: Locator, label: string) {
 }
 
 /** Back to the top, focus the surface itself (no control's own arrow-key handling in the way), and
- *  ArrowDown still scrolls it. */
+ *  ArrowDown still scrolls it. Held, as a finger holds it: headless WebKit scrolls only while the key is down. */
 async function expectKeysScroll(page: Page, loc: Locator, label: string) {
   await loc.evaluate((el) => {
     el.scrollTop = 0;
     if (!el.hasAttribute("tabindex")) el.tabIndex = -1;
     el.focus({ preventScroll: true });
   });
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown", { delay: 200 });
+  await page.keyboard.press("ArrowDown", { delay: 200 });
   await expect.poll(async () => (await state(loc)).scrollTop, `${label} arrow keys scroll`).toBeGreaterThan(0);
 }
 
@@ -79,7 +79,7 @@ async function keepAsFragment(page: Page, text: string) {
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill(text);
   await editor.press("ControlOrMeta+a");
-  await page.getByRole("button", { name: "Keep as fragment" }).click();
+  await page.getByRole("button", { name: "Move to Fragments" }).click();
   await expect(editor).not.toContainText(text.split(" ")[0]);
 }
 
@@ -240,9 +240,6 @@ test("the project Settings panel, the sidebar and the Research panel hide their 
 test("the writing page and the Projects list keep the Mac bar", async ({ page }) => {
   await create(page, "Kept bars");
   expect((await state(page.locator(".writer-scroll").first())).bar).toBe("auto");
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-  await expect(page.locator(".manuscript-read")).toBeVisible();
-  expect((await state(page.locator(".manuscript-read"))).bar, "Read").toBe("auto");
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   expect((await state(page.locator(".library").first())).bar).toBe("auto");
 });

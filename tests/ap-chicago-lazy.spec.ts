@@ -64,11 +64,7 @@ test("a Chicago project never fetches the APA engine; switching to APA does", as
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type(" More typing after the note.");
 
-  // Read, then the Bibliography page.
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-  const reader = page.locator(".manuscript-read");
-  await expect(reader.getByRole("heading", { name: "Bibliography", exact: true })).toBeVisible();
-  await expect(reader).toContainText("Okafor");
+  // The Bibliography page.
   await side(page).getByRole("button", { name: "Bibliography", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Bibliography", level: 1 })).toBeVisible();
 

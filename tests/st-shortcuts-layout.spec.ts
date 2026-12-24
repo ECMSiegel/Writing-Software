@@ -37,11 +37,12 @@ for (const size of [{ width: 2560, height: 1415 }, { width: 1240, height: 840 },
     expect(Math.abs((await left(filterRow.locator(".settings-label"))) - labelX)).toBeLessThanOrEqual(1);
     expect(Math.abs((await left(section.getByLabel("Filter shortcuts"))) - controlX)).toBeLessThanOrEqual(1);
 
-    // Save, Load and Reset all are boxed buttons, in the controls column.
-    for (const name of ["Save key set...", "Load key set...", "Reset all"]) {
+    // Save and Load open a file window: the quiet text button. Reset all does its job at once: boxed. All in the
+    // controls column.
+    for (const [name, look, border] of [["Save key set...", "settings-text-action", "0px"], ["Load key set...", "settings-text-action", "0px"], ["Reset all", "settings-button", "1px"]]) {
       const button = section.getByRole("button", { name, exact: true });
-      await expect(button, name).toHaveClass(/settings-button/);
-      expect(await button.evaluate((el) => getComputedStyle(el).borderTopWidth), name).toBe("1px");
+      await expect(button, name).toHaveClass(new RegExp(look));
+      expect(await button.evaluate((el) => getComputedStyle(el).borderTopWidth), name).toBe(border);
     }
     expect(Math.abs((await left(section.getByRole("button", { name: "Reset all", exact: true }))) - controlX)).toBeLessThanOrEqual(1);
     expect(Math.abs((await left(section.getByRole("button", { name: "Save key set...", exact: true }))) - controlX)).toBeLessThanOrEqual(1);
@@ -84,3 +85,16 @@ for (const size of [{ width: 2560, height: 1415 }, { width: 1240, height: 840 },
     await expect(row.getByRole("button", { name: "Reset", exact: true })).toHaveClass(/settings-text-action/);
   });
 }
+
+// J9: the filter reads words as the other searches do.
+test("the filter finds a command by an everyday word, and by the start of a word only", async ({ page }) => {
+  await page.goto("/");
+  await openTab(page, "Shortcuts");
+  const section = page.getByRole("region", { name: "Shortcuts" });
+  const filter = section.getByLabel("Filter shortcuts");
+  await filter.fill("cross out");
+  await expect(section.locator("[data-shortcut]")).toHaveCount(1);
+  await expect(section.locator('[data-shortcut="strikethrough"]')).toBeVisible();
+  await filter.fill("rikethrough");
+  await expect(section.locator("[data-shortcut]")).toHaveCount(0);
+});

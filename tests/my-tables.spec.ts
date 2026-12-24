@@ -349,3 +349,177 @@ test("when Add row below is disabled the table menu focuses the first enabled it
   await expect(menu.getByRole("menuitem", { name: "Delete row" })).toBeFocused();
   await page.keyboard.press("Escape");
 });
+
+// Region: last-cell-tab (N5) -- no clipboard calls used here.
+const caretInTableCell = (page: Page, tableIndex = 0) =>
+  page.getByRole("textbox", { name: "Writing editor" }).evaluate((el, tIdx) => {
+    const editor = (el as any).editor;
+    const { $from } = editor.state.selection;
+    let tablePos = -1;
+    let table = null as any;
+    for (let d = $from.depth; d > 0; d--) {
+      if ($from.node(d).type.name === "table") {
+        tablePos = $from.start(d) - 1;
+        table = $from.node(d);
+        break;
+      }
+    }
+    if (!table) return null;
+    let seen = -1;
+    let foundIndex = -1;
+    editor.state.doc.descendants((node: any, pos: number) => {
+      if (node.type.name === "table") {
+        seen++;
+        if (pos === tablePos) foundIndex = seen;
+        return false;
+      }
+      return true;
+    });
+    if (foundIndex !== tIdx) return { tableIndex: foundIndex, row: -1, col: -1, text: "" };
+    const rowDepth = $from.depth - 1;
+    let row = -1;
+    let col = -1;
+    for (let d = $from.depth; d > 0; d--) {
+      if ($from.node(d).type.name === "tableRow") {
+        row = $from.index(d - 1);
+        col = $from.index(d);
+        break;
+      }
+    }
+    void rowDepth;
+    return { tableIndex: foundIndex, row, col, text: $from.parent.textContent };
+  }, tableIndex);
+
+test("Tab in the last cell adds a row, keeps Undo clean, and ignores middle or first cells", async ({ page }) => {
+  await createProject(page, "Last cell Tab");
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await insertTable(page);
+  const table = editor.locator("table");
+  const rows = table.locator("tr");
+  await expect(rows).toHaveCount(3);
+  const emptyRowHeight = (await rows.nth(1).boundingBox())!.height;
+
+  // Shift+Tab in the first cell adds nothing and stays put.
+  await table.locator("th").first().click();
+  await editorCaughtUp(editor);
+  await page.keyboard.press("Shift+Tab");
+  await expect(rows).toHaveCount(3);
+
+  // Tab in a middle cell adds nothing and moves forward.
+  await table.locator("td").nth(1).click();
+  await editorCaughtUp(editor);
+  await page.keyboard.press("Tab");
+  await expect(rows).toHaveCount(3);
+  expect((await caretInTableCell(page))?.row).toBe(1);
+  expect((await caretInTableCell(page))?.col).toBe(2);
+
+  // Type in the last cell and press Tab: adds one row as high as an empty row above it, caret in first cell.
+  await table.locator("td").last().click();
+  await editorCaughtUp(editor);
+  await page.keyboard.type("end");
+  await page.keyboard.press("Tab");
+  await expect(rows).toHaveCount(4);
+  const newRowHeight = (await rows.nth(3).boundingBox())!.height;
+  expect(Math.abs(newRowHeight - emptyRowHeight)).toBeLessThanOrEqual(1);
+  expect(await caretInTableCell(page)).toEqual({ tableIndex: 0, row: 3, col: 0, text: "" });
+  await page.keyboard.type("new");
+  await expect(rows.nth(3).locator("td").first()).toHaveText("new");
+
+  // One Undo removes the typed text or the row cleanly: first check without typing in the new row.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(rows.nth(3).locator("td").first()).toHaveText("");
+  await expect(rows).toHaveCount(4);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(rows).toHaveCount(3);
+  await expect(table.locator("td").last()).toHaveText("end");
+  expect(await caretInTableCell(page)).toEqual({ tableIndex: 0, row: 2, col: 2, text: "end" });
+});
+
+test("Tab right after clicking the last cell adds a row at the bottom even before state catches up", async ({ page }) => {
+  await createProject(page, "Click then Tab last cell");
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await insertTable(page);
+  const table = editor.locator("table");
+  const rows = table.locator("tr");
+  await expect(rows).toHaveCount(3);
+
+  // Park state.selection in the header row, mark the last cell's row, then click the last cell and press Tab straight away.
+  await table.locator("tr").nth(2).locator("td").first().click();
+  await editorCaughtUp(editor);
+  await page.keyboard.type("tail");
+  await table.locator("th").first().click();
+  await editorCaughtUp(editor);
+  await table.locator("td").last().click();
+  await page.keyboard.press("Tab");
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(2).locator("td").first()).toHaveText("tail");
+  expect(await caretInTableCell(page)).toEqual({ tableIndex: 0, row: 3, col: 0, text: "" });
+
+  // Deterministic lag test: move only the DOM selection to the last cell while state.selection is still
+  // in row 0, then dispatch Tab in the same tick so selectionchange cannot arrive first.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(rows).toHaveCount(3);
+  await table.locator("th").first().click();
+  await editorCaughtUp(editor);
+  await editor.evaluate((el) => {
+    const cells = el.querySelectorAll("table td");
+    const last = cells[cells.length - 1];
+    const p = last.querySelector("p") ?? last;
+    const range = document.createRange();
+    range.setStart(p, 0);
+    range.collapse(true);
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", code: "Tab", bubbles: true, cancelable: true }));
+  });
+  await expect(rows).toHaveCount(4);
+  // The row must be added after row 2 (leaving "tail" at row 2, caret in row 3 col 0), never after row 0.
+  await expect(rows.nth(2).locator("td").first()).toHaveText("tail");
+  expect(await caretInTableCell(page)).toEqual({ tableIndex: 0, row: 3, col: 0, text: "" });
+});
+
+test("Tab in the last cell works with merged cells, header rows, and a second table after it", async ({ page }) => {
+  await createProject(page, "Merged and two tables Tab");
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+
+  // Two tables in the same section; first has header row + merged cells in last row and last column.
+  await pasteHtml(
+    page,
+    `<table><tr><th>H1</th><th>H2</th><th>H3</th></tr>` +
+      `<tr><td>a1</td><td>a2</td><td rowspan="2">span</td></tr>` +
+      `<tr><td colspan="2">wide</td></tr></table>` +
+      `<p>between</p>` +
+      `<table><tr><td>t2a</td><td>t2b</td></tr></table>`,
+  );
+  const firstTable = editor.locator("table").nth(0);
+  const secondTable = editor.locator("table").nth(1);
+  await expect(firstTable.locator("tr")).toHaveCount(3);
+  await expect(secondTable.locator("tr")).toHaveCount(1);
+
+  await firstTable.locator("td", { hasText: "wide" }).click();
+  await editorCaughtUp(editor);
+  await page.keyboard.press("Tab");
+  await expect(firstTable.locator("tr")).toHaveCount(4);
+  await expect(secondTable.locator("tr")).toHaveCount(1);
+  expect(await caretInTableCell(page, 0)).toEqual({ tableIndex: 0, row: 3, col: 0, text: "" });
+  await expect(firstTable.locator("tr").nth(3).locator("td")).toHaveCount(3);
+  // Undo removes the added row and returns caret to the merged last cell.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(firstTable.locator("tr")).toHaveCount(3);
+  expect(await caretInTableCell(page, 0)).toEqual({ tableIndex: 0, row: 2, col: 0, text: "wide" });
+
+  // Single-row header-only table: Tab in the last header cell adds an ordinary body row below.
+  await editor.evaluate((el) => {
+    const editorInst = (el as any).editor;
+    editorInst.commands.setContent("<table><tr><th>Only1</th><th>Only2</th></tr></table>");
+  });
+  const headerTable = editor.locator("table");
+  await expect(headerTable.locator("tr")).toHaveCount(1);
+  await headerTable.locator("th").last().click();
+  await editorCaughtUp(editor);
+  await page.keyboard.press("Tab");
+  await expect(headerTable.locator("tr")).toHaveCount(2);
+  await expect(headerTable.locator("tr").nth(1).locator("td")).toHaveCount(2);
+  expect(await caretInTableCell(page, 0)).toEqual({ tableIndex: 0, row: 1, col: 0, text: "" });
+});

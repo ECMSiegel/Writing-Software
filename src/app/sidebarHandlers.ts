@@ -1,8 +1,10 @@
 import type { ComponentProps, Dispatch, SetStateAction } from "react";
 import type { Transaction } from "@tiptap/pm/state";
 import type { Project } from "../model";
+import type { ChangeOptions } from "../undo/stack";
 import type { ProjectSidebar } from "../components/ProjectSidebar";
 import { scrollSections } from "./sectionScroll";
+import { requestNoteFocus } from "../research/panel/useResearchPanel";
 
 export type SidebarHandlersInput = {
   project: Project;
@@ -27,7 +29,7 @@ export type SidebarHandlersInput = {
   mutate: (
     change: (p: Project) => Project,
     edit?: { entryId: string; transaction: Transaction },
-    undo?: { label?: string; undo?: boolean; restore?: boolean },
+    undo?: ChangeOptions,
   ) => void;
 };
 
@@ -79,11 +81,11 @@ export function makeSidebarHandlers({
     },
     onCollectionSelect: (group, id) => {
       setPreview(null);
-      setDestination(group);
+      // Bibliography is a page listed under Research: it asks for no panel.
+      setDestination(group === "research" && id === "bibliography" ? id : group);
       setMode("write");
-      if (group === "research" && id === "bibliography")
-        setDestination("bibliography");
-      else if (
+      if (id === "bibliography") return;
+      if (
         group === "research" &&
         project.research?.notes.some((n) => n.id === id)
       ) {
@@ -112,6 +114,7 @@ export function makeSidebarHandlers({
         setFocusFootnote(undefined);
         setFocusSource(undefined);
         setResearchEpoch((n) => n + 1);
+        const id = crypto.randomUUID();
         mutate((p) => ({
           ...p,
           research: {
@@ -122,10 +125,11 @@ export function makeSidebarHandlers({
             }),
             notes: [
               ...(p.research?.notes ?? []),
-              { id: crypto.randomUUID(), kind: "personal", text: "" },
+              { id, kind: "personal", text: "" },
             ],
           },
-        }));
+        }), undefined, { undo: true, label: "Add note", discrete: true });
+        requestNoteFocus(id);
       }
     },
   };

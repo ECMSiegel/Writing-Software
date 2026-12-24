@@ -1,36 +1,36 @@
 {
   "Editor zoom": {
-    "x": 359,
+    "x": 373.5,
     "y": 109.5,
     "width": 150,
     "height": 170
   },
   "Paragraph style": {
-    "x": 442,
+    "x": 456.5,
     "y": 109.5,
     "width": 154,
     "height": 106
   },
   "Font family": {
-    "x": 555,
+    "x": 569.5,
     "y": 109.5,
     "width": 150,
-    "height": 266
+    "height": 234
   },
   "Line and paragraph spacing": {
-    "x": 1172,
+    "x": 1139.5,
     "y": 113.5,
     "width": 232,
     "height": 183
   },
   "Prose check": {
-    "x": 879,
+    "x": 920.5,
     "y": 113.5,
     "width": 386,
-    "height": 169
+    "height": 146
   },
   "Page setup": {
-    "x": 1060.1875,
+    "x": 1101.6875,
     "y": 113.5,
     "width": 241.8125,
     "height": 505

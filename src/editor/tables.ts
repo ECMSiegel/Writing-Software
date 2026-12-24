@@ -29,6 +29,7 @@ import {
   tableEditing,
   toggleHeader,
 } from "@tiptap/pm/tables";
+import { emptyReport, reportPaste } from "./pasteReport";
 import "./tables.css";
 
 export type InsertTableOptions = { rows?: number; cols?: number; withHeaderRow?: boolean };
@@ -203,8 +204,9 @@ export const TableKeys = Extension.create({
   name: "tableKeys",
   priority: 1000,
   addKeyboardShortcuts() {
-    const step = (dir: 1 | -1) => () =>
-      this.editor.commands.command(({ state, view, tr, dispatch }) => {
+    const step = (dir: 1 | -1) => () => {
+      let addedRow = false;
+      const handled = this.editor.commands.command(({ state, view, tr, dispatch, chain }) => {
         if (insideList(state)) return false;
         const doc = state.doc;
         // In a mounted view the DOM caret is authoritative: the editor state
@@ -234,7 +236,31 @@ export const TableKeys = Extension.create({
         }
         if (!$cell) return false;
         const nextPos = findNextCellPos($cell, dir);
-        if (nextPos == null) return false;
+        if (nextPos == null) {
+          if (dir !== 1) return false;
+          const tableStart = $cell.start(-1);
+          const tablePos = tableStart - 1;
+          const lastCell = doc.nodeAt($cell.pos);
+          const target = lastCell ? caretInsideCell(doc, $cell.pos, lastCell.nodeSize, 1) : null;
+          const beforeSel = tr.selection;
+          // $cell comes from the DOM caret and state.selection can lag it by a keystroke.
+          if (!chain().setTextSelection(target ? target.from : $cell.pos + 1).addRowAfter().run()) {
+            tr.setSelection(beforeSel);
+            return false;
+          }
+          const table = tr.doc.nodeAt(tablePos);
+          if (!table || table.type.name !== "table") return true;
+          const map = TableMap.get(table);
+          const firstCellPos = tableStart + map.map[(map.height - 1) * map.width];
+          const firstCell = tr.doc.nodeAt(firstCellPos);
+          const caret = firstCell ? caretInsideCell(tr.doc, firstCellPos, firstCell.nodeSize, 1) : null;
+          if (dispatch) {
+            closeHistory(tr);
+            if (caret) tr.setSelection(caret).scrollIntoView();
+            addedRow = true;
+          }
+          return true;
+        }
         const cellNode = doc.nodeAt(nextPos);
         if (!cellNode) return false;
         const caret = caretInsideCell(doc, nextPos, cellNode.nodeSize, dir);
@@ -245,6 +271,10 @@ export const TableKeys = Extension.create({
         }
         return true;
       });
+      // Close the history group after adding the row so typing straight into the new cell is its own Undo step.
+      if (addedRow && this.editor.view) this.editor.view.dispatch(closeHistory(this.editor.state.tr));
+      return handled;
+    };
     return { Tab: step(1), "Shift-Tab": step(-1) };
   },
 });
@@ -472,6 +502,19 @@ export function repairTables(state: EditorState): Transaction | null {
   return tr.setMeta(TABLE_REPAIR_META, true);
 }
 
+/** True when any cell inside `fragment` spans more than one row or column. */
+const hasSpan = (fragment: Fragment): boolean => {
+  let found = false;
+  fragment.forEach((node) => {
+    if (found || node.isTextblock) return;
+    const role = node.type.spec.tableRole;
+    if ((role === "cell" || role === "header_cell") && ((node.attrs.colspan ?? 1) > 1 || (node.attrs.rowspan ?? 1) > 1))
+      found = true;
+    else if (node.childCount) found = hasSpan(node.content);
+  });
+  return found;
+};
+
 /** The same content with every cell's spans set to 1 and its widths dropped (the library pads the rows itself). */
 function flattenCells(fragment: Fragment): Fragment {
   const nodes: PMNode[] = [];
@@ -542,6 +585,8 @@ const tablePasteGuard = () =>
           // the paste still runs; it may only join the typing before it in one Undo
         }
         if (!isInTable(view.state)) return false;
+        const before = view.state.doc;
+        const refused = () => reportPaste({ ...emptyReport(), refused: true });
         try {
           let own = slice;
           if (!pastedCells(slice)) {
@@ -558,14 +603,20 @@ const tablePasteGuard = () =>
           }
           const chosen =
             result === "unsafe" ? trialPaste(view.state, event, new Slice(flattenCells(own.content), own.openStart, own.openEnd)) : result;
-          if (chosen === "unsafe" || chosen === "declined") return true; // nothing can be pasted here safely: do nothing
+          if (chosen === "unsafe" || chosen === "declined") {
+            refused();
+            return true; // nothing can be pasted here safely: do nothing
+          }
           const tr = view.state.tr;
           chosen.steps.forEach((step) => tr.step(step));
           tr.setSelection(Selection.fromJSON(tr.doc, chosen.selection.toJSON()));
           view.dispatch(tr);
+          if (result === "unsafe" && hasSpan(own.content)) reportPaste({ ...emptyReport(), split: true });
           return true;
         } catch {
-          return true; // taken, so the browser never pastes into the page; the document is unchanged
+          // A listener can fail after the text has landed: only an untouched document was refused.
+          if (view.state.doc === before) refused();
+          return true; // taken, so the browser never pastes into the page
         }
       },
     },

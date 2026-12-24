@@ -205,7 +205,7 @@ test("hover inventory: crawl controls across screens", async ({ page }) => {
     const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
     await editor.fill("Some words to keep");
     await editor.press("ControlOrMeta+a");
-    await page.getByRole("button", { name: "Keep as fragment" }).click({ timeout: 5000 });
+    await page.getByRole("button", { name: "Move to Fragments" }).click({ timeout: 5000 });
     await group(page, "Fragments").click();
     await expect(page.locator(".fragment-library")).toBeVisible();
     await record(page, "Fragments panel");
@@ -236,6 +236,8 @@ test("hover inventory: crawl controls across screens", async ({ page }) => {
         await record(page, `Research (${tab})`);
       }
     }
+    // Research stays open beside History, and the two of them fold the sidebar away.
+    await page.getByRole("button", { name: "Close research" }).click();
   });
 
   // 5. Comments, History, Read
@@ -428,14 +430,19 @@ test("H2 emphasis: no-shift faux bold and no grow on hover", async ({ page }) =>
   await page.getByLabel("Project title").fill("Emphasis");
   await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
-  await assertEmphasis(page, page.locator(".snapshot-button"), "Snapshot", true);
-  await expect(page.locator(".snapshot-button")).toHaveCSS("border-top-width", "0px");
+  // K3: Snapshot is an icon button: the icon grows 25 percent, the button neither grows nor takes the faux bold.
+  const snapshot = page.locator(".snapshot-button");
+  await snapshot.hover();
+  await expect(snapshot.locator("svg")).toHaveCSS("transform", "matrix(1.25, 0, 0, 1.25, 0, 0)");
+  await expect(snapshot).toHaveCSS("transform", "none");
+  await expect(snapshot).toHaveCSS("text-shadow", "none");
+  await expect(snapshot).toHaveCSS("border-top-width", "0px");
   await assertEmphasis(page, page.locator(".tabs-library"), "Projects tab");
   await assertEmphasis(page, page.locator(".sidebar .entry-main").first(), "sidebar entry");
   const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
   await editor.fill("Some words to keep");
   await editor.press("ControlOrMeta+a");
-  await page.getByRole("button", { name: "Keep as fragment" }).click();
+  await page.getByRole("button", { name: "Move to Fragments" }).click();
   await group(page, "Fragments").click();
   await expect(page.locator(".fragment-library")).toBeVisible();
   await group(page, "Research").click();
@@ -445,7 +452,7 @@ test("H2 emphasis: no-shift faux bold and no grow on hover", async ({ page }) =>
   await group(page, "Settings").click();
   await assertEmphasis(page, page.locator(".settings-button").first(), "settings button");
   await page.getByRole("tab", { name: "Writing", exact: true }).click();
-  await assertEmphasis(page, page.locator("label.settings-check").first(), "settings checkbox label");
+  await assertEmphasis(page, page.locator(".settings-row label").first(), "settings checkbox label");
 
   // A number input's Settings row is a div with a text span beside the input (MY09 tabs), not a label
   // around it, so nothing can grow around the input box: the row does not scale and the box keeps its size.
@@ -466,7 +473,7 @@ test("H2 emphasis: no-shift faux bold and no grow on hover", async ({ page }) =>
   // A checkbox label gets the same treatment from the keyboard (focus-visible on its input).
   await page.mouse.move(720, 892);
   await page.getByRole("tab", { name: "Writing", exact: true }).click();
-  const box = page.locator("label.settings-check input[type=checkbox]").first();
+  const box = page.locator(".settings-row label input[type=checkbox]").first();
   await page.keyboard.press("Tab"); // a key press first, so the programmatic focus below is :focus-visible
   await box.focus();
   await expect(box).toBeFocused();
@@ -480,7 +487,7 @@ test("H2 emphasis: no-shift faux bold and no grow on hover", async ({ page }) =>
 });
 
 // UI wave 4 review finding 1: the interface emphasis must never reach the user's document.
-test("H5 emphasis never touches links inside the document (editor and Read view)", async ({ page }) => {
+test("H5 emphasis never touches links inside the document (editor)", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
@@ -512,12 +519,6 @@ test("H5 emphasis never touches links inside the document (editor and Read view)
   const e = await probe(inEditor);
   expect(e.stroke, "editor link stroke").toBe(0);
   expect(e.a, "editor link scale").toBe(1);
-  await group(page, "Read").click();
-  const inRead = page.locator(".manuscript-read a").first();
-  await expect(inRead).toBeVisible();
-  const r = await probe(inRead);
-  expect(r.stroke, "Read link stroke").toBe(0);
-  expect(r.a, "Read link scale").toBe(1);
 });
 
 // UI wave 4 H4: Reduce Motion keeps the faux bold but drops the scale and every transition; danger stays red;

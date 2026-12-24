@@ -274,3 +274,142 @@ describe("bibliographyItems and export bibliography", () => {
     }
   });
 });
+
+// #article-sort
+describe("bibliography leading-article sort", () => {
+  it("ignores leading A, An, and The in sort keys while keeping printed text", () => {
+    const adams: Source = {
+      id: "adams",
+      kind: "book",
+      title: "Zebra Studies",
+      authors: ["Zed Adams"],
+      publisher: "Press",
+      year: "2020",
+    };
+    const tract: Source = {
+      id: "tract",
+      kind: "book",
+      title: "The Anonymous Tract",
+      authors: [],
+      publisher: "Press",
+      year: "2021",
+    };
+    const brief: Source = {
+      id: "brief",
+      kind: "book",
+      title: "A Brief History",
+      authors: [],
+      publisher: "Press",
+      year: "2022",
+    };
+    const essay: Source = {
+      id: "essay",
+      kind: "book",
+      title: "An Essay on Method",
+      authors: [],
+      publisher: "Press",
+      year: "2023",
+    };
+    const res = bibliography({
+      sources: [tract, essay, brief, adams],
+      notes: [],
+      footnotes: [],
+    });
+    expect(res.map((x) => x.id)).toEqual(["adams", "tract", "brief", "essay"]);
+    expect(res.find((x) => x.id === "tract")?.text).toContain("The Anonymous Tract");
+    expect(res.find((x) => x.id === "brief")?.text).toContain("A Brief History");
+    expect(res.find((x) => x.id === "essay")?.text).toContain("An Essay on Method");
+  });
+
+  it("ignores leading articles case-insensitively and in kind sortKeys like newspapers", () => {
+    const nyt: Source = {
+      id: "nyt",
+      kind: "newspaper",
+      title: "Harbor Update",
+      authors: [],
+      container: "the New York Times",
+      publishedDate: "2025-05-06",
+    };
+    const miller: Source = {
+      id: "miller",
+      kind: "book",
+      title: "Notes",
+      authors: ["Ann Miller"],
+      publisher: "Press",
+      year: "2020",
+    };
+    const ortiz: Source = {
+      id: "ortiz",
+      kind: "book",
+      title: "Notes",
+      authors: ["Ben Ortiz"],
+      publisher: "Press",
+      year: "2020",
+    };
+    const res = bibliography({
+      sources: [ortiz, nyt, miller],
+      notes: [],
+      footnotes: [],
+    });
+    expect(res.map((x) => x.id)).toEqual(["miller", "nyt", "ortiz"]);
+    expect(res.find((x) => x.id === "nyt")?.text).toContain("the New York Times");
+  });
+
+  it("does not strip initials like A. Smith, non-article words, or bare articles", () => {
+    const aSmith: Source = {
+      id: "a-smith",
+      kind: "book",
+      title: "Work",
+      authors: [],
+      creators: [{ role: "author", literal: "A. Smith" }],
+      publisher: "Press",
+      year: "2020",
+    };
+    const alvarez: Source = {
+      id: "alvarez",
+      kind: "book",
+      title: "Work",
+      authors: ["Ann Alvarez"],
+      publisher: "Press",
+      year: "2020",
+    };
+    const theater: Source = {
+      id: "theater",
+      kind: "book",
+      title: "Theater History",
+      authors: [],
+      publisher: "Press",
+      year: "2020",
+    };
+    const bareThe: Source = {
+      id: "bare-the",
+      kind: "book",
+      title: "The",
+      authors: [],
+      publisher: "Press",
+      year: "2020",
+    };
+    const bareTheSpace: Source = {
+      id: "bare-the-space",
+      kind: "book",
+      title: "The ",
+      authors: [],
+      publisher: "Press",
+      year: "2020",
+    };
+    const res = bibliography({
+      sources: [bareTheSpace, bareThe, theater, alvarez, aSmith],
+      notes: [],
+      footnotes: [],
+    });
+    // A. Smith stays under A (before Alvarez), not stripped to Smith (after Alvarez).
+    // Theater stays under T (before The / "The ").
+    expect(res.map((x) => x.id)).toEqual([
+      "a-smith",
+      "alvarez",
+      "bare-the",
+      "bare-the-space",
+      "theater",
+    ]);
+  });
+});

@@ -98,8 +98,27 @@ fn sweep_keep(template: &str, fill: usize) -> Option<String> {
 }
 
 #[test]
+fn only_the_line_that_holds_big_letters_is_taller() {
+    // Double spacing. The page: 24 pt from line to line whatever small letters stand in it; a line with 28 pt letters
+    // is 56 pt tall, and the lines around it keep their own step.
+    let double = |runs: Value| with(paragraph(runs), json!({ "lineSpacing": 2 }));
+    let steps = |runs: Value| -> Vec<f64> {
+        let mut at: Vec<f64> = pdf_words(&compile_ok(&document(vec![double(runs)]))).iter().filter(|w| w.text != "BIG").map(|w| w.y_min).collect();
+        at.dedup_by(|a, b| (*a - *b).abs() < 1.0);
+        at.windows(2).map(|w| w[1] - w[0]).collect()
+    };
+    let small = steps(json!([{ "text": words(90), "size": 9 }]));
+    assert!(small.len() >= 3 && small.iter().all(|s| (s - 24.0).abs() < 0.2), "9 pt letters: {small:?}");
+    let mixed = steps(json!([{ "text": format!("{} ", words(40)) }, { "text": "BIG", "size": 28 }, { "text": format!(" {}", words(60)) }]));
+    let tall: Vec<&f64> = mixed.iter().filter(|s| (*s - 24.0).abs() > 0.2).collect();
+    assert!(mixed.len() >= 5 && tall.len() == 2 && (tall[0] + tall[1] - 80.0).abs() < 0.5, "28 pt letters in one line: {mixed:?}");
+}
+
+#[test]
 fn headings_are_bold_at_body_size() {
-    let doc = document(vec![heading("HEADWORD"), text_paragraph("Bodyword here")]);
+    // The weight is the run's own (the data stamps it); the template adds none and keeps the run's size.
+    let bold = with(heading("HEADWORD"), json!({ "runs": [{ "text": "HEADWORD", "bold": true }] }));
+    let doc = document(vec![bold, text_paragraph("Bodyword here")]);
     let pdf = compile_ok(&doc);
     let all = pdf_words(&pdf);
     let head = all.iter().find(|w| w.text == "HEADWORD").expect("HEADWORD");

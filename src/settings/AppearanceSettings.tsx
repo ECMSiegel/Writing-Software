@@ -54,7 +54,7 @@ export function AppearanceSettings(): JSX.Element | null {
     <span className="settings-label">Interface font</span>
     <div className="appearance-fonts__row">
       <Dropdown label="Interface font" value={current} options={options} onChange={setInterfaceFont} className="appearance-fonts__menu" />
-      <button className="settings-button" type="button" onClick={() => void chooseFiles()}>Add font...</button>
+      <button className="settings-text-action" type="button" onClick={() => void chooseFiles()}>Add font...</button>
       <FilePicker label="Font files" accept=".ttf,.otf" multiple inputRef={input} onFiles={(files) => void addFiles(files)}>{() => null}</FilePicker>
     </div>
     {userFonts.length > 0 && <ul className="appearance-fonts__list">{Array.from(new Set(userFonts.map(({ family }) => family))).map((family) => {
@@ -64,7 +64,7 @@ export function AppearanceSettings(): JSX.Element | null {
         .filter((style) => availableStyles.has(style))
         .map((style) => styleLabels[style])
         .join(", ");
-      return <li key={family}><span>{family} <span className="appearance-fonts__styles">({styles})</span></span><button type="button" className="settings-button appearance-fonts__remove" onClick={() => void removeFamily(family)}>Remove</button></li>;
+      return <li key={family}><span>{family} <span className="appearance-fonts__styles">({styles})</span></span><button type="button" className="text-danger appearance-fonts__remove" onClick={() => void removeFamily(family)}>Remove</button></li>;
     })}</ul>}
     {error && <div className="appearance-fonts__error" role="alert">{error}</div>}
   </div>;

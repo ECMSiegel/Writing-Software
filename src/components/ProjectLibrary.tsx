@@ -9,7 +9,7 @@ import { DropTarget, type DropItem } from "./DropTarget";
 import { Popover, PopoverItem } from "./Popover";
 import { play } from "../motion";
 import { getAction, runAction } from "../actions/registry";
-import Notice from "./Notice";
+import { dropUndo, postNotice } from "./noticeQueue";
 import { OverflowTip } from "./OverflowTip";
 import { useOptionalAppContext } from "../actions/context";
 import {
@@ -20,7 +20,8 @@ import {
   type LibraryColumn,
   type LibraryPreferences,
 } from "../libraryPreferences";
-import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
+import { type ContextMenuItem } from "./ContextMenu";
+import { ContextMenuSlot } from "./ContextMenuSlot";
 import { prune as pruneSelection, range as selectionRange, toggle as toggleSelection } from "../organization/selection";
 import { projectSelectionLabels } from "../actions/defs/projectSelection";
 import { focusByKey } from "./focusByKey";
@@ -68,6 +69,11 @@ import { LogoMark } from "./LogoMark";
 import "./library.css";
 
 const isPropertySort = (sort: LibraryPreferences["sort"]): sort is `prop:${string}` => sort.startsWith("prop:");
+
+/** This page's own Undo, in the app's one line of notices; it goes with the page. */
+let libraryStep = 0;
+const offerUndo = (text: string, run: () => void) =>
+  postNotice({ text, action: { label: "Undo", run }, undoFor: { scope: "library", stepId: ++libraryStep } });
 
 export function ProjectLibrary({
   projects,
@@ -201,10 +207,10 @@ export function ProjectLibrary({
     column?: "name" | LibraryColumn;
     label?: string;
   } | null>(null);
-  const [undoNotice, setUndoNotice] = useState<{ text: string; run: () => void } | null>(null);
+  useEffect(() => () => dropUndo((u) => u.scope !== "library"), []);
   type Point = { x: number; y: number; viaKeyboard: boolean };
   const [menu, setMenu] = useState<
-    (Point & { key: number; label: string; items: ContextMenuItem[]; focus: string; target?: { kind: "project"; id: string } }) | null
+    (Point & { label: string; items: ContextMenuItem[]; focus: string; target?: { kind: "project"; id: string } }) | null
   >(null);
   // MY58: the selected rows (item keys) and the row a Shift-click counts from.
   const [picked, setPicked] = useState<string[]>([]);
@@ -225,7 +231,6 @@ export function ProjectLibrary({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [hasPicks, menu]);
-  const menuSeq = useRef(0);
   const menuFocus = useRef<string | null>(null);
   menuFocus.current = menu?.focus ?? null;
   const closeMenu = useCallback((restore: boolean) => {
@@ -234,7 +239,7 @@ export function ProjectLibrary({
     if (restore && selector) focusByKey(tree.current?.querySelector<HTMLElement>(selector), { preventScroll: true });
   }, []);
   const openMenu = (at: Point, label: string, focus: string, items: ContextMenuItem[], target?: { kind: "project"; id: string }) =>
-    setMenu({ ...at, key: ++menuSeq.current, label, focus, items, target });
+    setMenu({ ...at, label, focus, items, target });
   /** Right-click, Shift+F10 and the ContextMenu key; a keyboard open sits below the target.
    *  Option+Up / Option+Down run `step` (FB5 keyboard reorder). */
   const menuHandlers = (open: (at: Point) => void, step: (dir: -1 | 1) => void) => ({
@@ -633,7 +638,7 @@ export function ProjectLibrary({
             const after = moveAll(before);
             update(moveAll);
             const place = to === null ? projectSelectionLabels.topLevel : (lib.folders.find((f) => f.id === to)?.name ?? "");
-            setUndoNotice({ text: projectSelectionLabels.moved(keys.length, place), run: () => update(undoMove(before, after, keys)) });
+            offerUndo(projectSelectionLabels.moved(keys.length, place), () => update(undoMove(before, after, keys)));
             focusLater(focus);
           }),
       },
@@ -761,13 +766,13 @@ export function ProjectLibrary({
             values[entry.id] === undefined ? [] : [[projectId, values[entry.id]]],
           ));
           update((state) => removeProperty(state, entry.id));
-          setUndoNotice({ text: `Removed ${entry.name}`, run: () => update((state) => {
+          offerUndo(`Removed ${entry.name}`, () => update((state) => {
             const nextProperties = [...(state.properties ?? [])];
             if (!nextProperties.some((item) => item.id === entry.id)) nextProperties.splice(Math.max(0, propertyIndex), 0, entry);
             const values = { ...(state.values ?? {}) };
             for (const [projectId, value] of Object.entries(savedValues)) values[projectId] = { ...(values[projectId] ?? {}), [entry.id]: value };
             return { ...state, properties: nextProperties, ...(Object.keys(values).length ? { values } : {}) };
-          }) });
+          }));
         } },
       ]),
     ];
@@ -1170,18 +1175,7 @@ export function ProjectLibrary({
                 </div>
               </div>
             )}
-        {menu && (
-          <ContextMenu
-            key={menu.key}
-            x={menu.x}
-            y={menu.y}
-            label={menu.label}
-            items={menu.items}
-            target={menu.target}
-            viaKeyboard={menu.viaKeyboard}
-            onClose={closeMenu}
-          />
-        )}
+        <ContextMenuSlot menu={menu} onClose={closeMenu} />
       </Outline>
       </DropTarget>
       </div>
@@ -1234,11 +1228,6 @@ export function ProjectLibrary({
         onSave={savePropertyEditor}
         onCancel={() => setPropertyEditor(null)}
       />}
-      {undoNotice && <Notice
-        text={undoNotice.text}
-        action={{ label: "Undo", run: () => { undoNotice.run(); setUndoNotice(null); } }}
-        onDismiss={() => setUndoNotice(null)}
-      />}
       {(damagedJournals.length > 0 || damagedFolders.length > 0) && (
         <div className="damaged" role="region" aria-label="Needs attention">
           <div className="eyebrow">NEEDS ATTENTION</div>
@@ -1251,7 +1240,7 @@ export function ProjectLibrary({
                 </small>
               </span>
               <button onClick={() => onExportJournal(d)}>Export</button>
-              <button onClick={() => onDiscardJournal(d)}>Discard</button>
+              <button onClick={() => onDiscardJournal(d)}>Set aside journal</button>
             </div>
           ))}
           {damagedFolders.map((id) => (

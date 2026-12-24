@@ -34,6 +34,8 @@ export type BlockBox = {
   repeat?: { pos: number; height: number };
   /** The unit is a table row: draw its spacer as a row. Not used yet. */
   row?: { columns: number };
+  /** The unit ends a table: the part of `mb` that lies inside the table's box, where no margin merges with it. */
+  boxed?: number;
   /** The quote bars the unit sits in, measured. Not used yet. */
   bar?: { left: number; width: number; blockLeft?: number }[];
 };
@@ -130,7 +132,9 @@ export function planPages(
   const naturalTop = (i: number) => {
     const b = blocks[i];
     const p = blocks[i - 1];
-    const between = b.spacer ? Math.max(p.mb, b.mt) : b.top - p.top - p.height;
+    // A table's box keeps its gap to itself; only what lies outside it (a quote's or list's own space) merges with the next block's.
+    const boxed = p.boxed ?? 0;
+    const between = b.spacer ? boxed + Math.max(p.mb - boxed, b.mt) : b.top - p.top - p.height;
     return bottomOf(i - 1) + between;
   };
   /** Starts a new page with block k; returns its top. */

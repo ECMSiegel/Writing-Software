@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { AppContext } from "../../actions/context";
-import { backupNow, listBackups } from "../../native/backup";
+import { backupError, backupNow, dailyBackupDue, listBackups } from "../../native/backup";
 import { backupFolder, backupKeep } from "../../settings/defs/backup";
 import { useSetting } from "../../settings/store";
 import { takeSetAside } from "../setAside";
@@ -80,7 +80,7 @@ function BackupTimer({ ctx }: { ctx: AppContext }) {
       })
       .catch((error) => {
         if (failures.current.recordFailure(config.folder, config.project.id)) {
-          notify.current(`Automatic backup of ${config.project.title} failed: ${error instanceof Error ? error.message : "That did not work."}`);
+          notify.current(`Automatic backup of ${config.project.title} could not be made: ${backupError(error)}`);
         }
       });
   };
@@ -144,15 +144,14 @@ function BackupTimer({ ctx }: { ctx: AppContext }) {
           try {
             const backups = await listBackups(id, config.folder);
             if (!live) return;
-            const latest = backups.reduce<number>((time, item) => Math.max(time, Date.parse(item.madeAt)), 0);
-            if (!latest || Date.now() - latest >= DAY) {
+            if (dailyBackupDue(config.project, backups, Date.now())) {
               await backupNow(id, config.folder, config.keep, config.project.title);
               failures.current.clear(config.folder, id);
               window.dispatchEvent(new Event("personal-word:backup-made"));
             }
           } catch (error) {
             if (failures.current.recordFailure(config.folder, id) && live) {
-              notify.current(`Automatic backup of ${config.project.title} failed: ${error instanceof Error ? error.message : "That did not work."}`);
+              notify.current(`Automatic backup of ${config.project.title} could not be made: ${backupError(error)}`);
             }
           }
         }

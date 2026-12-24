@@ -114,7 +114,7 @@ describe("placePopover with a scroll-container boundary", () => {
     expect(out.maxWidth).toBe(270 - 16);
   });
 
-  it("clamps maxWidth to the boundary width minus 16 even when neither side fits", () => {
+  it("is no wider than the wider side when neither side fits, so it never leaves the boundary", () => {
     const out = placePopover({
       trigger: rect(20, 100, 140, 20),
       popupWidth: 227,
@@ -123,8 +123,8 @@ describe("placePopover with a scroll-container boundary", () => {
       boundary: rect(0, 0, 174, 600),
       align: "start",
     });
-    expect(out.end).toBe(false); // neither side fits: keep start
-    expect(out.maxWidth).toBe(174 - 16);
+    expect(out.end).toBe(true); // 146 px to the right of its start, 152 to the left of its end
+    expect(out.maxWidth).toBe(160 - 8);
   });
 
   it("flips up when the menu would cross the boundary's bottom edge", () => {

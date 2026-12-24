@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getSchema, type JSONContent } from "@tiptap/core";
+import { EditorState } from "@tiptap/pm/state";
 import type { Annotation, Project } from "../model";
 import { entry, newProject, textOf, validateProject } from "../model";
 import { vi } from "vitest";
@@ -92,6 +93,28 @@ function splitFixture(): Project {
   ];
   return p;
 }
+
+// C3: a split after the last word leaves the first section's text as it was, so its revision must stay too.
+describe("a split at the very end of a section", () => {
+  it("stamps the first section's comments so the next letter keeps them", () => {
+    const project = splitFixture();
+    const section = project.entries[0];
+    section.content = { type: "doc", content: [paragraph("Say Echo now.")] };
+    project.annotations = [comment(section.content, "c", section.id, "Echo")];
+
+    const split = splitEntry(project, section.id, schema.nodeFromJSON(section.content).content.size - 1, "Second");
+    expect(split.entries[0].contentRevision).toBe(4);
+    const saved = withCommentRevisions(project, split);
+    const doc = schema.nodeFromJSON(saved.entries[0].content);
+    const transaction = EditorState.create({ doc }).tr.insertText("z", 1);
+    const typed = withCommentRevisions(saved, {
+      ...saved,
+      entries: saved.entries.map((item) => item.id === section.id ? { ...item, content: transaction.doc.toJSON() } : item),
+    }, { entryId: section.id, transaction });
+
+    expect(typed.annotations![0].anchor).toMatchObject({ status: "attached", from: 6, to: 10, entryRevision: 5 });
+  });
+});
 
 describe("split and merge manuscript sections", () => {
   it("splits at a cursor and carries rich content, footnotes, group, and comment anchors with each side", () => {

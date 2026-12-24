@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import { slideFrom } from "../motion";
 import { DragController, dropEdge, shiftFor } from "./dragReorder";
 import type { DragSnapshot } from "./dragReorder";
 
@@ -42,6 +43,10 @@ export function useDragReorder<T>({ items, onReorder, axis = "y", threshold = 5,
     [threshold, byPointer, horizontal],
   );
   const captured = useRef<{ el: HTMLElement; id: number } | null>(null);
+  // A dropped row slides from where it was let go to its place; the count runs the effect after the new order is drawn.
+  const settle = useRef<{ el: HTMLElement; before: DOMRect } | null>(null);
+  const slide = useRef<Animation | null>(null);
+  const [drops, setDrops] = useState(0);
 
   const release = useCallback(() => {
     const c = captured.current;
@@ -69,13 +74,25 @@ export function useDragReorder<T>({ items, onReorder, axis = "y", threshold = 5,
 
   useEffect(() => cancel, [cancel]);
 
+  useLayoutEffect(() => {
+    const dropped = settle.current;
+    settle.current = null;
+    if (dropped?.el.isConnected) slide.current = slideFrom(dropped.el, dropped.before);
+  }, [drops]);
+
   const onPointerDown = (index: number) => (e: ReactPointerEvent<HTMLElement>) => {
     if (e.button !== 0 || !e.isPrimary) return;
     const parent = e.currentTarget.parentElement;
     if (!parent) return;
     const rows = Array.from(parent.querySelectorAll<HTMLElement>(":scope > [data-drag-index]"));
     if (rows.length !== items.length) return;
-    const rects = rows.map((r) => r.getBoundingClientRect());
+    slide.current?.cancel(); // a press within the slide measures the rows at rest
+    // Rows are measured where they rest, not where a slide (a fold's) still draws them.
+    const rects = rows.map((r) => {
+      const box = r.getBoundingClientRect();
+      const moved = new DOMMatrixReadOnly(getComputedStyle(r).transform);
+      return new DOMRect(box.x - moved.m41, box.y - moved.m42, box.width, box.height);
+    });
     heights.current = rects.map((r) => (horizontal ? r.width : r.height));
     // A release outside the row never reaches the row's onPointerUp: disarm on any window release too.
     const disarm = () => {
@@ -102,10 +119,16 @@ export function useDragReorder<T>({ items, onReorder, axis = "y", threshold = 5,
   };
 
   const onPointerUp = () => {
+    const el = captured.current?.el;
+    const before = el?.getBoundingClientRect();
     const dragged = controller.up();
     release();
     setSnap(null);
     if (dragged) {
+      if (el && before) {
+        settle.current = { el, before };
+        setDrops((n) => n + 1);
+      }
       const swallow = (ev: Event) => ev.stopPropagation();
       window.addEventListener("click", swallow, { capture: true, once: true });
       window.setTimeout(() => window.removeEventListener("click", swallow, true), 0);

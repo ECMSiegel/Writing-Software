@@ -19,8 +19,8 @@
   max-width: 100%;
 }
 
-/* The look comes from the shared .project-settings .settings-button rule (it also wraps the Projects dialog); only keep the label on one line. */
-.appearance-fonts .settings-button {
+/* The look is the shared quiet text button's (settings-rows.css); only keep the label on one line. */
+.appearance-fonts .settings-text-action {
   flex: none;
   white-space: nowrap;
 }
@@ -56,11 +56,6 @@
 }
 
 .appearance-fonts__error {
-  color: var(--danger);
-}
-
-/* .project-settings .settings-button sets the text colour; this is more specific so Remove stays danger red. */
-.appearance-fonts .settings-button.appearance-fonts__remove {
   color: var(--danger);
 }
 

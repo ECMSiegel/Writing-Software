@@ -316,11 +316,13 @@ test("(h) (h2) Focus mode: the Go to formatting bar chord lands on the bar's one
   for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
   expect(await focusIndex(page)).toBe(3);
   const fourth = await focusedName(page);
+  await page.keyboard.press("Escape"); // the button's tip takes the first one (K2)
   await page.keyboard.press("Escape");
   await expect(bar(page)).not.toHaveAttribute("data-toolbar-revealed", "");
   await expect(writing(page)).toBeFocused();
   await chordShowsBar(page, "Meta+Alt+t");
   expect(await focusedName(page)).toBe(fourth);
+  await page.keyboard.press("Escape"); // the tip
   await page.keyboard.press("Escape");
   await expect(writing(page)).toBeFocused();
 
@@ -412,6 +414,8 @@ for (const mode of MODES) {
       await page.keyboard.press("Escape");
       await expect(bar(page)).not.toHaveAttribute("data-toolbar-revealed", "");
       await expect(writing(page)).toBeFocused();
+      // The text takes its focus again a frame later: a person's next key is never that close.
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
       await enterBar(page);
       await expect(box).toBeFocused();
     }
@@ -514,6 +518,8 @@ test("(n3) for every bar button that opens a panel or menu: leaving the bar from
     if (name === "Insert image") page.once("filechooser", (chooser) => void chooser.setFiles({ name: "dot.png", mimeType: "image/png", buffer: PNG }));
     await page.keyboard.press("Enter");
     const inPanel = () => page.evaluate(() => !!document.activeElement?.closest(".format-bar .popover"));
+    // A panel that takes the focus does so a moment after it opens; into the others Tab goes.
+    await expect.poll(inPanel, { timeout: 500 }).toBe(true).catch(() => {});
     if (name !== "Insert image" && !(await inPanel())) await page.keyboard.press("Tab");
     await expect.poll(inPanel, { message: `focus inside the panel or menu of ${name}` }).toBe(true);
     await writing(page).click();

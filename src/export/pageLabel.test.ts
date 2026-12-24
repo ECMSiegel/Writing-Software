@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { pageFooter, pageLabel, pageLabelPosition, pageNumberingOf, romanNumeral } from "./pageLabel";
+import {
+  pageFooter, pageHeaderBand, pageLabel, pageLabelPosition, pageNumberingOf, pageNumberLabel, printedNumber, romanNumeral,
+} from "./pageLabel";
 
 const on = { pageNumbers: true };
 
@@ -92,5 +94,91 @@ describe("MY51: footer text, page X of Y, roman numerals", () => {
       pageNumberingOf({ documentSettings: { pageFooterText: 5, pageNumberStyle: "zz" } as never }),
     ).toEqual({ footerText: "", style: "n", frontMatterEnd: "" });
     expect(pageNumberingOf({ documentSettings: { pageFooterText: "x".repeat(90) } }).footerText).toHaveLength(60);
+  });
+});
+
+describe("F7: header words go to the top, the number stays at its own place", () => {
+  // position, numbers on, header text -> side of the words at the top, and whether the number is joined to them
+  const table = [
+    ["top-left", true, "Siegel", "left", true],
+    ["top-center", true, "Siegel", "center", true],
+    ["top-right", true, "Siegel", "right", true],
+    ["bottom-left", true, "Siegel", "left", false],
+    ["bottom-center", true, "Siegel", "left", false],
+    ["bottom-right", true, "Siegel", "left", false],
+    ["top-left", false, "Siegel", "left", false],
+    ["top-center", false, "Siegel", "center", false],
+    ["top-right", false, "Siegel", "right", false],
+    ["bottom-left", false, "Siegel", "left", false],
+    ["bottom-center", false, "Siegel", "left", false],
+    ["bottom-right", false, "Siegel", "left", false],
+    ["top-left", true, "", "left", true],
+    ["top-center", true, "", "center", true],
+    ["top-right", true, "", "right", true],
+    ["bottom-left", true, "", "left", false],
+    ["bottom-center", true, "", "left", false],
+    ["bottom-right", true, "", "left", false],
+    ["top-left", false, "", "left", false],
+    ["top-center", false, "", "center", false],
+    ["top-right", false, "", "right", false],
+    ["bottom-left", false, "", "left", false],
+    ["bottom-center", false, "", "left", false],
+    ["bottom-right", false, "", "left", false],
+  ] as const;
+
+  it.each(table)("%s, numbers %s, text '%s'", (pageNumberPosition, pageNumbers, words, side, withNumber) => {
+    const s = { pageNumbers, pageNumberPosition, pageHeaderText: words && `  ${words}  ` };
+    expect(pageHeaderBand(s, undefined, 2)).toEqual({ text: words, side, withNumber });
+    expect(pageNumberLabel(s, undefined, 2)).toBe(pageNumbers ? "3" : null);
+  });
+
+  it("no position is bottom right", () => {
+    expect(pageHeaderBand({ pageNumbers: true, pageHeaderText: "Siegel" }, undefined, 0)).toEqual({
+      text: "Siegel", side: "left", withNumber: false,
+    });
+  });
+  it("a different first page hides the words and the number on page one only", () => {
+    const s = { pageNumbers: true, pageHeaderText: "Siegel", pageFirstDifferent: true };
+    expect(pageHeaderBand(s, undefined, 0)).toBeNull();
+    expect(pageNumberLabel(s, undefined, 0)).toBeNull();
+    expect(pageHeaderBand(s, undefined, 1)?.text).toBe("Siegel");
+    expect(pageNumberLabel(s, undefined, 1)).toBe("2");
+  });
+  it("a template's title page hides both", () => {
+    const s = { pageNumbers: true, pageHeaderText: "Siegel" };
+    expect(pageHeaderBand(s, "chicago", 0)).toBeNull();
+    expect(pageNumberLabel(s, "chicago", 0)).toBeNull();
+    expect(pageNumberLabel(s, "chicago", 1)).toBe("1");
+  });
+  it("the number alone keeps page X of Y and roman front matter, without the words", () => {
+    const s = { pageNumbers: true, pageHeaderText: "Siegel" };
+    expect(pageNumberLabel(s, undefined, 2, { style: "n-of-total", total: 12 })).toBe("page 3 of 12");
+    expect(pageNumberLabel(s, undefined, 1, { style: "n", frontPages: 3 })).toBe("ii");
+  });
+});
+
+describe("printedNumber", () => {
+  it("front pages are roman, the body starts again at 1", () => {
+    expect([0, 1, 2, 3, 4].map((i) => printedNumber(on, undefined, i, 3))).toEqual(["i", "ii", "iii", "1", "2"]);
+  });
+  it("is null on a Chicago title page, also one among front pages", () => {
+    expect(printedNumber(on, "chicago", 0, 0)).toBeNull();
+    expect(printedNumber(on, "chicago", 1, 0)).toBe("1");
+    expect(printedNumber(on, "chicago", 0, 2)).toBeNull();
+    expect(printedNumber(on, "chicago", 1, 2)).toBe("ii");
+  });
+  it("is null on a different first page only", () => {
+    const s = { ...on, pageFirstDifferent: true };
+    expect(printedNumber(s, undefined, 0, 0)).toBeNull();
+    expect(printedNumber(s, undefined, 1, 0)).toBe("2");
+  });
+  it("is null everywhere when page numbers are off", () => {
+    expect([0, 1, 5].map((i) => printedNumber({ pageNumbers: false }, undefined, i, 2))).toEqual([null, null, null]);
+  });
+  it("is the number alone, without the header words", () => {
+    expect(printedNumber({ ...on, pageHeaderText: "Siegel" } as typeof on, undefined, 1, 0)).toBe("2");
+  });
+  it("counts an unknown front-page count as none", () => {
+    expect(printedNumber(on, undefined, 0, null)).toBe("1");
   });
 });

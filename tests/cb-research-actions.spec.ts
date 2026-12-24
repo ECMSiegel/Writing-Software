@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { showTuckedSidebar } from "./helpers/settings";
+import { tabKey } from "./helpers/tab";
 
 // CB-13: the four action links of the Research panel (Capture quote, Enter manually, Upload PDF, Import file)
 // sit two and two in two rows, never three and one or four in a row with one alone.
@@ -76,7 +77,7 @@ for (const palette of ["Plain", "Color"] as const) {
         await panel.screenshot({ path: name("hover") });
         await toRest();
         await panel.getByRole("button", { name: "Capture quote", exact: true }).focus();
-        await page.keyboard.press("Tab");
+        await page.keyboard.press(tabKey(page));
         await expect(panel.getByRole("button", { name: "Enter manually", exact: true })).toBeFocused();
         await panel.screenshot({ path: name("focus") });
         await toRest();

@@ -50,6 +50,7 @@ async function addSource(page: Page, title: string) {
   });
   await page.getByRole("button", { name: "Add sources" }).click();
   await expect(page.locator("[data-research-row]")).toHaveCount(1);
+  await page.getByRole("button", { name: "Close research", exact: true }).click();
 }
 
 /** Sections Long 1, Long 2, Notes (open), a long fragment and a long source. */

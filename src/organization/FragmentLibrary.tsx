@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ChevronDown, ChevronRight, Trash2 } from "lucide-react";
 import type { JSONContent } from "@tiptap/react";
-import { storage } from "../storage";
 import { entryWords, type Entry, type Project } from "../model";
+import { hintFor } from "../actions/registry";
 import { Dropdown } from "../components/Dropdown";
 import { FragmentEditor } from "./FragmentEditor";
 import { fragmentLabel, fragmentRest } from "./fragmentLabel";
@@ -13,7 +13,6 @@ type Section = { id: string; title: string };
 export function FragmentLibrary({
   project,
   onOpen,
-  onCopy,
   onTags,
   activeIds,
   onEdit,
@@ -24,7 +23,6 @@ export function FragmentLibrary({
 }: {
   project: Project;
   onOpen: (id: string) => void;
-  onCopy: (source: Project, fragment: Entry) => void;
   onTags: (id: string, tags: string[]) => void;
   /** Entries currently open in an editor pane; shown read-only here. */
   activeIds?: string[];
@@ -35,35 +33,10 @@ export function FragmentLibrary({
   onDelete?: (fragment: Entry) => void;
 }) {
   const [query, setQuery] = useState("");
-  const [across, setAcross] = useState(false);
-  const [others, setOthers] = useState<Project[]>([]);
-  const [error, setError] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  useEffect(() => {
-    if (!across) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const list = await storage.list();
-        const results = await Promise.all(
-          list.projects
-            .filter((p) => p.id !== project.id)
-            .map((p) => storage.load(p.id)),
-        );
-        if (!cancelled) setOthers(results);
-      } catch (e) {
-        if (!cancelled) setError(String(e));
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [across, project.id]);
-  const scope = [project, ...(across ? others : [])].flatMap((p) =>
-    p.entries.filter((e) => e.kind === "fragment").map((e) => ({ p, e })),
-  );
+  const scope = project.entries.filter((e) => e.kind === "fragment");
   const needle = query.trim().toLowerCase();
-  const rows = scope.filter(({ e }) =>
+  const rows = scope.filter((e) =>
     (e.title + " " + e.text + " " + (e.tags ?? []).join(" "))
       .toLowerCase()
       .includes(needle),
@@ -79,30 +52,17 @@ export function FragmentLibrary({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <label className="cluster gap-2 fragment-across">
-          <input
-            type="checkbox"
-            checked={across}
-            onChange={(e) => setAcross(e.target.checked)}
-          />
-          All projects
-        </label>
       </div>
       <p className="fragment-count">{count}</p>
-      {error && <p role="alert">{error}</p>}
-      {rows.map(({ p, e }) => (
+      {rows.map((e) => (
         <FragmentItem
-          key={p.id + e.id}
-          source={p}
+          key={e.id}
+          projectTitle={project.title}
           entry={e}
-          current={p.id === project.id}
           active={!!activeIds?.includes(e.id)}
-          open={!!expanded[p.id + e.id]}
-          onToggle={() =>
-            setExpanded((x) => ({ ...x, [p.id + e.id]: !x[p.id + e.id] }))
-          }
+          open={!!expanded[e.id]}
+          onToggle={() => setExpanded((x) => ({ ...x, [e.id]: !x[e.id] }))}
           onOpen={onOpen}
-          onCopy={onCopy}
           onTags={onTags}
           onEdit={onEdit}
           onInsert={onInsert}
@@ -115,7 +75,7 @@ export function FragmentLibrary({
         <p className="fragment-empty">
           {needle
             ? `No fragments match “${query.trim()}”.`
-            : "No fragments yet. Select text in a section and choose Keep as fragment (⌘⇧X)."}
+            : `No fragments yet. Select text in a section and choose Move to Fragments${hintFor("keepAsFragment") && ` (${hintFor("keepAsFragment")})`}.`}
         </p>
       )}
     </section>
@@ -123,14 +83,12 @@ export function FragmentLibrary({
 }
 
 function FragmentItem({
-  source,
+  projectTitle,
   entry,
-  current,
   active,
   open,
   onToggle,
   onOpen,
-  onCopy,
   onTags,
   onEdit,
   onInsert,
@@ -138,14 +96,12 @@ function FragmentItem({
   sections,
   onDelete,
 }: {
-  source: Project;
+  projectTitle: string;
   entry: Entry;
-  current: boolean;
   active: boolean;
   open: boolean;
   onToggle: () => void;
   onOpen: (id: string) => void;
-  onCopy: (source: Project, fragment: Entry) => void;
   onTags: (id: string, tags: string[]) => void;
   onEdit?: (id: string, content: JSONContent, text: string) => void;
   onInsert?: (fragment: Entry) => void;
@@ -157,7 +113,7 @@ function FragmentItem({
   const target = sections?.some((s) => s.id === appendTo)
     ? appendTo
     : (sections?.[0]?.id ?? "");
-  const editable = current && !active;
+  const editable = !active;
   const commitTags = (value: string) => {
     const tags = value
       .split(",")
@@ -196,7 +152,7 @@ function FragmentItem({
       {open && (
         <>
           <small className="fragment-meta">
-            {source.title} --{" "}
+            {projectTitle} --{" "}
             {entry.uses?.length
               ? `Used ${entry.uses.length} times`
               : "Not yet placed"}{" "}
@@ -219,10 +175,6 @@ function FragmentItem({
               }
             />
           </div>
-        </>
-      )}
-      {open && (current ? (
-        <>
           <div className="row gap-3 fragment-actions">
             {onInsert && (
               <button
@@ -286,17 +238,7 @@ function FragmentItem({
             />
           </label>
         </>
-      ) : (
-        <div className="row gap-3 fragment-actions">
-          <button
-            type="button"
-            className="fragment-link"
-            onClick={() => onCopy(source, entry)}
-          >
-            Copy into this project
-          </button>
-        </div>
-      ))}
+      )}
     </article>
   );
 }

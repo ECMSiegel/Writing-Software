@@ -1,5 +1,6 @@
 // The Typst PDF engine, as the app calls it (PLAN-TY D1, D4, D5): the shared document model becomes data
-// (`typstData`), the fonts are planned (`planFonts`), and the Tauri command `typst_pdf` returns the PDF bytes.
+// (`typstData`), the fonts are planned (`planFonts`), and the Tauri command `typst_pdf` returns the front-page count
+// (four bytes) and then the PDF bytes.
 // A failure reaches the writer as one of two fixed sentences followed by the engine's reason in brackets
 // ("(compile: ...)", at most 160 characters); the full text also goes to `error.cause` and the console.
 import { invoke } from "@tauri-apps/api/core";
@@ -12,9 +13,9 @@ import { typstData } from "./data";
 import { planFonts } from "./fonts";
 
 export const TYPST_FAILED =
-  "The new PDF engine could not make this PDF. Choose Classic under PDF engine in the Export menu and export again.";
+  "The new PDF engine could not make this PDF. Choose Classic under PDF engine in Settings > Writing and export again.";
 export const TYPST_NO_FONTS =
-  "The new PDF engine could not find the fonts it needs on this Mac. Choose Classic under PDF engine in the Export menu and export again.";
+  "The new PDF engine could not find the fonts it needs on this Mac. Choose Classic under PDF engine in Settings > Writing and export again.";
 
 const DETAIL_LIMIT = 160;
 
@@ -39,6 +40,7 @@ export async function exportTypstPdf(
   source: ExportProject,
   assets: Map<AssetId, PendingAsset>,
   fontSource: ExportFontSource = defaultFontSource(),
+  onFacts?: (facts: { frontPages: number | null }) => void,
 ): Promise<Blob> {
   // An APA project gets its formatted citations first; a failure keeps its own sentence.
   const project = await withApaFormatting(source);
@@ -46,12 +48,17 @@ export async function exportTypstPdf(
   try {
     const { plan, faces } = await planFonts(project, model.blocks, fontSource);
     const { data, images } = typstData(project, assets, plan, { model });
-    const pdf = await invoke<ArrayBuffer>("typst_pdf", {
+    const answer = await invoke<ArrayBuffer>("typst_pdf", {
       data: JSON.stringify(data),
       images: images.map(bytesToBase64),
       fonts: faces.map(bytesToBase64),
     });
-    return new Blob([new Uint8Array(pdf)], { type: "application/pdf" });
+    // Four bytes, then the PDF: the pages before the body, big-endian, or all ones when the engine cannot tell.
+    // (Tauri hands over a plain list of numbers instead when its own address cannot be fetched.)
+    const bytes = new Uint8Array(answer);
+    const front = new DataView(bytes.buffer).getUint32(0);
+    onFacts?.({ frontPages: front === 0xffffffff ? null : front });
+    return new Blob([bytes.subarray(4)], { type: "application/pdf" });
   } catch (reason) {
     throw failure(reason);
   }

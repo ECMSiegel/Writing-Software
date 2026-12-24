@@ -50,6 +50,11 @@ test("Storage keeps Choose and a long backup folder inside the narrow settings p
         return { left: rect.left, right: rect.right };
       });
       expect(panel && choose, "the panel and Choose button are visible").toBeTruthy();
+      const turnOff = await settings.getByRole("button", { name: "Turn off", exact: true }).boundingBox();
+      expect(turnOff, "Turn off is shown while a folder is set").toBeTruthy();
+      expect(turnOff!.height, "a long folder does not break Turn off into two lines").toBeLessThanOrEqual(choose!.height + 1);
+      expect(turnOff!.x).toBeGreaterThanOrEqual(choose!.x + choose!.width);
+      expect(Math.abs(turnOff!.y - choose!.y), "Choose and Turn off share a line").toBeLessThanOrEqual(1);
       expect(choose!.x).toBeGreaterThanOrEqual(panel!.x);
       expect(choose!.x + choose!.width).toBeLessThanOrEqual(panel!.x + panel!.width + 1);
       expect(folderText.left).toBeGreaterThanOrEqual(panel!.x);

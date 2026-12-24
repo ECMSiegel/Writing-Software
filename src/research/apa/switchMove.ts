@@ -5,11 +5,11 @@
 // project out. Loaded only when a project switches style (a dynamic import), and never imports the APA engine.
 // In every doubtful case nothing moves.
 import { getSchema } from "@tiptap/core";
-import type { Schema } from "@tiptap/pm/model";
+import type { Node as ProseMirrorNode, Schema } from "@tiptap/pm/model";
 import type { JSONContent } from "@tiptap/react";
 import { textOf, type Annotation, type Entry, type Project } from "../../model";
 import { documentExtensions } from "../../editor/extensions";
-import { migrateLegacyCommentAnchor } from "../../editor/commentAnchors";
+import { createCommentAnchor, resolveCommentAnchor } from "../../editor/commentAnchors";
 import type { ApaMove, Footnote, ResearchData } from "../types";
 
 type Marks = JSONContent["marks"];
@@ -174,17 +174,40 @@ function walk(node: JSONContent, inQuote: boolean, visit: (children: JSONContent
 }
 
 let schema: Schema | undefined;
-/** A changed entry keeps its comments anchored: each attached comment is found again by its quote, as Replace in project does. */
-function reanchor(annotations: Annotation[] | undefined, changed: Map<string, Entry>): Annotation[] | undefined {
+/** Where each letter of a page stands. The switch moves only punctuation, quote marks and spaces, so every other letter keeps its number. */
+function letterPlaces(doc: ProseMirrorNode): number[] {
+  const at: number[] = [];
+  doc.descendants((node, pos) => { for (let i = 0; i < (node.text?.length ?? 0); i++) if (!/[\s.,;:"”]/u.test(node.text![i])) at.push(pos + i); });
+  return at;
+}
+
+/** A changed entry keeps its comments: each attached one stands from the same letter to the same letter as before, never searched for. */
+function reanchor({ annotations, entries }: Project, changed: Map<string, Entry>): Annotation[] | undefined {
   if (!annotations?.length || !changed.size) return annotations;
+  const pages = new Map<string, { doc: ProseMirrorNode; next: ProseMirrorNode; was: number[]; now: number[] }>();
   let touched = false;
   const next = annotations.map((a) => {
     const entry = changed.get(a.entryId);
     if (!entry || a.anchor?.status !== "attached") return a;
     try {
       schema ??= getSchema(documentExtensions());
+      if (!pages.has(a.entryId)) {
+        const [doc, next] = [entries.find((e) => e.id === a.entryId)!, entry].map((e) => schema!.nodeFromJSON(e.content));
+        pages.set(a.entryId, { doc, next, was: letterPlaces(doc), now: letterPlaces(next) });
+      }
+      const page = pages.get(a.entryId)!;
+      const at = resolveCommentAnchor(a, page.doc);
+      const [first, end] = at ? [page.was.findIndex((x) => x >= at.from), page.was.filter((x) => x < at.to).length] : [0, 0];
+      if (first < 0 || end <= first || page.was.length !== page.now.length) return a; // the project mutation boundary detaches it
+      let [from, to] = [page.now[first], page.now[end - 1] + 1];
+      // Then the full stops, quote marks and spaces at its edges, as far as they still stand there.
+      const same = (was: number, now: number) => page.doc.textBetween(was, was + 1, "\n", "\0") === page.next.textBetween(now, now + 1, "\n", "\0");
+      for (let was = page.was[first]; was > at!.from && same(was - 1, from - 1); was--) from--;
+      for (let was = page.was[end - 1] + 1; was < at!.to && same(was, to); was++) to++;
+      const anchor = createCommentAnchor(page.next, from, to, entry.contentRevision ?? 0);
+      if (!anchor) return a;
       touched = true;
-      return migrateLegacyCommentAnchor({ ...a, anchor: undefined }, schema.nodeFromJSON(entry.content), entry.contentRevision ?? 0);
+      return { ...a, quote: page.next.textBetween(from, to, "\n"), anchor };
     } catch {
       return a;
     }
@@ -193,7 +216,7 @@ function reanchor(annotations: Annotation[] | undefined, changed: Map<string, En
 }
 
 const withAnnotations = (project: Project, changed: Map<string, Entry>) =>
-  project.annotations ? { annotations: reanchor(project.annotations, changed) } : {};
+  project.annotations ? { annotations: reanchor(project, changed) } : {};
 
 function withEntries(project: Project, rewrite: (content: JSONContent) => JSONContent): { entries: Entry[]; changed: Map<string, Entry> } {
   const changed = new Map<string, Entry>();

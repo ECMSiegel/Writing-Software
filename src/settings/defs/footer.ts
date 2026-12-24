@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { defineSetting } from "../store";
 import { FooterItemsList } from "../FooterItemsList";
+import { ListPopover } from "../ListPopover";
 
 export const FOOTER_ITEMS = ["pages", "goal", "words", "characters", "selection", "readingTime", "session"] as const;
 export type FooterItem = (typeof FOOTER_ITEMS)[number];
@@ -30,15 +31,16 @@ export const footerItems = defineSetting<FooterItem[]>({
   parse: (raw) => (Array.isArray(raw) && raw.every(isItem) ? (raw as FooterItem[]) : undefined),
   label: "Footer items",
   tab: "writing",
-  group: "Footer",
-  // Right after Toolbar (its first row is order 10): the two strips around the page sit together.
+  group: "Toolbar and strip",
+  // Right after Customise toolbar (order 10): the two strips around the page sit together.
   order: 15,
   keywords: ["footer", "status", "words", "count", "reading time", "goal"],
   control: {
     kind: "custom",
     render: ({ value, set }) => {
       const chosen = Array.isArray(value) ? (value as FooterItem[]) : DEFAULT_FOOTER_ITEMS;
-      return createElement(FooterItemsList<FooterItem>, { value: chosen, all: FOOTER_ITEMS, labels: LABELS, set });
+      const list = createElement(FooterItemsList<FooterItem>, { value: chosen, all: FOOTER_ITEMS, labels: LABELS, set });
+      return createElement(ListPopover, { label: "Footer items", children: list });
     },
   },
 });

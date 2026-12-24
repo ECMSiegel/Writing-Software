@@ -5,6 +5,8 @@ import StarterKit from "@tiptap/starter-kit";
 import Typography from "@tiptap/extension-typography";
 import {
   TextFormat,
+  Superscript,
+  Subscript,
   ParagraphFormat,
   PageBreak,
   FootnoteReference,
@@ -91,6 +93,17 @@ const NodeSelectionCaretKeys = Extension.create({
   },
 });
 
+// The editor library's own Strikethrough key, Shift+Cmd+S, is off: the action's key strikes, and the writer may change it
+// (useSectionEditor.ts, FragmentEditor.tsx). Turned off here, not by taking Strike out of StarterKit, which would move
+// the mark in the schema of saved documents.
+const StrikeKeyOff = Extension.create({
+  name: "strikeKeyOff",
+  priority: 1000,
+  addKeyboardShortcuts() {
+    return { "Mod-Shift-s": () => true };
+  },
+});
+
 /**
  * Shared schema for the writer, imported document validation, and export parsing.
  * `smart: false` leaves out Typography (smart quotes and dashes typed as you go). It only
@@ -101,11 +114,14 @@ export function documentExtensions(opts?: { smart?: boolean }) {
   return [
     StarterKit.configure({ link: { openOnClick: false } }),
     PageBreakKeys,
+    StrikeKeyOff,
     DocumentEnds,
     SelectAllSync,
     NodeSelectionCaretKeys,
     ...(smart ? [Typography] : []),
     TextFormat,
+    Superscript,
+    Subscript,
     ParagraphFormat,
     PageBreak,
     FootnoteReference,

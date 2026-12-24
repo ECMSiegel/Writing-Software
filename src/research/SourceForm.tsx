@@ -119,7 +119,7 @@ function addButtons(source: Source): Add[] {
   buttons.push(["Add organisation author", { role: "author", literal: "", organization: true }]);
   return buttons;
 }
-export function SourceForm({ source, patch, idPrefix, onError, onAttachPdf, onOpenPdf, variant = "full", citationStyle = "chicago", children }: { source: Source; patch: (value: Partial<Source>) => void; idPrefix: string; onError: (text: string, error?: boolean) => void; onAttachPdf?: (id: string, file: File) => Promise<void>; onOpenPdf?: (id: string) => void; variant?: "full" | "card"; citationStyle?: "chicago" | "apa"; children?: ReactNode }) {
+export function SourceForm({ source, patch, idPrefix, onError, onAttachPdf, beforeAttach, onOpenPdf, variant = "full", citationStyle = "chicago", children }: { source: Source; patch: (value: Partial<Source>) => void; idPrefix: string; onError: (text: string, error?: boolean) => void; onAttachPdf?: (id: string, file: File) => Promise<void>; beforeAttach?: () => void; onOpenPdf?: (id: string) => void; variant?: "full" | "card"; citationStyle?: "chicago" | "apa"; children?: ReactNode }) {
  const fieldId=(key:string)=>`${idPrefix}-${key}`;
  // The plain authors list follows the author creators; removing the last one leaves it as it was.
  const changeCreators = (creators: SourceCreator[]) => {
@@ -332,6 +332,8 @@ export function SourceForm({ source, patch, idPrefix, onError, onAttachPdf, onOp
                       onFiles={(files) => {
                         if (files.length !== 1) return onError("Attach one PDF at a time.", true);
                         onError("");
+                        // At the drop, not after the read: by then the writer may be somewhere else.
+                        beforeAttach?.();
                         const [file] = files;
                         if (typeof file !== "string") return void onAttachPdf?.(source.id, file);
                         readDroppedPdf(file).then(

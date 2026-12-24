@@ -26,14 +26,6 @@
 .fragment-search {
   flex: 1 1 160px;
 }
-.fragment-across {
-  font-size: 12px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.fragment-across input {
-  margin: 0;
-}
 .fragment-count {
   font-size: var(--type-small);
   color: var(--muted);

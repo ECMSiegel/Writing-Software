@@ -53,7 +53,7 @@ test("deleting a section can be undone with its text and order", async ({ page }
   await expect(manuscriptRows).toHaveText(["Opening", "Second section"]);
 });
 
-test("a delete notice only offers Undo until the next project change", async ({ page }) => {
+test("a delete notice offers Undo after a typed letter, until a newer step", async ({ page }) => {
   await createProject(page);
   await page.getByRole("button", { name: "New section", exact: true }).click();
   await page.getByLabel("Title", { exact: true }).fill("Temporary section");
@@ -61,7 +61,10 @@ test("a delete notice only offers Undo until the next project change", async ({ 
   await page.getByRole("button", { name: "Delete section", exact: true }).click();
   await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await page.getByRole("textbox", { name: "Writing editor" }).fill("A later project edit.");
-  await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
+  await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+  await enableRuler(page);
+  await page.getByRole("slider", { name: "Adjust left page margin" }).press("ArrowRight");
+  await expect(page.locator(".notice")).toHaveCount(0);
 });
 
 test("Cmd-Z undoes a ruler change before an earlier editor change", async ({ page }) => {
@@ -104,30 +107,44 @@ async function addSection(page: Page, title: string, text: string) {
 const manuscriptRow = (page: Page, title: string) =>
   page.locator('.sidebar-groups [data-group="manuscript"] .entry-row').filter({ hasText: title });
 
-test("Cmd-Z after a delete never rolls back writing typed in another section", async ({ page }) => {
-  await createProject(page);
-  const editor = page.getByRole("textbox", { name: "Writing editor" });
-  await editor.fill("Opening words.");
-  await addSection(page, "Bee", "Bee words.");
-  await addSection(page, "Cee", "Cee words.");
-  await page.getByRole("button", { name: "Delete section", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await manuscriptRow(page, "Bee").click();
-  await editor.click();
-  await page.keyboard.press("End");
-  await page.keyboard.type(" TYPED AFTER DELETE");
-  await expect(editor).toContainText("Bee words. TYPED AFTER DELETE");
-  await manuscriptRow(page, "Opening").click();
-  await editor.click();
-  await page.keyboard.press("ControlOrMeta+z");
-  await expect(manuscriptRow(page, "Cee")).toHaveCount(0);
-  await manuscriptRow(page, "Bee").click();
-  await expect(editor).toContainText("Bee words. TYPED AFTER DELETE");
-  await page.reload();
-  await page.getByRole("button", { name: "Undo checks", exact: true }).click();
-  await manuscriptRow(page, "Bee").click();
-  await expect(editor).toContainText("Bee words. TYPED AFTER DELETE");
-});
+for (const from of ["the section itself", "another section"])
+  test(`Cmd-Z after a delete never rolls back writing typed in another section: pressed in ${from}`, async ({ page }) => {
+    await createProject(page);
+    const editor = page.getByRole("textbox", { name: "Writing editor" });
+    await editor.fill("Opening words.");
+    await addSection(page, "Bee", "Bee words.");
+    await addSection(page, "Cee", "Cee words.");
+    await page.getByRole("button", { name: "Delete section", exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await manuscriptRow(page, "Bee").click();
+    await editor.click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type(" TYPED AFTER DELETE");
+    await expect(editor).toHaveText("Bee words. TYPED AFTER DELETE");
+    const own = from === "the section itself";
+    if (own) {
+      // The newest change goes first: the typing, then the deletion.
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect(editor).toHaveText("Bee words.");
+      await expect(manuscriptRow(page, "Cee")).toHaveCount(0);
+    } else {
+      // Bee is off the page and its typing with it: the deletion is the newest change that can be taken back.
+      await manuscriptRow(page, "Opening").click();
+      await editor.click();
+    }
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(manuscriptRow(page, "Cee")).toHaveCount(1);
+    const bee = own ? "Bee words." : "Bee words. TYPED AFTER DELETE";
+    await manuscriptRow(page, "Bee").click();
+    await expect(editor).toHaveText(bee);
+    await page.waitForTimeout(1500);
+    await page.reload();
+    await page.getByRole("button", { name: "Undo checks", exact: true }).click();
+    await manuscriptRow(page, "Cee").click();
+    await expect(editor).toHaveText("Cee words.");
+    await manuscriptRow(page, "Bee").click();
+    await expect(editor).toHaveText(bee);
+  });
 
 test("a header delete notice has no double full stop", async ({ page }) => {
   await createProject(page);
@@ -137,7 +154,7 @@ test("a header delete notice has no double full stop", async ({ page }) => {
   const header = page.locator('.sidebar-groups [data-group-kind="manuscript"]:not([data-group="manuscript"])');
   await header.locator(".group-title").click({ button: "right" });
   await page.getByRole("menu").getByRole("menuitem", { name: "Delete header", exact: true }).click();
-  await expect(page.locator(".notice")).toContainText("Undo is available");
+  await expect(page.locator(".notice")).toHaveText("Deleted header “Appendix”. Its entries are in Manuscript.Undo");
   expect(await page.locator(".notice").innerText()).not.toContain("..");
 });
 
@@ -314,6 +331,11 @@ test("a text field in a toolbar panel keeps its own Cmd-Z (P11)", async ({ page 
   await page.keyboard.press("ControlOrMeta+z");
   await expect(field).not.toHaveValue(/7$/);
   await expect(editor).toHaveText("Editor typing.");
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => {
+    const p = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!)!);
+    return p.entries.map((e: { text: string }) => e.text).join().trim();
+  }), "the saved project").toContain("Editor typing.");
 });
 
 test("split view: a footnote deleted from Notes, undone from the other pane, survives typing in its pane (P6)", async ({ page }) => {

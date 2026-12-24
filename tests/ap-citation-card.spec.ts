@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create, setPageView } from "./pages-helpers";
+import { tabKey } from "./helpers/tab";
 
 // AP-14: the citation card in an APA project shows "In-text" and "Reference" previews and a Narrative toggle;
 // in a Chicago project it is exactly as before (Note, Bibliography, Note form, no Narrative).
@@ -114,7 +115,7 @@ for (const palette of ["Plain", "Color"] as const) {
       await shoot("cited-hover-narrative", tag);
       await page.mouse.move(0, 0);
       await card.getByLabel("Page", { exact: true }).focus();
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(tabKey(page));
       await expect(narrative).toBeFocused();
       await shoot("cited-focus-narrative", tag);
       await page.keyboard.press("Space");

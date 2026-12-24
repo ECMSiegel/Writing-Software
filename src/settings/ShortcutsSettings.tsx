@@ -12,6 +12,8 @@ import {
   type ActionId,
   type ShortcutOverrides,
 } from "../shortcuts/store";
+import { matchTier } from "../search/match";
+import { wordsFor } from "../search/words";
 import { exportKeySet, importKeySet } from "../actions/keyset";
 
 const OPEN_GROUPS_KEY = "personal-word.shortcuts.openGroups";
@@ -122,9 +124,7 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
 
   const searching = query.trim() !== "";
   const actions = listedShortcutActions().filter((action) =>
-    `${action.group} ${action.label}`
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
+    matchTier(query, [action.group, action.label, ...(action.words ?? []), ...wordsFor(action.id)]),
   );
   const groups = [...new Set(actions.map((action) => action.group))];
   const saveKeys = async () => {
@@ -172,12 +172,12 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
         </label>
         <div className="settings-field row gap-3">
           <span className="settings-label" aria-hidden="true" />
-          <button type="button" className="settings-button" onClick={() => void saveKeys()}>
+          <button type="button" className="settings-text-action" onClick={() => void saveKeys()}>
             Save key set...
           </button>
           <FilePicker label="Choose key set file" accept=".pwkeys,application/json" className="shortcut-file" onFiles={([file]) => void loadKeys(file)}>
             {(open) => (
-              <button type="button" className="settings-button" onClick={open}>
+              <button type="button" className="settings-text-action" onClick={open}>
                 Load key set...
               </button>
             )}

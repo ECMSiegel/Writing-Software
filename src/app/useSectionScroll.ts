@@ -7,7 +7,9 @@ import type { Split } from "../split";
 import type { ScrollerApi, ScrollProps, SectionBinding } from "../editor/WriterShell";
 import { createReveal, type RevealCaret } from "../editor/reveal";
 import { caretIntoView, crossInto } from "../editor/sectionCrossing";
-import { drawnIn, focusMounted, followCaret, placeCaret, visibleLine } from "../editor/restorePlace";
+import { caretLine, drawnIn, focusMounted, followCaret, placeCaret, recordPlace, visibleLine } from "../editor/restorePlace";
+import { applyArrival } from "../editor/arrival";
+import { capturePlace, placeMemory, type Place } from "../editor/placeMemory";
 import { scrollSections, scrollState, scrollWanted, type ScrollState } from "./sectionScroll";
 import { bindSection, createMounts, type MountToken } from "./mountRegistry";
 import type { WriterBridge } from "./writerBridge";
@@ -97,6 +99,13 @@ function showJumpSelection(editor: Editor, run: () => void, scrollBy: ((delta: n
 
 /** SC-13: what a deletion does to the caret's section and the viewed one; null outside the mode. */
 export type RemovalPlan = { caret: string; view: string; caretRemoved: boolean; viewRemoved: boolean; nextCaret: string | null; nextView: string | null } | null;
+
+/** A5: the mode as it was left: the section whose line was being read, the caret's, and their places then. */
+type Left = {
+  viewId: string; caretId: string; places: [string, Place][];
+  /** The two sections' places as the first key, press or wheel in the panes found them. */
+  met?: Map<string, Omit<Place, "content">>;
+};
 
 /** T1078: where the caret was when the setting switched the mode on or off, read from the editor that was drawn. */
 type Carry = { projectId: string; id: string; from: number; to: number; focus: boolean; previousHost: HTMLElement; lineOffset?: number };
@@ -258,6 +267,51 @@ export function useSectionScroll(input: SectionScrollInput) {
     if (pendingAnchor.current) releaseShown(pendingAnchor.current.shown);
     pendingAnchor.current = null;
   }, [releaseShown]);
+  const coming = useRef<{ projectId: string; end(): void } | null>(null);
+  /**
+   * A5: puts `viewId`'s line and `caretId`'s caret and keyboard back: in the task that asked where the editors can be
+   * drawn in it (before the next key arrives), else each in the first frame that has its section's editor.
+   */
+  const bringBack = useCallback((id: string, viewId: string, caretId: string) => {
+    coming.current?.end();
+    dropAnchor();
+    const editorOf = (entryId: string) => {
+      const r = ready.current.get(entryId);
+      return r && r.binding.isLive() && !r.editor.isDestroyed && drawnIn(r.editor) ? r.editor : null;
+    };
+    // As it is now: the section's tracker may note the view as it stands while this waits.
+    const kept = capturePlace(id, viewId);
+    let lined = false, placed = false, frame = 0, frames = 0;
+    const line = () => {
+      const api = scroller.current;
+      api?.mount(viewId);
+      const editor = editorOf(viewId);
+      if (!api || !editor) return false;
+      api.scrollToTop(viewId); // where it stays if it has no place, or its text has changed
+      // "At the top" from a pane beside is that pane's top, not the manuscript's.
+      if (kept) placeMemory.set(id, viewId, kept.atTop && viewId !== now.current.sections[0]?.id ? { ...kept, atTop: false } : kept);
+      applyArrival(editor, { projectId: id, entryId: viewId, from: "open", focus: viewId === caretId && !placed },
+        { scrollBy: api.scrollBy, only: viewId === caretId ? undefined : "line" });
+      placed ||= viewId === caretId;
+      return true;
+    };
+    const mine = { projectId: id, end: () => { cancelAnimationFrame(frame); coming.current = null; } };
+    const step = () => {
+      if (coming.current !== mine) return;
+      if (now.current.state !== "on" || now.current.projectId !== id) return mine.end();
+      lined ||= line();
+      const editor = placed ? null : editorOf(caretId);
+      if (editor) {
+        placed = true;
+        applyArrival(editor, { projectId: id, entryId: caretId, from: "open", focus: true }, { only: "caret" });
+      }
+      if ((lined && placed) || ++frames > 60) mine.end();
+      else frame = requestAnimationFrame(step);
+    };
+    coming.current = mine;
+    // Not from inside an effect: `mount` draws at once, which React refuses there.
+    queueMicrotask(step);
+  }, [dropAnchor]);
   const [structureRequest, setStructureRequest] = useState<StructureRequest | null>(null);
   const afterStructure = useCallback((id: string, place: StructurePlace) => {
     if (now.current.state === "on" && id) setStructureRequest({ projectId: now.current.projectId, id, place });
@@ -323,6 +377,7 @@ export function useSectionScroll(input: SectionScrollInput) {
   const revealSection = useCallback((id: string, caret: RevealCaret, jump = true, after?: (editor: Editor) => void, focus = true) => {
     if (now.current.state !== "on" || !now.current.sections.some((e) => e.id === id)) return;
     dropAnchor();
+    coming.current?.end();
     pin.current = jump;
     quiet.current = !focus;
     // SC-16 ruling 1: the same section asked again without an action (a sidebar row after its find, the reveal on
@@ -358,6 +413,17 @@ export function useSectionScroll(input: SectionScrollInput) {
     };
     requestAnimationFrame(measure);
   }, [reveal, retry, finishAction, dropAnchor]);
+  /** A5: an ordinary open ("start") of a section visited this session goes back to the line and caret it was left at;
+   *  any other is exactly `revealSection`. */
+  const openSection = useCallback((id: string, caret: RevealCaret) => {
+    const { projectId, sections, state } = now.current;
+    if (caret !== "start" || state !== "on" || !capturePlace(projectId, id) || !sections.some((e) => e.id === id))
+      return revealSection(id, caret);
+    reveal.cancel("superseded");
+    afterReveal.current = null;
+    setActive(id);
+    bringBack(projectId, id, id);
+  }, [reveal, revealSection, bringBack, setActive]);
   /** SC-12: an arrow at a section's edge carries the caret to its neighbour in manuscript order, as in one manuscript
    *  (T1060 ruling 2): into a drawn neighbour at once, unless it is far out of view; then, or when it is not loaded, by
    *  a reveal, which does not pin the section as a jump would (SC-11b). */
@@ -415,16 +481,10 @@ export function useSectionScroll(input: SectionScrollInput) {
     const pending = reveal.pending();
     if (pending && !sections.some((e) => e.id === pending.id)) reveal.cancel("deleted");
   }, [reveal, sections]);
-  // SC-15: entering the mode (a pause ending, a project opening, returning from Read/Comments/fragment/version,
-  // or the setting turning on) brings the caret's section to the top of the view and keeps its selection (SD10).
+  // SC-15: entering the mode (a pause ending, a project opening, returning from Read/Comments/fragment/version)
+  // puts back the line and the caret it was left with (A5); a project not yet left, or the setting turning on, brings
+  // the caret's section to the top of the view (T1078 carries the line there) and keeps its selection (SD10).
   const wasOn = useRef<{ projectId: string; on: boolean }>({ projectId: "", on: false });
-  // T1067 ruling 5: showing a saved version leaves the mode; where the view was (SC-10's anchor) is read here, while the
-  // shell is still drawn, so coming back from the version returns to that place, not to the section's top.
-  const returnTo = useRef<{ projectId: string; caretId: string; anchor: ScrollAnchor } | null>(null);
-  if (state !== "on" && wasOn.current.on && input.preview) {
-    const anchor = scroller.current?.anchor();
-    returnTo.current = anchor ? { projectId, caretId, anchor } : null;
-  } else if (state !== "on" && !input.preview) returnTo.current = null; // gone on to Read, Comments or a fragment: the top
   // T1078: the setting switched the mode on or off (Settings, the View menu, the palette, a key). In this render the old
   // editor of the caret's section is still drawn: its selection, and whether it had the focus, go to the new one.
   const carry = useRef<Carry | null>(null);
@@ -436,6 +496,54 @@ export function useSectionScroll(input: SectionScrollInput) {
     retained.current = null;
   const wanted = scrollWanted(project);
   const lastSwitch = useRef({ projectId, wanted, on: state === "on" });
+  // A5: by project, until quit. On leaving the mode, or the project, while the shell is still drawn, the reader's place
+  // is noted: the line being read (the caret's while it is on screen, else the first text in view) and the caret's.
+  const left = useRef(new Map<string, Left>());
+  const drawn = useRef<{ projectId: string; caretId: string } | null>(null);
+  const leave = (was: { projectId: string; caretId: string }) => {
+    if (coming.current) return; // a place still on its way back: the one noted before stands
+    const api = scroller.current;
+    const editorOf = (id: string) => {
+      const editor = ready.current.get(id)?.editor;
+      return editor && !editor.isDestroyed && drawnIn(editor) ? editor : null;
+    };
+    const own = editorOf(was.caretId);
+    const box = own?.view.dom.closest<HTMLElement>(".writer-scroll");
+    if (!api || !own || !box) return;
+    const inView = api.inView();
+    const viewId = box.scrollTop < 1 ? inView[0]?.id : caretLine(own, box) !== null ? was.caretId : (inView.find((s) => s.text) ?? api.anchor())?.id;
+    if (!viewId) return;
+    const places: Left["places"] = [];
+    for (const id of new Set([viewId, was.caretId])) {
+      const editor = editorOf(id);
+      // The caret's own section, out of view, keeps the line it was read at.
+      if (editor && (id === viewId || caretLine(editor, box) !== null)) places.push([id, recordPlace(was.projectId, id, editor)]);
+    }
+    left.current.set(was.projectId, { viewId, caretId: was.caretId, places });
+  };
+  // Switched off beside a second pane, the ordinary writer's work makes it stale once that is the only one.
+  if (state === "off" && input.writing && !input.splitOn) left.current.delete(projectId);
+  if (drawn.current && (state !== "on" || drawn.current.projectId !== projectId)) {
+    // Switched off, the setting carries the caret by itself (T1078), and the ordinary writer's work makes this stale.
+    if (drawn.current.projectId === projectId && lastSwitch.current.wanted !== wanted) left.current.delete(projectId);
+    else leave(drawn.current);
+  }
+  drawn.current = state === "on" ? { projectId, caretId } : null;
+  // What the reader does in the panes meanwhile (a scroll, a caret) is newer than what was noted on leaving. What the
+  // panes themselves did on opening is not: so the places are read just before the first input.
+  useEffect(() => {
+    if (state !== "paused") return;
+    const input = new AbortController();
+    const meet = () => {
+      const back = left.current.get(projectId);
+      if (back) back.met ??= new Map([back.viewId, back.caretId].flatMap((id) => {
+        const place = capturePlace(projectId, id);
+        return place ? [[id, { sel: place.sel, line: place.line, atTop: place.atTop }] as const] : [];
+      }));
+    };
+    for (const type of ["wheel", "pointerdown", "keydown", "touchstart"]) window.addEventListener(type, meet, { capture: true, passive: true, signal: input.signal });
+    return () => input.abort();
+  }, [state, projectId]);
   if (lastSwitch.current.projectId === projectId && lastSwitch.current.wanted !== wanted && lastSwitch.current.on !== (state === "on")) {
     const old = input.editors.current[caretId];
     carry.current = old && !old.isDestroyed && drawnIn(old)
@@ -484,25 +592,39 @@ export function useSectionScroll(input: SectionScrollInput) {
     const on = state === "on";
     const entered = on && (!wasOn.current.on || wasOn.current.projectId !== projectId);
     wasOn.current = { projectId, on };
-    const back = entered ? returnTo.current : null;
     const sw = entered && carry.current?.projectId === projectId && carry.current.id === caret.current ? carry.current : null;
-    if (entered) returnTo.current = carry.current = null;
+    if (entered) carry.current = null;
     // A jump already waiting (a row, a link) brings its own section in; it is never overridden here (ruling 1).
-    if (entered && caret.current && !reveal.pending()) {
-      if (back?.projectId === projectId && back.caretId === caret.current) {
-        requestAnimationFrame(() => { if (now.current.state === "on" && now.current.projectId === back.projectId) scroller.current?.restoreAnchor(back.anchor); });
-      } else if (sw) { // T1078
+    if (entered && caret.current && !reveal.pending() && coming.current?.projectId !== projectId) {
+      const back = left.current.get(projectId);
+      if (sw) { // T1078
         pendingCarry.current = sw;
         const r = ready.current.get(sw.id);
         if (r?.binding.isLive()) takeCarry(sw.id, r.editor);
         revealSection(caret.current, "keep", true, (editor) => takeCarry(sw.id, editor), sw.focus);
-      }
-      else revealSection(caret.current, "keep");
+      } else if (back) {
+        const moved = (id: string) => {
+          const [a, b] = [back.met?.get(id), capturePlace(projectId, id)];
+          return !!a && !!b && (a.sel.from !== b.sel.from || a.sel.to !== b.sel.to ||
+            (!(a.atTop && b.atTop) && (a.line.pos !== b.line.pos || Math.abs(a.line.y - b.line.y) > 0.02)));
+        };
+        // The two places as they were left, unless the reader moved or the text changed there since: a pane beside notes
+        // its own, which near a section's edge sits elsewhere on the screen.
+        for (const [id, was] of back.places) {
+          const since = capturePlace(projectId, id);
+          if (moved(id)) continue;
+          if (!since || (since.sel.from === was.sel.from && since.sel.to === was.sel.to && JSON.stringify(since.content) === JSON.stringify(was.content)))
+            placeMemory.set(projectId, id, was);
+        }
+        // The caret has gone to another section meanwhile (a pane closed), or its own was read or written in: that one.
+        const view = back.caretId === caret.current && !moved(caret.current) && now.current.sections.some((e) => e.id === back.viewId) ? back.viewId : caret.current;
+        bringBack(projectId, view, caret.current);
+      } else revealSection(caret.current, "keep");
     }
     return () => {
       wasOn.current = { projectId: "", on: false };
     };
-  }, [state, projectId, reveal, revealSection, takeCarry]);
+  }, [state, projectId, reveal, revealSection, takeCarry, bringBack]);
   const scrollProps: ScrollProps | undefined = state !== "on" ? undefined : {
     entries: sections,
     caretId,
@@ -579,7 +701,7 @@ export function useSectionScroll(input: SectionScrollInput) {
     removal.current = null;
     afterStructure(r.id, r.place);
   };
-  return { state, viewId, viewPage, scrollProps, pausedHistory: state === "paused" || retained.current ? history : undefined, paneStatus, liveIds, revealSection, preserveAnchor, afterStructure, planRemoval,
+  return { state, viewId, viewPage, scrollProps, pausedHistory: state === "paused" || retained.current ? history : undefined, paneStatus, liveIds, revealSection, openSection, preserveAnchor, afterStructure, planRemoval,
     finishRemoval, undoesRemoval, afterUndo, holdView };
 }
 

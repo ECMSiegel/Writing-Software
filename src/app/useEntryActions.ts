@@ -20,10 +20,8 @@ export type EntryActionDeps = {
   current: MutableRefObject<Project | null>;
   queue: SaveQueue;
   mutate: Mutate;
-  notifyUndo: (text: string) => void;
+  notifyUndo: (text: string, stepId?: number | null) => void;
   run: (action: () => Promise<void>) => Promise<void>;
-  setError: Dispatch<SetStateAction<string>>;
-  // Not used by these actions yet: the card ruling says the arguments carry it now, for N4.
   setNotice: (text: string, action?: NoticeAction) => void;
   setNameDialog: Dispatch<SetStateAction<NameDialog | null>>;
   sectionScrollRef: MutableRefObject<ReturnType<typeof useSectionScroll> | null>;
@@ -49,7 +47,7 @@ export type EntryActions = {
 };
 
 export function useEntryActions(deps: EntryActionDeps): EntryActions {
-  const { current, queue, mutate, notifyUndo, run, setError, setNameDialog, sectionScrollRef, splitRef, setSplit, setActive, activeRef, survivingEntry } = deps;
+  const { current, queue, mutate, notifyUndo, run, setNotice, setNameDialog, sectionScrollRef, splitRef, setSplit, setActive, activeRef, survivingEntry } = deps;
   const rename = (e: Entry) => {
     const projectId = current.current?.id;
     setNameDialog({
@@ -64,7 +62,7 @@ export function useEntryActions(deps: EntryActionDeps): EntryActions {
           entries: p.entries.map((x) =>
             x.id === e.id ? { ...x, title, updatedAt: now() } : x,
           ),
-        }));
+        }), undefined, { label: e.kind === "fragment" ? "Rename fragment" : "Rename section", undo: true, discrete: true });
       },
     });
   };
@@ -85,13 +83,13 @@ export function useEntryActions(deps: EntryActionDeps): EntryActions {
     const before = current.current;
     if (!before || before.id !== starting.id || !before.entries.some((x) => x.id === e.id)) return;
     const plan = sectionScrollRef.current?.planRemoval(new Set([e.id])) ?? null;
-    mutate((p) => ({
+    const step = mutate((p) => ({
       ...p,
       entries: p.entries.filter((x) => x.id !== e.id),
       order: p.order.filter((x) => x !== e.id),
     }), undefined, { label: `Delete ${e.kind}: ${e.title}`, undo: true });
     settleRemoval(new Set([e.id]), plan);
-    notifyUndo(`Deleted “${e.title}”`);
+    notifyUndo(`Deleted “${e.title}”`, step);
   });
   // Delete a selection of sections: one safety snapshot, one mutation, one Undo.
   const removeMany = (entries: Entry[]) => void run(async () => {
@@ -110,35 +108,47 @@ export function useEntryActions(deps: EntryActionDeps): EntryActions {
     if (gone.length === 1) { remove(gone[0]); return; }
     const ids = new Set(gone.map((x) => x.id));
     const plan = sectionScrollRef.current?.planRemoval(ids) ?? null;
-    mutate((p) => ({
+    const step = mutate((p) => ({
       ...p,
       entries: p.entries.filter((x) => !ids.has(x.id)),
       order: p.order.filter((x) => !ids.has(x)),
     }), undefined, { label: `Delete ${ids.size} sections`, undo: true });
     settleRemoval(ids, plan);
-    notifyUndo(`Deleted ${ids.size} sections`);
+    notifyUndo(`Deleted ${ids.size} sections`, step);
   });
 
+  // One action is one step: a name never folds, and a move or a colour folds only with the same thing again (`group`).
   // HS9: `to` is the index among the entries of the section's own top-level section
   // (the whole manuscript when there are no custom sections).
-  const reorder = (id: string, to: number) => { sectionScrollRef.current?.holdView(); mutate((p) => reorderInGroup(p, id, to)); };
-  const addTopSection = () =>
+  const reorder = (id: string, to: number) => { sectionScrollRef.current?.holdView(); mutate((p) => reorderInGroup(p, id, to), undefined, { label: "Reorder sections", undo: true, group: id }); };
+  // Ruling (B5): a header made or renamed is changed only in the project that was open when the box opened.
+  const addTopSection = () => {
+    const projectId = current.current?.id;
     setNameDialog({
       title: "New header",
       label: "Title",
       value: "",
-      action: (title) => mutate((p) => addGroup(p, title)),
+      action: (title) => {
+        if (current.current?.id !== projectId) return;
+        void mutate((p) => addGroup(p, title), undefined, { label: "Add header", undo: true, discrete: true });
+      },
     });
-  const renameTopSection = (id: string) =>
+  };
+  const renameTopSection = (id: string) => {
+    const projectId = current.current?.id;
     setNameDialog({
       title: "Rename header",
       label: "Title",
       value: groupTitle(current.current!, id),
-      action: (title) => mutate((p) => renameGroup(p, id, title)),
+      action: (title) => {
+        if (current.current?.id !== projectId) return;
+        void mutate((p) => renameGroup(p, id, title), undefined, { label: "Rename header", undo: true, discrete: true });
+      },
     });
+  };
   const colourHeader = (id: string, colour: Swatch) =>
     // Each helper ignores the other's ids: built-in headers -> headerColours, custom -> groups[].colour.
-    mutate((p) => setGroupColour(setHeaderColour(p, id, colour), id, colour));
+    mutate((p) => setGroupColour(setHeaderColour(p, id, colour), id, colour), undefined, { label: "Colour header", undo: true, group: id });
   const deleteTopSection = (id: string) => {
     const name = groupTitle(current.current!, id);
     void run(async () => {
@@ -149,8 +159,8 @@ export function useEntryActions(deps: EntryActionDeps): EntryActions {
       const before = current.current;
       const currentName = before ? groupTitle(before, id) : name;
       if (!before || before.id !== starting.id || !before.groups?.some((group) => group.id === id)) return;
-      mutate((p) => deleteGroup(p, id), undefined, { label: `Delete header: ${currentName}`, undo: true });
-      notifyUndo(`Deleted header “${currentName}”. Its entries are in ${groupTitle(current.current!, "manuscript")}.`);
+      const step = mutate((p) => deleteGroup(p, id), undefined, { label: `Delete header: ${currentName}`, undo: true });
+      notifyUndo(`Deleted header “${currentName}”. Its entries are in ${groupTitle(current.current!, "manuscript")}.`, step);
     });
   };
   const deleteSource = (id: string) => {
@@ -159,7 +169,7 @@ export function useEntryActions(deps: EntryActionDeps): EntryActions {
     if (!source || !research) return;
     const result = removeSource(research, id);
     if ("error" in result) {
-      setError(result.error);
+      setNotice(result.error);
       return;
     }
     void run(async () => {
@@ -173,22 +183,22 @@ export function useEntryActions(deps: EntryActionDeps): EntryActions {
       const fresh = before.research && removeSource(before.research, id);
       if (!currentSource || !fresh) return;
       if ("error" in fresh) {
-        setError(fresh.error);
+        setNotice(fresh.error);
         return;
       }
       const sourceTitle = currentSource.title || "Untitled source";
-      mutate((p) => ({ ...p, research: fresh.data }), undefined, { label: `Delete source: ${sourceTitle}`, undo: true });
+      const step = mutate((p) => ({ ...p, research: fresh.data }), undefined, { label: `Delete source: ${sourceTitle}`, undo: true });
       // A pane showing the deleted source's PDF closes, as remove() does for an entry.
       const after = current.current!;
       const pruned = prune(splitRef.current, after.entries.map((x) => x.id), researchPdfHolderIds(after));
       splitRef.current = pruned;
       setSplit(pruned);
-      notifyUndo(`Deleted source “${sourceTitle}”`);
+      notifyUndo(`Deleted source “${sourceTitle}”`, step);
     });
   };
   // Fragments have no order array: their order is their place in `entries` (saved as the header's entryIds).
   const reorderFragment = (id: string, to: number) =>
-    mutate((p) => ({ ...p, entries: reorderKind(p.entries, "fragment", id, to) }));
+    mutate((p) => ({ ...p, entries: reorderKind(p.entries, "fragment", id, to) }), undefined, { label: "Reorder fragments", undo: true, group: id });
   const reorderResearch = (list: "sources" | "notes", id: string, to: number) =>
     mutate((p) => {
       const r = p.research;
@@ -201,7 +211,7 @@ export function useEntryActions(deps: EntryActionDeps): EntryActions {
             ? { ...r, sources: moveWithin(r.sources, at(r.sources), to) }
             : { ...r, notes: moveWithin(r.notes, at(r.notes), to) },
       };
-    });
+    }, undefined, { label: list === "sources" ? "Reorder sources" : "Reorder notes", undo: true, group: id });
   return {
     rename, remove, removeMany, reorder, addTopSection, renameTopSection, colourHeader,
     deleteTopSection, deleteSource, reorderFragment, reorderResearch,

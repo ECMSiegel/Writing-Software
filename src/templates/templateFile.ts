@@ -68,6 +68,16 @@ export function parseDocumentSettingsPart(raw: unknown): Partial<DocumentSetting
   return out as Partial<DocumentSettings>;
 }
 
+/** The export settings that hold a book's own words (running header and footer, front matter, screen face): a new project never starts with them. */
+export const RUNNING_KEYS = ["pageHeaderText", "pageFooterText", "frontMatterEnd", "screenFont"] as const;
+
+/** A copy of an export settings part without the running keys; the input is not changed. */
+export function withoutRunningKeys<T extends object>(part: T): Partial<T> {
+  const out = { ...part } as Record<string, unknown>;
+  for (const key of RUNNING_KEYS) delete out[key];
+  return out as Partial<T>;
+}
+
 export function exportTemplateFile(template: WritingTemplate): string {
   const { id: _id, hidden: _hidden, ...rest } = template;
   return JSON.stringify({ format: FORMAT, version: 1, template: rest }, null, 2);

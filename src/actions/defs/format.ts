@@ -15,8 +15,10 @@ const active = (name: string, attrs?: Record<string, unknown>) => (ctx: AppConte
 format("bold", "Bold", 10, (c) => c.toggleBold().run(), { defaultChord: { key: "b", meta: true }, checked: active("bold") });
 format("italic", "Italic", 20, (c) => c.toggleItalic().run(), { defaultChord: { key: "i", meta: true }, checked: active("italic") });
 format("underline", "Underline", 30, (c) => c.toggleUnderline().run(), { defaultChord: { key: "u", meta: true }, checked: active("underline") });
-// Strikethrough keeps Shift+Cmd+S (owner, 2026-12-01); Take snapshot moved to Option+Cmd+S.
-format("strikethrough", "Strikethrough", 40, (c) => c.toggleStrike().run(), { defaultChord: { key: "s", meta: true, shift: true }, checked: active("strike") });
+// Strikethrough has the key Docs uses, Shift+Cmd+X (the library's own Shift+Cmd+S is off: editor/extensions.ts).
+format("strikethrough", "Strikethrough", 40, (c) => c.toggleStrike().run(), { defaultChord: { key: "x", meta: true, shift: true }, checked: active("strike") });
+format("superscript", "Raised text", 45, (c) => c.toggleSuperscript().run(), { checked: active("superscript") });
+format("subscript", "Lowered text", 46, (c) => c.toggleSubscript().run(), { checked: active("subscript") });
 format("bulletList", "Bullet list", 50, (c) => c.toggleBulletList().run(), { defaultChord: { key: "8", meta: true, shift: true }, checked: active("bulletList") });
 format("orderedList", "Numbered list", 60, (c) => c.toggleOrderedList().run(), { defaultChord: { key: "7", meta: true, shift: true }, checked: active("orderedList") });
 format("blockquote", "Block quote", 70, (c) => ownUndoStep(c).toggleBlockquote().run(), { defaultChord: { key: "b", meta: true, shift: true }, checked: active("blockquote") });

@@ -16,6 +16,7 @@ export const scrollThroughSections: SettingDef<boolean> = {
   help: "Shows every manuscript section one after another in one scroll, each still edited on its own. Fragments and sources stay out, and it pauses while two writing panes are open.",
   keywords: ["scroll", "sections", "continuous", "manuscript", "all sections"],
   control: { kind: "toggle" },
+  viewOnly: true,
   project: {
     get: (p) => p.settings?.["writing.scrollThroughSections"] === true,
     set: (p, value) => ({ ...p, settings: { ...p.settings, "writing.scrollThroughSections": value } }),

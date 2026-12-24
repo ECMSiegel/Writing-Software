@@ -26,7 +26,6 @@ for (const scheme of ["light", "dark"] as const) {
     );
     const menu = page.getByRole("menu");
     await expect(menu).toBeVisible();
-    await expect(menu).toHaveAttribute("data-shown", "");
     const hit = await menu.evaluate(async (el) => {
       await Promise.all(el.getAnimations().map((a) => a.finished));
       const first = el.querySelector('[role="menuitem"]')!;

@@ -7,6 +7,7 @@ import { writingTemplates, type WritingTemplate } from "../templates";
 import type { ManuscriptPreview } from "../import/manuscript";
 import type { ImportDraft } from "../import/ImportPreview";
 import type { NameDialog, ChoiceDialog } from "./ProjectDialogs";
+import { journalCopyFile } from "./recoveryChoices";
 
 export function LibraryHome({
   library,
@@ -89,9 +90,10 @@ export function LibraryHome({
       onDropError={(message) => setError(message)}
       onOpenSettings={() => setSettingsOpen(true)}
       damagedJournals={damagedJournals}
-      onExportJournal={(d) =>
-        download(d.key + ".txt", d.raw, "text/plain")
-      }
+      onExportJournal={(d) => {
+        const file = journalCopyFile(d); // E4: every key of the journal, not the header alone
+        download(file.name, file.text, "application/json");
+      }}
       onDiscardJournal={onDiscardJournal}
       damagedFolders={damagedFolders}
       path={path}

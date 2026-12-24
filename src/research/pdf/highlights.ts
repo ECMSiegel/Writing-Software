@@ -8,6 +8,7 @@ import type { PdfHighlight, ResearchData } from "../types";
 import { isPdfHighlight } from "./highlightShape";
 import { NORMALISER_VERSION } from "./normalise";
 import type { PageText, Rect } from "./pageText";
+import { wholeText } from "../../wholeText";
 
 export const MAX_HIGHLIGHTS_PER_PDF = 500;
 export const MAX_HIGHLIGHTS_PER_PROJECT = 2000;
@@ -38,8 +39,8 @@ export function makeHighlight(
     start,
     end,
     text: text.slice(start, end),
-    before: text.slice(Math.max(0, start - CONTEXT), start),
-    after: text.slice(end, end + CONTEXT),
+    before: wholeText(text.slice(Math.max(0, start - CONTEXT), start)),
+    after: wholeText(text.slice(end, end + CONTEXT)),
     rects: rects.map((r) => [...r] as Rect),
     createdAt: new Date().toISOString(),
   };

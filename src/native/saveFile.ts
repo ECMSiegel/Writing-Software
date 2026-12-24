@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
+import { toBase64 } from "../assets/assets";
 import { desktop } from "../storage";
 
 type FileRequest = {
@@ -21,7 +22,7 @@ export async function saveFile({ name, data, type, filters }: FileRequest): Prom
       const path = await save({ defaultPath: name, filters });
       if (!path) return { outcome: "cancelled" };
       if (typeof data === "string") await invoke("export_file", { path, data });
-      else await invoke("export_bytes", { path, data: Array.from(data) });
+      else await invoke("export_bytes", data, { headers: { path: toBase64(new TextEncoder().encode(path)) } });
       return { outcome: "saved", path };
     }
 

@@ -1,13 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TextSelection, type Transaction } from "@tiptap/pm/state";
+import { getSchema } from "@tiptap/core";
+import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { JSONContent } from "@tiptap/react";
 import { entry, newProject, type Project } from "../model";
 import { defaultPageLayout, type PageLayout } from "../editor/formatting";
 import { editorSettings } from "../research/documentSettingsDefaults";
 import { closeHistory, undoDepth } from "@tiptap/pm/history";
 import { createSectionEditor, type SectionPorts } from "../editor/useSectionEditor";
+import { documentExtensions } from "../editor/extensions";
 import { heldRepair, holdOnMount } from "../editor/mountRepair";
+import { passRiders, rideWith } from "../editor/projectRider";
 import { makeWriterHandlers, type WriterBridge, type WriterWho } from "./writerBridge";
+import { applyPatch } from "../undo/patch";
+import { pushUndo } from "../undo/stack";
+import { timelineOf, type Step } from "../undo/timeline";
 import { bindSection, claimSlot, createMounts, type MountToken } from "./mountRegistry";
 
 // The five editor-to-project writers pinned as they are today (card W0-9a): this file describes the
@@ -45,7 +51,7 @@ function fixture(options: { epoch?: number; openProject?: Project | null } = {})
     editorEpochRef: { current: options.epoch ?? 0 },
     pendingContentChange: { current: null },
     pointerInput: { current: false },
-    mutate: (change, edit, undo) => { calls.push({ change, edit, undo }); },
+    mutate: (change, edit, undo) => { calls.push({ change, edit, undo }); return null; },
     notifyUndo: (text) => { notices.push(text); },
   };
   const who = { mountEpoch: 0, projectId: project.id, entryId: project.entries[0].id };
@@ -125,7 +131,7 @@ describe("onEdit", () => {
     expect(next.id).toBe(f.project.id);
     expect(f.calls[0].edit).toEqual({ entryId: f.who.entryId, transaction });
     expect(f.calls[0].edit?.transaction).toBe(transaction);
-    expect(f.calls[0].undo).toBeUndefined();
+    expect(f.calls[0].undo).toEqual({ undo: false });
     expect(f.notices).toEqual([]);
   });
 
@@ -137,6 +143,7 @@ describe("onEdit", () => {
     f.bridge.mutate = (change, edit, undo) => {
       channelAtMutate = f.bridge.pendingContentChange.current;
       f.calls.push({ change, edit, undo });
+      return null;
     };
     handlersFor(f).onEdit({ type: "doc" }, "t", transaction);
     expect(channelAtMutate).toBeNull();
@@ -168,33 +175,59 @@ describe("onEdit", () => {
       expect(next.title).toBe(f.project.title);
       expect(next.entries[0].text).toBe("t"); // the entry is still changed
       // the undo label and the notice follow the amendment's label, not its match
-      expect(f.calls[0].undo).toEqual({ label: "Delete footnote", undo: true });
+      expect(f.calls[0].undo).toEqual({ label: "Delete footnote", undo: true, discrete: true });
       expect(f.notices).toEqual(["Deleted footnote"]);
     }
   });
 
-  it("passes { label, undo: true } and notifies only when the amendment has an undoLabel", () => {
+  it("passes { label, undo: true, discrete: true } and notifies only when the amendment has an undoLabel", () => {
     const withLabel = fixture();
     withLabel.bridge.pendingContentChange.current = { projectId: withLabel.project.id, entryId: withLabel.who.entryId, amend: (p) => p, undoLabel: "Delete footnote" };
     handlersFor(withLabel).onEdit({ type: "doc" }, "t", transaction);
-    expect(withLabel.calls[0].undo).toEqual({ label: "Delete footnote", undo: true });
+    expect(withLabel.calls[0].undo).toEqual({ label: "Delete footnote", undo: true, discrete: true });
     expect(withLabel.notices).toEqual(["Deleted footnote"]);
 
     const without = fixture();
     without.bridge.pendingContentChange.current = { projectId: without.project.id, entryId: without.who.entryId, amend: (p) => p };
     handlersFor(without).onEdit({ type: "doc" }, "t", transaction);
-    expect(without.calls[0].undo).toBeUndefined();
+    expect(without.calls[0].undo).toEqual({ undo: false });
     expect(without.notices).toEqual([]);
   });
 
   it("calls mutate before notifyUndo", () => {
     const f = fixture();
     const order: string[] = [];
-    f.bridge.mutate = () => { order.push("mutate"); };
+    f.bridge.mutate = () => { order.push("mutate"); return null; };
     f.bridge.notifyUndo = () => { order.push("notify"); };
     f.bridge.pendingContentChange.current = { projectId: f.project.id, entryId: f.who.entryId, amend: (p) => p, undoLabel: "Delete footnote" };
     handlersFor(f).onEdit({ type: "doc" }, "t", transaction);
     expect(order).toEqual(["mutate", "notify"]);
+  });
+});
+
+describe("onEdit with riders (B3)", () => {
+  const retitle = (word: string) => ({ label: `Add ${word}`, amend: (p: Project) => ({ ...p, title: `${p.title} ${word}` }) });
+  const ridden = () => {
+    const tr = EditorState.create({ schema: getSchema(documentExtensions()) }).tr.insertText("a", 1);
+    rideWith(tr, retitle("one"));
+    rideWith(tr, retitle("two"));
+    passRiders(tr, [], tr);
+    return tr;
+  };
+
+  it("writes the text and both riders in one change, one step of undo under the first one's label", () => {
+    const f = fixture();
+    handlersFor(f).onEdit({ type: "doc" }, "t", ridden());
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0].undo).toEqual({ label: "Add one", undo: true, discrete: true });
+    const next = f.calls[0].change(f.project);
+    expect([next.title, next.entries[0].text]).toEqual(["Bridge one two", "t"]);
+  });
+
+  it("applies none for an editor that is no longer live", () => {
+    const f = fixture({ epoch: 2 });
+    handlersFor(f).onEdit({ type: "doc" }, "t", ridden());
+    expect(f.calls).toHaveLength(0);
   });
 });
 
@@ -257,7 +290,7 @@ describe("onFootnoteDelete", () => {
     await Promise.resolve();
     expect(f.bridge.pendingContentChange.current).toBeNull();
     expect(f.calls).toHaveLength(1);
-    expect(f.calls[0].undo).toEqual({ label: "Delete footnote", undo: true });
+    expect(f.calls[0].undo).toEqual({ label: "Delete footnote", undo: true, discrete: true });
     // the record leaves in the same revision as the content change
     expect(f.calls[0].change(f.project).research!.footnotes.map((n) => n.id)).toEqual(["typed", "cited"]);
     expect(f.notices).toEqual(["Deleted footnote"]);
@@ -265,12 +298,12 @@ describe("onFootnoteDelete", () => {
 });
 
 describe("onFootnoteTextChange", () => {
-  it("replaces only that footnote's text and calls mutate with no edit and no undo", () => {
+  it("replaces only that footnote's text and calls mutate with no edit, as one step for each visit to the note", () => {
     const f = fixture();
     handlersFor(f).onFootnoteTextChange("typed", "rewritten");
     expect(f.calls).toHaveLength(1);
     expect(f.calls[0].edit).toBeUndefined();
-    expect(f.calls[0].undo).toBeUndefined();
+    expect(f.calls[0].undo).toEqual({ label: "Edit note", undo: true, group: "footnote:typed" });
     const next = f.calls[0].change(f.project);
     expect(next.research!.footnotes).toEqual([
       { id: "empty", text: "" },
@@ -292,17 +325,18 @@ describe("onDocumentSettingsChange", () => {
   it("labels a header text change 'Page header text' and merges the patch with undo on", () => {
     const f = fixture();
     handlersFor(f).onDocumentSettingsChange({ pageHeaderText: "Chapter" } as never);
-    expect(f.calls[0].undo).toEqual({ label: "Page header text", undo: true });
+    expect(f.calls[0].undo).toEqual({ label: "Page header text", undo: true, discrete: false });
     expect(f.calls[0].edit).toBeUndefined();
     const base = { ...f.project, documentSettings: { fontSize: 12 } as never };
     expect(f.calls[0].change(base).documentSettings).toEqual({ fontSize: 12, pageHeaderText: "Chapter" });
   });
 
-  it("labels any other patch with its keys and JSON", () => {
+  it("names any other row in plain words, each change its own step", () => {
     const f = fixture();
-    const patch = { pageNumbers: "bottom", firstPageDifferent: true } as never;
-    handlersFor(f).onDocumentSettingsChange(patch);
-    expect(f.calls[0].undo).toEqual({ label: `Page setup: pageNumbers, firstPageDifferent ${JSON.stringify(patch)}`, undo: true });
+    for (const patch of [{ pageNumbers: false }, { pageNumberPosition: "top-center" }, { pageFirstDifferent: true }, { marginInches: 1 }])
+      handlersFor(f).onDocumentSettingsChange(patch as never);
+    expect(f.calls.map((c) => c.undo)).toEqual(["Page numbers", "Page number position", "Different first page", "Page setup"]
+      .map((label) => ({ label, undo: true, discrete: true })));
   });
 
   it("keeps the other settings and the rest of the project", () => {
@@ -318,37 +352,33 @@ describe("onLayoutChange", () => {
   const marginPx = editorSettings(undefined).marginInches * 96;
   const base = { ...defaultPageLayout, margin: marginPx } as PageLayout;
 
-  it("labels a margin change 'Ruler drag:' while the pointer is down", () => {
+  it("names a margin drag 'Margins', folding by the sides dragged", () => {
     const f = fixture();
     f.bridge.pointerInput.current = true;
     handlersFor(f).onLayoutChange({ ...base, margin: marginPx + 24 });
-    expect(f.calls[0].undo).toEqual({ label: "Ruler drag: margin", undo: true });
+    expect(f.calls[0].undo).toEqual({ label: "Margins", undo: true, discrete: false, group: "ruler drag: margin" });
   });
 
-  it("labels a margin change 'Ruler key <time>:' from the keyboard", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date(1_900_000_000_000));
+  it("names a margin change from the keyboard 'Margins', each its own step", () => {
     const f = fixture();
     f.bridge.pointerInput.current = false;
     handlersFor(f).onLayoutChange({ ...base, margins: { top: 1, right: 2, bottom: 3, left: 4 } });
-    expect(f.calls[0].undo).toEqual({ label: "Ruler key 1900000000000: margins", undo: true });
+    expect(f.calls[0].undo).toEqual({ label: "Margins", undo: true, discrete: true });
   });
 
   it("joins margin and margins with ' + ' and names a ruler label even when other keys changed too", () => {
     const f = fixture();
     f.bridge.pointerInput.current = true;
     handlersFor(f).onLayoutChange({ ...base, margin: marginPx + 24, margins: { top: 1, right: 1, bottom: 1, left: 1 }, zoom: 150 });
-    expect(f.calls[0].undo).toEqual({ label: "Ruler drag: margin + margins", undo: true });
+    expect(f.calls[0].undo).toEqual({ label: "Margins", undo: true, discrete: false, group: "ruler drag: margin + margins" });
   });
 
-  it("labels other changes 'Page layout: <keys> <json>'", () => {
+  it("names the other page choices in plain words, each change its own step", () => {
     const f = fixture();
-    const layout = { ...base, paper: "a4", lineLength: 80 } as PageLayout;
-    handlersFor(f).onLayoutChange(layout);
-    expect(f.calls[0].undo).toEqual({
-      label: `Page layout: ${["paper", "lineLength"].filter((k) => k in layout).join(", ")} ${JSON.stringify(layout)}`,
-      undo: true,
-    });
+    for (const change of [{ paper: "a4" }, { lineLength: 80 }, { marginsLinked: false }, { topGap: 40 }])
+      handlersFor(f).onLayoutChange({ ...base, ...change } as PageLayout);
+    expect(f.calls.map((c) => c.undo)).toEqual(["Paper size", "Line length", "Link margins", "Space above the text"]
+      .map((label) => ({ label, undo: true, discrete: true })));
   });
 
   it("compares with the project's own layout when it has one", () => {
@@ -356,7 +386,7 @@ describe("onLayoutChange", () => {
     const own = { ...base, mode: "pages", zoom: 110, margin: 120 } as PageLayout;
     f.bridge.current.current = { ...f.project, pageLayout: own };
     handlersFor(f).onLayoutChange({ ...own, zoom: 130 });
-    expect(f.calls[0].undo).toEqual({ label: `Page layout: zoom ${JSON.stringify({ ...own, zoom: 130 })}`, undo: false });
+    expect(f.calls[0].undo).toEqual({ label: "Zoom", undo: false, discrete: true });
   });
 
   it("leaves undo off when only mode or zoom changed, on when anything else did", () => {
@@ -369,10 +399,10 @@ describe("onLayoutChange", () => {
     expect(f.calls.map((c) => c.undo?.undo)).toEqual([false, false, false, true]);
   });
 
-  it("with no change from the layout undo is off and the label has no keys", () => {
+  it("with no change from the layout undo is off", () => {
     const f = fixture();
     handlersFor(f).onLayoutChange(base);
-    expect(f.calls[0].undo).toEqual({ label: `Page layout:  ${JSON.stringify(base)}`, undo: false });
+    expect(f.calls[0].undo).toEqual({ label: "Page layout", undo: false, discrete: true });
   });
 
   it("sets the layout alone when neither the margin nor the margins changed", () => {
@@ -493,6 +523,7 @@ describe("SC-7 guard rows: Origin, Lifetime, Membership", () => {
       f.calls.push({ change, edit, undo });
       project = change(project);
       f.bridge.current.current = project;
+      return null;
     };
     const mounts = createMounts(() => f.bridge.editorEpochRef.current);
     const deps = {
@@ -688,3 +719,85 @@ function headless(content: JSONContent, onEdit: (content: JSONContent, text: str
 }
 const typeAt = (editor: ReturnType<typeof headless>, pos: number, text: string) =>
   editor.view.dispatch(closeHistory(editor.state.tr.insertText(text, pos)));
+
+// layout-cases (card F3): what onLayoutChange does to the whole project, pinned before its body moved to
+// page/applyLayout.ts.
+describe("onLayoutChange, the whole resulting project", () => {
+  const own = { ...defaultPageLayout, mode: "pages", margin: 96 } as PageLayout;
+  const start = () => {
+    const f = fixture();
+    const project: Project = { ...f.project, pageLayout: own, documentSettings: { fontSize: 12 } };
+    f.bridge.current.current = project;
+    return { f, project };
+  };
+
+  it("margin drag: the margin and the export margin move together, one step", () => {
+    const { f, project } = start();
+    f.bridge.pointerInput.current = true;
+    handlersFor(f).onLayoutChange({ ...own, margin: 120 });
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0].undo).toEqual({ label: "Margins", undo: true, discrete: false, group: "ruler drag: margin" });
+    expect(f.calls[0].change(project)).toEqual({
+      ...project,
+      pageLayout: { ...own, margin: 120 },
+      documentSettings: { fontSize: 12, marginInches: 1.25 },
+    });
+  });
+
+  it("four-side margins: screen and export margins in one step", () => {
+    const { f, project } = start();
+    f.bridge.pointerInput.current = true;
+    const margins = { top: 120, right: 96, bottom: 96, left: 72 };
+    const exported = { top: 1.25, right: 1, bottom: 1, left: 0.75 };
+    handlersFor(f).onLayoutChange({ ...own, margins }, exported);
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0].undo).toEqual({ label: "Margins", undo: true, discrete: false, group: "ruler drag: margins" });
+    expect(f.calls[0].change(project)).toEqual({
+      ...project,
+      pageLayout: { ...own, margins },
+      documentSettings: { fontSize: 12, marginInches: 1.25, margins: exported },
+    });
+  });
+
+  it("paper: only the layout changes, and Undo takes it back", () => {
+    const { f, project } = start();
+    const layout = { ...own, paper: "a4" } as PageLayout;
+    handlersFor(f).onLayoutChange(layout);
+    expect(f.calls[0].undo).toEqual({ label: "Paper size", undo: true, discrete: true });
+    expect(f.calls[0].change(project)).toEqual({ ...project, pageLayout: layout });
+  });
+
+  it("zoom only: only the layout changes, and Undo skips it", () => {
+    const { f, project } = start();
+    const layout = { ...own, zoom: 130 };
+    handlersFor(f).onLayoutChange(layout);
+    expect(f.calls[0].undo).toEqual({ label: "Zoom", undo: false, discrete: true });
+    expect(f.calls[0].change(project)).toEqual({ ...project, pageLayout: layout });
+  });
+});
+
+// layout-cases (card F3): typing in the footer box is one undo step, checked on the real undo stack.
+describe("onDocumentSettingsChange, one typing burst is one undo step", () => {
+  it.each(["pageHeaderText", "pageFooterText"] as const)("two quick %s keystrokes undo together", (key) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(1_900_000_000_000));
+    const f = fixture();
+    const start: Project = { ...f.project, documentSettings: { fontSize: 12 } };
+    let open = start;
+    f.bridge.current = { get current() { return open; }, set current(p) { open = p!; } };
+    f.bridge.mutate = (change, _edit, undo) => {
+      const before = open;
+      open = { ...change(before), revision: before.revision + 1 };
+      if (undo?.undo) pushUndo({ label: undo.label!, before, at: Date.now(), afterProject: open });
+      return null;
+    };
+    const h = handlersFor(f);
+    h.onDocumentSettingsChange({ [key]: "S" });
+    vi.advanceTimersByTime(300);
+    h.onDocumentSettingsChange({ [key]: "Si" });
+
+    const steps = timelineOf(open.id).done as Step[];
+    expect(steps).toHaveLength(1);
+    expect(applyPatch(open, steps[0].patch, "undo").documentSettings).toEqual({ fontSize: 12 });
+  });
+});

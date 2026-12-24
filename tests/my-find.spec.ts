@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { openSettings } from "./helpers/settings";
+import { tabKey } from "./helpers/tab";
 
 async function newProject(page: Page, text: string) {
   await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
@@ -50,6 +51,22 @@ test("Cmd+F opens the bar, finds, steps, replaces, and Escape returns to the tex
   await find.press("Escape");
   await expect(page.getByRole("textbox", { name: "Find", exact: true })).toHaveCount(0);
   await expect(editor).toBeFocused();
+});
+
+test("a match out of view comes into view with the first letter typed, on every step and round to the first again", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const line = (n: number) => `Line ${n} ${n % 40 === 0 ? "needle" : "straw"} and some more words.`;
+  const editor = await newProject(page, Array.from({ length: 120 }, (_, i) => line(i + 1)).join("\n"));
+  await editor.press("ControlOrMeta+Home");
+  await page.keyboard.press("ControlOrMeta+f");
+  const find = page.getByRole("textbox", { name: "Find", exact: true });
+  await find.fill("needle");
+  for (const count of ["1 of 3", "2 of 3", "3 of 3", "1 of 3"]) {
+    await expect(page.getByRole("status").filter({ hasText: "of 3" })).toHaveText(count);
+    await expect(page.locator(".writing-surface .find-current"), count).toBeInViewport({ ratio: 1 });
+    await expect(find).toBeFocused();
+    await find.press("Enter");
+  }
 });
 
 test("Option+Cmd+F opens the replace row and Cmd+G steps while the bar is closed", async ({ page }) => {
@@ -114,7 +131,7 @@ test("the bar's icons grow on hover and on keyboard focus", async ({ page }) => 
   }
   await page.mouse.move(0, 0);
   await page.getByRole("button", { name: "Match case", exact: true }).focus();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey(page));
   await expect(page.getByRole("button", { name: "Whole word", exact: true })).toBeFocused();
   await expect.poll(() => scale("Whole word")).toBeCloseTo(1.25, 2);
 });
@@ -310,6 +327,7 @@ test("Escape in the sidebar with two rows picked clears the picks and leaves the
   await expect(opening).toHaveAttribute("aria-selected", "true");
   await expect(second).toHaveAttribute("aria-selected", "true");
   await expect(findBox(page)).toHaveCount(1);
+  await second.focus(); // the click on Opening put the keyboard in its text, and a pick leaves it there
   await page.keyboard.press("Escape");
   await expect(opening).toHaveAttribute("aria-selected", "false");
   await expect(second).toHaveAttribute("aria-selected", "false");
@@ -345,6 +363,8 @@ test("Escape with the sidebar unpinned hides the sidebar only and a second Escap
   await expect(findBox(page)).toHaveCount(1);
   await page.getByRole("button", { name: "Show sidebar" }).click();
   await expect(shell).toHaveClass(/is-revealed/);
+  // Focus after a click is not keyboard focus (:focus-visible); move focus with a key first so leaving keeps the sidebar open.
+  await page.keyboard.press(process.env.PW_BROWSER === "webkit" ? "Alt+Tab" : "Tab");
   const opening = page.locator('[data-group="manuscript"] .entry-row').filter({ hasText: "Opening" }).locator(".entry-main");
   await expect(async () => {
     await opening.focus({ timeout: 1000 });
@@ -352,6 +372,8 @@ test("Escape with the sidebar unpinned hides the sidebar only and a second Escap
   }).toPass();
   await expect(opening).toHaveAttribute("aria-selected", "false");
   await page.mouse.move(700, 400);
+  await page.waitForTimeout(400);
+  await expect(shell).toHaveClass(/is-revealed/);
   await page.keyboard.press("Escape");
   await expect(shell).not.toHaveClass(/is-revealed/);
   await expect(findBox(page)).toHaveCount(1);

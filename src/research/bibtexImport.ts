@@ -258,10 +258,12 @@ export function texToText(input: string, unknown?: Set<string>): string {
       arg = s[at + 1];
       next = at + 2;
     } else if (at < s.length) {
-      arg = s[at];
-      next = at + 1;
+      // The whole character: one outside the basic plane is two code units.
+      arg = String.fromCodePoint(s.codePointAt(at)!);
+      next = at + arg.length;
     } else return at;
-    out += arg ? arg[0] + mark + arg.slice(1) : "";
+    const [first] = arg;
+    out += first ? first + mark + arg.slice(first.length) : "";
     return next;
   };
   while (i < s.length) {

@@ -39,7 +39,7 @@ const state = (editor: Locator) =>
 
 async function citedParagraph(page: Page) {
   await apaProject(page);
-  // The section first: opening it from the sidebar closes the Research panel, which then opens beside it.
+  // The section first, then the Research panel beside it.
   await page.getByRole("button", { name: "Introduction", exact: true }).first().click();
   await enterSource(page);
   // A fresh page, so the browser's own undo history holds none of the source form's typing (the owner's source

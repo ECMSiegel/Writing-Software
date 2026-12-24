@@ -1,0 +1,25 @@
+/* The PDF preview window (card I3). Colours and borders only: spacing is the layout primitives' and pdf.css's. */
+/* The PDF pane's toolbar stands in the window's header row, without its own line and ground. */
+.dialog-preview .pdf-toolbar {
+  border-bottom-color: transparent;
+  background: transparent;
+}
+.preview-thumbs [role="option"] {
+  cursor: pointer;
+}
+/* A small white page needs an edge on the window's white in light. */
+.preview-thumbs .pdf-page {
+  outline: 1px solid var(--line);
+}
+/* Outside the row, where the page inside cannot paint over it. */
+.preview-thumbs [role="option"]:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+/* The chosen page, the one on screen: its number in the text colour, and a line round its picture (K16.19). */
+.preview-thumbs [aria-selected="true"] .pdf-page {
+  outline: 1px solid var(--accent);
+}
+.preview-thumbs [aria-selected="true"] .preview-number {
+  color: var(--text);
+}

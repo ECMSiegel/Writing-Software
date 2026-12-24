@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent } from "react";
 import { Check, type LucideIcon } from "lucide-react";
+import { animatesNow } from "../inputMode";
+import { spacePx, usePresence } from "../motion";
 import { actionsFor, runAction, type ActionTarget } from "../actions/registry";
 import { useOptionalAppContext } from "../actions/context";
 import { focusByKey } from "./focusByKey";
@@ -170,8 +172,8 @@ const MARGIN = 8;
  * are viewport pixels and the menu converts them to the sidebar's box. Rows reuse
  * dropdown.css; hover and the keyboard highlight come from the one shared
  * emphasis rule in styles.css ([role="menuitem"], [data-highlighted]).
- * A pointer open fades in by opacity/transform tokens; a keyboard open and
- * Reduce Motion are instant (context-menu.css).
+ * A pointer open fades in and a pointer close fades out (usePresence); a menu opened by a key, an
+ * Escape or Tab close and Reduce Motion are instant. ContextMenuSlot keeps it mounted while it leaves.
  */
 export function ContextMenu({
   x,
@@ -181,7 +183,9 @@ export function ContextMenu({
   target,
   viaKeyboard,
   iconColumn,
+  open,
   onClose,
+  onExited,
 }: {
   x: number;
   y: number;
@@ -192,8 +196,12 @@ export function ContextMenu({
   viaKeyboard: boolean;
   /** Every plain row keeps a 16 px icon column, and ticks move to the end (K16.16). */
   iconColumn?: boolean;
+  /** False once the menu is closing: it stays drawn, inert, until `onExited`. */
+  open: boolean;
   /** `restore`: focus goes back to the row (Escape, or an item ran). */
   onClose: (restore: boolean) => void;
+  /** The menu is gone from the page (its leave ended, or it left at once). */
+  onExited: () => void;
 }) {
   const id = useId();
   const appContext = useOptionalAppContext();
@@ -217,7 +225,6 @@ export function ContextMenu({
   const checkColumn = items.some((it) => it.kind === undefined && it.checked !== undefined);
   const enabled = items.map((it, i) => (it.disabled ? -1 : i)).filter((i) => i >= 0);
   const [highlight, setHighlight] = useState(viaKeyboard ? (enabled[0] ?? -1) : -1);
-  const [shown, setShown] = useState(viaKeyboard);
   // The active swatch of each swatch row (roving tabindex), starting on its current value. An icons
   // row uses the same place and buttons below, starting on its first.
   const [swatchAt, setSwatchAt] = useState<Record<number, number>>(() =>
@@ -248,8 +255,9 @@ export function ContextMenu({
     if (!el || !row) return;
     const top = el.getBoundingClientRect().top + el.clientTop;
     const r = row.getBoundingClientRect();
-    if (r.top < top) el.scrollTop -= top - r.top;
-    else if (r.bottom > top + el.clientHeight) el.scrollTop += r.bottom - (top + el.clientHeight);
+    // Rounded up: WebKit drops the fraction of a scroll position, which left the row a pixel outside.
+    if (r.top < top) el.scrollTop -= Math.ceil(top - r.top);
+    else if (r.bottom > top + el.clientHeight) el.scrollTop += Math.ceil(r.bottom - (top + el.clientHeight));
   };
   const moveSwatch = (index: number, to: number) => {
     setSwatchAt((s) => ({ ...s, [index]: to }));
@@ -299,15 +307,19 @@ export function ContextMenu({
     else el.focus({ preventScroll: true });
   }, [x, y]);
 
-  // Pointer open: show on the next frame so the opacity/transform transition runs.
+  const { mounted, closing } = usePresence(
+    open,
+    menu,
+    () => ({ opacity: 0, transform: `translateY(${-spacePx(1)}px)` }),
+    { showSpeed: "fast", hideSpeed: "fast", showEasing: "out", hideEasing: "in", animate: () => !viaKeyboard && animatesNow() },
+  );
   useEffect(() => {
-    if (shown) return;
-    const frame = requestAnimationFrame(() => setShown(true));
-    return () => cancelAnimationFrame(frame);
-  }, [shown]);
+    if (!mounted) onExited();
+  }, [mounted]);
 
-  // Dismiss on a press outside, a window resize or any scroll.
+  // Dismiss on a press outside, a window resize or any scroll (not while it is leaving).
   useEffect(() => {
+    if (!open) return;
     const outside = (e: PointerEvent) => {
       if (!(e.target instanceof Node) || !menu.current?.contains(e.target)) onClose(false);
     };
@@ -329,7 +341,7 @@ export function ContextMenu({
       window.removeEventListener("resize", away);
       window.removeEventListener("scroll", scrolled, true);
     };
-  }, [onClose]);
+  }, [open, onClose]);
 
   const choose = (index: number, swatch = swatchAt[index]) => {
     const it = items[index];
@@ -382,6 +394,7 @@ export function ContextMenu({
     e.stopPropagation();
   };
 
+  if (!mounted) return null;
   return (
     <div
       ref={menu}
@@ -390,8 +403,9 @@ export function ContextMenu({
       aria-label={label}
       tabIndex={-1}
       aria-activedescendant={highlight >= 0 && !items[highlight]?.kind ? `${id}-${highlight}` : undefined}
-      data-animate={viaKeyboard || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? undefined : ""}
-      data-shown={shown ? "" : undefined}
+      data-state={closing ? "closing" : undefined}
+      inert={closing}
+      aria-hidden={closing || undefined}
       onKeyDown={onKeyDown}
       onContextMenu={(e) => e.preventDefault()}
     >
@@ -477,3 +491,5 @@ export function ContextMenu({
     </div>
   );
 }
+
+export type ContextMenuProps = Parameters<typeof ContextMenu>[0];

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { JSONContent } from "@tiptap/react";
 import { getSchema } from "@tiptap/core";
+import { EditorState } from "@tiptap/pm/state";
 import type { Annotation, Entry, Project } from "../model";
 import { documentExtensions } from "../editor/extensions";
 import { createCommentAnchor, resolveCommentAnchor, withCommentRevisions } from "../editor/commentAnchors";
@@ -331,9 +332,63 @@ describe("synopses, fragment origins and comment quotes in project replace (ED-6
     expect(resolveCommentAnchor(a, schema.nodeFromJSON(next.entries[0].content))).toBeTruthy();
   });
 
-  it("a quote that is no longer unique after the replace is detached, not attached to the wrong word", () => {
+  it("a quote that is no longer unique after the replace stays at its own place, not on the other word", () => {
     const { project: p } = withComment(doc(para(txt("The cat sat. The dog ran."))), "cat");
     const next = withCommentRevisions(p, replaceInProject(p, "cat", "dog", plain).project);
-    expect(next.annotations![0].anchor!.status).toBe("detached");
+    expect(next.annotations![0].anchor).toMatchObject({ status: "attached", from: 5, to: 8 });
+  });
+
+  describe("C1: comments follow the page, never searched by quote", () => {
+    const schema = getSchema(documentExtensions());
+    const fn: JSONContent = { type: "footnoteReference", attrs: { id: "f1" } };
+    function withSpan(content: JSONContent, from: number, to: number, more: Entry[] = []) {
+      const e = entry("e1", "One", content);
+      const node = schema.nodeFromJSON(content);
+      const annotation: Annotation = {
+        id: "a1", entryId: "e1", quote: node.textBetween(from, to, "\n"), text: "n", resolved: false,
+        createdAt: "2026-01-01T00:00:00.000Z", kind: "comment", anchor: createCommentAnchor(node, from, to, e.contentRevision!)!,
+      };
+      return { ...project([e, ...more]), annotations: [annotation] };
+    }
+    const run = (p: Project, query: string, replacement: string, opts = plain) =>
+      withCommentRevisions(p, replaceInProject(p, query, replacement, opts).project);
+
+    it("keeps a comment in its own sentence instead of jumping to the second sentence", () => {
+      const p = withSpan(doc(para(txt("very very very nice. so nice."))), 6, 20);
+      const next = run(p, "very very", "so");
+      expect(next.annotations![0]).toMatchObject({ quote: " very nice", anchor: { status: "attached", from: 3, to: 13 } });
+    });
+
+    it("leaves a comment on an untouched sentence with a footnote mark inside it where it was", () => {
+      const p = withSpan(doc(para(txt("He left."), fn, txt(" Then rain fell.")), para(txt("He left. Then rain fell."))), 4, 15);
+      const next = run(p, "left. Then", "went. Later");
+      expect(next.annotations![0]).toMatchObject({ quote: "left. Then", anchor: { status: "attached", from: 4, to: 15 } });
+    });
+
+    it("keeps an untouched comment attached and moved when another word in the section grows", () => {
+      const p = withSpan(doc(para(txt("cat sees Echo"))), 10, 14);
+      const next = run(p, "cat", "kitten");
+      expect(next.annotations![0]).toMatchObject({ quote: "Echo", anchor: { status: "attached", from: 13, to: 17 } });
+    });
+
+    it("detaches a comment whose words are replaced by nothing and keeps its quote", () => {
+      const p = withSpan(doc(para(txt("The cat sat. So."))), 5, 8);
+      const next = run(p, "cat", "");
+      expect(next.annotations![0]).toMatchObject({ quote: "cat", anchor: { status: "detached" } });
+    });
+
+    it("keeps the revision and comment of a page that already reads right through the next typed letter", () => {
+      const other = entry("e2", "Two", doc(para(txt("The internet."))));
+      const p = withSpan(doc(para(txt("Our Internet Echo"))), 5, 13, [other]);
+      const replaced = run(p, "internet", "Internet");
+      expect(replaced.entries[0].contentRevision).toBe(p.entries[0].contentRevision);
+      expect(replaced.annotations![0].anchor).toMatchObject({ status: "attached", from: 5, to: 13, entryRevision: p.entries[0].contentRevision });
+
+      const docBefore = schema.nodeFromJSON(replaced.entries[0].content);
+      const transaction = EditorState.create({ doc: docBefore }).tr.insertText("X", 1);
+      const edited = { ...replaced, entries: replaced.entries.map((e) => (e.id === "e1" ? { ...e, content: transaction.doc.toJSON() } : e)) };
+      const after = withCommentRevisions(replaced, edited, { entryId: "e1", transaction });
+      expect(after.annotations![0]).toMatchObject({ quote: "Internet", anchor: { status: "attached", from: 6, to: 14 } });
+    });
   });
 });

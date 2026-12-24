@@ -7,13 +7,12 @@ import {
 import { defaultDocumentSettings } from "./types";
 
 describe("document settings fallbacks", () => {
-  it("keeps the two looks apart and merges per key", () => {
+  it("fills in what a project has not stored the same way for the page and the exports", () => {
+    expect(editorSettings(undefined)).toEqual(defaultDocumentSettings);
     expect(exportSettings(undefined)).toEqual(defaultDocumentSettings);
-    expect(editorSettings(undefined)).toMatchObject({ font: "sans", fontSize: 14, lineSpacing: 1.5, firstLineIndent: false, marginInches: 1 });
     const stored = { pageNumbers: false };
-    expect(exportSettings(stored).font).toBe("serif");
-    expect(editorSettings(stored).font).toBe("sans");
-    expect(exportSettings(stored).pageNumbers).toBe(false);
+    expect(editorSettings(stored).font).toBe("serif");
+    expect(editorSettings(stored)).toEqual(exportSettings(stored));
     expect(editorSettings(stored).pageNumbers).toBe(false);
   });
   it("changedSettings keeps only the differing keys", () => {

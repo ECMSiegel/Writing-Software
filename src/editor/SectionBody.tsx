@@ -19,6 +19,7 @@ import {
   type SetStateAction,
 } from "react";
 import type { PageLayout, paperGeometry } from "./formatting";
+import { trackPlace } from "./arrival";
 import { OPEN_FIND_EVENT, openFind, takePendingFind } from "./find";
 import { paginate, paginationKey } from "./pagination";
 import { focusModeKey, proseCheckKey } from "./writingAids";
@@ -208,6 +209,7 @@ export function useBodyPaper(
     proseCheck,
     onEditorReady,
     onPageCountChange,
+    actionCtxRef,
     paperRef,
     prose,
     ruler,
@@ -265,6 +267,11 @@ export function useBodyPaper(
     onEditorReady?.(editor);
     return () => onEditorReady?.(null);
   }, [editor, onEditorReady]);
+  // After the registration above, which puts the writer back first.
+  useLayoutEffect(() => {
+    const projectId = actionCtxRef.current.project?.id;
+    if (editor && projectId) return trackPlace(projectId, item.id, editor);
+  }, [editor, item.id, actionCtxRef]);
   // A pane keeps its editor when another pane opens beside it, so its name ("middle pane") follows.
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
@@ -288,6 +295,7 @@ export function useBodyPaper(
       onCounted?.(); // SC-10c: the slot's hold ends with this frame either way
       if (editor.isDestroyed) return; // SC-9: a kept editor parked before this frame has no view
       paginate(editor.view, true);
+      for (let pass = 0; pass < 3 && paginate(editor.view); pass++); // the gap under a table is known only once its spacer is drawn
       read();
     });
     editor.on("transaction", read);
@@ -301,6 +309,8 @@ export function useBodyPaper(
     layout.paper,
     layout.margin,
     documentSettings,
+    // The citation style changes the headings' look, and so their margins (G5), with no document setting changing.
+    layoutTraits?.headingLook,
     layout.zoom,
     fitScale,
     onPageCountChange,

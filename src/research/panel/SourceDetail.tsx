@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { FoldSection } from "../../components/FoldSection";
 import { formatDate } from "../../dates";
 import { Preview } from "../Cite";
 import { citationParts } from "../citations";
@@ -12,13 +12,13 @@ import { useResearchPanel } from "./useResearchPanel";
 /** An open source's body: its citation previews, Cite here, saved copy, Used in and Delete source. */
 export function SourceDetail({ source }: { source: Source }) {
   const r = useResearchPanel();
-  const { data, isApa, apaPreview, collapsed, toggleCollapsed, project, savedCopySourceId, setSavedCopySourceId, onOpenPdf, onInsertFootnote, citeHere, setCaptureSourceId, setCapturingQuote, patchSource, notify, attachPdfWithDetails, deleteSource, inText, usedInCounts, citationCount } = r;
+  const { data, isApa, apaPreview, collapsed, toggleCollapsed, project, savedCopySourceId, setSavedCopySourceId, onOpenPdf, onInsertFootnote, citeHere, setCaptureSourceId, setCapturingQuote, patchSource, commitDraft, draft, notify, attachPdfWithDetails, deleteSource, inText, usedInCounts, citationCount } = r;
   const patch = (value: Partial<Source>) => patchSource(source.id, value);
   const footnotes = data.footnotes.filter((f) => f.sourceId === source.id && inText(f));
   const quotes = data.notes.filter((n) => n.sourceId === source.id);
   return (
     <div className="source-body stack gap-4" id={`${source.id}-panel`}>
-      <SourceForm source={source} patch={patch} idPrefix={source.id} onError={notify} onAttachPdf={attachPdfWithDetails} onOpenPdf={onOpenPdf} citationStyle={citationStyleOf(data)}>
+      <SourceForm source={source} patch={patch} idPrefix={source.id} onError={notify} onAttachPdf={attachPdfWithDetails} beforeAttach={() => { if (draft?.id === source.id) commitDraft(); }} onOpenPdf={onOpenPdf} citationStyle={citationStyleOf(data)}>
         <section className="citation-zone stack gap-3" aria-label="Citation">
           <h4 className="research-subhead">Citation</h4>
           <div className="citation-previews stack gap-3">
@@ -95,33 +95,30 @@ export function SourceDetail({ source }: { source: Source }) {
         </section>
       )}
       <section className="used-in stack gap-3" aria-label="Used in">
-        <h4 className="research-subhead">
-          <button
-            type="button"
-            className="research-collapse-toggle cluster gap-1"
-            aria-expanded={!collapsed.usedIn}
-            onClick={() => toggleCollapsed("usedIn")}
-          >
-            <span>Used in</span>
-            <ChevronRight size={14} aria-hidden="true" />
-          </button>
-        </h4>
-        {!collapsed.usedIn && <>
-          <p className="research-hint">{usedInCounts(footnotes.length, citationCount(footnotes), quotes.length)}</p>
-          {quotes.length > 0 && (
-            <section className="linked stack gap-3" aria-label="Quotes from this source">
-              {quotes.map((note) => renderQuote(r, note))}
-            </section>
-          )}
-          <section className="linked stack gap-3" aria-label={isApa ? "Citations of this source" : "Footnotes from this source"}>
-            {footnotes.length === 0 && (
-              <p className="research-hint">
-                {isApa ? "No citations of this source yet. Use Cite here." : "No footnotes cite this source yet. Use Cite here."}
-              </p>
+        <FoldSection
+          id="usedIn"
+          title="Used in"
+          open={!collapsed.usedIn}
+          onOpenChange={() => toggleCollapsed("usedIn")}
+          headingLevel={3}
+        >
+          <div className="stack gap-3">
+            <p className="research-hint">{usedInCounts(footnotes.length, citationCount(footnotes), quotes.length)}</p>
+            {quotes.length > 0 && (
+              <section className="linked stack gap-3" aria-label="Quotes from this source">
+                {quotes.map((note) => renderQuote(r, note))}
+              </section>
             )}
-            {footnotes.map((note) => renderFootnote(r, note))}
-          </section>
-        </>}
+            <section className="linked stack gap-3" aria-label={isApa ? "Citations of this source" : "Footnotes from this source"}>
+              {footnotes.length === 0 && (
+                <p className="research-hint">
+                  {isApa ? "No citations of this source yet. Use Cite here." : "No footnotes cite this source yet. Use Cite here."}
+                </p>
+              )}
+              {footnotes.map((note) => renderFootnote(r, note))}
+            </section>
+          </div>
+        </FoldSection>
       </section>
       {/* RS-5: Delete source on its own line after Used in, outside its collapsible part, so it is always reachable. */}
       <div className="row"><button type="button" className="is-danger" onClick={() => deleteSource(source)}>Delete source</button></div>

@@ -141,12 +141,23 @@ test("split view: two panes, one format bar, focus routing, per-pane undo, persi
   await expect(right.locator("strong")).toHaveCount(0);
   await expect(right).toContainText("Right words here");
 
-  // Undo in the right pane undoes only the right pane's typing.
+  // Undo goes back in the order things were done, in both panes, and the keyboard goes along: first the left pane's
+  // bold and typing, then the right pane's typing.
   await right.click();
   await expect(crumb).toHaveText("Two");
   await page.keyboard.press("ControlOrMeta+z");
+  await expect(left.locator("strong")).toHaveCount(0);
+  await expect(left).toHaveText("Left words here");
+  await expect(right).toContainText("Right words here");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(left).not.toContainText("Left words here");
+  await page.keyboard.press("ControlOrMeta+z");
   await expect(right).not.toContainText("Right words here");
+  await expect(right).toBeFocused();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(right).toContainText("Right words here");
   await expect(left.locator("strong")).toHaveText("Left words here");
+  await right.click();
   await page.keyboard.type("Kept right text");
   await expect(right).toContainText("Kept right text");
   await expect(left).toContainText("Left words here");
@@ -313,7 +324,7 @@ async function keepFragment(page: Page, text: string) {
   const editor = leftEditor(page);
   await editor.fill(text);
   await editor.press("ControlOrMeta+a");
-  await page.getByRole("button", { name: "Keep as fragment" }).click();
+  await page.getByRole("button", { name: "Move to Fragments" }).click();
 }
 
 test("split safety: a fragment live in a pane is read-only in the Fragments panel", async ({ page }) => {
@@ -445,7 +456,7 @@ test("split jumps: New section opens in the focused pane; the split stays and pa
   await editor.click();
   await page.keyboard.type("Three words");
   await editor.press("ControlOrMeta+a");
-  await page.getByRole("button", { name: "Keep as fragment" }).click();
+  await page.getByRole("button", { name: "Move to Fragments" }).click();
   await saved(page);
   const p = await storedProject(page);
   expect(storedText(p, "One")).toBe("One words");
@@ -542,7 +553,7 @@ test("split jumps: Go to passage focuses the pane that shows the commented secti
   await expect(page.locator('.split-pane[data-side="right"]')).toHaveAttribute("data-focused", "");
   await expect(page.getByRole("button", { name: "Rename section" })).toHaveText("Two");
   await expect.poll(() => right.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("Beta");
-  await page.getByRole("button", { name: "Keep as fragment" }).click();
+  await page.getByRole("button", { name: "Move to Fragments" }).click();
   await saved(page);
   const p = await storedProject(page);
   expect(storedText(p, "One")).toBe("Left text");
@@ -645,6 +656,7 @@ test("split view: the left pane keeps its scroll position across a split round t
   await expect(page.locator(".split-pane")).toHaveCount(2);
   await page.getByRole("button", { name: "Close right pane" }).click();
   await expect(page.locator('.split-pane[data-side="right"]')).toHaveCount(0);
+  await page.waitForTimeout(200); // the line is put back in the next frame
   const after = await scrollerTop(page, "left");
   expect(Math.abs(after - before)).toBeLessThanOrEqual(2);
 });
@@ -761,7 +773,9 @@ test("split view: undo still works after closing the split, and the left editor 
   await expect(leftEditor(page)).toHaveText("");
 });
 
-test("split view: the left scroll position holds on open and again on close", async ({
+// In the window, not in the pane: the pane header that opens above the text takes 32 px of the scroller, so the scroll
+// position changes by that much and the line being read does not move.
+test("split view: the line being read in the left pane holds on open and again on close", async ({
   page,
 }) => {
   await page.goto("/");
@@ -773,18 +787,21 @@ test("split view: the left scroll position holds on open and again on close", as
   await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
   await page.mouse.wheel(0, 1200);
   await page.waitForTimeout(200);
-  const beforeOpen = await scrollerTop(page, "left");
-  expect(beforeOpen).toBeGreaterThan(10);
+  expect(await scrollerTop(page, "left")).toBeGreaterThan(10);
+  const lines = leftEditor(page).locator("p");
+  const read = await lines.evaluateAll((all) => all.findIndex((p) => p.getBoundingClientRect().top > p.closest(".writer-scroll")!.getBoundingClientRect().top + 40));
+  const lineTop = () => lines.nth(read).evaluate((p) => p.getBoundingClientRect().top);
+  const beforeOpen = await lineTop();
   await row(page, "Two").hover();
   await page.getByRole("button", { name: "Open Two beside" }).click();
   await expect(page.locator(".split-pane")).toHaveCount(2);
   await page.waitForTimeout(200);
-  const whileOpen = await scrollerTop(page, "left");
+  const whileOpen = await lineTop();
   expect(Math.abs(whileOpen - beforeOpen)).toBeLessThanOrEqual(2);
   await page.getByRole("button", { name: "Close right pane" }).click();
   await expect(page.locator('.split-pane[data-side="right"]')).toHaveCount(0);
   await page.waitForTimeout(200);
-  const afterClose = await scrollerTop(page, "left");
+  const afterClose = await lineTop();
   expect(Math.abs(afterClose - beforeOpen)).toBeLessThanOrEqual(2);
 });
 
@@ -984,10 +1001,11 @@ test("split view: the sidebar bolds each pane's section heading in the text colo
 test("select all still selects when a click lands before the previous select-all is read back", async ({
   page,
 }) => {
-  // Real input, main thread busy so the click's selectionchange task runs after
-  // the second Cmd+A: state is still the first select-all while the DOM holds
-  // the click's caret. Without the keydown sync the second Cmd+A was a no-op
-  // and the queued selectionchange turned the selection into a caret.
+  // A click has moved the DOM caret and its selectionchange is not read yet: state is still the first select-all.
+  // Without the keydown sync the second Cmd+A was a no-op and the queued selectionchange turned the selection into a
+  // caret. Both are done in one task here. Real input made this race in Chromium only: WebKit's test driver delivers
+  // the key between the mouse going down and up, before any caret has moved, so a click's caret then lands after
+  // Cmd+A, as it would for a writer who pressed it with the button still held.
   await page.goto("/");
   await createProject(page, "Select all fixture");
   const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
@@ -995,21 +1013,13 @@ test("select all still selects when a click lands before the previous select-all
   await page.keyboard.type("Left sample");
   await page.keyboard.press("ControlOrMeta+a");
   await page.waitForTimeout(150);
-  const box = (await editor.locator("p").first().boundingBox())!;
-  await page.evaluate(() => {
-    setTimeout(() => {
-      const t = performance.now();
-      while (performance.now() - t < 400);
-    }, 0);
+  await editor.evaluate((el) => {
+    document.getSelection()!.collapse(el.querySelector("p")!.firstChild, 4);
+    const mac = /Mac/.test(navigator.platform);
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "a", code: "KeyA", keyCode: 65, metaKey: mac, ctrlKey: !mac, bubbles: true, cancelable: true }));
   });
-  await Promise.all([
-    page.mouse.move(box.x + 300, box.y + box.height / 2),
-    page.mouse.down(),
-    page.mouse.up(),
-    page.keyboard.press("ControlOrMeta+a"),
-  ]);
   await page.waitForTimeout(600);
-  expect(await page.evaluate(() => document.getSelection()!.toString())).toBe("Left sample");
+  expect(await page.evaluate(() => document.getSelection()!.toString().trim())).toBe("Left sample");
   await page.getByRole("button", { name: "Font family", exact: true }).click();
   await page
     .getByRole("listbox", { name: "Font family" })

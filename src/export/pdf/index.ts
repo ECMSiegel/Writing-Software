@@ -10,15 +10,15 @@ import {
   type Inline,
 } from "../document";
 import { createEndnoteBlocks } from "../document/notes";
-import { tocEntries } from "../document/toc";
+import { contentsEntries, tocEntries } from "../document/toc";
 import type { PdfFontFamily } from "../fonts";
 import { defaultFontSource, type ExportFontSource } from "../fontSource";
 import { projectLayout } from "../../layoutTraits";
 import { citationStyleOf, listTitle } from "../../research/citationStyle";
 import { withApaFormatting } from "../apaExport";
-import { pageFooter, pageLabel, pageNumberingOf, romanNumeral } from "../pageLabel";
+import { pageFooter, pageHeaderBand, pageLabel, pageNumberLabel, pageNumberingOf, romanNumeral } from "../pageLabel";
 import { frontMatterBlockCount } from "../frontMatter";
-import { loadFonts, pdfTypefaceVerdict, withDocumentFont, type PdfFontBytes } from "./fonts";
+import { inFamily, loadFonts, pdfTypefaceVerdict, withDocumentFont, type PdfFontBytes } from "./fonts";
 import { customTypeface } from "../../editor/documentFont";
 import { paginate, type Line } from "./geometry";
 import { embedImages } from "./images";
@@ -26,14 +26,17 @@ import { drawFooterText, drawPageLabel } from "./labels";
 import { createNotes, noteParagraphs } from "./notes";
 import { createBlockLines } from "./tables";
 import { createText } from "./text";
-import { contentsLines, contentsRuns } from "./toc";
+import { contentsLines } from "./toc";
 
 export type { PdfFontBytes };
+/** What an engine learns while it lays a PDF out: the pages before the body, null when it cannot tell. */
+export type PdfFacts = { frontPages: number | null };
 export async function exportPdf(
   formatted: ExportProject,
   injectedFontBytes?: PdfFontBytes,
   assets: Map<AssetId, PendingAsset> = new Map(),
   fontSource: ExportFontSource = defaultFontSource(),
+  onFacts?: (facts: PdfFacts) => void,
 ): Promise<Blob> {
   // An APA project is formatted first (the same object back for Chicago); the exporter below reads only `project`.
   const project = await withApaFormatting(formatted);
@@ -45,33 +48,39 @@ export async function exportPdf(
     // Endnotes go after the body under a Notes heading; footnotes stay at each page's foot.
     bodyBlocks =
       s.notes === "end"
-        ? [
-            ...d.blocks,
-            ...createEndnoteBlocks(
-              d.notes,
-              Object.fromEntries(project.entries.map((e) => [e.id, e.title])),
-              s.noteNumbering,
-            ),
-          ]
+        ? [...d.blocks, ...createEndnoteBlocks(d.notes)]
         : d.blocks,
     pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
   const family: PdfFontFamily =
     s.font === "mono" ? "mono" : s.font === "sans" ? "sans" : "serif";
-  // A chosen font goes on body text only when its file can be embedded; otherwise body text keeps the bundled serif.
+  // A chosen font is used only when its file can be embedded; otherwise the bundled serif stays.
   const chosen = customTypeface(s.font);
   const verdict = chosen
     ? pdfTypefaceVerdict(chosen, await fontSource.resolve(chosen, false, false).catch(() => null))
     : null;
   const bodyWithFont =
     verdict?.ok ? withDocumentFont(bodyBlocks, verdict.family) : bodyBlocks;
+  // Outside the body, words of a right-to-left or joined script stay refused: nothing here orders or joins them.
+  const unordered = /[\u0590-\u0E3E\u0E40-\u109F\u1780-\u18AF\uFB1D-\uFDFF\uFE70-\uFEFC]/;
+  const inFont = (r: Inline) => (verdict?.ok && !unordered.test(r.text) ? inFamily(r, verdict.family) : r);
+  // A contents page (setting off, or no typed heading: none): headings of level 1 and 2, then the list after them.
+  const entries = s.toc ? contentsEntries(bodyWithFont, { list: d.bibliography.length ? refTitle : undefined }) : [];
+  // What is drawn besides the body and in its typeface; the margin labels keep the bundled one.
+  const otherRuns: Inline[] = [
+    ...d.notes.flatMap((n) => [{ text: `${n.number}. ` }, ...noteParagraphs(n.parts).flat()]),
+    ...d.bibliography.flatMap((b) => (b.heading ? [{ text: b.text, bold: true }] : b.parts)),
+    ...(d.bibliography.length ? [{ text: refTitle, bold: true }] : []),
+    ...(entries.length ? [{ text: "Contents", bold: true }, { text: "0123456789. " }, ...entries.map((e) => ({ text: e.text }))] : []),
+  ].map(inFont);
   const { segment, shapeError, embeddedFonts, font, embedUsed } = await loadFonts(
     pdf,
     family,
     injectedFontBytes,
     fontSource,
-    bodyWithFont,
+    [...bodyWithFont, { kind: "paragraph", runs: otherRuns }],
   );
+  const styled = (r: Inline) => segment(inFont(r));
   // The APA look (exports only): level 1 is centred, levels 2 and 3 sit on the left, level 3 and below are also
   // italic; all are bold at body size. A heading the writer aligned keeps its alignment.
   const apaHeading = (b: Block) => layout.headingLook === "apa" && b.kind === "heading";
@@ -81,7 +90,7 @@ export async function exportPdf(
     runs: b.runs.flatMap((r) =>
       segment({
         ...r,
-        bold: r.bold || bold || b.kind === "heading",
+        bold: r.bold || bold,
         ...(apaHeading(b) && (b.level ?? 1) >= 3 ? { italic: true } : {}),
       }),
     ),
@@ -106,20 +115,9 @@ export async function exportPdf(
       row.flatMap((cell) => cell.blocks.flatMap(flatRuns)),
     ) ?? []),
   ];
-  // A contents page (setting off: none, and nothing below changes): headings of level 1 and 2.
-  const entries = s.toc ? tocEntries(blocks) : [];
   const allRuns = [
     ...blocks.flatMap(flatRuns),
-    ...d.notes.flatMap((n) =>
-      noteParagraphs(n.parts).flatMap((para) =>
-        para.flatMap((run) => segment(run, false)),
-      ),
-    ),
-    ...d.bibliography.flatMap((b) =>
-      b.parts.flatMap((run) => segment(run, false)),
-    ),
-    ...segment({ text: refTitle, bold: true }, false),
-    ...(entries.length ? contentsRuns(entries, segment) : []),
+    ...otherRuns.flatMap((r) => segment(r)),
   ];
   const headerText = (s.pageHeaderText ?? "").trim();
   // Footer text, "page 3 of 12" and roman numerals (settings off: none of this changes).
@@ -161,32 +159,32 @@ export async function exportPdf(
   let bodyHead: Line | undefined;
   blocks.forEach((b, i) => {
     const made = blockLines(b);
-    if (frontBlocks > 0 && i === frontBlocks) {
-      lines.push("break");
-      bodyHead = made.find((l): l is Line => l !== "break");
-    }
-    if (entries.length && tocEntries([b]).length) headLines.push(made[0] as Line);
+    if (frontBlocks > 0 && i === frontBlocks) lines.push("break");
+    // A section may open with a page break, which has no line of its own.
+    if (frontBlocks > 0 && i >= frontBlocks) bodyHead ??= made.find((l): l is Line => l !== "break");
+    // A heading is where its first words are, not the space above it.
+    if (entries.length && tocEntries([b]).length)
+      headLines.push((made.find((l) => l !== "break" && l.runs.length > 0) ?? made.at(-1)) as Line);
     lines.push(...made);
     if (b.kind === "pageBreak" && layout.titlePage && !insertAt) insertAt = lines.length;
-    if (i === 0 && !layout.titlePage && project.title.trim()) insertAt = lines.length;
+    if (i === 0 && !layout.titlePage && d.titleLine) insertAt = lines.length;
   });
   if (d.bibliography.length) {
     // The list heading starts a new page; APA centres it, sets entries at the body line spacing (36 pt hanging
     // indent) and leaves no blank line between them; Chicago keeps single spacing and a 10 pt gap.
-    lines.push(
-      "break",
-      ...wrap(segment({ text: refTitle, bold: true })).map((l) => (apa ? { ...l, align: "center" } : l)),
-    );
+    const listHead = wrap(styled({ text: refTitle, bold: true })).map((l) => (apa ? { ...l, align: "center" } : l));
+    if (entries.length) headLines.push(listHead[0]);
+    lines.push("break", ...listHead);
     for (const b of d.bibliography) {
       if (b.heading) {
         lines.push(
-          ...wrap(segment({ text: b.text, bold: true })),
+          ...wrap(styled({ text: b.text, bold: true })),
           ...(apa ? [] : [{ runs: [], height: 10, notes: [] }]),
         );
       } else {
         lines.push(
           ...wrap(
-            b.parts.flatMap((p) => segment({ text: p.text, italic: p.italic })),
+            b.parts.flatMap((p) => styled({ text: p.text, italic: p.italic })),
             size,
             apa ? s.lineSpacing : 1,
             0,
@@ -197,7 +195,7 @@ export async function exportPdf(
       }
     }
   }
-  const { noteHeight, drawNotes, expandLines } = createNotes(d.notes, wrap, segment, font, leftMargin, bottomMargin);
+  const { noteHeight, drawNotes, expandLines } = createNotes(d.notes, wrap, styled, font, leftMargin, bottomMargin);
   // A note taller than a page is cut into pieces (MY52); the lines are expanded once, before every paginate call.
   // A line with such a note is copied, so the contents point and the heading lines are found again by their runs.
   const sameLine = (a: Line, b: Line) => a === b || a.runs === b.runs;
@@ -224,7 +222,7 @@ export async function exportPdf(
       paginate(
         [
           ...lines.slice(0, insertAt),
-          ...contentsLines(entries, numbers, size, wrap, measure, segment),
+          ...contentsLines(entries, numbers, size, wrap, measure, styled),
           "break",
           ...lines.slice(insertAt),
         ],
@@ -242,6 +240,7 @@ export async function exportPdf(
   }
   const drawImage = await embedImages(pdf, blocks);
   const frontPages = frontPagesIn(pages);
+  onFacts?.({ frontPages });
   pages.forEach((p, index) => {
     const page = pdf.addPage([paperWidth, paperHeight]);
     let y = paperHeight - topMargin - size;
@@ -280,7 +279,11 @@ export async function exportPdf(
       y -= line.height;
     }
     if (p.notes.length) drawNotes(page, p.notes);
-    const pageText = pageLabel(s, layout, index, { style: numbering.style, frontPages, total: pages.length });
+    // Header words with the number at the foot (or off) stand alone at the top; the number keeps its own place.
+    const counted = { style: numbering.style, frontPages, total: pages.length };
+    const band = pageHeaderBand(s, layout, index);
+    const alone = !!band && !band.withNumber;
+    const pageText = (alone ? pageNumberLabel : pageLabel)(s, layout, index, counted);
     const footerText = pageFooter(s, layout, index, numbering.footerText);
     if (footerText !== null)
       drawFooterText(page, footerText, s, paperWidth, {
@@ -289,13 +292,15 @@ export async function exportPdf(
         bottom: bottomMargin,
         left: leftMargin,
       }, segment, font);
-    if (pageText !== null)
-      drawPageLabel(page, pageText, s, rich, paperWidth, paperHeight, {
+    const label = (text: string, settings: typeof s) =>
+      drawPageLabel(page, text, settings, rich, paperWidth, paperHeight, {
         top: topMargin,
         right: rightMargin,
         bottom: bottomMargin,
         left: leftMargin,
       }, segment, font, embeddedFonts);
+    if (pageText !== null) label(pageText, s);
+    if (alone && band.text) label(band.text, { ...s, pageNumbers: false, pageNumberPosition: `top-${band.side}` });
   });
   return new Blob([new Uint8Array(await pdf.save())], {
     type: "application/pdf",

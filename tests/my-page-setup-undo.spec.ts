@@ -104,14 +104,17 @@ test("Cmd+Z with focus on the Page numbers or Different first page checkbox or t
   await create(page, "Setup focus");
   const dialog = await openSetup(page);
   const numbers = dialog.getByRole("checkbox", { name: "Page numbers" });
-  await numbers.uncheck();
+  // Space on the focused box, not a click: WebKit does not give a clicked checkbox the focus.
+  await numbers.press("Space");
+  await expect(numbers).not.toBeChecked();
   await expect(numbers).toBeFocused();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(numbers).toBeChecked();
 
   const first = dialog.getByRole("checkbox", { name: "Different first page" });
   const before = await first.isChecked();
-  await first.click();
+  await first.press("Space");
+  await expect(first).toBeChecked({ checked: !before });
   await expect(first).toBeFocused();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(first).toBeChecked({ checked: before });

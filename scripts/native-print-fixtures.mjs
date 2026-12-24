@@ -11,9 +11,9 @@ const [mode, ...args] = process.argv.slice(2);
 
 if (mode === "fixtures") {
   const [port, canaryFileUrl, out] = args;
-  // The same OFL Noto Serif Latin subset the legacy exporter already bundles (THIRD_PARTY.md).
+  // The same OFL Tinos Latin subset the legacy exporter already bundles (THIRD_PARTY.md).
   const fontWoff = new Uint8Array(
-    readFileSync(resolve("node_modules/@fontsource/noto-serif/files/noto-serif-latin-400-normal.woff")),
+    readFileSync(resolve("node_modules/@fontsource/tinos/files/tinos-latin-400-normal.woff")),
   );
   const fixtures = await buildProbeFixtures({ hostilePort: Number(port), canaryFileUrl, fontWoff });
   writeFileSync(out, JSON.stringify(fixtures));

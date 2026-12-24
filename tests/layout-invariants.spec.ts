@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { expectEvenRows, expectSharedEdge, expectSlots, ink, openProjectWithEntry } from "./layout-helpers";
 import { settle, setPageView } from "./pages-helpers";
 import { showTuckedSidebar } from "./helpers/settings";
+import { backTabKey, tabKey } from "./helpers/tab";
 
 // Layout invariants (plan T0, docs/agent-work/2026-11-12-layout-primitives/PLAN.md, "The system").
 // They assert relationships -- shared edges, slot sizes, even rows -- not recorded pixels.
@@ -127,19 +128,20 @@ test.describe("sidebar (T2)", () => {
 test.describe("app chrome bars (T1)", () => {
   test("T1: the last ink of the top bar and of the format bar share one right edge", async ({ page }) => {
     await openProjectWithEntry(page, "Layout invariants");
-    const topLast = page.locator(".topbar > *:visible").last();
+    const topLast = page.locator(".topbar > *:visible").last().locator("svg").last(); // the word is there, but not drawn (K3)
     const barLast = formatBar(page).locator(":scope > *:visible").last();
     await expectSharedEdge(page, [topLast, barLast], "right");
   });
 
-  test("T1: Saved, Snapshot and Export are evenly spaced", async ({ page }) => {
+  test("T1: Saved, Snapshot and Export are icon slots, evenly spaced", async ({ page }) => {
     await openProjectWithEntry(page, "Layout invariants");
     const cluster = page.locator(".topbar .cluster").last();
-    const items = cluster.locator(":scope > *:visible");
-    const inks = [];
-    for (const item of await items.all()) inks.push(await ink(item));
-    expect(inks.length).toBeGreaterThanOrEqual(3);
-    const gaps = inks.slice(1).map((b, i) => b.left - inks[i].right);
+    await expectSlots(cluster.locator("button:visible"), 24, 24);
+    // The boxes, not the ink: the Saved mark's word is hidden, but its text still has a width.
+    const boxes = [];
+    for (const item of await cluster.locator(":scope > *:visible").all()) boxes.push((await item.boundingBox())!);
+    expect(boxes.length).toBeGreaterThanOrEqual(3);
+    const gaps = boxes.slice(1).map((b, i) => b.x - (boxes[i].x + boxes[i].width));
     expect(Math.max(...gaps) - Math.min(...gaps), `gaps ${gaps.join(", ")}`).toBeLessThanOrEqual(1);
   });
 
@@ -180,9 +182,10 @@ test.describe("format bar and toolbar popovers (T3)", () => {
   });
 
   test("T3: the format bar's last icon ink sits --edge-main (24 px) from the bar's right edge", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 }); // wider, the bar is centred over the page
     await openProjectWithEntry(page, "Layout invariants");
     const bar = (await formatBar(page).boundingBox())!;
-    const last = await ink(formatBar(page).locator(".toolbar-group.is-end"));
+    const last = await ink(formatBar(page).locator(".toolbar-group.flush-end"));
     expect(Math.abs(bar.x + bar.width - 24 - last.right), JSON.stringify({ bar, last })).toBeLessThanOrEqual(1);
   });
 
@@ -324,8 +327,8 @@ test.describe("format bar and toolbar popovers (T3)", () => {
       expect(await label.evaluate((e) => getComputedStyle(e).textShadow), "label at rest").toBe("none");
       const before = (await box.boundingBox())!;
       await box.focus();
-      await page.keyboard.press("Shift+Tab");
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(backTabKey(page));
+      await page.keyboard.press(tabKey(page));
       await expect(box).toBeFocused();
       expect(await label.evaluate((e) => getComputedStyle(e).textShadow), "label while its checkbox has keyboard focus").not.toBe("none");
       const after = (await box.boundingBox())!;
@@ -494,22 +497,25 @@ test.describe("dialogs, forms, Settings, versions (T6)", () => {
         h: r.height, labelX: label?.left ?? NaN, controlX: control?.left ?? NaN, controlW: control?.width ?? NaN,
         gapAbove: prev ? r.top - prev.bottom : null,
         stackOrList: column || oneColumnGrid || isList,
+        // J4: a list of tick rows stands under its name, on the group's left edge.
+        tickList: !!controlEl?.querySelector(":scope > .tick-row"),
         topOffset: label && firstLine ? firstLine.top - label.top : null,
       };
     })); }
     console.log("T6 settings rows", JSON.stringify(rows));
     expect(rows.length).toBeGreaterThanOrEqual(10);
     // The general rule: a single-line row is exactly 32 px; a row may be taller only when its control is a stack or
-    // list, and then its label and the first control line share a top edge (1 px). Every row sits 12 px below the last.
+    // list, and then its label and the first control line share a top edge (1 px), except a tick list, which stands under
+    // its name. Every row sits 4 px below the last (J4); Goals and Storage still 12 until J8 and J5 move them.
     const bad = rows.filter((r) => {
-      if (Number.isNaN(r.labelX) || (r.gapAbove !== null && Math.abs(r.gapAbove - 12) > 1)) return true;
+      if (Number.isNaN(r.labelX) || (r.gapAbove !== null && Math.abs(r.gapAbove - 4) > 1 && Math.abs(r.gapAbove - 12) > 1)) return true;
       if (Math.abs(r.h - 32) <= 1) return false;
-      return !(r.stackOrList && r.h > 32 && r.topOffset !== null && Math.abs(r.topOffset) <= 1);
+      return !(r.stackOrList && r.h > 32 && (r.tickList || (r.topOffset !== null && Math.abs(r.topOffset) <= 1)));
     });
-    expect.soft(bad, "a row is 32 tall, or taller only with a stack or list control whose first line shares the label's top edge; every row sits 12 below the last").toEqual([]);
+    expect.soft(bad, "a row is 32 tall, or taller only with a stack or list control; rows stand one gap apart").toEqual([]);
     const spread = (xs: number[]) => Math.max(...xs) - Math.min(...xs);
     expect.soft(spread(rows.map((r) => r.labelX)), "label column").toBeLessThanOrEqual(1);
-    expect.soft(spread(rows.map((r) => r.controlX)), "control column").toBeLessThanOrEqual(1);
+    expect.soft(spread(rows.filter((r) => !r.tickList).map((r) => r.controlX)), "control column").toBeLessThanOrEqual(1);
     expect.soft(Math.abs(rows[0].controlX - rows[0].labelX - 192), "180 px label column + 12 px gap").toBeLessThanOrEqual(1);
   });
 
@@ -856,7 +862,7 @@ test.describe("comments, fragments, revisions (T8)", () => {
     for (let i = 1; i <= 4; i++) {
       await editor.fill(`Fragment ${i} ${words}`);
       await editor.press("ControlOrMeta+a");
-      await page.getByRole("button", { name: "Keep as fragment" }).click();
+      await page.getByRole("button", { name: "Move to Fragments" }).click();
       await expect(editor).not.toContainText(`Fragment ${i}`);
     }
     await page.locator(".group-title").filter({ hasText: /^Fragments$/ }).click();
@@ -937,13 +943,10 @@ test.describe("comments, fragments, revisions (T8)", () => {
         await page.locator(".fragment-library .fragment-item").first().getByRole("button", { name: /^Expand / }).click();
         await page.screenshot({ path: testInfo.outputPath(`T8-fragment-open-${scheme}.png`) });
       });
-      test(`T8: revision and read ${scheme}`, async ({ page }, testInfo) => {
+      test(`T8: revision ${scheme}`, async ({ page }, testInfo) => {
         await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
         await seedRevision(page);
         await page.screenshot({ path: testInfo.outputPath(`T8-revision-${scheme}.png`) });
-        await page.goto("/");
-        await page.getByRole("button", { name: "Read manuscript" }).click().catch(() => undefined);
-        await page.screenshot({ path: testInfo.outputPath(`T8-read-${scheme}.png`) });
       });
     }
   });
@@ -957,7 +960,7 @@ test.describe("header colour row (T12)", () => {
     for (const target of ['[data-group="fragments"]', '[data-group-kind="manuscript"]:not([data-group="manuscript"])']) {
       await sidebar(page).locator(`.sidebar-groups ${target} .group-title`).click({ button: "right" });
       const menu = page.getByRole("menu");
-      await expect(menu).toHaveAttribute("data-shown", "");
+      await expect(menu).toBeVisible();
       await menu.evaluate(async (el) => {
         await Promise.all(el.getAnimations().map((a) => a.finished));
       });

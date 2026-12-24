@@ -1,13 +1,22 @@
 import { test, expect, type Page } from "@playwright/test";
 
 // T314 (LP T10): a Dropdown inside a <label> must stay closed after a mouse pick.
-async function newProject(page: Page, title: string) {
+async function newProject(page: Page, title: string, template = "Blank") {
   await page.goto("/");
   await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
+  await page.getByRole("button", { name: template, exact: true }).click();
   await page.getByLabel("Project title").fill(title);
   await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
+}
+
+async function openPdfEngine(page: Page) {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("tab", { name: "Writing", exact: true }).click();
+  const trigger = page.locator('[data-setting="export.pdfEngine"]').getByRole("button", { name: "PDF engine", exact: true });
+  await trigger.scrollIntoViewIfNeeded();
+  await expect(trigger).toBeVisible();
+  return trigger;
 }
 
 /** Mouse-pick the option at `index`; the list must stay closed afterwards. */
@@ -44,30 +53,24 @@ test("Projects-page Sort shows the pick, stays open, and closes with Escape", as
   await expect(sort).toHaveAttribute("aria-expanded", "false");
 });
 
-test("Read manuscript Font stays closed after a mouse pick", async ({ page }) => {
-  await newProject(page, "T10 read");
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-  const font = page.locator(".reader-options").getByRole("button", { name: "Font", exact: true });
-  await expect(font).toBeVisible();
-  await mousePick(page, font, 1);
+test("Bibliography order stays closed after a mouse pick", async ({ page }) => {
+  await newProject(page, "T10 bibliography", "Chicago");
+  await page.getByRole("complementary", { name: "Project sidebar" }).getByRole("button", { name: "Bibliography", exact: true }).click();
+  const order = page.locator(".bibliography-page").getByRole("button", { name: "Bibliography order", exact: true });
+  await expect(order).toBeVisible();
+  await mousePick(page, order, 1);
 });
 
-test("Export popover Line spacing stays closed after a mouse pick", async ({ page }) => {
-  await newProject(page, "T10 export");
-  await page.locator(".export-menu-button").click();
-  const typeface = page.getByRole("menu", { name: "Export" }).getByRole("button", { name: "Line spacing", exact: true });
-  await expect(typeface).toBeVisible();
-  await mousePick(page, typeface, 1);
+test("Settings PDF engine stays closed after a mouse pick", async ({ page }) => {
+  await newProject(page, "T10 settings");
+  const engine = await openPdfEngine(page);
+  await mousePick(page, engine, 0);
 });
 
 test("keyboard choice still closes the list and returns focus to the trigger", async ({ page }) => {
   await newProject(page, "T10 keys");
-  await page.locator(".export-menu-button").click();
-  const typeface = page.getByRole("menu", { name: "Export" }).getByRole("button", { name: "Line spacing", exact: true });
-  // The popover moves focus to its first row on the next frame; wait for it, or it lands after ours and the keys
-  // below drive the export rows.
-  await expect(page.getByRole("menu", { name: "Export" }).getByRole("menuitem").first()).toBeFocused();
-  await typeface.focus();
+  const engine = await openPdfEngine(page);
+  await engine.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("option").first()).toBeVisible();
   await page.waitForTimeout(400);
@@ -75,5 +78,5 @@ test("keyboard choice still closes the list and returns focus to the trigger", a
   await page.keyboard.press("Enter");
   await page.waitForTimeout(700);
   await expect(page.getByRole("option")).toHaveCount(0);
-  await expect(typeface).toBeFocused();
+  await expect(engine).toBeFocused();
 });

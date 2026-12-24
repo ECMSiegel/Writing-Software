@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getSchema } from "@tiptap/core";
 import type { JSONContent } from "@tiptap/react";
 import { newProject, textOf, validateProject, type Annotation, type Project } from "../../model";
+import { createCommentAnchor, resolveCommentAnchor, withCommentRevisions } from "../../editor/commentAnchors";
 import { documentExtensions } from "../../editor/extensions";
 import type { Footnote } from "../types";
 import { switchMove } from "./switchMove";
@@ -114,10 +115,69 @@ describe("Chicago -> APA moves the punctuation after the citation", () => {
   it("an attached comment in a moved section stays attached", () => {
     const p = project([para(t("Tide pools matter."), m("a"), t(" Kelp grows fast."))], [cite("a")]);
     const comment: Annotation = { id: "c1", entryId: p.entries[0].id, quote: "Kelp grows", text: "Check", resolved: false, createdAt: "2026-12-11T00:00:00Z", kind: "comment",
-      anchor: { version: 1, from: 22, to: 32, entryRevision: 0, prefix: "", suffix: "", status: "attached" } };
+      anchor: createCommentAnchor(schema.nodeFromJSON(p.entries[0].content), 21, 31, 0)! };
     const { apa } = roundTrip({ ...p, annotations: [comment] });
-    expect(apa.project.annotations![0].anchor?.status).toBe("attached");
+    expect(apa.project.annotations![0].anchor).toMatchObject({ status: "attached", from: 22, to: 32 });
     expect(apa.project.annotations![0].anchor?.entryRevision).toBe(apa.project.entries[0].contentRevision);
+  });
+
+  it("every comment holding a letter keeps its own words there and back, never jumping to another sentence", () => {
+    const pages: JSONContent[][] = [
+      [para(t("Tide pools matter."), m("a"), t(" Next.")), para(t("Ducks matter.")), para(t("“Kelp grows.” Fish, too."))],
+      [para(t("Seas rise,"), m("a"), t(" and seas fall."), m("b")), para(t("Seas rise, and seas fall."))],
+      [para(t("He said “seas rise.”"), m("a"), t(" So seas rise.”"))],
+    ];
+    const bare = (d: ReturnType<typeof schema.nodeFromJSON>, a = 0, b = d.content.size) => {
+      const out: number[] = [];
+      let k = 0;
+      d.descendants((n, pos) => {
+        if (!n.isText) return;
+        for (let i = 0; i < n.text!.length; i++) {
+          if (!/[\s.,;:"”]/u.test(n.text![i])) {
+            if (pos + i >= a && pos + i < b) out.push(k);
+            k++;
+          }
+        }
+      });
+      return out.join();
+    };
+    const stamp = "2026-12-22T12:00:00.000Z";
+    for (const blocks of pages) {
+      const notes = JSON.stringify(blocks).includes('"b"') ? [cite("a"), cite("b")] : [cite("a")];
+      const p = project(blocks, notes);
+      const doc = schema.nodeFromJSON(p.entries[0].content);
+      const spans: [number, number][] = [];
+      for (let a = 1; a < doc.content.size; a++) {
+        for (let b = a + 1; b <= doc.content.size; b++) {
+          if (bare(doc, a, b) && createCommentAnchor(doc, a, b, 0)) spans.push([a, b]);
+        }
+      }
+      p.annotations = spans.map(([a, b], i): Annotation => ({
+        id: `${String(i).padStart(8, "0")}-1111-4111-8111-111111111111`,
+        entryId: p.entries[0].id,
+        quote: doc.textBetween(a, b, "\n"),
+        text: "n",
+        resolved: false,
+        createdAt: stamp,
+        kind: "comment",
+        anchor: createCommentAnchor(doc, a, b, 0)!,
+      }));
+      const apaMove = switchMove(p, "apa");
+      expect(apaMove.moved).toBeGreaterThan(0);
+      const apa = withCommentRevisions(p, apaMove.project);
+      const backMove = switchMove(apa, "chicago");
+      expect(backMove.moved).toBeGreaterThan(0);
+      const back = withCommentRevisions(apa, backMove.project);
+      for (const q of [apa, back]) {
+        const d = schema.nodeFromJSON(q.entries[0].content);
+        q.annotations!.forEach((c, i) => {
+          expect(c.anchor?.status).toBe("attached");
+          expect(c.anchor?.entryRevision).toBe(q.entries[0].contentRevision);
+          expect(resolveCommentAnchor(c, d)).toBeTruthy();
+          expect(bare(d, c.anchor!.from, c.anchor!.to)).toBe(bare(doc, spans[i][0], spans[i][1]));
+        });
+      }
+    }
   });
 });
 

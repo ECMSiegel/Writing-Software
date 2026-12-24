@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { endnoteProperties, endnotesFor, footnoteProperties, footnotesFor } from "./docx/notes";
+import { endnoteProperties, footnoteProperties, noteBodies } from "./docx/notes";
 import { createNotes } from "./pdf/notes";
 import type { PDFFont } from "pdf-lib";
 import type { Inline } from "./document";
@@ -11,8 +11,7 @@ const notes = [
 
 describe("note export formatters", () => {
   it("keeps Word note references distinct when section numbering restarts", () => {
-    expect(Object.keys(footnotesFor(notes))).toEqual(["1", "2"]);
-    expect(Object.keys(endnotesFor(notes))).toEqual(["1", "2"]);
+    expect(Object.keys(noteBodies(notes))).toEqual(["1", "2"]);
   });
 
   it("leaves today's Word footnote properties untouched at the defaults", () => {

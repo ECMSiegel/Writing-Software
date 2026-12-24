@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { showTuckedSidebar } from "./helpers/settings";
+import { tabKey, backTabKey } from "./helpers/tab";
 
 // MY69 (T458): tall Settings rows follow the multi-line rule, label and reach mark sit on the first
 // control line, Shift+Tab reaches Reset, and the New projects row wraps at 800 px.
@@ -19,15 +20,20 @@ test("Shift+Tab from the next row reaches a row's Reset", async ({ page }) => {
   await page.getByLabel("Reveal sidebar on hover").uncheck(); // the row now differs from its default: Reset is enabled
   await page.mouse.move(0, 0); // the pointer is not over the row any more: only the keyboard can reach Reset
   await page.getByLabel("Floating sidebar and research").focus();
-  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press(backTabKey(page));
   const reset = page.locator('[data-setting="sidebar.hover"] button.settings-reset');
   await expect(reset).toBeFocused();
   await expect(reset).toBeVisible();
 });
 
-test("in tall rows the label, the reach mark and the first control line share a top edge", async ({ page }) => {
+test("in tall rows the label, the reach mark and the first control line share a top edge; a tick list stands under its name", async ({ page }) => {
   await openSettings(page, "Top aligned");
-  const checks: [string, string][] = [["Writing", "prose.rules"], ["Storage", "backup.folder"]];
+  await tab(page, "Writing");
+  const rules = page.locator('[data-setting="prose.rules"]');
+  const [name, reset, first] = await Promise.all([rules.locator(".settings-label"), rules.locator(".settings-reset"), rules.getByRole("listitem").first()].map(async (el) => (await el.boundingBox())!));
+  expect(Math.abs(reset.y + reset.height / 2 - name.y - name.height / 2), "Reset stays on the name's line").toBeLessThanOrEqual(1);
+  expect(first.y, "the list stands under the name").toBeGreaterThanOrEqual(name.y + name.height - 1);
+  const checks: [string, string][] = [["Storage", "backup.folder"]];
   for (const [name, id] of checks) {
     await tab(page, name);
     const tops = await page.locator(`[data-setting="${id}"]`).evaluate((row) => {
@@ -61,30 +67,15 @@ test("at 800 px the New projects button wraps its words inside the column", asyn
   expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), "text fits its button").toBe(true);
 });
 
-test("at 640 px a stacked control goes on its own line under the label, at the label's left edge", async ({ page }) => {
-  await page.setViewportSize({ width: 640, height: 900 });
-  await openSettings(page, "Narrow stack");
-  const checks: [string, string][] = [["Writing", "prose.rules"], ["Storage", "backup.folder"]];
-  for (const [name, id] of checks) {
-    await tab(page, name);
-    const pos = await page.locator(`[data-setting="${id}"]`).evaluate((row) => {
-      const label = row.querySelector(":scope > .settings-label")!.getBoundingClientRect();
-      const control = row.querySelector(":scope > .stack")!.getBoundingClientRect();
-      return { labelLeft: label.left, labelBottom: label.bottom, controlLeft: control.left, controlTop: control.top };
-    });
-    expect(Math.abs(pos.controlLeft - pos.labelLeft), `${id}: control starts at the label's left edge`).toBeLessThanOrEqual(1);
-    expect(pos.controlTop, `${id}: control sits below the label line`).toBeGreaterThanOrEqual(pos.labelBottom - 1);
-  }
-});
-
 test("at 800 px the Backups buttons stay one line high", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 900 });
   await openSettings(page, "Narrow backups");
   await tab(page, "Storage");
-  const oneLine = (await page.getByRole("button", { name: "Choose...", exact: true }).boundingBox())!;
+  // "Choose..." is the quiet text button, lower than a boxed one, so the yardstick is the control height.
+  const oneLine = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--control-height")));
   for (const name of ["Back up now", "Show in Finder"]) {
     const box = (await page.getByRole("button", { name, exact: true }).boundingBox())!;
-    expect(box.height, `${name} is one line high, like Choose...`).toBeLessThanOrEqual(oneLine.height + 1);
+    expect(box.height, `${name} is one line high`).toBeLessThanOrEqual(oneLine + 1);
   }
 });
 
@@ -97,7 +88,8 @@ test("at 800 px each Rules label is one line high", async ({ page }) => {
   expect(count, "every Rules checkbox is there").toBe(7);
   for (let i = 0; i < count; i++) {
     const box = (await labels.nth(i).boundingBox())!;
-    expect(box.height, `Rules label ${i + 1} is one line high`).toBeLessThanOrEqual(28);
+    // The label fills its 32 px tick row; a second line of words would make it taller.
+    expect(box.height, `Rules label ${i + 1} is one line high`).toBeLessThanOrEqual(33);
   }
 });
 
@@ -134,6 +126,8 @@ function measureRows(page: Page) {
       const trailEl = e.querySelector(":scope > .row-trail");
       const box = (el: Element | null) => el?.getBoundingClientRect() ?? null;
       const [label, control, trail] = [box(labelEl), box(controlEl), box(trailEl)];
+      // A run of buttons that wraps inside its column (Updates) has its name on the run's first line.
+      const firstLine = controlEl?.matches(".cluster:not(.row-trail)") ? box(controlEl.firstElementChild) : control;
       const cs = controlEl ? getComputedStyle(controlEl) : null;
       const column = !!cs && cs.display.includes("flex") && cs.flexDirection === "column";
       const oneColumnGrid = !!cs && cs.display.includes("grid") && cs.gridTemplateColumns.trim().split(/\s+/).length === 1;
@@ -156,7 +150,7 @@ function measureRows(page: Page) {
           const t = range.getBoundingClientRect();
           return t.top + t.height / 2 - r.top;
         })(),
-        controlMid: control ? control.top + control.height / 2 - r.top : NaN,
+        controlMid: firstLine ? firstLine.top + firstLine.height / 2 - r.top : NaN,
         markMid: hasMark ? (() => {
           const range = document.createRange();
           range.selectNodeContents(trailEl!.querySelector(".settings-reach")!);
@@ -210,7 +204,8 @@ test("at 800 px every row with a single-line control is one line, inside the pan
   expect(bad, "single-line rows at 800 px").toEqual([]);
 });
 
-for (const width of [1440, 800])
+// 2560 px: Settings has two columns there.
+for (const width of [2560, 1440, 800])
   test(`at ${width} px the label text of every single-line row is centred on its control, on every tab`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await openSettings(page, `Centred ${width}`);
@@ -231,7 +226,7 @@ for (const width of [1440, 800])
 test("the Export popover's checkboxes are normal checkboxes, not stretched bars", async ({ page }) => {
   await create(page, "Export box");
   await page.locator(".export-menu-button").click();
-  for (const name of ["First-line indent", "Include bibliography"]) {
+  for (const name of ["Contents", "Bibliography"]) {
     const size = (await page.getByRole("menu", { name: "Export" }).getByRole("checkbox", { name }).boundingBox())!;
     expect(size.width, `${name} width`).toBeLessThanOrEqual(20);
     expect(size.height, `${name} height`).toBeLessThanOrEqual(20);
@@ -374,11 +369,12 @@ test("only a per-project row shows a mark, and it reads This project", async ({ 
   await expect(page.getByRole("tabpanel").locator('[data-setting="sidebar.hover"] .settings-reach')).toHaveCount(0);
 });
 
-test("after Reset all settings the notice reads All settings reset. with Undo", async ({ page }) => {
+test("after Reset everything the notice reads Every setting is back to its default. with Undo", async ({ page }) => {
   await openSettings(page, "Reset notice");
-  await page.getByRole("button", { name: "Reset all settings", exact: true }).click();
-  const note = page.getByRole("status").filter({ hasText: "All settings reset." });
-  await expect(note).toHaveText(/^All settings reset\.\s*Undo$/);
+  await page.getByRole("button", { name: "Reset everything", exact: true }).click();
+  await page.getByRole("dialog", { name: "Reset everything to defaults?" }).getByRole("button", { name: "Reset everything", exact: true }).click();
+  const note = page.getByRole("status").filter({ hasText: "Every setting is back to its default." });
+  await expect(note).toHaveText(/^Every setting is back to its default\.[\s\S]*Undo$/);
   await expect(note.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
 });
 
@@ -405,7 +401,8 @@ for (const width of [900, 1280, 1600]) {
       boxes.push(box);
     }
     expect(Math.abs(boxes[0].y - boxes[1].y), "Save and Load share a row").toBeLessThanOrEqual(2);
-    expect(Math.abs(boxes[2].y - boxes[3].y), "Use this project's settings and Clear share a row").toBeLessThanOrEqual(2);
+    // Clear is a quiet text button (J5), lower than the boxed one beside it: their middles tell the row.
+    expect(Math.abs(boxes[2].y + boxes[2].height / 2 - boxes[3].y - boxes[3].height / 2), "Use this project's settings and Clear share a row").toBeLessThanOrEqual(2);
   });
 }
 
@@ -569,7 +566,7 @@ test("AP-8 pictures: the Citation style row in place in every look", async ({ pa
             .filter((e) => e.tabIndex >= 0 && !(e as HTMLButtonElement).disabled && e.getClientRects().length);
           all[all.indexOf(el) - 1].focus();
         });
-        await page.keyboard.press("Tab");
+        await page.keyboard.press(tabKey(page));
         await expect(choose).toBeFocused();
         expect(await choose.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
         await place();

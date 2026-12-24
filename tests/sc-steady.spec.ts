@@ -314,6 +314,13 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
       await open(page, layout);
       const box = (await page.locator(".writer-scroll").boundingBox())!;
       // Each: momentum is moving when the row is clicked, and the writer acts while it would still be undone.
+      // A5: a row returns to where its section was left, so Section 30 is left at its top before each click.
+      const leaveAtTop = async () => {
+        await page.locator(`.section-slot[data-entry="${idOf(30)}"]`).evaluate((el) => el.scrollIntoView());
+        await settle(page);
+        await page.waitForTimeout(400); // its place is noted at rest
+        await settle(page);
+      };
       const acts: [string, () => Promise<void>][] = [
         ["a wheel over the writing", async () => {
           await momentum(page, "stop"); // a touch on the trackpad stops momentum
@@ -326,6 +333,7 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
         }],
       ];
       for (const [what, act] of acts) {
+        await leaveAtTop();
         await caretInSection2(page);
         await startMomentum(page, { size: 120, decay: 0.985, count: 400 });
         await page.waitForTimeout(80);
@@ -344,6 +352,7 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
       }
       // A stream that pauses (a new gesture) or grows stronger is the writer's input, not momentum: what follows stays.
       for (const cmd of ["gap", "boost"] as const) {
+        await leaveAtTop();
         await caretInSection2(page);
         await startMomentum(page, { size: 120, decay: 0.985, count: 400 });
         await page.waitForTimeout(80);
@@ -401,14 +410,15 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
       };
       const rows = () => page.locator('.sidebar-group[data-group="manuscript"] .entry-row').count();
       // Each edit is made from the sidebar while the view rests near Section 19, well below the sections it changes.
-      // Undo, and a merge of live sections, remount every editor (App's remountEditors; the pane is keyed on the editor
-      // epoch in src/app/paneWriter.tsx): the view and its text must hold through that reload too (SC-10b), and
-      // `reload` says the scene did reload (two scrollers seen) or did not (one). Section 10 is live (within LIVE_CAP of
-      // the view) and holds no caret: its deletion reloads nothing. A split of the section that holds the caret reloads
+      // A merge of live sections remounts every editor (App's remountEditors; the pane is keyed on the editor epoch in
+      // src/app/paneWriter.tsx): the view and its text must hold through that reload too (SC-10b), and `reload` says the
+      // scene did reload (two scrollers seen) or did not (one). An undone deletion is put back in place (B2) and reloads
+      // nothing. Section 10 is live (within LIVE_CAP of the view) and holds no caret: its deletion reloads nothing
+      // either. A split of the section that holds the caret reloads
       // and SC-13 then reveals the new section with the caret, which must be in sight; so does adding a section.
       const edits: [string, boolean, boolean | null, () => Promise<void>, (() => Promise<void>)?][] = [
         ["Section 10 deleted", true, false, async () => { await menu(10, "Delete"); await expect(rowOf(page, 10)).toHaveCount(0); }],
-        ["the deletion undone", true, true, async () => {
+        ["the deletion undone", true, false, async () => {
           await page.locator(".notice").getByRole("button", { name: "Undo", exact: true }).click();
           await expect(rowOf(page, 10)).toHaveCount(1);
         }],

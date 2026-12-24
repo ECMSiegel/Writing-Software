@@ -126,7 +126,7 @@ describe("foldWords", () => {
 
 describe("wordsFor", () => {
   it("gives the everyday words for an id, and none for an id with no list", () => {
-    expect(wordsFor("documentSetup")).toContain("double space");
+    expect(wordsFor("exportDocument")).toContain("pdf");
     for (const id of ["no.such.action", "constructor", "toString", "__proto__"]) expect(wordsFor(id), id).toEqual([]);
   });
 });

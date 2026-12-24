@@ -134,6 +134,16 @@ describe("buildMenuModel", () => {
     );
   });
 
+  it("lists Paste without formatting once, directly under Paste, with its key and no tick", () => {
+    const rows = buildMenuModel(allActions(), ctx).find((group) => group.title === "Edit")!.items;
+    const under = rows[rows.findIndex((i) => i.id === "system.paste") + 1];
+    expect(under).toEqual({ id: "pasteWithoutFormatting", label: "Paste without formatting", accelerator: "Shift+Cmd+V", enabled: false });
+    expect(rows.filter((i) => i.id === "pasteWithoutFormatting")).toHaveLength(1);
+    const own = allActions().filter((a) => a.id === "pasteWithoutFormatting");
+    const withEditor = buildMenuModel(own, { ...ctx, editor: {} as AppContext["editor"] });
+    expect(withEditor.find((group) => group.title === "Edit")!.items.find((i) => i.id === "pasteWithoutFormatting")!.enabled).toBe(true);
+  });
+
   it("keeps Settings available from the Projects page", () => {
     const settings = allActions().find(
       (candidate) => candidate.id === "openSettings",
@@ -429,7 +439,7 @@ describe("The View menu's Scroll through sections item (SC-18)", () => {
     expect(ids.indexOf("view.scrollThroughSections")).toBe(ids.indexOf("view.pageView") + 1);
     expect(ids.indexOf("toggleSidebar")).toBe(ids.indexOf("view.scrollThroughSections") + 1);
     let current = proj({ other: 1 });
-    bindProject(current, (change) => { current = change(current); });
+    bindProject(current, (change) => { current = change(current); return null; });
     const refreshed = vi.fn();
     const fakeDocument = new EventTarget(); // vitest runs in node: there is no document
     vi.stubGlobal("document", fakeDocument);
@@ -468,18 +478,32 @@ describe("The Insert menu (MN-11)", () => {
 describe("The Format menu in groups (MN-12)", () => {
   const format = () => buildMenuModel(allActions(), ctx).find((group) => group.title === "Format")!.items;
 
-  it("shows the marks, lists, blocks, alignment and two colour submenus in blocks, not one flat list of 34", () => {
+  it("shows the marks, lists, blocks, alignment and two colour submenus in blocks, not one flat list of 36", () => {
     const items = format();
-    // Card says "at most 14 top-level items"; the registry holds 4 marks + 2 lists + 4 blocks + 4 alignments + 2 submenus = 16.
-    expect(items.filter((i) => !i.separator)).toHaveLength(16);
+    // Card says "at most 14 top-level items"; the registry holds 6 marks + 2 lists + 4 blocks + 4 alignments + 2 submenus = 18.
+    expect(items.filter((i) => !i.separator)).toHaveLength(18);
     expect(items.filter((i) => i.separator).map((i) => i.id)).toEqual([1, 2, 3, 4].map((n) => `separator.format.${n}`));
     const labelAt = (n: number) => items[n].label;
     expect(labelAt(0)).toMatch(/^Bold/);
     const separators = items.map((i, n) => (i.separator ? n : -1)).filter((n) => n >= 0);
-    // Blocks of 4, 2, 4, 4 and 2 items between the separators.
-    expect(separators).toEqual([4, 7, 12, 17]);
+    // Blocks of 6, 2, 4, 4 and 2 items between the separators.
+    expect(separators).toEqual([6, 9, 14, 19]);
     expect(items[items.length - 2].id).toBe("format.textColour");
     expect(items[items.length - 1].id).toBe("format.highlight");
+  });
+
+  it("holds Raised text and Lowered text after Strikethrough, without a key, ticked only while the mark is on (D10)", () => {
+    const rows = (on?: string) => {
+      const editor = on === undefined ? null : { getAttributes: () => ({}), isActive: (name: string) => name === on };
+      const model = buildMenuModel(allActions().filter((a) => a.group === "Format"), { ...ctx, editor } as unknown as AppContext);
+      return model.find((group) => group.title === "Format")!.items.slice(3, 6)
+        .map(({ id, label, enabled, checked, accelerator }) => ({ id, label, enabled, checked, accelerator }));
+    };
+    const row = (id: string, label: string, enabled: boolean, checked: boolean) => ({ id, label, enabled, checked, accelerator: undefined });
+    expect(rows()[0].id).toBe("strikethrough");
+    expect(rows().slice(1)).toEqual([row("superscript", "Raised text", false, false), row("subscript", "Lowered text", false, false)]);
+    expect(rows("superscript").slice(1)).toEqual([row("superscript", "Raised text", true, true), row("subscript", "Lowered text", true, false)]);
+    expect(rows("subscript").slice(1)).toEqual([row("superscript", "Raised text", true, false), row("subscript", "Lowered text", true, true)]);
   });
 
   it("holds Text colour and Highlight as submenus of nine, each child keeping its id and check mark", () => {

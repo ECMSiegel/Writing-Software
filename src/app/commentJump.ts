@@ -3,6 +3,7 @@ import type { Editor } from "@tiptap/react";
 import { migrateLegacyCommentAnchor, resolveCommentAnchor } from "../editor/commentAnchors";
 import type { Annotation, Project } from "../model";
 import type { Destination } from "./destinations";
+import type { Mutate } from "./useProjectMutation";
 import { showPassage } from "./useSectionScroll";
 
 type Jump = { id: string; entryId: string };
@@ -16,7 +17,7 @@ export function resolvePendingJump({ editor, entryId, current, pendingJump, muta
   entryId: string;
   current: MutableRefObject<Project | null>;
   pendingJump: MutableRefObject<Jump | null>;
-  mutate: (change: (p: Project) => Project) => void;
+  mutate: Mutate;
   setNotice: (text: string) => void;
 }): void {
   if (pendingJump.current?.entryId !== entryId) return;
@@ -36,7 +37,7 @@ export function resolvePendingJump({ editor, entryId, current, pendingJump, muta
     return;
   }
   if (migrated !== annotation)
-    mutate((p) => ({ ...p, annotations: p.annotations?.map((a) => a.id === annotation.id ? migrated : a) }));
+    mutate((p) => ({ ...p, annotations: p.annotations?.map((a) => a.id === annotation.id ? migrated : a) }), undefined, { undo: false });
   showPassage(editor, range);
 }
 

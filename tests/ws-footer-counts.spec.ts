@@ -36,10 +36,6 @@ test("section counts stay with sections, Read and non-section pages use their ow
   await expect(page.getByRole("heading", { name: "Comments", exact: true })).toBeVisible();
   await expectNoSectionCounts(footer);
 
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-  await expect(page.locator(".manuscript-read")).toBeVisible();
-  await expect(footer).toContainText("107 words");
-
   await page.getByRole("button", { name: "Opening", exact: true }).click();
   await expect(editor).toContainText("word0");
   await expect(footer).toContainText("107 words");

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
 import { setPageView } from "./pages-helpers";
+import { editorCaughtUp } from "./editor-sync";
 
 // MY59: a third pane. Two panes still work as before (tests/split-view.spec.ts); a third opens beside
 // them, each pane closes on its own, the toolbar follows the focused pane, and a pane container too narrow for 420 px per pane refuses.
@@ -108,10 +109,13 @@ test("a third pane opens beside two, the toolbar follows focus, each pane closes
   });
   expect(same).toEqual([true, true]);
 
-  // Undo history survived the whole round trip: Cmd+Z in the left pane takes its typing back.
+  // Undo history survived the whole round trip. It goes back in the order things were done, whichever pane has the
+  // keyboard: from the left pane Cmd+Z takes back the right pane's typing, the newest, and Shift+Cmd+Z returns it.
   await editor(page, "left").click();
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(editor(page, "left")).not.toContainText("Left words");
+  await expect(editor(page, "right")).not.toContainText("Right words");
+  await expect(editor(page, "left")).toContainText("Left words");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
   await expect(editor(page, "right")).toContainText("Right words");
 
   // Close the left pane: the right one is now alone, still the same editor, bar and breadcrumb follow it.
@@ -151,7 +155,8 @@ test("the first pane keeps its scroll position when a third pane opens and when 
     page.evaluate(() => {
       const scroller = document.querySelector('.split-pane[data-side="left"] .writer-scroll') as HTMLElement;
       const edge = scroller.getBoundingClientRect().top;
-      const first = [...scroller.querySelectorAll(".ProseMirror p")].find((p) => p.getBoundingClientRect().bottom > edge + 1);
+      // At least half a line (12 px) must show: a sliver under the header is not the line being read.
+      const first = [...scroller.querySelectorAll(".ProseMirror p")].find((p) => p.getBoundingClientRect().bottom > edge + 12);
       return `${first?.textContent?.slice(0, 12)} @${Math.round(scroller.scrollTop)}`;
     });
   const label = (value: string) => value.split(" @")[0];
@@ -161,6 +166,7 @@ test("the first pane keeps its scroll position when a third pane opens and when 
   await addSection(page, "Three");
   await row(page, "Opening").click();
   await editor(page, "left").fill(longBody);
+  await editor(page, "left").evaluate((el: any) => el.editor.commands.setTextSelection(1)); // off screen: a caret in view would hold its own line
   const box = (await editor(page, "left").boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, 1200);
@@ -284,7 +290,9 @@ test("at 1800 px with the sidebar pinned, a PDF opened beside from the Research 
   await source.getByRole("button", { name: "Open beside" }).click();
   await expect(page.locator(".split-pane")).toHaveCount(3);
   await expect(page.getByText("A third pane needs at least 420 px for each pane.")).toHaveCount(0);
-  await expect(page.locator(".research-aside")).toHaveCount(0);
+  // A7: Research stays, the sidebar gives the three panes their room.
+  await expect(page.locator(".research-aside")).toBeVisible();
+  await expect(page.locator(".sidebar-shell")).toHaveClass(/is-overlay/);
   const widths = await page.locator(".split-pane").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
   console.log(`T496 PDF beside: container ${before} before, ${withAside} with the aside, ${await containerWidth()} after; panes ${widths.join(", ")}`);
   expect(Math.min(...widths)).toBeGreaterThanOrEqual(419.5);
@@ -411,6 +419,7 @@ test("undoing a split section that is open in a pane closes that pane; a later p
   const caretOffset = () =>
     editor(page, "right").evaluate((el) => (el as HTMLElement & { editor: { state: { selection: { $from: { parentOffset: number } } } } }).editor.state.selection.$from.parentOffset);
   await editor(page, "right").click();
+  await editorCaughtUp(editor(page, "right")); // the click's focus and caret, which WebKit hands over a moment later
   await page.keyboard.press("End");
   await expect.poll(caretOffset).toBe(10);
   for (const offset of [9, 8, 7, 6]) {

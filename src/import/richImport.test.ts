@@ -961,3 +961,83 @@ describe("DOCX leading tabs (MY50b repair 2)", () => {
     expect(await lines(body)).toEqual(["kept too", "last"]);
   });
 });
+
+describe("html script marks (D8)", () => {
+  /** Each piece of the first paragraph: its words (or node name) and marks; a link's address stands for its mark. */
+  const pieces = async (html: string) => {
+    const draft = await previewHtml(html, "s.html");
+    const out = (draft.project.entries[0].content.content![0].content ?? []).map((n) => [
+      n.text ?? n.type,
+      (n.marks ?? []).map((m) => (m.type === "link" ? String(m.attrs!.href) : m.type)).join(" "),
+    ]);
+    const reopened = JSON.parse(JSON.stringify(draft.project));
+    validateProject(reopened);
+    expect(reopened.entries[0].content).toEqual(draft.project.entries[0].content);
+    return { out, notes: (draft.project.research?.footnotes ?? []).map((n) => n.text) };
+  };
+  const list = (...ids: string[]) => `<div class="footnotes"><ol>${ids.map((id) => `<li id="${id}">Note ${id}</li>`).join("")}</ol></div>`;
+
+  it("<sup> and <sub> give the marks", async () => {
+    expect((await pieces("<p>x<sup>2</sup> H<sub>2</sub>O</p>")).out).toEqual([
+      ["x", ""], ["2", "superscript"], [" H", ""], ["2", "subscript"], ["O", ""],
+    ]);
+  });
+
+  it("a sup that holds an ordinary link keeps both, an in-page one too", async () => {
+    const { out, notes } = await pieces('<p><sup><a href="#fnord">2</a></sup><sup><a href="https://example.com/">3</a></sup></p>');
+    expect(out).toEqual([["2", "superscript #fnord"], ["3", "superscript https://example.com/"]]);
+    expect(notes).toEqual([]);
+  });
+
+  it("an in-page link outside raised or lowered text brings its words only, as before", async () => {
+    expect((await pieces('<p><a href="#two">section two</a></p>')).out).toEqual([["section two", ""]]);
+  });
+
+  it.each([
+    ["a sup round the link", '<sup><a href="#fn1">1</a></sup>', "fn1"],
+    ["brackets round the link", '<sup>[<a href="#fn1">1</a>]</sup>', "fn1"],
+    ["a bare link", '<a href="#fn1">1</a>', "fn1"],
+    ["a colon", '<sup><a href="#fn:1">1</a></sup>', "fn:1"],
+    ["a dash, as some Markdown tools write it", '<sup><a href="#fn-1">1</a></sup>', "fn-1"],
+    ["a cite_note", '<sup><a href="#cite_note-x">[1]</a></sup>', "cite_note-x"],
+    ["a list known by number only", '<sup><a href="#fn1">1</a></sup>', "footnote-1"],
+  ])("a note in the file is still a note: %s", async (_name, marker, id) => {
+    const { out, notes } = await pieces(`<p>a${marker}</p>${list(id)}`);
+    expect(out).toEqual([["a", ""], ["footnoteReference", ""]]);
+    expect(notes).toEqual([`Note ${id}`]);
+  });
+
+  it("a sup round two markers keeps both notes", async () => {
+    const { out, notes } = await pieces(`<p>a<sup><a href="#fn1">1</a>, <a href="#fn2">2</a></sup></p>${list("fn1", "fn2")}`);
+    expect(out).toEqual([["a", ""], ["footnoteReference", ""], [", ", "superscript"], ["footnoteReference", ""]]);
+    expect(notes).toEqual(["Note fn1", "Note fn2"]);
+  });
+
+  it("an address with no note in the file is words, not a made-up note", async () => {
+    const { out, notes } = await pieces('<p>a<sup><a href="#fn9">9</a></sup><a href="#fn8">8</a></p>');
+    expect(out).toEqual([["a", ""], ["9", "superscript #fn9"], ["8", ""]]);
+    expect(notes).toEqual([]);
+  });
+
+  it("a cite_note address never takes a note that only shares its digits", async () => {
+    const { out } = await pieces(`<p>a<sup><a href="#cite_note-Smith2019">[1]</a></sup></p>${list("fn2019")}`);
+    expect(out).toEqual([["a", ""], ["[1]", "superscript #cite_note-Smith2019"]]);
+  });
+
+  it("a marker that says it is one keeps its own text as the note", async () => {
+    const { out, notes } = await pieces('<p>a<sup class="footnote-ref">Own words</sup><span data-footnote-id="7">More</span></p>');
+    expect(out).toEqual([["a", ""], ["footnoteReference", ""], ["footnoteReference", ""]]);
+    expect(notes).toEqual(["Own words", "More"]);
+  });
+
+  it.each([
+    ["sup in sub", "<sub><sup>x</sup></sub>", [["x", "superscript"]]],
+    ["sup in sup", "<sup><sup>x</sup></sup>", [["x", "superscript"]]],
+    ["sup in code", "<code>x<sup>2</sup></code>", [["x", "code"], ["2", "code"]]],
+    ["code in sup", "<sup><code>x</code></sup>", [["x", "code"]]],
+    ["code behind an in-page link in sup", '<sup><a href="#two"><code>x</code></a></sup>', [["x", "code"]]],
+    ["an in-page link in sup in code", '<code><sup><a href="#two">x</a></sup></code>', [["x", "code"]]],
+  ])("marks that cannot stand together never refuse the file: %s", async (_name, html, want) => {
+    expect((await pieces(`<p>${html}</p>`)).out).toEqual(want);
+  });
+});

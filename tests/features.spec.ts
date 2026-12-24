@@ -1,3 +1,4 @@
+import JSZip from "jszip";
 import { test, expect } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
 import { closeSettings } from "./helpers/settings";
@@ -41,7 +42,7 @@ test("exports the project as Markdown", async ({ page }) => {
   const chunks: Buffer[] = [];
   for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
   const text = Buffer.concat(chunks).toString("utf8");
-  expect(text).toContain("## Introduction");
+  expect(text).not.toContain("Introduction"); // a section's name is for the sidebar only
   expect(text).toContain("[^1]");
   expect(text).toContain("A supporting note.");
 });
@@ -106,14 +107,15 @@ test("a stored cards view opens as a list, and synopsis and status survive a sav
   await page.reload();
   await expect(editor).toContainText("Words that make a save happen.");
   expect(await stored()).toEqual({ synopsis: "A synopsis that must survive.", draftStatus: "revised" });
-  // And in the "Complete project (.json)" export.
+  // And in the complete project file.
   await page.locator(".topbar").getByRole("button", { name: "Export", exact: true }).click();
   const downloaded = page.waitForEvent("download");
-  await page.getByRole("menuitem", { name: "Complete project (.json)" }).click();
+  await page.getByRole("menuitem", { name: "Complete project (.pwproject)" }).click();
   const stream = await (await downloaded).createReadStream();
   const chunks: Buffer[] = [];
   for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
-  const text = Buffer.concat(chunks).toString("utf8");
+  const zip = await JSZip.loadAsync(Buffer.concat(chunks));
+  const text = await zip.file("project.json")!.async("string");
   expect(text).toContain("A synopsis that must survive.");
   expect(text).toContain('"draftStatus"');
   expect(text).toContain("revised");
@@ -242,7 +244,8 @@ test("Settings Goals pickers use the interface font and square corners", async (
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
   await page.getByRole("tab", { name: "Goals", exact: true }).click();
   const ui = await page.locator(".project-settings .settings-label").first().evaluate((el) => getComputedStyle(el).fontFamily);
-  for (const name of ["Goal scope", "Goal day"]) {
+  await expect(page.getByLabel("Goal day", { exact: true })).toHaveCount(0);
+  for (const name of ["Goal scope"]) {
     const control = page.getByLabel(name, { exact: true });
     await expect(control).toBeVisible();
     const style = await control.evaluate((el) => {

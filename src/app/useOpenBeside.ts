@@ -1,23 +1,23 @@
+import { useLayoutEffect } from "react";
 import type { Split, PaneContent } from "../split";
-import { MIN_PANE_WIDTH, openBeside, thirdPaneFits, wouldAddPane } from "../split";
-import { pdfBesideChoice, type WorkspaceFit } from "./useWorkspaceFit";
+import { MIN_PANE_WIDTH, openBeside } from "../split";
+import { fullPanes, panesOf, pdfBesideChoice, type WorkspaceFit } from "./useWorkspaceFit";
+import { useDividerDrag } from "./asideResizer";
 import type { Destination } from "./destinations";
 
-// Everything the two Open beside functions read or change. Moved out of App.tsx unchanged (W9).
 export type OpenBesideDeps = {
   splitRef: { readonly current: Split | null };
-  workspaceRef: { readonly current: HTMLElement | null };
-  appRef: { readonly current: HTMLElement | null };
   active: string;
   splitRatio: number;
-  dock: { pinned: boolean; width: number };
-  floating: boolean;
-  floatFits: boolean;
-  asideWidth: number;
-  destination: Destination;
+  /** The panel the writer asked for, as wide as they set it; null when there is none. */
+  panelWidth: number | null;
+  stoodAside: boolean;
+  stepAside: () => void;
+  bringBack: () => void;
   workspace: Pick<WorkspaceFit, "predict">;
   setNotice: (text: string) => void;
   changeSplit: (next: Split | null) => void;
+  setPreview: (next: null) => void;
   setDestination: (next: Destination) => void;
   setMode: (next: "write" | "read") => void;
 };
@@ -26,34 +26,38 @@ export function useOpenBeside(deps: OpenBesideDeps): {
   openPdfBeside: (sourceId: string) => void;
   refuseThirdPane: (target: PaneContent) => boolean;
 } {
-  const { splitRef, workspaceRef, appRef, active, splitRatio, dock, floating, floatFits, asideWidth, destination, workspace, setNotice, changeSplit, setDestination, setMode } = deps;
+  const { splitRef, active, splitRatio, panelWidth, stoodAside, stepAside, bringBack, workspace, setNotice, changeSplit, setPreview, setDestination, setMode } = deps;
 
-  // A third pane needs room: every pane of the new split must be at least MIN_PANE_WIDTH wide,
-  // measured as the room the panes will have after the open (no sidebar). Otherwise it is refused with a notice.
-  // The workspace is there in every view (Comments and Read too, where .split-panes is not), and both
-  // callers close the Research or Fragments aside, so its width and its resizer's count as pane room.
-  const refuseThirdPane = (target: PaneContent) => {
+  // The panel comes back by itself as soon as three panes leave it room, or are three no longer; not in the middle of a drag.
+  const held = useDividerDrag();
+  useLayoutEffect(() => {
+    if (!stoodAside || held) return;
+    const panes = panesOf(splitRef.current);
+    if (panes.length < 3 || fullPanes(workspace.predict(panes, panelWidth))) bringBack();
+  });
+
+  /** The split with `target` beside, or null: nothing to open, or no room for a third pane (said in a notice). */
+  const admit = (target: PaneContent) => {
     const open = splitRef.current;
-    if (!open || open.panes.length < 2 || !wouldAddPane(open, target)) return false;
-    const workspace = workspaceRef.current?.getBoundingClientRect();
-    const aside = document.querySelector<HTMLElement>(".research-aside")?.getBoundingClientRect();
-    const container = workspace ? (aside?.right ?? workspace.right) - workspace.left : window.innerWidth;
-    if (thirdPaneFits(open, container)) return false;
-    setNotice(`A third pane needs at least ${MIN_PANE_WIDTH} px for each pane.`);
-    return true;
+    const proposed = openBeside(open, active, target, splitRatio);
+    if (!proposed) return null;
+    const choice = pdfBesideChoice({ open, proposed, target, panelWidth, predict: workspace.predict });
+    if (choice === "refuse") setNotice(`A third pane needs at least ${MIN_PANE_WIDTH} px for each pane.`);
+    if (choice === "aside") {
+      stepAside();
+      // It would take the focus with it: on to the new pane.
+      if (document.activeElement?.closest(".research-aside"))
+        requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>(".split-close")].pop()?.focus());
+    }
+    return choice === "refuse" ? null : proposed;
   };
-  // WS-1 step 6 (W17): decide on the split Open beside will open; Research stays only where it fits.
+  const refuseThirdPane = (target: PaneContent) => !!openBeside(splitRef.current, active, target, splitRatio) && !admit(target);
   const openPdfBeside = (sourceId: string) => {
-    const target: PaneContent = { kind: "pdf", sourceId };
-    const opened = openBeside(splitRef.current, active, target, splitRatio);
+    const opened = admit({ kind: "pdf", sourceId });
     if (!opened) return;
-    const research = destination === "research";
-    const row = appRef.current?.getBoundingClientRect().width ?? window.innerWidth;
-    const room = row - (dock.pinned && !(floating && floatFits) ? dock.width : 0);
-    const choice = pdfBesideChoice({ open: splitRef.current, proposed: opened, target, panelWidth: research ? asideWidth : null, room, predict: workspace.predict });
-    if (choice === "refuse") return setNotice(`A third pane needs at least ${MIN_PANE_WIDTH} px for each pane.`);
     changeSplit(opened);
-    if (!(research && choice === "keep")) setDestination("manuscript");
+    setPreview(null); // as a section opened beside: the pane is behind a version's pages
+    setDestination("manuscript");
     setMode("write");
   };
 

@@ -165,7 +165,7 @@ describe("shared layout pieces outside layout.css", () => {
   });
 
   it("keeps the PDF page and find boxes their own width in a dialog, and gives a text box the input's look", () => {
-    expect(styles.match(/\.dialog input:not\(\[type="checkbox"\], \[type="file"\], :where\(\.pdf-page-input, \.pdf-find-input\)\)/g)).toHaveLength(2);
+    expect(styles.match(/\.dialog input:not\(\[type="checkbox"\], \[type="file"\], \[type="color"\], :where\(\.pdf-page-input, \.pdf-find-input\)\)/g)).toHaveLength(2);
     expect(has("src/styles.css", "textarea:where(.text-box)", /border: 1px solid var\(--line\)/)).toBe(true);
     expect(has("src/styles.css", "input", /border: 1px solid var\(--line\)/)).toBe(true);
   });
@@ -174,7 +174,7 @@ describe("shared layout pieces outside layout.css", () => {
     const file = "src/settings/settings-rows.css";
     expect(has(file, "input.number-field.number-field", /width: 72px/)).toBe(true);
     expect(has(file, "input.number-field.number-field", /min-height: var\(--control-height\)/)).toBe(true);
-    expect(has(file, '.project-settings .settings-field input[type="number"]:where(:not(.number-field))', /font-size: var\(--type-large\)/)).toBe(true);
+    expect(has(file, '.project-settings .settings-field input[type="number"]:where(:not(.number-field))', /font-size: var\(--type-body\)/)).toBe(true);
     expect(has(file, ".field-row.field-row .dropdown-button", /min-height: var\(--control-height\)/)).toBe(true);
     expect(has(file, '.field-row.field-row > input:not([type="checkbox"])', /min-height: var\(--control-height\)/)).toBe(true);
     expect(has(file, ".field-row.field-row .dropdown-button", /border: 1px solid var\(--line\)/)).toBe(true);

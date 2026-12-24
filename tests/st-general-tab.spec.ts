@@ -12,17 +12,26 @@ async function openGeneral(page: Page, title: string) {
   return settings;
 }
 
-test("ST-6: General reset buttons share the Updates controls column, on one line", async ({ page }) => {
+test("ST-6: the one General reset button shares the Updates controls column", async ({ page }) => {
   const settings = await openGeneral(page, "General layout");
   const updates = settings.getByRole("region", { name: "Updates" });
   // The inner locator of `has` is queried inside each section, so it must not start from the dialog.
   const reset = settings.locator(".settings-section").filter({ has: page.getByRole("heading", { name: "Reset", exact: true }) });
   const check = updates.getByRole("button", { name: "Check for updates", exact: true });
-  const all = reset.getByRole("button", { name: "Reset all settings", exact: true });
-  const everything = reset.getByRole("button", { name: "Reset everything to defaults", exact: true });
-  const [checkRect, allRect, everythingRect] = await Promise.all([check, all, everything].map(async (button) => (await button.boundingBox())!));
-  expect(Math.abs(allRect.x - checkRect.x), "first Reset aligns with the Updates controls column").toBeLessThanOrEqual(1);
-  expect(Math.abs(allRect.y - everythingRect.y), "both Reset buttons share one row").toBeLessThanOrEqual(1);
+  const everything = reset.getByRole("button", { name: "Reset everything", exact: true });
+  const [checkRect, everythingRect] = await Promise.all([check, everything].map(async (button) => (await button.boundingBox())!));
+  expect(Math.abs(everythingRect.x - checkRect.x), "the Reset button aligns with the Updates controls column").toBeLessThanOrEqual(1);
+  await expect(reset.getByRole("button", { name: "Reset all settings" })).toHaveCount(0);
+});
+
+test("the template file is under My setup, its dropdown at most 300 px wide", async ({ page }) => {
+  const settings = await openGeneral(page, "General template");
+  const mine = settings.locator('[data-group="general:My setup"] [data-setting="template.file"]');
+  await expect(mine.getByRole("button", { name: "Save template...", exact: true })).toBeVisible();
+  await expect(mine.getByRole("button", { name: "Load a template...", exact: true })).toBeVisible();
+  const dropdown = mine.locator(".dropdown").filter({ has: page.getByRole("button", { name: "Template to save", exact: true }) });
+  await dropdown.scrollIntoViewIfNeeded();
+  expect((await dropdown.boundingBox())!.width).toBeLessThanOrEqual(300);
 });
 
 test("ST-6: Not checked yet sits in the Updates version row, after its buttons", async ({ page }) => {
@@ -45,7 +54,7 @@ test("ST-6: Reset everything confirmation remains whole and inside the window", 
   const settings = await openGeneral(page, "Reset confirmation bounds");
   for (const size of [{ width: 850, height: 600 }, { width: 2560, height: 1415 }]) {
     await page.setViewportSize(size);
-    await settings.getByRole("button", { name: "Reset everything to defaults", exact: true }).click();
+    await settings.getByRole("button", { name: "Reset everything", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Reset everything to defaults?" });
     const body = dialog.locator(".dialog-body");
     await expect(dialog).toBeVisible();
@@ -97,7 +106,7 @@ for (const [width, height] of [[2560, 1415], [1240, 840]] as const) {
       await page.screenshot({ path: testInfo.outputPath(`st6-general-${width}-${scheme}.png`) });
       // The Reset row sits under the panel's bottom edge at rest: a second picture scrolled to the end shows it.
       await settings.getByRole("tabpanel").evaluate((el) => { el.scrollTop = el.scrollHeight; });
-      await expect(settings.getByRole("button", { name: "Reset everything to defaults", exact: true })).toBeInViewport();
+      await expect(settings.getByRole("button", { name: "Reset everything", exact: true })).toBeInViewport();
       await page.screenshot({ path: testInfo.outputPath(`st6-general-${width}-${scheme}-end.png`) });
     });
   }

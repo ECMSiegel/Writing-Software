@@ -1,4 +1,4 @@
-import { useMemo, type CSSProperties } from "react";
+import { useMemo } from "react";
 import { ArrowLeft } from "lucide-react";
 import type { Entry, Project } from "../model";
 import { RevisionComparison } from "../organization/RevisionComparison";
@@ -13,8 +13,7 @@ import { useApaFormatted } from "../research/apa/useApaFormatted";
 import { apaInputKey, type ApaFormatted } from "../research/apa/types";
 import { Cite } from "../research/Cite";
 import { exportSettings } from "../research/documentSettingsDefaults";
-import { useSetting } from "../settings/store";
-import { reader as readerSetting } from "../settings/defs/reader";
+import { projectType } from "../page/headingLook";
 import { formatDate } from "../dates";
 
 /** Footnote numbers in order of appearance, as the Read view counts them. Under APA only the free notes are numbered. */
@@ -64,7 +63,7 @@ export function VersionContent({ version, apa }: { version: Project; apa?: ApaFo
       {sections.flatMap((e) => [
         <h2 key={e.id + ":title"} className="read-title">{e.title}</h2>,
         e.text ? (
-          <ReadDocument key={e.id} content={e.content} numbers={numbers} inline={inline} />
+          <ReadDocument key={e.id} content={e.content} numbers={numbers} inline={inline} headingLevels="exact" />
         ) : (
           <p key={e.id}>This section is waiting for words.</p>
         ),
@@ -84,7 +83,7 @@ export function VersionContent({ version, apa }: { version: Project; apa?: ApaFo
         <h2 key="fragments" className="reader-heading">Fragments</h2>,
         ...fragments.flatMap((e) => [
           <h3 key={e.id + ":title"}>{e.title}</h3>,
-          e.text ? <ReadDocument key={e.id} content={e.content} numbers={numbers} inline={inline} /> : <p key={e.id} />,
+          e.text ? <ReadDocument key={e.id} content={e.content} numbers={numbers} inline={inline} headingLevels="exact" /> : <p key={e.id} />,
         ]),
       ]}
     </>
@@ -112,18 +111,15 @@ export function VersionPages({
   onRestoreEntry: (entry: Entry, patch?: RestorePatch) => void;
   onClose: () => void;
 }) {
-  const [reader] = useSetting(readerSetting);
   // The version's own research is formatted, never the live project's. APA only; Chicago asks nothing.
   const input = useMemo(() => (citationStyleOf(version.research) === "apa" ? apaInput(version) : undefined), [version]);
   const apa = useApaFormatted(input);
+  // The version's own template and settings, as its page was drawn.
+  const type = projectType(version);
   return (
     <div
       className="version-pages manuscript-read is-page-view"
-      style={{
-        "--document-font": reader.font,
-        "--document-size": `${reader.size}px`,
-        "--document-line": reader.spacing,
-      } as CSSProperties}
+      style={type}
     >
       <div className="row version-pages-bar">
         <div className="row-label stack gap-1">
@@ -145,7 +141,7 @@ export function VersionPages({
         layout={version.pageLayout ?? { ...defaultPageLayout, mode: "pages" }}
         settings={exportSettings(version.documentSettings)}
         templateId={version.templateId}
-        contentKey={`${version.id}|${version.revision}|${reader.font}|${reader.size}|${reader.spacing}`}
+        contentKey={`${version.id}|${version.revision}|${JSON.stringify(type)}`}
         className="read-prose"
       >
         <VersionContent version={version} apa={input && apa?.key === apaInputKey(input) ? apa : undefined} />

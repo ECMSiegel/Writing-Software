@@ -1,5 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { MOTION_MS, prefersReducedMotion } from "../motion";
+import { animatesNow } from "../inputMode";
+import { spacePx, usePresence } from "../motion";
+import { foldWords, matchTier } from "../search/match";
 import "./command-palette.css";
 import { watchScrollFade } from "./scrollFade";
 
@@ -14,6 +16,8 @@ export type PaletteCommand = {
   group: string;
   /** Right-aligned chord text, already formatted by the caller (formatChord). */
   hint?: string;
+  /** Everyday words that also find it ("margin"); see src/search/words.ts. */
+  words?: string[];
   run: () => void;
 };
 
@@ -21,16 +25,26 @@ export type CommandPaletteProps = {
   open: boolean;
   commands: PaletteCommand[];
   onClose: () => void;
-  /** Fade/slide in and out. Default false (instant): the caller sets it only when a pointer opened the palette. */
-  animateIn?: boolean;
 };
 
-/** Case-insensitive substring match on label or group; groups keep first-seen order. */
+/**
+ * A command is listed when every typed word starts a word of its label, group or words (matchTier). A go-to
+ * row is named by the writer, whose language may glue words together ("Ch03", a Chinese title, the Hebrew
+ * "the"), so there each typed word may stand anywhere inside a word of the title. `typed` is the search's words.
+ */
+function listed(c: PaletteCommand, query: string, typed: string[]): boolean {
+  if (!c.id.startsWith("entry:") || !typed.length) return matchTier(query, [c.label, c.group, ...(c.words ?? [])]) > 0;
+  const title = foldWords(c.label.replace(/^Go to /, ""));
+  const around = foldWords("Go to " + c.group);
+  return typed.every((word) => title.some((name) => name.includes(word)) || around.some((name) => name.startsWith(word)));
+}
+
+/** Groups keep first-seen order; an empty search lists every command. */
 export function groupCommands(commands: PaletteCommand[], query: string): { group: string; items: PaletteCommand[] }[] {
-  const q = query.trim().toLowerCase();
   const groups: { group: string; items: PaletteCommand[] }[] = [];
+  const typed = [...new Set(foldWords(query))];
   for (const c of commands) {
-    if (q && !c.label.toLowerCase().includes(q) && !c.group.toLowerCase().includes(q)) continue;
+    if (!listed(c, query, typed)) continue;
     let g = groups.find((x) => x.group === c.group);
     if (!g) groups.push((g = { group: c.group, items: [] }));
     g.items.push(c);
@@ -38,11 +52,9 @@ export function groupCommands(commands: PaletteCommand[], query: string): { grou
   return groups;
 }
 
-export function CommandPalette({ open, commands, onClose, animateIn = false }: CommandPaletteProps) {
+export function CommandPalette({ open, commands, onClose }: CommandPaletteProps) {
   const uid = useId();
   const listId = `${uid}-list`;
-  const [mounted, setMounted] = useState(open);
-  const [shown, setShown] = useState(open && !animateIn);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -51,12 +63,23 @@ export function CommandPalette({ open, commands, onClose, animateIn = false }: C
   const root = useRef<HTMLDivElement>(null);
   const caret = useRef<Range | null>(null);
 
+  // The palette arrives 180 ms `out` and leaves 120 ms `in`, opacity and transform, 8 px up; the
+  // answer is asked for each opening and closing (a pointer works it, a key and Reduce Motion
+  // do not). The centring is `translate` in the CSS, so the animation's transform never meets it.
+  const { mounted, closing } = usePresence(
+    open,
+    root,
+    () => ({ opacity: 0, transform: `translateY(${-spacePx(2)}px)` }),
+    { showSpeed: "base", showEasing: "out", hideSpeed: "fast", hideEasing: "in", animate: animatesNow },
+  );
+
   const groups = useMemo(() => groupCommands(commands, query), [commands, query]);
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const optionId = (i: number) => `${uid}-opt-${i}`;
   const activeIndex = flat.length ? Math.min(active, flat.length - 1) : -1;
 
-  // Open: remember what had focus (before moving it), reset, focus the field.
+  // Open: remember what had focus (before moving it), reset, and focus the field. The element
+  // is in the same render as `open`, so the caret lands in the box in this layout pass.
   useLayoutEffect(() => {
     if (!open) return;
     const prev = document.activeElement;
@@ -64,29 +87,15 @@ export function CommandPalette({ open, commands, onClose, animateIn = false }: C
     // Focusing the field drops the editor's selection; keep it to put the caret back.
     const sel = window.getSelection();
     caret.current = sel && sel.rangeCount && opener.current?.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
-    setMounted(true);
     setQuery("");
     setActive(0);
-    if (animateIn && !prefersReducedMotion()) {
-      setShown(false);
-      const frame = requestAnimationFrame(() => setShown(true));
-      input.current?.focus();
-      return () => cancelAnimationFrame(frame);
-    }
-    setShown(true);
     input.current?.focus();
-  }, [open, animateIn]);
+  }, [open]);
 
-  // Close: focus goes back once (Enter/Escape already did it), then fade out if animated.
+  // Close: focus goes back once (Enter/Escape already did it) and stays put while the leave fades.
   useEffect(() => {
     if (open) return;
     restoreFocus();
-    if (!mounted) return;
-    if (!animateIn || prefersReducedMotion()) { setMounted(false); return; }
-    setShown(false);
-    const t = window.setTimeout(() => setMounted(false), MOTION_MS.base);
-    return () => window.clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   useEffect(() => {
@@ -149,7 +158,7 @@ export function CommandPalette({ open, commands, onClose, animateIn = false }: C
 
   // The list exists only while the palette is mounted.
   useEffect(() => (mounted && list.current ? watchScrollFade(list.current) : undefined), [mounted]);
-  if (!mounted && !open) return null;
+  if (!mounted) return null;
 
   let index = -1;
   return (
@@ -158,8 +167,8 @@ export function CommandPalette({ open, commands, onClose, animateIn = false }: C
       className="command-palette"
       role="dialog"
       aria-label="Command palette"
-      data-animate={animateIn ? "" : undefined}
-      data-shown={shown ? "" : undefined}
+      inert={closing || undefined}
+      aria-hidden={closing || undefined}
       onKeyDown={onKeyDown}
     >
       <input

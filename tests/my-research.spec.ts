@@ -155,6 +155,7 @@ test("export checks citations and always offers Export anyway", async ({ page })
   await page.setViewportSize({ width: 1440, height: 900 }); // WS-17: wide enough that the Research panel does not tuck the sidebar
   await openResearch(page, "Citation check");
   await page.getByRole("button", { name: "Enter manually" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Incomplete source");
   await page.locator(".group-title").filter({ hasText: /^Manuscript$/ }).click();
   await page.getByRole("button", { name: "Export", exact: true }).click();
   await page.getByRole("menuitem", { name: "PDF", exact: true }).click();

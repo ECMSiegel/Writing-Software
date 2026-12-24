@@ -67,6 +67,7 @@ export function ReadDocument({
   resolveAsset,
   contents,
   inline,
+  headingLevels,
 }: {
   content: JSONContent;
   numbers: Record<string, number>;
@@ -74,6 +75,8 @@ export function ReadDocument({
   inline?: Record<string, CitationPart[]>;
   resolveAsset?: (id: string) => Promise<string | null>;
   contents?: { id: string; title: string }[];
+  /** A level N heading is an `hN`, as on the page. Without it, level 1 is `h2` and the rest `h3`. */
+  headingLevels?: "exact";
 }) {
   function render(node: JSONContent, key: string): ReactNode {
     if (node.type === "text") {
@@ -86,6 +89,8 @@ export function ReadDocument({
         if (mark.type === "italic") value = <em>{value}</em>;
         if (mark.type === "underline") value = <u>{value}</u>;
         if (mark.type === "strike") value = <s>{value}</s>;
+        if (mark.type === "superscript") value = <sup className="script">{value}</sup>;
+        if (mark.type === "subscript") value = <sub className="script">{value}</sub>;
         if (mark.type === "link" && /^https?:\/\//.test(mark.attrs?.href ?? ""))
           value = (
             <a href={mark.attrs!.href} target="_blank" rel="noreferrer">
@@ -109,12 +114,10 @@ export function ReadDocument({
     switch (node.type) {
       case "paragraph":
         return <p key={key} style={node.attrs?.textAlign ? { textAlign: node.attrs.textAlign } : undefined}>{children ?? <br />}</p>;
-      case "heading":
-        return node.attrs?.level === 1 ? (
-          <h2 key={key}>{children}</h2>
-        ) : (
-          <h3 key={key}>{children}</h3>
-        );
+      case "heading": {
+        const Heading = (headingLevels ? `h${node.attrs?.level ?? 1}` : node.attrs?.level === 1 ? "h2" : "h3") as "h2";
+        return <Heading key={key}>{children}</Heading>;
+      }
       case "bulletList":
         return <ul key={key}>{children}</ul>;
       case "orderedList":

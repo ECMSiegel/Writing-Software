@@ -20,8 +20,7 @@ export function createText(
   font: (r: Inline) => PDFFont,
   shapeError: () => Error,
 ) {
-  const runSize = (r: Inline) =>
-    r.superscript ? (r.fontSize ?? size) * 0.7 : (r.fontSize ?? size);
+  const runSize = (r: Inline) => (r.fontSize ?? size) * (r.superscript || r.subscript ? 0.7 : 1);
   const measure = (r: Inline) => {
     try {
       return font(r).widthOfTextAtSize(r.text, runSize(r));
@@ -121,6 +120,10 @@ export function createText(
     y: number,
     available: number,
   ) => {
+    // A line taller than the text stands lower in its own room, as on the page (half the extra room, and a third
+    // of the extra letters); at the text's place its letters would run into the line above.
+    const tall = Math.max(size, ...line.runs.map((r) => (r.text.trim() && r.fontSize) || size));
+    y -= ((tall - size) * (line.height / tall + 0.67)) / 2;
     const lineWidth = line.runs.reduce((w, r) => w + measure(r), 0);
     // Justify: spread the spare room over the gaps between words. A paragraph's last line,
     // a line cut by a break, and a line with no gap stay as they are.
@@ -143,28 +146,27 @@ export function createText(
           : 0);
     line.runs.forEach((r, i) => {
       const fs = runSize(r);
+      // Raised and lowered words leave the line by a share of the size they stand in.
+      const at = y + (r.fontSize ?? size) * (r.superscript ? 0.33 : r.subscript ? -0.2 : 0);
       const w = measure(r) + (extra && i < end && isGap(r) ? extra : 0);
       if (r.highlight)
         page.drawRectangle({
           x,
-          y: y - fs * 0.25,
+          y: at - fs * 0.25,
           width: w,
           height: fs * 1.2,
           color: hexRgb(r.highlight),
         });
       page.drawText(r.text, {
         x,
-        y: y + (r.superscript ? 4 : 0),
+        y: at,
         size: fs,
         font: font(r),
         color: r.color ? hexRgb(r.color) : rgb(0, 0, 0),
       });
-      if (r.underline || r.strike)
-        page.drawLine({
-          start: { x, y: y + (r.strike ? size * 0.32 : -2) },
-          end: { x: x + w, y: y + (r.strike ? size * 0.32 : -2) },
-          thickness: 0.5,
-        });
+      // The underline stays under the line; the strike goes through the word where it stands.
+      for (const ly of [r.underline && y - 2, r.strike && at + fs * 0.32])
+        if (typeof ly === "number") page.drawLine({ start: { x, y: ly }, end: { x: x + w, y: ly }, thickness: 0.5 });
       x += w;
     });
   };

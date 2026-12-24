@@ -3,7 +3,7 @@
 // the library in and staggers its rows. Keyboard, the palette and Reduce Motion
 // run nothing, and neither does the first paint.
 import { useLayoutEffect, useRef } from "react";
-import { play, prefersReducedMotion, staggerIn } from "../motion";
+import { play, prefersReducedMotion, spacePx, staggerIn } from "../motion";
 
 export function useProjectSwapMotion(projectOpen: boolean, wasPointer: () => boolean): void {
   const before = useRef(projectOpen);
@@ -17,7 +17,7 @@ export function useProjectSwapMotion(projectOpen: boolean, wasPointer: () => boo
       const rise = play(
         sheet,
         [
-          { transform: "translateY(4px)", opacity: 0 },
+          { transform: `translateY(${spacePx(1)}px)`, opacity: 0 },
           { transform: "none", opacity: 1 },
         ],
         { speed: "base", easing: "out" },

@@ -47,7 +47,7 @@ async function citeIn(page: Page, section: string, text: string, times: number) 
   const editor = editorOf(page);
   await editor.click();
   await editor.pressSequentially(text);
-  // Choosing a section in the sidebar shows it in the main pane; bring Research and the open source back.
+  // Choosing a section in the sidebar leaves Research as it is (A7); bring back whatever is not open.
   await expect(async () => {
     if (!(await panelOf(page).isVisible())) await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
     const toggle = panelOf(page).locator("button.source-toggle.row").first();

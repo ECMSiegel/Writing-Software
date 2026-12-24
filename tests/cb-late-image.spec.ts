@@ -62,8 +62,7 @@ async function pictureStates(page: Page) {
   return page.evaluate(() =>
     Array.from(document.querySelectorAll("figure.doc-image")).map((figure) => {
       const img = figure.querySelector("img");
-      const where = figure.closest(".read-prose") ? "read" : "editor";
-      const label = `${where} ${figure.getAttribute("data-asset-id")?.slice(0, 8)}`;
+      const label = `editor ${figure.getAttribute("data-asset-id")?.slice(0, 8)}`;
       if (!img || img.hidden) return `${label}: stand-in, no picture`;
       if (!img.getAttribute("src")) return `${label}: no src`;
       if (!img.complete) return `${label}: still loading`;
@@ -90,7 +89,7 @@ async function allPainted(page: Page, move: string, count: number | null) {
   return pictureStates(page);
 }
 
-test("a picture inserted late paints after section switches, a split pane and Read view", async ({ page }, testInfo) => {
+test("a picture inserted late paints after section switches and a split pane", async ({ page }, testInfo) => {
   const log: string[] = [];
   const record = async (move: string, count: number | null) => {
     const states = await allPainted(page, move, count);
@@ -129,10 +128,6 @@ test("a picture inserted late paints after section switches, a split pane and Re
   await expect(page.locator('.split-pane[data-side="right"]')).toHaveCount(0);
   await record("6. close the split pane", 1);
 
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-  await expect(page.locator(".read-prose figure.doc-image")).toHaveCount(2);
-  await record("7. open Read view", 2);
-
   // The owner had two projects open in tabs: leave for another project and come back.
   const tabs = page.getByRole("navigation", { name: "Open projects" });
   await tabs.getByRole("button", { name: "Projects", exact: true }).click();
@@ -143,14 +138,11 @@ test("a picture inserted late paints after section switches, a split pane and Re
   await expect(page.locator(".save-status")).toHaveText("Saved");
   await tabs.getByRole("button", { name: "Late picture", exact: true }).click();
   await expect(page.locator("figure.doc-image").first()).toBeVisible();
-  await record("8. open a second project in a tab, then come back", null);
+  await record("7. open a second project in a tab, then come back", null);
 
   await row(page, "One").click();
   await expect(page.locator("figure.doc-image")).toHaveCount(1);
-  await record("9. back in the editor, section One", 1);
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-  await expect(page.locator(".read-prose figure.doc-image")).toHaveCount(2);
-  await record("10. open Read view again", 2);
+  await record("8. back in the editor, section One", 1);
 
   await testInfo.attach("moves.txt", { body: log.join("\n"), contentType: "text/plain" });
   console.log(log.join("\n"));

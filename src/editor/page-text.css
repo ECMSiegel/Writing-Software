@@ -1,0 +1,20 @@
+/* Headings on a sheet are document typography: they are text, so bold, italic and the rest work on them as
+   on any text. Every number comes from page/headingLook.ts as a variable, with no fallback here. */
+.writing-surface :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: var(--heading-weight);
+  margin-block-start: var(--heading-space-before);
+  margin-block-end: 0;
+}
+.writing-surface h1 {
+  font-size: var(--heading-1-size);
+}
+.writing-surface h2 {
+  font-size: var(--heading-2-size);
+}
+.writing-surface h3 {
+  font-size: var(--heading-3-size);
+}
+/* Levels 4 to 6 are the text's size; without this the browser draws 5 and 6 smaller than the text. */
+.writing-surface :is(h4, h5, h6) {
+  font-size: inherit;
+}

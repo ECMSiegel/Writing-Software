@@ -8,12 +8,28 @@ import type { ResearchData } from "./types";
 /** The lookup hands back text only, so a web page is recognised by its markup: a PDF or other file is never kept as a page copy. */
 const looksLikeHtml = (text: string) => /^\s*<(?:!doctype\s+html|html|head|body)\b/i.test(text.slice(0, 2048));
 
-export function useLookup(latest: RefObject<ResearchData>, onChange: (data: ResearchData) => void, projectId?: string, flush?: () => Promise<void>) {
-  const [input, setInput] = useState("");
+// What stands in the DOI box and has not been looked up: the card and the panel change places with the window's
+// width, and it goes with them.
+let typed = { project: "", text: "" };
+/** The writer closed the card or the panel: what was typed goes with it. */
+export const forgetTyped = () => { typed = { project: "", text: "" }; };
+
+const STAYS = { current: true };
+
+/**
+ * `write` makes a change of the research, for the source with this id. `arrives`: a lookup still writes after its panel
+ * closed, so `write` must work on the research as it is then.
+ */
+export function useLookup(latest: RefObject<ResearchData>, write: (change: (data: ResearchData) => ResearchData, sourceId: string) => void, projectId?: string, flush?: () => Promise<void>, arrives = false) {
+  const [input, setText] = useState(() => (projectId && typed.project === projectId ? typed.text : ""));
+  const setInput = (text: string) => {
+    if (projectId) typed = { project: projectId, text };
+    setText(text);
+  };
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState({ text: "", error: false });
   const notify = (text: string, error = false) => setStatus({ text, error });
-  // A lookup outlives its panel: once the panel closes or another project is open, it writes nothing.
+  // A lookup outlives its panel: once another project is open (or, unless it `arrives`, the panel closed), it writes nothing.
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const projectNow = useRef(projectId);
@@ -22,7 +38,7 @@ export function useLookup(latest: RefObject<ResearchData>, onChange: (data: Rese
     const value = input.trim();
     if (!value || busy) return null;
     setBusy(true); notify("Looking up...");
-    const alive = sameRun(mounted, projectNow, projectId);
+    const alive = sameRun(arrives ? STAYS : mounted, projectNow, projectId);
     try {
       const result = await lookupIdentifier(value);
       const id = crypto.randomUUID();
@@ -32,11 +48,11 @@ export function useLookup(latest: RefObject<ResearchData>, onChange: (data: Rese
       // Metadata lookup still succeeds if the optional readable page copy cannot be stored.
       const outcome = await runLookupFlow({
         alive,
-        addSource: () => onChange(addLookedUpSource(latest.current, source, () => id).data),
+        addSource: () => write((data) => addLookedUpSource(data, source, () => id).data, id),
         flush: () => flush!(),
         keep: () => keepPageCopy(projectId!, id, html!),
         stillThere: () => latest.current.sources.some((s) => s.id === id),
-        patch: (snapshot) => onChange(patchSource(latest.current, id, { snapshot })),
+        patch: (snapshot) => write((data) => patchSource(data, id, { snapshot }), id),
       }, wantsCopy);
       if (outcome === "stopped") {
         notify("The lookup stopped because another project is open.");

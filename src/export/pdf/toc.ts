@@ -12,15 +12,6 @@ type Wrap = (
   rightIndent?: number,
 ) => (Line & { room?: number })[];
 
-/** The text a contents page needs drawn, so its glyphs can be embedded up front. */
-export function contentsRuns(entries: TocEntry[], segment: (r: Inline) => Inline[]): Inline[] {
-  return [
-    ...segment({ text: "Contents", bold: true }),
-    ...segment({ text: "0123456789. " }),
-    ...entries.flatMap((e) => segment({ text: e.text })),
-  ];
-}
-
 /**
  * Lines of the contents page: "Contents" centred, then one single-spaced entry per heading with dot leaders and its
  * page number at the right margin (Turabian student layout: level 2 indented half an inch, long titles hang).

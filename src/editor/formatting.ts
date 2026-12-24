@@ -1,8 +1,9 @@
 import { paperPx } from "../page/paper";
 import { screenMargins } from "../page/margins";
-import { Extension, Mark, Node, mergeAttributes } from "@tiptap/core";
+import { Extension, isMarkActive, Mark, Node, mergeAttributes, type CommandProps } from "@tiptap/core";
 import { highlightCss, isColourName, textColourCss } from "./colours";
 import { safeFontFamily, safeFontSize } from "../fontValues";
+import "./script-marks.css";
 
 export const TextFormat = Mark.create({
   name: "textFormat",
@@ -59,6 +60,46 @@ export const TextFormat = Mark.create({
     return ["span", mergeAttributes(HTMLAttributes), 0];
   },
 });
+declare module "@tiptap/core" {
+  interface Commands<ReturnType> {
+    superscript: { toggleSuperscript: () => ReturnType };
+    subscript: { toggleSubscript: () => ReturnType };
+  }
+}
+
+function scriptMark(name: "superscript" | "subscript", tag: "sup" | "sub", vertical: "super" | "sub") {
+  const other = name === "superscript" ? "subscript" : "superscript";
+  return Mark.create({
+    name,
+    excludes: `${name} ${other}`,
+    parseHTML() {
+      // Priority 40, below the footnote node rule (50): at the same priority a mark rule runs first,
+      // and a pasted or copied note number would become raised text.
+      return [
+        { tag, priority: 40, getAttrs: (el) => (el.hasAttribute("data-footnote-id") ? false : null) },
+        { style: `vertical-align=${vertical}` },
+      ];
+    },
+    renderHTML({ HTMLAttributes }) {
+      return [tag, mergeAttributes(HTMLAttributes, { class: "script" }), 0];
+    },
+    addCommands() {
+      const toggle =
+        () =>
+        ({ state, dispatch, commands, chain }: CommandProps) => {
+          if (isMarkActive(state, name)) return commands.unsetMark(name);
+          // Tiptap will not set a mark that the words' present mark excludes, so that one goes first, in a
+          // chain: the next step must see it gone. A dry run removes nothing, so it answers for itself.
+          if (!dispatch) return isMarkActive(state, other) || commands.setMark(name);
+          return chain().unsetMark(other).setMark(name).run();
+        };
+      return name === "superscript" ? { toggleSuperscript: toggle } : { toggleSubscript: toggle };
+    },
+  });
+}
+export const Superscript = scriptMark("superscript", "sup", "super");
+export const Subscript = scriptMark("subscript", "sub", "sub");
+
 export const ParagraphFormat = Extension.create({
   name: "paragraphFormat",
   addGlobalAttributes() {

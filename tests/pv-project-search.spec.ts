@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
 import { showTuckedSidebar } from "./helpers/settings";
+import { tabKey } from "./helpers/tab";
 
 // PV-13: "Search all PDFs" in the PDFs tab of the Research panel.
 // Test PDFs are made here with pdf-lib; no file in the repository and none of the owner's PDFs.
@@ -132,13 +133,15 @@ test("(d) a PDF that is not stored is listed and the rest is still searched", as
 
 test("(e) keyboard only: Tab to the box, type, Enter, Tab to a result, Enter", async ({ page }) => {
   await threePdfs(page, "Search e");
+  // The Sources tab's line rail lasts one frame longer: a Tab pressed at once would land on it.
+  await expect(page.locator(".research-rail")).toHaveCount(0);
   await tab(page).focus();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey(page));
   await expect(box(page)).toBeFocused();
   await page.keyboard.type(PHRASE);
   await page.keyboard.press("Enter");
   await expect(groups(page)).toHaveCount(2);
-  for (let i = 0; i < 4 && !(await page.evaluate(() => !!document.activeElement?.closest("[data-search-group]"))); i++) await page.keyboard.press("Tab");
+  for (let i = 0; i < 4 && !(await page.evaluate(() => !!document.activeElement?.closest("[data-search-group]"))); i++) await page.keyboard.press(tabKey(page));
   await expect(groups(page).nth(0).getByRole("button").first()).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator('[role="region"][aria-label="PDF: smith.pdf"]')).toBeVisible();

@@ -1,8 +1,26 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import type { LucideIcon } from "lucide-react";
 import { keepKeyFromText } from "../components/keepKeyFromText";
+import { OverflowTip } from "../components/OverflowTip";
 import { Popover } from "../components/Popover";
-import { visibleLabel } from "../actions/registry";
+import { hintForLabel, visibleLabel } from "../actions/registry";
+
+/** The shared tip on a bar control, "Name (Key)", with the key More's row shows. In More there is none. */
+export function ToolbarTip({ label, hint = hintForLabel(label), inMore, closed, children }: {
+  label: string;
+  hint?: string;
+  inMore?: boolean;
+  /** What the control opens is open. */
+  closed?: boolean;
+  children: ComponentProps<typeof OverflowTip>["children"];
+}) {
+  const name = visibleLabel(label);
+  return (
+    <OverflowTip label={hint ? `${name} (${hint})` : name} always={!inMore} closed={closed}>
+      {children}
+    </OverflowTip>
+  );
+}
 
 /** Number field that lets the user type partial values without the editor overwriting them. */
 export function NumberInput({
@@ -68,7 +86,12 @@ export function NumberInput({
       }}
       onKeyDown={(event) => {
         if (!barNav) {
-          if (event.key === "Enter") event.currentTarget.blur();
+          // In a panel the focus stays there: with it on the page, WebKit's Backspace leaves the page.
+          if (event.key === "Enter") {
+            const panel = event.currentTarget.closest<HTMLElement>(".popover");
+            if (panel) panel.focus();
+            else event.currentTarget.blur();
+          }
           return;
         }
         if (!editing) {
@@ -145,27 +168,28 @@ export function PanelButton({
   }, [open]);
   return (
     <span className="toolbar-anchor" data-toolbar-panel="">
-      <button
-        ref={(el) => {
-          anchor.current = el;
-          if (typeof buttonRef === "function") buttonRef(el);
-          else if (buttonRef)
-            (buttonRef as { current: HTMLButtonElement | null }).current = el;
-        }}
-        type="button"
-        className={inMore ? "toolbar-icon" : "toolbar-icon slot-toolbar"}
-        aria-label={label}
-        title={label}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={onToggle}
-        {...(inMore ? { "data-popover-item": "" } : {})}
-      >
-        <Icon size={16} aria-hidden="true" />
-        <span className="toolbar-label" aria-hidden="true">
-          {visibleLabel(label)}
-        </span>
-      </button>
+      <ToolbarTip label={label} inMore={inMore} closed={open}>
+        <button
+          ref={(el) => {
+            anchor.current = el;
+            if (typeof buttonRef === "function") buttonRef(el);
+            else if (buttonRef)
+              (buttonRef as { current: HTMLButtonElement | null }).current = el;
+          }}
+          type="button"
+          className={inMore ? "toolbar-icon" : "toolbar-icon slot-toolbar"}
+          aria-label={label}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={onToggle}
+          {...(inMore ? { "data-popover-item": "" } : {})}
+        >
+          <Icon size={16} aria-hidden="true" />
+          <span className="toolbar-label" aria-hidden="true">
+            {visibleLabel(label)}
+          </span>
+        </button>
+      </ToolbarTip>
       <Popover
         open={open}
         anchor={anchor}

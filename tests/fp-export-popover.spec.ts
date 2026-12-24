@@ -1,10 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { closeSettings, openSettings } from "./helpers/settings";
+import { openExportBox, seedHeadingAndSource } from "./look-surfaces/I1";
 
-// FP34 (owner pick e-1): Export is a 320 px popover under the top-bar button. Font size, Line spacing,
-// First-line indent and Include bibliography first, a thin rule, then the export actions as menu rows.
-// No dialog frame, no X. The removed controls live in Settings and the Page setup panel.
+// Export is a 320 px popover under the top-bar button (FP34). 0.8.0 (I1): two ticks, Contents and Bibliography, then
+// Preview, the formats and the complete project, a thin rule between each block. No dialog frame, no X. Size, line
+// spacing, indent, section headings and the PDF engine are not in the box.
 
 async function createProject(page: Page, title: string) {
   await page.goto("/");
@@ -17,19 +18,6 @@ async function createProject(page: Page, title: string) {
 const exportButton = (page: Page) =>
   page.locator(".topbar").getByRole("button", { name: "Export", exact: true });
 const popover = (page: Page) => page.getByRole("menu", { name: "Export" });
-
-/** Chooses Export > Plain text (opening the popover if it is closed) and returns the downloaded file's text. */
-async function plainTextExport(page: Page): Promise<string> {
-  if (!(await popover(page).isVisible())) await exportButton(page).click();
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    popover(page).getByRole("menuitem", { name: "Plain text" }).click(),
-  ]);
-  const stream = await download.createReadStream();
-  const chunks: Buffer[] = [];
-  for await (const chunk of stream) chunks.push(Buffer.from(chunk));
-  return Buffer.concat(chunks).toString("utf8");
-}
 
 for (const width of [900, 1280, 1600]) {
   test(`the popover sits under the Export button, 320 px wide, inside the window at ${width}`, async ({ page }) => {
@@ -51,73 +39,112 @@ for (const width of [900, 1280, 1600]) {
   });
 }
 
-test("it holds the five controls, a rule, then the actions; no frame, no X, no removed controls", async ({ page }) => {
+const rows = (page: Page) => popover(page).locator(".tick-row, .popover-item");
+const storedDocument = (page: Page) =>
+  page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
+    return JSON.parse(localStorage.getItem(key)!).documentSettings ?? {};
+  });
+
+test("it holds two ticks, then Preview, the formats and the complete project, a rule between each block", async ({ page }) => {
   await createProject(page, "Export contents");
-  await exportButton(page).click();
+  await seedHeadingAndSource(page);
+  await openExportBox(page);
   const pop = popover(page);
-  await expect(pop).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Export" })).toHaveCount(0);
   await expect(pop.getByRole("button", { name: "Close" })).toHaveCount(0);
-  await expect(pop.getByLabel("Font size")).toBeVisible();
-  await expect(pop.getByRole("button", { name: "Line spacing" })).toBeVisible();
-  await expect(pop.getByRole("checkbox", { name: "First-line indent" })).toBeVisible();
-  await expect(pop.getByRole("checkbox", { name: "Include bibliography" })).toBeVisible();
-  const sectionHeadings = pop.getByRole("checkbox", { name: "Section headings" });
-  await expect(sectionHeadings).toBeVisible();
-  await expect(sectionHeadings).toBeChecked();
-  // The box comes first, then the name, as in every checkbox row.
-  for (const name of ["First-line indent", "Include bibliography", "Section headings"]) {
-    const box = (await pop.getByRole("checkbox", { name }).boundingBox())!;
-    const text = (await pop.getByText(name, { exact: true }).boundingBox())!;
-    expect(box.x + box.width, `${name}: box before name`).toBeLessThanOrEqual(text.x + 1);
-  }
+  await expect(pop.getByRole("group", { name: "Include" }).getByRole("checkbox")).toHaveCount(2);
+  await expect(pop.getByRole("checkbox", { name: "Contents" })).not.toBeChecked();
+  await expect(pop.getByRole("checkbox", { name: "Contents" })).toBeEnabled();
+  await expect(pop.getByRole("checkbox", { name: "Bibliography" })).toBeChecked();
+  await expect(pop.getByRole("checkbox", { name: "Bibliography" })).toBeEnabled();
   await expect(pop.getByRole("menuitem")).toHaveText([
-    /^Word \(\.docx\)$/,
+    /^Preview the PDF\.\.\.$/,
     /^PDF$/,
+    /^Word \(\.docx\)$/,
     /^Markdown$/,
     /^Markdown with images \(\.zip\)$/,
     /^Plain text$/,
-    /^Preview PDF$/,
-    /^Complete project \(\.json\)$/,
+    /^Complete project \(\.pwproject\)$/,
   ]);
-  // MN-19: three rules: before the first format, before "Preview PDF", before "Complete project (.json)".
+  await expect(pop.getByRole("menuitem").first()).toHaveAccessibleName("Preview PDF");
   await expect(pop.locator("[role=separator]")).toHaveCount(3);
-  // Each of the top controls is one line: same height as a menu row, give or take.
-  for (const box of [pop.getByLabel("Font size"), pop.getByRole("button", { name: "Line spacing" })]) {
-    expect((await box.boundingBox())!.height).toBeLessThan(40);
+  // The rows and the rules, top to bottom.
+  expect(await pop.locator(".tick-row, .popover-item, .menu-rule").evaluateAll((els) => els.map((e) => (e.classList.contains("menu-rule") ? "--" : e.textContent)))).toEqual([
+    "Contents", "Bibliography", "--", "Preview the PDF...", "--", "PDF", "Word (.docx)", "Markdown", "Markdown with images (.zip)", "Plain text", "--", "Complete project (.pwproject)",
+  ]);
+  // The box comes first, then the name, as in every checkbox row.
+  for (const name of ["Contents", "Bibliography"]) {
+    const box = (await pop.getByRole("checkbox", { name }).boundingBox())!;
+    const text = await pop.getByText(name, { exact: true }).evaluate((label) => {
+      const range = document.createRange();
+      range.selectNodeContents([...label.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)!);
+      return range.getBoundingClientRect().x;
+    });
+    expect(box.x + box.width, `${name}: box before name`).toBeLessThanOrEqual(text);
   }
-  // Tab reaches "Section headings".
-  for (let i = 0; i < 12; i++) {
-    if (await sectionHeadings.evaluate((el) => el === document.activeElement)) break;
-    await page.keyboard.press("Tab");
-  }
-  await expect(sectionHeadings).toBeFocused();
-  // Reach (RD-1 step 9): ticked, Plain text has the project title and the first section's title line ("Opening", the
-  // section a new project starts with); unticked, the next Plain text keeps the title and loses that line.
-  const withTitles = await plainTextExport(page);
-  expect(withTitles).toContain("Export contents\n===============");
-  expect(withTitles).toContain("Opening\n-------");
-  if (!(await pop.isVisible())) await exportButton(page).click();
-  await sectionHeadings.click();
-  await expect(sectionHeadings).not.toBeChecked();
-  const withoutTitles = await plainTextExport(page);
-  expect(withoutTitles).toContain("Export contents\n===============");
-  expect(withoutTitles, "Section headings off: no section-title line").not.toContain("Opening\n-------");
-  if (!(await pop.isVisible())) await exportButton(page).click();
-  // None of the removed controls or paragraphs.
+  // Every row is 32 px high; the boxes start where the words of the rows below start.
+  expect(await rows(page).evaluateAll((els) => els.map((e) => (e as HTMLElement).offsetHeight))).toEqual(Array(9).fill(32));
+  const boxLefts = await pop.locator(".tick-row input").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
+  const wordLefts = await pop.locator(".popover-item .row-label").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
+  expect(Math.max(...boxLefts, ...wordLefts) - Math.min(...boxLefts, ...wordLefts), `${boxLefts} ${wordLefts}`).toBeLessThanOrEqual(1);
+  // What left the box, and what left it before.
   for (const gone of [
+    pop.getByLabel("Font size"),
+    pop.getByLabel("Line spacing"),
+    pop.getByRole("checkbox", { name: "First-line indent" }),
+    pop.getByRole("checkbox", { name: "Section headings" }),
+    pop.getByLabel("PDF engine"),
     pop.getByRole("button", { name: "Export typeface" }),
     pop.getByLabel("Link margins"),
-    pop.getByLabel("left export margin in inches"),
     pop.getByRole("checkbox", { name: "Page numbers" }),
     pop.getByRole("textbox", { name: "Page header text" }),
-    pop.getByRole("checkbox", { name: "Different first page" }),
-    pop.getByRole("button", { name: "Page number position" }),
     pop.getByRole("menuitem", { name: "Export settings..." }),
-    pop.getByText("Exports include writing sections"),
   ])
     await expect(gone).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Export document" })).toHaveCount(0);
+});
+
+test("on a project with no heading and no source both ticks are greyed, reached by Tab, and say why", async ({ page }) => {
+  await createProject(page, "Export greyed");
+  const before = await storedDocument(page);
+  expect(before.toc, "a new project never set toc").toBeUndefined();
+  await openExportBox(page);
+  const pop = popover(page);
+  const contents = pop.getByRole("group", { name: "Contents", exact: true });
+  const bibliography = pop.getByRole("group", { name: "Bibliography", exact: true });
+  const tip = page.getByRole("tooltip");
+  await expect(pop.getByRole("checkbox", { name: "Contents" })).toBeDisabled();
+  await expect(pop.getByRole("checkbox", { name: "Bibliography" })).toBeDisabled();
+  await expect(tip).toHaveCount(0);
+  await page.keyboard.press("Shift+Tab");
+  await expect(bibliography).toBeFocused();
+  await expect(tip).toHaveText("No sources yet");
+  await expect(bibliography).toHaveAccessibleDescription("No sources yet");
+  await page.keyboard.press("Shift+Tab");
+  await expect(contents).toBeFocused();
+  await expect(tip).toHaveText("No headings yet");
+  await expect(contents).toHaveAccessibleDescription("No headings yet");
+  // Neither key writes anything on a greyed tick.
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Enter");
+  expect(await storedDocument(page)).toEqual(before);
+  // The shared tip takes the first Escape; the second closes the box.
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+  await expect(pop).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(pop).toHaveCount(0);
+  await expect(exportButton(page)).toBeFocused();
+  // A pointer that rests on the row, or on its greyed box, is told the same.
+  await openExportBox(page);
+  await pop.getByText("Contents", { exact: true }).hover();
+  await expect(tip).toHaveText("No headings yet");
+  await page.mouse.move(5, 5);
+  await expect(tip).toHaveCount(0);
+  await pop.getByRole("checkbox", { name: "Bibliography" }).hover({ force: true });
+  await expect(tip).toHaveText("No sources yet");
+  await pop.getByText("Bibliography", { exact: true }).click({ force: true });
+  expect(await storedDocument(page)).toEqual(before);
 });
 
 test("Escape and a click outside close it", async ({ page }) => {
@@ -134,39 +161,38 @@ test("Escape and a click outside close it", async ({ page }) => {
   await expect(popover(page)).toHaveCount(0);
 });
 
-test("typing in Font size or opening Line spacing leaves the popover open; the settings are saved with the project", async ({ page }) => {
-  await createProject(page, "Export settings");
-  const editor = page.getByRole("textbox", { name: "Writing editor" });
-  await editor.fill("One line of text.");
-  const lineHeight = () => editor.evaluate((el) => getComputedStyle(el.querySelector("p") ?? el).lineHeight);
-  await exportButton(page).click();
+test("a tick is written into the project, the box stays open, and Cmd+Z takes it back", async ({ page }) => {
+  await createProject(page, "Export ticks");
+  await seedHeadingAndSource(page);
   const pop = popover(page);
-  await pop.getByRole("button", { name: "Line spacing" }).click();
-  await page.getByRole("option", { name: "Single" }).click();
+  const before = await storedDocument(page);
+  expect(before.toc, "a new project never set toc").toBeUndefined();
+  await openExportBox(page);
+  await page.keyboard.press("Escape");
+  await expect(pop).toHaveCount(0);
+  expect(await storedDocument(page), "opening the box writes nothing").toEqual(before);
+  await openExportBox(page);
+  await pop.getByText("Contents", { exact: true }).click();
+  await expect(pop.getByRole("checkbox", { name: "Contents" })).toBeChecked();
   await expect(pop).toBeVisible();
-  const single = await lineHeight();
-  await pop.getByRole("button", { name: "Line spacing" }).click();
-  await page.getByRole("option", { name: "Double" }).click();
-  await expect(pop).toBeVisible();
-  expect(await lineHeight()).not.toBe(single);
-  const size = pop.getByLabel("Font size");
-  await size.fill("14");
-  await expect(size).toHaveValue("14");
-  await expect(pop).toBeVisible();
-  // ArrowDown inside the number box steps the number; it does not jump to a menu row.
-  await size.press("ArrowDown");
-  await expect(size).toHaveValue("13");
-  await pop.getByRole("checkbox", { name: "First-line indent" }).uncheck();
-  await pop.getByRole("checkbox", { name: "Include bibliography" }).uncheck();
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-        const d = JSON.parse(localStorage.getItem(key)!).documentSettings ?? {};
-        return [d.fontSize, d.lineSpacing, d.firstLineIndent, d.bibliography];
-      }),
-    )
-    .toEqual([13, 2, false, false]);
+  await expect.poll(() => storedDocument(page)).toEqual({ ...before, toc: true });
+  // The box's own keys do not undo (as before); closed, one Cmd+Z takes the tick back.
+  await exportButton(page).click();
+  await expect(pop).toHaveCount(0);
+  await page.keyboard.press("Meta+z");
+  await expect.poll(() => storedDocument(page), "toc is unset again").toEqual(before);
+  await openExportBox(page);
+  await expect(pop.getByRole("checkbox", { name: "Contents" })).not.toBeChecked();
+  // By key: Space on the Bibliography box unticks it.
+  await page.keyboard.press("Shift+Tab");
+  await expect(pop.getByRole("checkbox", { name: "Bibliography" })).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect.poll(async () => (await storedDocument(page)).bibliography).toBe(false);
+  await page.keyboard.press("Escape");
+  await expect(pop).toHaveCount(0);
+  await expect(exportButton(page)).toBeFocused();
+  await page.keyboard.press("Meta+z");
+  await expect.poll(() => storedDocument(page)).toEqual(before);
 });
 
 test("every export row downloads a file named for the project", async ({ page }, testInfo) => {
@@ -178,7 +204,7 @@ test("every export row downloads a file named for the project", async ({ page },
     [/^Markdown$/, "Every export.md"],
     [/^Markdown with images \(\.zip\)$/, "Every export.zip"],
     [/^Plain text$/, "Every export.txt"],
-    [/^Complete project \(\.json\)$/, "Every export.json"],
+    [/^Complete project \(\.pwproject\)$/, "Every export.pwproject"],
   ];
   for (const [label, file] of names) {
     await exportButton(page).click();
@@ -221,7 +247,7 @@ for (const scheme of ["light", "dark"] as const) {
 // Card step 6 (hand-test line 127): in Settings the two typeface rows show their whole value.
 for (const width of [900, 1280]) {
   test(`Settings typeface rows show their whole value at ${width}`, async ({ page }, testInfo) => {
-    // The value "Sans (Arial in Word, Noto Sans in PDF)" needs about 280 px; the control column is 300 (FP32).
+    // The control column is 300 (FP32); the typeface values, "Serif (Times New Roman)" the longest keyword, fit it.
     await page.setViewportSize({ width, height: 800 });
     await createProject(page, "Typeface rows");
     const dialog = await openSettings(page, "Writing");
@@ -237,58 +263,35 @@ for (const width of [900, 1280]) {
   });
 }
 
-// FP44 FAIL 1: the box clamped on every key, so "1" became 8 and "13" became 36.
-test("Font size can be typed one digit at a time; a value out of range is clamped when the box is left", async ({ page }) => {
-  await createProject(page, "Export typed size");
-  await exportButton(page).click();
-  const size = popover(page).getByLabel("Font size");
-  // Opening puts the focus on the first item a frame later; typed before that, the box loses it after one digit.
-  await expect(popover(page).locator("[data-popover-item]:focus")).toHaveCount(1);
-  await size.selectText();
-  await page.keyboard.type("13");
-  await expect(size).toHaveValue("13");
-  const stored = () =>
-    page.evaluate(() => {
-      const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-      return (JSON.parse(localStorage.getItem(key)!).documentSettings ?? {}).fontSize;
-    });
-  await expect.poll(stored).toBe(13);
-  await size.selectText();
-  await page.keyboard.type("5");
-  await expect(size).toHaveValue("5");
-  await size.evaluate((el) => (el as HTMLInputElement).blur());
-  await expect(size).toHaveValue("8");
-  await expect.poll(stored).toBe(8);
-});
-
-// SHOTS (RD-1): the Export popover with the "Section headings" row, at rest and with keyboard focus on it, light and dark.
-// Question: which row turns section titles off in exports, and is it ticked?
-test("SHOTS: Export popover with the Section headings row", async ({ page }, testInfo) => {
-  test.setTimeout(180_000);
-  await createProject(page, "Export section headings");
-  for (const [width, height] of [[2560, 1415], [1240, 840], [862, 682], [850, 600]]) {
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.setViewportSize({ width, height });
-      await exportButton(page).click();
-      const row = popover(page).getByRole("checkbox", { name: "Section headings" });
-      await expect(row).toBeChecked();
-      await page.mouse.move(5, 5);
-      await page.waitForTimeout(400);
-      await page.screenshot({ path: testInfo.outputPath(`rd1-rest-${scheme}-${width}x${height}.png`) });
-      await page.keyboard.press("Shift");
-      await row.focus();
-      await page.waitForTimeout(250);
-      await page.screenshot({ path: testInfo.outputPath(`rd1-focus-${scheme}-${width}x${height}.png`) });
-      await page.keyboard.press("Escape");
-      await expect(popover(page)).toHaveCount(0);
+// SHOTS (I1): the box with headings and a source, and on an empty project with a greyed tick under the key focus.
+for (const state of ["full", "empty"] as const) {
+  test(`SHOTS: the Export box, ${state} project`, async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+    await createProject(page, `Export box ${state}`);
+    if (state === "full") await seedHeadingAndSource(page);
+    for (const [width, height] of [[2560, 1440], [1240, 840]] as const) {
+      for (const scheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.setViewportSize({ width, height });
+        await openExportBox(page);
+        await page.mouse.move(5, 5);
+        await page.waitForTimeout(500);
+        await page.screenshot({ path: testInfo.outputPath(`i1-${state}-rest-${scheme}-${width}x${height}.png`) });
+        // Shift+Tab from the first row is the Bibliography tick.
+        await page.keyboard.press("Shift+Tab");
+        await page.waitForTimeout(400);
+        await page.screenshot({ path: testInfo.outputPath(`i1-${state}-focus-${scheme}-${width}x${height}.png`) });
+        await page.keyboard.press("Escape");
+        if (state === "empty") await page.keyboard.press("Escape"); // the first one took the tip
+        await expect(popover(page)).toHaveCount(0);
+      }
     }
-  }
-});
+  });
+}
 
 // RD-1 Reach: the two "Section headings" rows in Settings > Writing. At 1280 (the 900 case of this file meets WS-1's
-// tucked sidebar). The Contents one is the project's export setting, the same one as the Export popover's box; the
-// Reading one is the app's Read setting and keeps its value when Settings is closed and opened again.
+// tucked sidebar). The Contents one is the project's export setting; the Reading one is the app's Read setting and
+// keeps its value when Settings is closed and opened again.
 test("Settings > Writing has Section headings under Reading and under This document > Contents, and each keeps its own value", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await createProject(page, "Section headings settings");
@@ -309,17 +312,10 @@ test("Settings > Writing has Section headings under Reading and under This docum
   let { reading, contents } = await rows();
   await expect(reading).toBeChecked();
   await expect(contents).toBeChecked();
-  // Untick the Contents one: the Export popover's box is the same project setting.
   await contents.click();
   await expect(contents).not.toBeChecked();
   await expect(reading).toBeChecked();
   await closeSettings(page);
-  await exportButton(page).click();
-  await expect(popover(page).getByRole("checkbox", { name: "Section headings" })).not.toBeChecked();
-  // MAC-1: the popover takes the focus one frame after it opens (its keys, Escape too, are handled inside it).
-  await expect(popover(page).getByRole("menuitem").first()).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(popover(page)).toHaveCount(0);
 
   // Toggle the Reading one; it stays toggled after Settings is closed and opened again, and the Contents one is unchanged.
   ({ reading, contents } = await rows());
@@ -330,96 +326,4 @@ test("Settings > Writing has Section headings under Reading and under This docum
   await expect(reading).not.toBeChecked();
   await expect(contents).not.toBeChecked();
   await closeSettings(page);
-});
-
-// MN-19: the three values start at one x with no top edge, the two checkbox rows line up, and a long value wraps inside.
-async function valueCells(pop: ReturnType<typeof popover>) {
-  return [pop.getByLabel("Font size"), pop.getByRole("button", { name: "Line spacing" }), pop.getByRole("button", { name: "PDF engine" })];
-}
-async function checkAlignment(page: Page) {
-  const pop = popover(page);
-  const cells = await valueCells(pop);
-  const lefts: number[] = [];
-  const insets: number[] = [];
-  for (const cell of cells) {
-    // Soft, so a missing top-edge rule and a misplaced value are both reported in one run.
-    expect.soft(await cell.evaluate((el) => getComputedStyle(el).borderTopWidth), "no top edge").toBe("0px");
-    // Where the value's text starts: inside the input's border and padding; for a dropdown, its value text.
-    const { text, column } = await cell.evaluate((el) => {
-      const value = el.querySelector(".dropdown-value");
-      const style = getComputedStyle(el);
-      return {
-        text: value ? value.getBoundingClientRect().left : el.getBoundingClientRect().left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft),
-        column: el.closest(".row-trail")!.getBoundingClientRect().left,
-      };
-    });
-    lefts.push(text);
-    insets.push(Math.round((text - column) * 10) / 10);
-  }
-  // Each value's text starts at its column's own left edge (no box border or padding before it).
-  expect.soft(Math.max(...insets.map(Math.abs)), `value insets from the column ${insets}`).toBeLessThanOrEqual(1);
-  expect(Math.max(...lefts) - Math.min(...lefts), `value lefts ${lefts}`).toBeLessThanOrEqual(1);
-  const boxes: number[] = [];
-  const labels: number[] = [];
-  for (const name of ["Include bibliography", "Section headings"]) {
-    boxes.push((await pop.getByRole("checkbox", { name }).boundingBox())!.x);
-    labels.push((await pop.getByText(name, { exact: true }).boundingBox())!.x);
-  }
-  expect(Math.abs(boxes[0] - boxes[1]), `checkbox lefts ${boxes}`).toBeLessThanOrEqual(1);
-  expect(Math.abs(labels[0] - labels[1]), `label lefts ${labels}`).toBeLessThanOrEqual(1);
-}
-
-test("MN-19: the values start at one x, the rules divide the groups, and a long value stays inside", async ({ page }, testInfo) => {
-  test.setTimeout(180_000);
-  await createProject(page, "Export values");
-  for (const [width, height] of [[2560, 1415], [1240, 840], [862, 682], [850, 600]]) {
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.setViewportSize({ width, height });
-      await exportButton(page).click();
-      const pop = popover(page);
-      await expect(pop).toBeVisible();
-      await page.waitForTimeout(400);
-      await expect(pop.locator("[role=separator]")).toHaveCount(3);
-      await checkAlignment(page);
-      const b = (await exportButton(page).boundingBox())!;
-      const p = (await pop.boundingBox())!;
-      expect(p.y, "under the trigger").toBeGreaterThanOrEqual(b.y + b.height - 1);
-      expect(p.x).toBeGreaterThanOrEqual(0);
-      expect(p.x + p.width).toBeLessThanOrEqual(width);
-      await page.screenshot({ path: testInfo.outputPath(`mn19-rest-${scheme}-${width}x${height}.png`) });
-      // Card's Stop-and-ask: does the number field show spin buttons on hover, and do they change the look?
-      if (scheme === "light" && width === 1240) {
-        const field = pop.getByLabel("Font size");
-        const before = await field.boundingBox();
-        await field.hover();
-        await page.waitForTimeout(150);
-        const after = await field.boundingBox();
-        console.log(`MN-19 Font size hover 1240x840: box before ${JSON.stringify(before)} after ${JSON.stringify(after)}`);
-        await page.screenshot({ path: testInfo.outputPath("mn19-fontsize-hover-light-1240x840.png") });
-        await pop.getByText("Font size", { exact: true }).hover();
-      }
-      // The long-value stress test: 40-character text in two buttons (a layout test, not a saved value).
-      if (scheme === "light") {
-        await page.evaluate(() => {
-          for (const name of ["PDF engine", "Line spacing"]) {
-            const el = document.querySelector(`[role=menu] button[aria-label="${name}"], [role=menu] [aria-label="${name}"]`);
-            const text = el?.querySelector(".dropdown-value") ?? el;
-            if (text) text.textContent = "x".repeat(40);
-          }
-        });
-        await page.waitForTimeout(150);
-        await checkAlignment(page);
-        const q = (await pop.boundingBox())!;
-        expect(q.x + q.width, "long value: inside the window").toBeLessThanOrEqual(width);
-        for (const cell of await valueCells(pop)) {
-          expect(await cell.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), "value fits its cell").toBe(true);
-        }
-        await page.screenshot({ path: testInfo.outputPath(`mn19-long-${width}x${height}.png`) });
-      }
-      await page.keyboard.press("Escape");
-      await expect(pop).toHaveCount(0);
-      await expect(exportButton(page)).toBeFocused();
-    }
-  }
 });

@@ -33,6 +33,8 @@ export function createInline(reference: (node: JSONContent) => Inline[]) {
           italic: node.marks?.some((m) => m.type === "italic"),
           underline: node.marks?.some((m) => m.type === "underline"),
           strike: node.marks?.some((m) => m.type === "strike"),
+          ...(node.marks?.some((m) => m.type === "superscript") ? { superscript: true } : {}),
+          ...(node.marks?.some((m) => m.type === "subscript") ? { subscript: true } : {}),
           link: node.marks?.find((m) => m.type === "link")?.attrs?.href,
           fontFamily:
             node.marks?.find((m) => m.type === "textFormat")?.attrs

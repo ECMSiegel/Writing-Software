@@ -38,6 +38,7 @@ defineToolbarGroup({
             editor.view.focus();
           }}
           label="Paragraph style"
+          tip={t.inMore ? false : "Paragraph style"}
           width={104}
         />
         {onScreenFace(documentSettings) === "mono" && (
@@ -57,7 +58,7 @@ defineToolbarGroup({
               editor.view.focus(); // see Paragraph style: no one-frame focus gap
             }}
             label="Screenplay paragraph style"
-            title="Tab advances paragraph style; Shift Tab reverses"
+            tip={t.inMore ? false : "Tab advances paragraph style; Shift Tab reverses"}
             width={110}
           />
         )}

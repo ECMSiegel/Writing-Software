@@ -119,6 +119,8 @@ for (const size of [{ width: 862, height: 682 }, { width: 1240, height: 840 }]) 
       if (source) break;
       await mouseAt(page, `.sidebar-group[data-group="${group}"] [aria-expanded]`);
       await park(page);
+      // The rows close over a moment: the rows below are measured where they come to rest.
+      await page.waitForFunction(() => document.getAnimations().length === 0);
       source = await sourceInView(page);
       console.log(`SB-3 collapsed ${group} to bring a source into view`);
     }

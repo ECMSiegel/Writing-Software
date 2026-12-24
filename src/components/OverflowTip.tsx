@@ -36,11 +36,21 @@ export function OverflowTip({
   label,
   always = false,
   rowFocus = false,
+  cut,
+  drawn = false,
+  closed = false,
   children,
 }: {
   label: string;
   always?: boolean;
   rowFocus?: boolean;
+  /** Selector of the parts inside the child that are cut, when the child itself never is (dragged rows: a held
+   *  pointer button also hides the tip and starts none). */
+  cut?: string;
+  /** The child already holds these words, hidden: the tip's are drawn by CSS, so the page's text has them once. */
+  drawn?: boolean;
+  /** What the control opens is open: no tip, and one that is showing goes, so it neither covers it nor takes Escape. */
+  closed?: boolean;
   children: ReactElement<ChildProps>;
 }) {
   const id = useId();
@@ -53,6 +63,8 @@ export function OverflowTip({
   shownRef.current = shown;
   const alwaysRef = useRef(always);
   alwaysRef.current = always;
+  const closedRef = useRef(closed);
+  closedRef.current = closed;
 
   const release = useCallback(() => {
     const el = owner.current;
@@ -67,9 +79,14 @@ export function OverflowTip({
     release();
     setShown(null);
   }, [release]);
+  useLayoutEffect(() => {
+    if (closed) hide();
+  }, [closed, hide]);
   const wanted = () => {
+    if (closedRef.current) return false;
     const child = childRef.current;
-    return !!child && tipWanted(alwaysRef.current, child.scrollWidth, child.clientWidth);
+    const parts = !child ? [] : cut ? [...child.querySelectorAll(cut)] : [child];
+    return parts.some((el) => tipWanted(alwaysRef.current, el.scrollWidth, el.clientWidth));
   };
   // Focus that arrived by key on the child, or (rowFocus) on a control in its row.
   const keyFocus = useCallback((target: Element, row: boolean) => {
@@ -98,7 +115,12 @@ export function OverflowTip({
   useEffect(() => {
     const parent = rowFocus ? childRef.current?.parentElement : null;
     if (!parent) return;
-    const onIn = (event: FocusEvent) => keyFocus(event.target as Element, true);
+    const onIn = (event: FocusEvent) => {
+      // A list the row opened (ListPopover) is no control of the row: no tip over it, and no Escape taken from it.
+      const popup = (event.target as Element).closest(".popover");
+      if (popup && parent.contains(popup)) return hide();
+      keyFocus(event.target as Element, true);
+    };
     const onOut = (event: FocusEvent) => {
       const next = event.relatedTarget as Node | null;
       if (next && parent.contains(next)) return;
@@ -181,8 +203,10 @@ export function OverflowTip({
   }, [shown, hide, place]);
 
   // Pointer rest: the timer starts again while the pointer moves; it shows the tip once the pointer has rested.
-  const rest = () => {
+  const rest = (buttons: number) => {
     window.clearTimeout(timer.current);
+    // The rows with `cut` parts are dragged: with a button held, no tip stays over the drop target.
+    if (cut && buttons) return hide();
     timer.current = window.setTimeout(() => {
       const el = childRef.current;
       if (!shownRef.current && el && wanted()) setShown({ source: "pointer", host: tipHost(el) });
@@ -193,11 +217,11 @@ export function OverflowTip({
     ref: setRef,
     onPointerEnter: (event: ReactPointerEvent<HTMLElement>) => {
       props.onPointerEnter?.(event);
-      rest();
+      rest(event.buttons);
     },
     onPointerMove: (event: ReactPointerEvent<HTMLElement>) => {
       props.onPointerMove?.(event);
-      if (!shownRef.current) rest();
+      if (!shownRef.current || event.buttons) rest(event.buttons);
     },
     onPointerLeave: (event: ReactPointerEvent<HTMLElement>) => {
       props.onPointerLeave?.(event);
@@ -222,8 +246,8 @@ export function OverflowTip({
       {child}
       {shown &&
         createPortal(
-          <div ref={tipRef} role="tooltip" id={id} className="overflow-tip tip">
-            {label}
+          <div ref={tipRef} role="tooltip" id={id} className="overflow-tip tip" data-drawn={drawn ? label : undefined}>
+            {drawn ? null : label}
           </div>,
           shown.host,
         )}

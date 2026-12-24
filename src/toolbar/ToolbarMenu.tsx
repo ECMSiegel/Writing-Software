@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Check, type LucideIcon } from "lucide-react";
 import { keepKeyFromText } from "../components/keepKeyFromText";
+import { OverflowTip } from "../components/OverflowTip";
 import { Popover } from "../components/Popover";
 import type { ToolbarContext, ToolbarMenuRow } from "./core";
 
@@ -119,28 +120,29 @@ export function ToolbarMenu({
   };
   return (
     <span className="toolbar-anchor" data-toolbar-panel="">
-      <button
-        ref={button}
-        type="button"
-        className={ic}
-        {...mp}
-        aria-label={label}
-        title={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => (open ? setOpen(false) : openMenu())}
-        onKeyDown={(event) => {
-          // On the bar only: inside More the arrows move between More rows.
-          if (inMore || open || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
-          event.preventDefault();
-          openMenu();
-        }}
-      >
-        <Icon size={16} aria-hidden="true" />
-        <span className="toolbar-label" aria-hidden="true">
-          {label}
-        </span>
-      </button>
+      <OverflowTip label={label} always={!inMore} closed={open}>
+        <button
+          ref={button}
+          type="button"
+          className={ic}
+          {...mp}
+          aria-label={label}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => (open ? setOpen(false) : openMenu())}
+          onKeyDown={(event) => {
+            // On the bar only: inside More the arrows move between More rows.
+            if (inMore || open || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
+            event.preventDefault();
+            openMenu();
+          }}
+        >
+          <Icon size={16} aria-hidden="true" />
+          <span className="toolbar-label" aria-hidden="true">
+            {label}
+          </span>
+        </button>
+      </OverflowTip>
       <Popover
         open={open}
         anchor={button}

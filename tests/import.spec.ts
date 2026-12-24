@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { tabKey } from "./helpers/tab";
 
 test("Markdown import is previewed, cancel is safe, and accepted writing survives reload", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
@@ -39,10 +40,10 @@ test("import dialog keeps focus inside, cancels on Escape, and never fetches sou
   const dialog = page.getByRole("dialog", { name: "Import writing" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Import", exact: true }).focus();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey(page));
   // The X is the last control in the dialog, so Tab goes to it first and then wraps to the title.
   await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeFocused();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey(page));
   await expect(dialog.getByLabel("Project title")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);

@@ -4,11 +4,13 @@
 // source is never stored in it. Synopses, a fragment's origin context and the quoted words of comments change too
 // (never a comment's own text); sources and notes are never touched.
 import { getSchema } from "@tiptap/core";
-import type { Schema } from "@tiptap/pm/model";
+import type { Node as ProseMirrorNode, Schema } from "@tiptap/pm/model";
+import { StepMap } from "@tiptap/pm/transform";
 import type { JSONContent } from "@tiptap/react";
 import { now, textOf, type Annotation, type Entry, type Project } from "../model";
 import { documentExtensions } from "../editor/extensions";
-import { migrateLegacyCommentAnchor } from "../editor/commentAnchors";
+import { createCommentAnchor, resolveCommentAnchor } from "../editor/commentAnchors";
+import { findMatches, type FindMatch } from "../editor/find";
 import { footnoteLocations } from "../derived/footnoteLocations";
 import { LEAF, findTextRanges, type FindOptions } from "./findCore";
 
@@ -234,30 +236,65 @@ function replaceInQuote(a: Annotation, query: string, replacement: string, opts:
   return { quote: quote + text.slice(pos, hi), count };
 }
 
+/** A section's page before and after the replace, the places replaced in it, and the map from the one to the other. */
+type ReplacedPage = { doc: ProseMirrorNode; next: ProseMirrorNode; hits: FindMatch[]; map: StepMap; revision: number };
+
+/** Null when the page reads as before, or when the places found do not add up to the new page. */
+function replacedPage(was: Entry | undefined, after: Entry | undefined, query: string, replacement: string, opts: FindOptions): ReplacedPage | null {
+  if (!was || !after || was.content === after.content) return null;
+  try {
+    schema ??= getSchema(documentExtensions());
+    const [doc, next] = [schema.nodeFromJSON(was.content), schema.nodeFromJSON(after.content)];
+    if (doc.eq(next)) return null; // "cat" for "cat": the section keeps its revision, so its comments keep theirs
+    const hits = findMatches(doc, query, opts.caseSensitive, opts.wholeWord);
+    const map = new StepMap(hits.flatMap(({ from, to }) => [from, to - from, replacement.length]));
+    return map.map(doc.content.size) === next.content.size ? { doc, next, hits, map, revision: after.contentRevision ?? 0 } : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Comments whose quote changed. A comment that was attached to a section whose text changed is anchored again
- * to its new quote when that quote is found once in the new text (as a legacy comment is); otherwise it is
- * detached by the usual rule at the project mutation boundary. Comment text is never touched.
+ * An attached comment goes along with its place on the page and is never searched for: a match wholly inside it is
+ * rewritten in it, one across its end is left out. Null when nothing of it is left or its place is not trusted.
+ */
+function followPage(a: Annotation, { doc, next, hits, map, revision }: ReplacedPage): { annotation: Annotation; count: number } | null {
+  const at = a.anchor!.entryRevision === revision - 1 ? resolveCommentAnchor(a, doc) : null;
+  if (!at) return null;
+  const [from, to] = [map.map(at.from, 1), map.map(at.to, -1)];
+  const quote = to > from ? next.textBetween(from, to, "\n") : "";
+  const anchor = /\S/.test(quote) ? createCommentAnchor(next, from, to, revision) : null;
+  return anchor && { annotation: { ...a, quote, anchor }, count: hits.filter((hit) => hit.from >= at.from && hit.to <= at.to).length };
+}
+
+/**
+ * The comments after the replace. One that is attached follows its page (above), or is left to the usual rule at the
+ * project mutation boundary, which detaches it; of any other the quoted words are rewritten. Comment text is never touched.
  */
 function replaceInAnnotations(before: Project, entries: Entry[], query: string, replacement: string, opts: FindOptions): { annotations: Annotation[] | undefined; replaced: number } {
   const list = before.annotations;
   if (!list?.length) return { annotations: list, replaced: 0 };
   let replaced = 0;
+  const pages = new Map<string, ReplacedPage | null>();
+  const pageOf = (id: string) => {
+    if (!pages.has(id)) pages.set(id, replacedPage(before.entries.find((e) => e.id === id), entries.find((e) => e.id === id), query, replacement, opts));
+    return pages.get(id)!;
+  };
   const next = list.map((a) => {
+    if (a.anchor?.lost) return a; // C1: it waits for exactly its own words to come back, so they are never rewritten
+    if (a.anchor?.status === "attached") {
+      const page = pageOf(a.entryId);
+      const followed = page && followPage(a, page);
+      if (!followed) return a;
+      replaced += followed.count;
+      return followed.annotation;
+    }
     const out = replaceInQuote(a, query, replacement, opts);
     if (out.count === 0) return a;
     replaced += out.count;
-    const was = before.entries.find((e) => e.id === a.entryId);
-    const after = entries.find((e) => e.id === a.entryId);
-    if (a.anchor?.status !== "attached" || !was || !after || was.content === after.content) return { ...a, quote: out.quote };
-    try {
-      schema ??= getSchema(documentExtensions());
-      return migrateLegacyCommentAnchor({ ...a, quote: out.quote, anchor: undefined }, schema.nodeFromJSON(after.content), after.contentRevision ?? 0);
-    } catch {
-      return { ...a, quote: out.quote };
-    }
+    return { ...a, quote: out.quote };
   });
-  return { annotations: replaced > 0 ? next : list, replaced };
+  return { annotations: next.some((a, i) => a !== list[i]) ? next : list, replaced };
 }
 
 /**
@@ -297,6 +334,6 @@ export function replaceInProject(project: Project, query: string, replacement: s
   if (replaced === 0) return { project, replaced: 0, hidden: 0 };
   const next: Project = { ...project, entries };
   if (research !== data) next.research = research;
-  if (quotes.replaced > 0) next.annotations = quotes.annotations;
+  if (quotes.annotations !== project.annotations) next.annotations = quotes.annotations;
   return { project: next, replaced, hidden };
 }

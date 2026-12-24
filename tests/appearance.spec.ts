@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { closeSettings as closeSettingsDialog } from "./helpers/settings";
+import { backTabKey, tabKey } from "./helpers/tab";
 
 test("system appearance changes live and the writing area scrolls on its own", async ({
   page,
@@ -44,13 +45,9 @@ test("system appearance changes live and the writing area scrolls on its own", a
   await page.getByRole("button", { name: "New section", exact: true }).click();
   await page.getByLabel("Title", { exact: true }).fill("Second section");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Read manuscript", exact: true })
-    .click();
-  await page.getByRole("button", { name: "Jump to Second section" }).click();
-  await expect
-    .poll(() => page.locator(".manuscript-read").evaluate((el) => el.scrollTop))
-    .toBeGreaterThan(100);
+  await page.locator(".sidebar .entry-main").filter({ hasText: /^Second section$/ }).click();
+  await expect(page.locator(".breadcrumb")).toContainText("Second section");
+  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
   await page.screenshot({ path: "test-results/personal-word-dark.png" });
   await page.emulateMedia({ colorScheme: "light" });
   await expect(page.locator(".workspace")).toHaveCSS(
@@ -82,8 +79,8 @@ test("controls show hover, focus, pressed, disabled and selected states", async 
   await page.mouse.move(0, 0);
   const sidebarButton = page.locator(".sidebar button:visible").first();
   await sidebarButton.focus();
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press(tabKey(page));
+  await page.keyboard.press(backTabKey(page));
   await expect(sidebarButton).toBeFocused();
   await expect(sidebarButton).toHaveCSS("outline-width", "2px");
   // Wave 5 A2: the sidebar has no move arrows (reorder is drag or Option+Up/Down).
@@ -346,7 +343,7 @@ test("Color palette fills primary buttons blue; Move to Recently deleted has no 
   // Danger stays red: the Settings reset confirm's destructive button (the delete-project confirm it
   // used to be checked on no longer exists, MY77). Cancel resets nothing.
   await page.getByRole("tab", { name: "General", exact: true }).click();
-  await page.getByRole("button", { name: "Reset everything to defaults", exact: true }).click();
+  await page.getByRole("button", { name: "Reset everything", exact: true }).click();
   const resetDialog = page.getByRole("dialog", { name: "Reset everything to defaults?" });
   const resetConfirm = resetDialog.getByRole("button", { name: "Reset everything", exact: true });
   await expect(resetConfirm).toHaveCSS("background-color", "rgb(237, 13, 0)");
@@ -583,9 +580,10 @@ test("settings has a centered column and a dedicated Sidebar section", async ({ 
   const viewport = page.viewportSize()!;
   expect(Math.abs((settingsBox.x + settingsBox.width / 2) - viewport.width / 2)).toBeLessThanOrEqual(1);
   const sidebar = settings.getByRole("tabpanel");
-  await expect(sidebar.getByRole("heading", { name: "Bottom rows", exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("heading", { name: "Bottom rows", exact: true })).toHaveCount(0);
   await expect(sidebar.getByLabel("Reveal sidebar on hover")).toBeVisible();
   await expect(sidebar.getByLabel("Floating sidebar and research")).toBeVisible();
+  await expect(sidebar.getByLabel("Show Contents")).toBeVisible();
   await expect(sidebar.getByLabel("Show Read manuscript")).toBeVisible();
   await expect(sidebar.getByLabel("Show Comments")).toBeVisible();
   await expect(sidebar.getByLabel("Show Snapshots & history")).toBeVisible();
@@ -598,7 +596,7 @@ test("settings has a centered column and a dedicated Sidebar section", async ({ 
   const dialogSidebar = dialog.getByRole("tabpanel");
   await expect(dialogSidebar.getByLabel("Reveal sidebar on hover")).toBeVisible();
   await expect(dialogSidebar.getByLabel("Floating sidebar and research")).toBeVisible();
-  await expect(dialog.getByLabel("Show Read manuscript")).toHaveCount(0);
+  await expect(dialog.getByRole("checkbox", { name: /^Show / })).toHaveCount(0);
   // Each section after the first, in every dialog tab that has two or more, keeps the --space-5 gap
   // between the previous section's last control and its own heading (the dialog once zeroed section spacing).
   const gaps: { heading: string | null; gap: number; token: number }[] = [];
@@ -616,4 +614,74 @@ test("settings has a centered column and a dedicated Sidebar section", async ({ 
   }
   expect(gaps.length).toBeGreaterThanOrEqual(2);
   for (const g of gaps) expect(g.gap, `${g.heading} heading gap ${JSON.stringify(gaps)}`).toBeGreaterThanOrEqual(g.token);
+});
+
+test("Remove and Delete this look are one red text button; Save, Load and Add font are quiet blue ones", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSettings(page, "Button looks");
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.locator('input[type="file"][accept=".ttf,.otf"]').setInputFiles("/System/Library/Fonts/Supplemental/Trebuchet MS.ttf");
+  const chooser = page.waitForEvent("filechooser");
+  await dialog.getByRole("button", { name: "Load a look...", exact: true }).click();
+  const look = { id: "mine", name: "Mine", base: "auto", tokens: { "--paper": "#fffaf0" }, darkTokens: { "--paper": "#111122" } };
+  await (await chooser).setFiles({ name: "mine.pwlook", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ format: "personal-word-look", version: 1, look })) });
+
+  /** Colour, size, border and the lines its words take. */
+  const looks = (name: string) => dialog.getByRole("button", { name, exact: true }).evaluate((el) => {
+    const cs = getComputedStyle(el);
+    const words = document.createRange();
+    words.selectNodeContents(el);
+    const token = (value: string) => {
+      const probe = el.parentElement!.appendChild(document.createElement("span"));
+      probe.style.color = value;
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    };
+    return {
+      colour: cs.color === token("var(--accent)") ? "accent" : cs.color === token("var(--danger)") ? "danger" : cs.color,
+      size: cs.fontSize,
+      border: ["Top", "Right", "Bottom", "Left"].some((side) => cs[`border${side}Style` as "borderTopStyle"] !== "none" && parseFloat(cs[`border${side}Width` as "borderTopWidth"]) > 0),
+      lines: new Set([...words.getClientRects()].map((r) => Math.round(r.top))).size,
+    };
+  });
+  /** A row's name and its first button stand on one line. */
+  const offLine = (id: string, button: string) => dialog.locator(`[data-setting="${id}"]`).evaluate((row, name) => {
+    const middle = (el: Element) => { const box = el.getBoundingClientRect(); return box.top + box.height / 2; };
+    const first = [...row.querySelectorAll("button")].find((b) => b.textContent === name)!;
+    return Math.abs(middle(row.querySelector(".settings-label")!) - middle(first));
+  }, button);
+  expect(await offLine("look.file", "Save this look..."), "Look file").toBeLessThanOrEqual(2);
+  const remove = await looks("Remove");
+  expect(remove).toMatchObject({ colour: "danger", border: false, lines: 1 });
+  expect(await looks("Delete this look")).toEqual(remove);
+  const quiet = { colour: "accent", size: remove.size, border: false, lines: 1 };
+  for (const width of [1440, 2560]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const name of ["Save this look...", "Load a look...", "Add font..."]) expect(await looks(name), `${name} at ${width}`).toEqual(quiet);
+    expect((await looks("Delete this look")).lines, `Delete this look at ${width}`).toBe(1);
+  }
+  // The smallest window, and the narrowest two columns with the largest text: the buttons stay in their row.
+  await dialog.getByRole("button", { name: "Interface text size", exact: true }).click();
+  await page.getByRole("option", { name: "Largest", exact: true }).click();
+  for (const [width, height] of [[850, 600], [2316, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    const past = await dialog.locator('[data-setting="look.file"]').evaluate((row) => {
+      const right = row.getBoundingClientRect().right;
+      return [...row.querySelectorAll("button")].filter((b) => b.getClientRects().length && b.getBoundingClientRect().right > right + 0.5).map((b) => b.textContent);
+    });
+    expect(past, `past the row at ${width}`).toEqual([]);
+    for (const name of ["Save this look...", "Delete this look", "Load a look..."]) expect((await looks(name)).lines, `${name} at ${width}, largest text`).toBe(1);
+  }
+  await dialog.getByRole("button", { name: "Interface text size", exact: true }).click();
+  await page.getByRole("option", { name: "Default", exact: true }).click();
+  await dialog.getByRole("button", { name: "Delete this look", exact: true }).click();
+  expect((await looks("Undo")).colour).toBe("accent");
+  await dialog.getByRole("tab", { name: "General", exact: true }).click();
+  for (const name of ["Save...", "Load...", "Clear", "Save template...", "Load a template..."]) {
+    const found = await looks(name);
+    expect({ ...found, colour: name === "Clear" ? "accent" : found.colour }, name).toEqual(quiet);
+  }
+  expect((await looks("Use this project's settings")).border, "a job done at once keeps its box").toBe(true);
+  expect(await offLine("setup.file", "Save..."), "Setup").toBeLessThanOrEqual(2);
 });

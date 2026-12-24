@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
-import { closeSettings, openSettings, showTuckedSidebar } from "./helpers/settings";
+import { closeSettings, openSettings, showTuckedSidebar, openList } from "./helpers/settings";
 import { insertAction } from "./helpers/toolbarMenus";
 
 async function createWithNotice(page: Page) {
@@ -28,7 +28,9 @@ async function expectClear(page: Page, scope: string, label: string, toast: Box)
     const button = buttons.nth(i);
     if (!(await button.isVisible())) continue;
     await button.evaluate((el) => el.scrollIntoView({ block: "end" }));
-    const box = await button.boundingBox();
+    const row = await button.boundingBox();
+    // The words or icon in it: the empty 4 px at the top and foot of a row may touch the notice.
+    const box = row && { ...row, y: row.y + 4, height: row.height - 8 };
     if (box) expect(intersects(toast, box), `${label} button ${i} ${JSON.stringify(box)} vs toast ${JSON.stringify(toast)}`).toBe(false);
   }
 }
@@ -48,6 +50,8 @@ for (const scheme of ["light", "dark"] as const) {
     const download = page.waitForEvent("download");
     await pdf.click();
     expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
+    // "PDF exported." waits its turn behind the snapshot's notice, and leaves by itself too.
+    await expect(page.locator(".notice")).toContainText("PDF exported.", { timeout: 7000 });
     await expect(page.locator(".notice")).toHaveCount(0, { timeout: 7000 });
   });
 }
@@ -214,6 +218,7 @@ async function enableGoalsInFooter(page: Page, extraItems: string[] = []) {
   await dialog.getByLabel("Daily word goal", { exact: true }).fill("10");
   await dialog.getByLabel("Total word goal", { exact: true }).fill("500");
   await dialog.getByRole("tab", { name: "Writing", exact: true }).click();
+  await openList(page, "footer.items");
   const goalBox = dialog.getByLabel("Writing goal");
   await goalBox.scrollIntoViewIfNeeded();
   await expect(goalBox).toBeChecked();
@@ -222,6 +227,7 @@ async function enableGoalsInFooter(page: Page, extraItems: string[] = []) {
     await cb.scrollIntoViewIfNeeded();
     if (!(await cb.isChecked())) await cb.check();
   }
+  await page.keyboard.press("Escape");
   await closeSettings(page);
 }
 
@@ -412,7 +418,8 @@ for (const size of [
       testInfo.annotations.push({ type: "W12 placement", description: placement });
       console.info(`WS-9 W12 placement ${size.width}x${size.height} ${scheme}: ${placement}; scrollDelta=${scrollDelta}`);
       if (placement === "desk") expect(Math.abs(scrollDelta)).toBeLessThanOrEqual(0.5);
-      else expect(scrollDelta).toBeGreaterThan(0);
+      // Over the page's margin alone it hides nothing, and nothing scrolls.
+      else if (laterRect.x < cellBox.x + cellBox.width) expect(scrollDelta).toBeGreaterThan(0);
       expect(scrollDelta).toBeGreaterThanOrEqual(0);
       expect(scrollDelta).toBeLessThanOrEqual(laterRect.height + 8 + 1);
       expect(whileShowing.papers.length).toBe(before.papers.length);
@@ -663,6 +670,8 @@ for (const [width, height] of [[2560, 1415], [1240, 840], [850, 600]] as const) 
           await page.screenshot({ path: testInfo.outputPath(`mac1-undo-open-${shot}.png`) });
         }
         if (how === "keyboard") {
+          // The menu takes the keyboard a frame after it opens; focus moved before that would go back to it.
+          await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
           await undo.focus();
           await page.keyboard.press("Enter");
         } else if (how === "click") {

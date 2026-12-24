@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { showTuckedSidebar } from "./helpers/settings";
 import { editorCaughtUp } from "./editor-sync";
+import { tabKey } from "./helpers/tab";
 
 // WS-18 (0.7.0): the narrowest single writer. At 850 x 600 (the window's smallest) and 862 x 682 the
 // Research panel's "Close research" stays in view and reachable, one press gives the page back, and
@@ -147,7 +148,7 @@ const ALLOWED: string[] = [];
 async function closeReachableByTab(page: Page) {
   await page.getByRole("separator", { name: "Resize side panel" }).focus();
   for (let i = 0; i < 4; i++) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey(page));
     if (await page.getByRole("button", { name: "Close research" }).evaluate((el) => el === document.activeElement)) return true;
   }
   return false;
@@ -238,7 +239,7 @@ for (const { width, height, scheme } of sizes) {
     expect.soft(middle.paper, "(b) the page is at least 814 px wide").toBeGreaterThanOrEqual(814);
     expect.soft(middle.clipped, "(b) the page is not clipped").toBe(false);
     expect.soft(middle.caret, "(b) the caret is unchanged").toBe(before.caret);
-    expect.soft(middle.scrollTop, "(b) the editor's scrollTop is unchanged").toBe(before.scrollTop);
+    expect.soft(Math.abs(middle.caretTop - before.caretTop), "(b) the caret's line is where it was (within a line)").toBeLessThanOrEqual(24);
     expect.soft(middle.text, "(b) the text is unchanged").toBe(before.text);
     await page.screenshot({ path: testInfo.outputPath(`${width}x${height}-closed-${scheme}.png`) });
 

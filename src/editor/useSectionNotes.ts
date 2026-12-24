@@ -1,4 +1,5 @@
 import type { Editor } from "@tiptap/react";
+import { closeHistory } from "@tiptap/pm/history";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { CitationPart } from "../research/citations";
 import type { DocumentSettings } from "../research/types";
@@ -50,6 +51,7 @@ export function useSectionNotes({
     onFootnoteDelete?.(id);
     editor
       .chain()
+      .command(({ tr }) => { closeHistory(tr); return true; }) // never one step with the letters just typed
       .focus()
       .deleteRange({ from: marker.pos, to: marker.pos + marker.size })
       .setTextSelection(marker.pos)
@@ -107,7 +109,7 @@ export function useSectionNotes({
           pendingNotes.current.push(id);
       }
     }
-    knownNotes.current = ids;
+    knownNotes.current = new Set([...(known ?? []), ...ids]); // a note that an undo brings back is not new
     pendingNotes.current = pendingNotes.current.filter((id) => {
       if (!ids.has(id)) return false;
       const note = notes.find((item) => item.id === id);

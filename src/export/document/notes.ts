@@ -93,22 +93,16 @@ export function createEndnoteBlocks(
     parts: Inline[];
     sectionId?: string;
   }[],
-  sectionTitles: Record<string, string>,
-  numbering: "continuous" | "per-section" = "continuous",
+  /** Ignored, as is the numbering: section names never print. Kept until every engine stops passing them. */
+  _sectionTitles?: Record<string, string>,
+  _numbering?: "continuous" | "per-section",
 ): Block[] {
   if (!notes.length) return [];
   const blocks: Block[] = [
     { kind: "pageBreak", runs: [] },
-    { kind: "heading", level: 1, runs: [{ text: "Notes" }] },
+    { kind: "heading", level: 1, runs: [{ text: "Notes", bold: true }] },
   ];
-  let previousSection: string | undefined;
   for (const note of notes) {
-    const sectionId = note.sectionId ?? "";
-    if (numbering === "per-section" && sectionId !== previousSection) {
-      const title = sectionTitles[sectionId]?.trim();
-      if (title) blocks.push({ kind: "heading", level: 2, runs: [{ text: title }] });
-      previousSection = sectionId;
-    }
     blocks.push({
       kind: "paragraph",
       firstLineIndent: 0,

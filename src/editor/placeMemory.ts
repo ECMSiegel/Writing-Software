@@ -4,6 +4,8 @@ import type { JSONContent } from "@tiptap/react";
 
 export type Place = {
   sel: { from: number; to: number };
+  /** The selection as it was made: a picture, table cells, a text's far end first (ProseMirror's JSON). */
+  made?: unknown;
   /** `y`: the middle of the line at `pos` below the scroller's top, as a fraction of the view's height (K11.4). */
   line: { pos: number; y: number };
   /** The section's text when the place was recorded: a place whose text has since changed no longer fits. */

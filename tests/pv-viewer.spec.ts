@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { labelledPdf, textPdf } from "../src/research/pdf/testPdfs";
+import { tabKey } from "./helpers/tab";
 
 // PV-4: the PDF pane is the new viewer (page boxes and canvases, not an <iframe>).
 // Test PDFs are made here with pdf-lib; no file in the repository and none of the owner's PDFs.
@@ -139,13 +140,13 @@ test("(e) Tab goes page box, Zoom out, Zoom in, Fit width, the find box, then th
       return { name: el.getAttribute("aria-label") ?? el.textContent ?? "", ring: style.outlineStyle !== "none" || style.boxShadow !== "none" };
     });
   const names: string[] = [];
-  for (let i = 0; i < 5; i++) {
-    await page.keyboard.press("Tab");
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press(tabKey(page));
     const now = await seen();
     names.push(now.name);
     expect(now.ring, `${now.name} shows a focus ring`).toBe(true);
   }
-  expect(names).toEqual(["Zoom out", "Zoom in", "Fit width", "Find in this PDF", "PDF: labelled.pdf"]);
+  expect(names).toEqual(["Zoom out", "Zoom in", "Fit width", "Brightness", "Find in this PDF", "PDF: labelled.pdf"]);
   // The scroll area scrolls from the keyboard.
   const before = await region(page, "labelled.pdf").evaluate((el) => el.scrollTop);
   await page.keyboard.press("PageDown");

@@ -168,7 +168,7 @@ test("Read shows real pages with labels; the Page view toggle returns the contin
   await expect(page.locator(".manuscript-read .page-sheet")).toHaveCount(0);
 });
 
-test("Bibliography shows real pages with no entry across a page end, and shares the Page view choice", async ({ page }) => {
+test("Bibliography shows real pages with no entry across a page end and no Page view toggle", async ({ page }) => {
   await create(page, "Paged bibliography");
   await seed(page);
   await page
@@ -178,8 +178,11 @@ test("Bibliography shows real pages with no entry across a page end, and shares 
     .locator(".entry-main")
     .click();
   const bib = page.getByRole("region", { name: "Bibliography" });
-  const toggle = bib.getByRole("checkbox", { name: "Page view" });
-  await expect(toggle).toBeChecked();
+  await expect(bib.getByRole("checkbox", { name: "Page view" })).toHaveCount(0);
+  const controls = bib.locator(".bibliography-controls");
+  await expect(controls.getByRole("button", { name: "Bibliography order" })).toBeVisible();
+  await expect(controls.getByRole("checkbox")).toHaveCount(1);
+  await expect(controls.getByRole("checkbox", { name: "Include uncited sources" })).toBeVisible();
   await expect.poll(async () => bib.locator(".page-sheet").count()).toBeGreaterThanOrEqual(2);
   await expect(bib.locator(".editor-paper .bibliography-controls")).toHaveCount(0);
   const result = await linesCrossing(page, ".bibliography-page");
@@ -190,11 +193,81 @@ test("Bibliography shows real pages with no entry across a page end, and shares 
   await page.emulateMedia({ colorScheme: "dark" });
   await bib.screenshot({ path: `${SHOTS}/bibliography-dark.png` });
   await page.emulateMedia({ colorScheme: "light" });
-
-  await toggle.uncheck();
-  await expect(bib.locator(".page-sheet")).toHaveCount(0);
-  await expect(bib.locator(".bibliography-entries p")).toHaveCount(60);
-  // One preference drives both screens.
-  await openRead(page);
-  await expect(page.locator(".manuscript-read").getByRole("checkbox", { name: "Page view" })).not.toBeChecked();
 });
+
+for (const template of ["Blank", "Chicago"] as const) {
+  test(`Bibliography matches the editor's heading and paragraph type in a ${template} project`, async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Start new project" }).click();
+    await page.getByRole("button", { name: template, exact: true }).click();
+    await page.getByLabel("Project title").fill(`Bib type ${template}`);
+    await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await page.evaluate(() => {
+      const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
+      const p = JSON.parse(localStorage.getItem(key)!);
+      const sec = p.entries.find((e: { kind: string }) => e.kind === "section");
+      sec.content = {
+        type: "doc",
+        content: [
+          { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Chapter One" }] },
+          { type: "paragraph", content: [{ type: "text", text: "Opening words in the body." }] },
+        ],
+      };
+      sec.text = "Chapter One\nOpening words in the body.";
+      p.documentSettings = { ...(p.documentSettings ?? {}), bibliographyScope: "all" };
+      p.research = {
+        sources: [
+          {
+            id: "s1",
+            kind: "book",
+            title: "Lamps and Ledgers",
+            authors: ["Marguerite Halloway"],
+            publisher: "Harbor Street Press",
+            year: "1984",
+          },
+        ],
+        notes: [],
+        footnotes: [],
+        autoShortNotes: true,
+      };
+      localStorage.setItem(key, JSON.stringify(p));
+      localStorage.setItem("folio.lastProject", p.id);
+      localStorage.setItem("personal-word.restoreTabs", "true");
+      localStorage.setItem("personal-word.prose-check", "false");
+    });
+    await page.reload();
+    const editorSurface = page.locator(".writing-surface.ProseMirror");
+    await expect(editorSurface.locator("h1")).toBeVisible();
+    const editorType = await editorSurface.evaluate((root) => {
+      const h1 = getComputedStyle(root.querySelector("h1")!);
+      const p = getComputedStyle(root.querySelector("p")!);
+      return {
+        h1: { fontFamily: h1.fontFamily, fontSize: h1.fontSize, fontWeight: h1.fontWeight },
+        p: { fontFamily: p.fontFamily, fontSize: p.fontSize, lineHeight: p.lineHeight },
+      };
+    });
+    await page
+      .locator(`.sidebar-group[data-group="research"] .entry-row`)
+      .filter({ has: page.locator(".entry-main").filter({ hasText: "Bibliography" }) })
+      .first()
+      .locator(".entry-main")
+      .click();
+    const bib = page.getByRole("region", { name: "Bibliography" });
+    await expect(bib.locator(".page-sheet").first()).toBeVisible();
+    await expect(bib.getByRole("checkbox", { name: "Page view" })).toHaveCount(0);
+    const controls = bib.locator(".bibliography-controls");
+    await expect(controls.getByRole("button", { name: "Bibliography order" })).toBeVisible();
+    await expect(controls.getByRole("checkbox")).toHaveCount(1);
+    const bibType = await bib.locator(".bibliography-entries").evaluate((root) => {
+      const h1 = getComputedStyle(root.querySelector("h1")!);
+      const p = getComputedStyle(root.querySelector("p")!);
+      return {
+        h1: { fontFamily: h1.fontFamily, fontSize: h1.fontSize, fontWeight: h1.fontWeight },
+        p: { fontFamily: p.fontFamily, fontSize: p.fontSize, lineHeight: p.lineHeight },
+      };
+    });
+    expect(bibType.h1).toEqual(editorType.h1);
+    expect(bibType.p).toEqual(editorType.p);
+  });
+}

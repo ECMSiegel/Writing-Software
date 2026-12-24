@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { activeTarget, clearFocusCalls, focusCalls, recordFocusCalls } from "./helpers/focusCalls";
-import { showTuckedSidebar } from "./helpers/settings";
+import { showTuckedSidebar, openList } from "./helpers/settings";
 
 // KB-1 (ledger KB-d): focus the app moves in answer to a key shows the keyboard ring. Two places: Show formatting
 // bar (Cmd+Alt+T) puts focus on the bar's first button; Option+Down in Customise toolbar moves a row and focuses it
@@ -28,9 +28,8 @@ async function openCustomise(page: Page) {
   await showTuckedSidebar(page);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("tab", { name: "Writing", exact: true }).click();
-  const list = customise(page);
-  await list.scrollIntoViewIfNeeded();
-  return list;
+  await openList(page, "toolbar.order");
+  return customise(page);
 }
 
 /** Clicks a row's handle and moves the row down one with Option+Down; returns the moved row (found by its group id). */
@@ -158,6 +157,7 @@ for (const palette of ["Plain", "Color"] as const) {
         await page.screenshot({ path: testInfo.outputPath(`option-down-${palette}-${scheme}-${width}x${height}.png`) });
         // Put the order back and close Settings for the next size.
         await page.keyboard.press("Alt+ArrowUp");
+        await page.keyboard.press("Escape");
         await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close", exact: true }).click();
       }
     }

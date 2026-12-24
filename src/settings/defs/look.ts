@@ -11,7 +11,7 @@ export const lookId = defineSetting<string>({
   parse: (raw) => (typeof raw === "string" && raw ? raw : undefined),
   label: "Look",
   tab: "appearance",
-  group: "Look",
+  group: "Theme",
   keywords: ["look", "theme", "sepia", "paper", "night", "high contrast", "colours"],
   // The options are read each time the row draws, so a look the person makes or loads shows up at once.
   control: {

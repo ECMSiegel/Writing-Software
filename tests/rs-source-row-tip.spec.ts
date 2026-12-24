@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { tabKey } from "./helpers/tab";
 
 // RS-14 (RS-D23): a source row whose name is cut shows the whole name in the shared tip -- at once on keyboard focus,
 // after a pointer rest -- and a name that fits shows none. The row stays closed; Escape hides only the tip.
@@ -36,13 +37,13 @@ async function tabTo(page: Page, n: number) {
   if (n === 0) {
     await panelOf(page).getByRole("button", { name: "Import file", exact: true }).focus();
     for (let i = 0; i < 20; i++) {
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(tabKey(page));
       if (await rowButton(page, 0).evaluate((el) => el === document.activeElement)) return;
     }
     throw new Error("row 1 not reached by Tab");
   }
   await rowButton(page, n - 1).focus();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey(page));
   await expect(rowButton(page, n)).toBeFocused();
 }
 
@@ -95,6 +96,7 @@ test.describe("at a 260 px panel", () => {
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.locator(".sidebar .entry-main").filter({ hasText: /^Main text/ }).click();
     await expect(page.getByRole("button", { name: "Rename section" })).toHaveText("Main text");
+    await expect(page.locator(".research-aside[inert]")).toHaveCount(0); // a leaving panel is not an open one
     if (!(await panelOf(page).isVisible())) await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
     const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
     await editor.click();

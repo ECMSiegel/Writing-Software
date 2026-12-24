@@ -2,8 +2,8 @@ import { test, expect, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { openSettings } from "./helpers/settings";
 
-// ST-3: Settings rows are held to one width, so every row's mark and Reset end at one right edge; a checkbox
-// row starts its box in the controls column; a "This project" mark sits beside its own row's control.
+// ST-3: Settings rows are held to one width, so every row's mark and Reset end at one right edge; a tick row
+// starts its box on the names' edge (J4); a "This project" mark sits beside its own row's control.
 
 type Row = { id: string; right: number; reach: number[] | null; scope: string | null; reset: number[] | null; row: number[]; control: number[] | null; dropdown: boolean };
 
@@ -15,12 +15,12 @@ async function rowsOnScreen(page: Page) {
       const r = el.getBoundingClientRect();
       return [r.left, r.top, r.right, r.bottom];
     };
-    const rows = [...document.querySelectorAll('[role="dialog"] .settings-form > :is(.settings-field, .settings-row)')].map((row) => {
+    const rows = [...document.querySelectorAll('[role="dialog"] .settings-form :is(.settings-field, .settings-row)')].map((row) => {
       const kids = [...row.children];
-      const control = kids.find((c) => !c.classList.contains("settings-label") && !c.classList.contains("row-trail") && !(c.tagName === "LABEL" && c.classList.contains("settings-check")));
+      const control = kids.find((c) => !c.matches('.settings-label, .row-trail, [role="listitem"]'));
       return {
         id: row.getAttribute("data-setting") ?? row.querySelector(".settings-label, .settings-check")?.textContent ?? "?",
-        right: row.querySelector(":scope > .row-trail")?.getBoundingClientRect().right ?? NaN,
+        right: row.querySelector(':scope > .row-trail, :scope > [role="listitem"] > .row-trail')?.getBoundingClientRect().right ?? NaN,
         reach: box(row.querySelector(".settings-reach")),
         scope: row.querySelector(".settings-reach")?.textContent ?? null,
         reset: box(row.querySelector(".settings-reset")),
@@ -29,10 +29,10 @@ async function rowsOnScreen(page: Page) {
         dropdown: !!control?.classList.contains("dropdown"),
       };
     });
-    const dropdown = document.querySelector('[role="dialog"] .settings-field > .dropdown');
+    const name = document.querySelector('[role="dialog"] .settings-field > .settings-label');
     const checks = [...document.querySelectorAll('[role="dialog"] .settings-row input[type="checkbox"]')].map((c) => c.getBoundingClientRect().left);
-    return { rows, dropdownLeft: dropdown ? dropdown.getBoundingClientRect().left : NaN, checks };
-  }) as Promise<{ rows: Row[]; dropdownLeft: number; checks: number[] }>;
+    return { rows, nameLeft: name ? name.getBoundingClientRect().left : NaN, checks };
+  }) as Promise<{ rows: Row[]; nameLeft: number; checks: number[] }>;
 }
 
 async function open(page: Page, tab: string, size: [number, number]) {
@@ -42,21 +42,49 @@ async function open(page: Page, tab: string, size: [number, number]) {
 }
 
 for (const tab of ["Appearance", "Writing", "Goals"]) {
-  test(`${tab}: one right edge for every row's mark and Reset, checkboxes in the controls column, marks beside their control`, async ({ page }) => {
+  test(`${tab}: one right edge for every row's mark and Reset, checkboxes on the names' edge, marks beside their control`, async ({ page }) => {
     await open(page, tab, [1440, 900]);
-    const { rows, dropdownLeft, checks } = await rowsOnScreen(page);
+    const { rows, nameLeft, checks } = await rowsOnScreen(page);
     expect(rows.length, "the tab has rows").toBeGreaterThan(0);
     const edges = [...new Set(rows.map((r) => Math.round(r.right)).filter((x) => !Number.isNaN(x)))];
     expect(edges, `${tab}: every .row-trail ends at one x`).toHaveLength(1);
-    if (checks.length) {
-      expect(Number.isNaN(dropdownLeft), `${tab}: a dropdown row to compare with`).toBe(false);
-      for (const x of checks) expect(Math.abs(x - dropdownLeft), `${tab}: a checkbox starts where the dropdowns start`).toBeLessThanOrEqual(1);
-    }
+    expect(checks.length > 0, `${tab}: tick rows`).toBe(tab !== "Goals");
+    for (const x of checks) expect(Math.abs(x - nameLeft), `${tab}: a checkbox starts where the names start`).toBeLessThanOrEqual(1);
     for (const r of rows) {
       if (!r.reach || !r.control || !r.dropdown) continue; // a number box or a stack control ends well short of the 700 px edge by design
       if (r.row[3] - r.row[1] > 40) continue; // a tall stack control: the mark is checked at narrow sizes
       expect(r.reach[0] - r.control[2], `${r.id}: the mark is within 100 px of its control`).toBeLessThanOrEqual(100);
     }
+  });
+}
+
+// In two columns each column has its own right edge and its own controls column. A mark that does not fit beside its
+// control stands under it.
+for (const tab of ["Appearance", "Writing"]) {
+  test(`${tab} in two columns: one right edge per column, checkboxes on its left edge, marks in their own row`, async ({ page }) => {
+    await open(page, tab, [2560, 1440]);
+    const rows = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[role="dialog"] .columns-2 .settings-form :is(.settings-field, .settings-row)')].map((row) => {
+      const at = (el: Element | null) => el?.getBoundingClientRect() ?? null;
+      const box = at(row)!;
+      const [dropdown, check, trail, mark] = [at(row.querySelector(":scope > .dropdown")), at(row.querySelector(':scope > [role="listitem"] input')), at(row.querySelector(':scope > .row-trail, :scope > [role="listitem"] > .row-trail')), at(row.querySelector(".settings-reach"))];
+      return {
+        id: row.getAttribute("data-setting") ?? row.textContent!.slice(0, 30),
+        column: Math.round(row.closest(".columns-2 > *")!.getBoundingClientRect().left),
+        right: trail ? Math.round(trail.right) : null,
+        dropdown: dropdown ? Math.round(dropdown.left - box.left) : null,
+        check: check ? Math.round(check.left - box.left) : null,
+        whole: !mark || (mark.left >= box.left - 1 && mark.right <= box.right + 1 && mark.top >= box.top - 1 && mark.bottom <= box.bottom + 1),
+      };
+    }));
+    const columns = [...new Set(rows.map((r) => r.column))];
+    expect(columns).toHaveLength(2);
+    for (const column of columns) {
+      const mine = rows.filter((r) => r.column === column);
+      expect(new Set(mine.flatMap((r) => (r.right === null ? [] : [r.right]))).size, "one right edge").toBe(1);
+      expect(new Set(mine.flatMap((r) => (r.dropdown === null ? [] : [r.dropdown]))).size, "one controls column").toBeLessThanOrEqual(1);
+      expect([...new Set(mine.flatMap((r) => (r.check === null ? [] : [r.check])))].filter((x) => x !== 0), "boxes on the column's edge").toEqual([]);
+    }
+    expect(rows.filter((r) => !r.whole).map((r) => r.id)).toEqual([]);
   });
 }
 
@@ -97,50 +125,6 @@ async function checkOwn(page: Page, where: string) {
     }
   }
 }
-
-test("step 5: @container (max-width: 560px) holds at 800 px and wraps stack controls when the section narrows below 560 px", async ({ page }) => {
-  const dialog = await open(page, "Writing", [800, 600]);
-  const section = dialog.locator(".project-settings .settings-section").filter({ has: page.locator(".settings-field > .stack") }).first();
-  const field = section.locator(".settings-field:has(> .stack)").first();
-  const stack = field.locator("> .stack").first();
-  await expect(field).toBeVisible();
-
-  const at800 = await field.evaluate((el) => {
-    const sec = el.closest(".settings-section")!;
-    const st = el.querySelector(":scope > .stack")!;
-    return {
-      sectionWidth: Math.round(sec.getBoundingClientRect().width),
-      flexWrap: getComputedStyle(el).flexWrap,
-      stackOrder: getComputedStyle(st).order,
-    };
-  });
-  // At 800 px the Settings popover section is wider than 560 px, so the narrow wrap rule stays off.
-  expect(at800.sectionWidth).toBeGreaterThan(560);
-  expect(at800.flexWrap).toBe("nowrap");
-
-  // Narrow the viewport so .settings-section is <= 560 px: @container (max-width: 560px) wraps the stack control below its label.
-  await page.setViewportSize({ width: 600, height: 600 });
-  await expect
-    .poll(() =>
-      field.evaluate((el) => {
-        const sec = el.closest(".settings-section")!;
-        const st = el.querySelector(":scope > .stack")!;
-        const label = el.querySelector(":scope > .settings-label")!;
-        return {
-          sectionWidth: Math.round(sec.getBoundingClientRect().width),
-          flexWrap: getComputedStyle(el).flexWrap,
-          stackOrder: getComputedStyle(st).order,
-          stackBelowLabel: st.getBoundingClientRect().top >= label.getBoundingClientRect().bottom - 1,
-        };
-      }),
-    )
-    .toMatchObject({
-      flexWrap: "wrap",
-      stackOrder: "1",
-      stackBelowLabel: true,
-    });
-  await expect(stack).toBeVisible();
-});
 
 test("ST-3 shots: Appearance (3 screens), Writing, Goals at 2560, 1240, 862 and 850 (light and dark)", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 2560, height: 1415 });

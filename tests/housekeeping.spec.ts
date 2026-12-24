@@ -140,6 +140,9 @@ test("a conflicting same-revision journal offers a choice instead of locking the
   await expect(dialog).toContainText("Two copies of this project disagree.");
   await dialog.getByRole("button", { name: "Keep journal copy" }).click();
   await expect(editorOf(page)).toContainText("Journal copy wins.");
+  await expect(page.locator(".notice")).toHaveText(
+    "Recovered pending edits from the local journal. A copy of the earlier saved copy is kept in this browser's storage.",
+  );
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await page.reload();
   await expect(editorOf(page)).toContainText("Journal copy wins.");
@@ -162,13 +165,21 @@ test("a corrupt recovery journal is listed as damaged without hiding the library
   const region = page.getByRole("region", { name: "Needs attention" });
   await expect(region).toContainText("Damaged recovery journal");
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await region.getByRole("button", { name: "Discard" }).click();
+  await region.getByRole("button", { name: "Set aside journal" }).click();
   await expect(region).toHaveCount(0);
   expect(
     await page.evaluate(() =>
       localStorage.getItem("folio.recovery.corrupt-key"),
     ),
   ).toBeNull();
+  // E4: what was set aside is kept, as it was.
+  expect(
+    await page.evaluate(() =>
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith("folio.preview.recovery-aside.corrupt-key."))
+        .map((k) => JSON.parse(localStorage.getItem(k)!).header),
+    ),
+  ).toEqual(["{not json"]);
 });
 test("links are added through the name dialog, not window.prompt", async ({
   page,
