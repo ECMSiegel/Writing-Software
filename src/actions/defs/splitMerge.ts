@@ -11,6 +11,7 @@ defineAction({
   label: "Split section at cursor",
   group: "Edit",
   where: "editor",
+  changesWriting: true,
   target: "section",
   enabled: (ctx, target) => {
     const id = target?.id ?? ctx.activeEntryId ?? undefined;
@@ -53,6 +54,7 @@ defineAction({
   label: "Merge with next section",
   group: "Edit",
   where: "editor",
+  changesWriting: true,
   target: "section",
   enabled: (ctx, target) => {
     const project = ctx.project;

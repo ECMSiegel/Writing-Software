@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
 import { setPageView } from "./pages-helpers";
+import { addSource } from "./helpers/addSource";
 import { editorCaughtUp } from "./editor-sync";
 
 // MY59: a third pane. Two panes still work as before (tests/split-view.spec.ts); a third opens beside
@@ -244,17 +245,20 @@ test("with the sidebar unpinned the container is the whole window, so 1440 px al
 });
 
 // Repair 1 of T496: the check measures the room the panes will have after the open, also when the
-// panes are not on screen (Comments) and when an aside that the open closes narrows them (Research).
-test("from Comments at a 1000 px window a third pane is refused; the two panes stay", async ({ page }) => {
+// panes are not on screen (Bibliography) and when an aside that the open closes narrows them (Research).
+test("from Bibliography at a 1000 px window a third pane is refused; the two panes stay", async ({ page }) => {
   const refused = page.getByText("A third pane needs at least 420 px for each pane.");
+  await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
   await page.goto("/");
-  await createProject(page, "Comments fixture");
+  await createProject(page, "Bibliography fixture");
   await addSection(page, "Two");
   await addSection(page, "Three");
+  await expect(page.locator(".save-status")).toHaveText("Saved");
+  await addSource(page); // for the sidebar's Bibliography row
   await row(page, "Opening").click();
   await beside(page, "Two");
   await expect(page.locator(".split-pane")).toHaveCount(2);
-  await page.getByRole("button", { name: "Comments", exact: true }).click();
+  await page.getByRole("complementary", { name: "Project sidebar" }).getByRole("button", { name: "Bibliography", exact: true }).click();
   await expect(page.locator(".split-panes")).toHaveCount(0);
   await page.setViewportSize({ width: 1000, height: 800 });
   await beside(page, "Three");

@@ -16,22 +16,30 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
+/** A write that a full or blocked store refuses is let go: it is only not remembered, and nothing is removed for it. */
+function remember(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // It still holds for this session.
+  }
+}
+
 const LAST_PROJECT = "folio.lastProject";
 export const lastProject = (): string | null => localStorage.getItem(LAST_PROJECT);
-export const rememberLastProject = (id: string): void => localStorage.setItem(LAST_PROJECT, id);
+export const rememberLastProject = (id: string): void => remember(LAST_PROJECT, id);
 const LAST_SEEN_VERSION = "personal-word.lastSeenVersion";
 export const lastSeenVersion = (): string | null => localStorage.getItem(LAST_SEEN_VERSION);
-export const rememberSeenVersion = (version: string): void => localStorage.setItem(LAST_SEEN_VERSION, version);
+export const rememberSeenVersion = (version: string): void => remember(LAST_SEEN_VERSION, version);
 export function forgetLastProject(id: string): void {
   if (localStorage.getItem(LAST_PROJECT) === id) localStorage.removeItem(LAST_PROJECT);
 }
 
 export const readTabs = <T>(): T[] => readJson<T[]>("personal-word.tabs", []);
-export const writeTabs = (tabs: unknown): void => localStorage.setItem("personal-word.tabs", JSON.stringify(tabs));
+export const writeTabs = (tabs: unknown): void => remember("personal-word.tabs", JSON.stringify(tabs));
 
 export const readTemplates = <T>(): T[] => readJson<T[]>("personal-word.templates", []);
-export const writeTemplates = (templates: unknown): void =>
-  localStorage.setItem("personal-word.templates", JSON.stringify(templates));
+export const writeTemplates = (templates: unknown): void => remember("personal-word.templates", JSON.stringify(templates));
 
 export type GoalBaseline = { date: string; words: number; timeZone?: string };
 export const readGoalBaseline = (key: string): GoalBaseline | null => readJson<GoalBaseline | null>(key, null);

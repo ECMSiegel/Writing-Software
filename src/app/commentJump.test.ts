@@ -88,7 +88,7 @@ describe("resolvePendingJump", () => {
   const schema = getSchema(documentExtensions());
   const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Tides matter here." }] }] };
 
-  function jumpTo(comment: Annotation) {
+  function jumpTo(comment: Annotation, shown: unknown = content) {
     const project = newProject("Jump");
     const open: Project = {
       ...project,
@@ -98,7 +98,7 @@ describe("resolvePendingJump", () => {
     const entryId = project.entries[0].id;
     const mutate = vi.fn((_change: (p: Project) => Project, _edit?: unknown, _undo?: unknown) => null);
     const pendingJump = ref<Jump>({ id: comment.id, entryId });
-    const editor = { schema, state: { doc: schema.nodeFromJSON(content) }, commands: { focus: vi.fn() } } as unknown as Editor;
+    const editor = { schema, state: { doc: schema.nodeFromJSON(shown) }, commands: { focus: vi.fn() } } as unknown as Editor;
     vi.mocked(showPassage).mockClear();
     resolvePendingJump({ editor, entryId, current: ref<Project | null>(open), pendingJump, mutate, setNotice: vi.fn() });
     return { open, mutate, pendingJump };
@@ -119,6 +119,18 @@ describe("resolvePendingJump", () => {
     const anchor = { version: 1 as const, from: 7, to: 13, entryRevision: 0, prefix: "Tides ", suffix: " here.", status: "attached" as const };
     const s = jumpTo(annotation({ quote: "matter", anchor }));
     expect(s.mutate).not.toHaveBeenCalled();
+    expect(showPassage).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves nothing when the editor's words are not the saved ones", () => {
+    const s = jumpTo(annotation({ quote: "matter" }), { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Now tides matter here." }] }] });
+    expect(s.mutate).not.toHaveBeenCalled();
+    expect(showPassage).not.toHaveBeenCalled();
+  });
+
+  it("shows the passage in an editor that has its empty last paragraph, not saved yet", () => {
+    const anchor = { version: 1 as const, from: 7, to: 13, entryRevision: 0, prefix: "Tides ", suffix: " here.", status: "attached" as const };
+    jumpTo(annotation({ quote: "matter", anchor }), { ...content, content: [...content.content, { type: "paragraph" }] });
     expect(showPassage).toHaveBeenCalledTimes(1);
   });
 });

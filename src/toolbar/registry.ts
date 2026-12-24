@@ -28,13 +28,16 @@ export function mergedGroupIds(order: readonly string[]): string[] {
   return result;
 }
 
+/** `toolbar.hidden` holds the groups whose box was changed: hidden for an ordinary group, shown for an optional one. */
+export const groupShown = (group: ToolbarGroupDef, hidden: readonly string[]) => hidden.includes(group.id) === !!group.optional;
+
 /** Apply saved order and visibility while keeping newly added groups at their declared default place. */
 export function toolbarGroups(order?: readonly string[], hidden?: readonly string[]): ToolbarGroupDef[] {
   if (!order || !hidden) return registeredGroups();
   const byId = new Map(registeredGroups().map((group) => [group.id, group]));
   return mergedGroupIds(order)
     .map((id) => byId.get(id)!)
-    .filter((group) => !hidden.includes(group.id) || group.fixed);
+    .filter((group) => groupShown(group, hidden) || group.fixed);
 }
 
 export function configuredToolbarOrder(order: readonly string[], hidden: readonly string[]): string[] {

@@ -46,7 +46,7 @@ describe("C1: the memory of a whole comment", () => {
     expect(recall("p", "s", "c")).toEqual(first);
     for (const at of [8, 7, 6]) {
       now = change(now, backspace(at));
-      expect(recall("p", "s", "c")).toEqual(first);
+      expect(recall("p", "s", "c")).toMatchObject(first);
     }
     expect(now.project.annotations![0]).toMatchObject({ quote: "E", anchor: { lost: true, from: 5 } });
   });
@@ -90,12 +90,11 @@ describe("C1: the memory of a whole comment", () => {
     expect(recall("p", "s", "c")).toBeUndefined();
   });
 
-  it("is dropped with the comment, by a change that cannot be mapped, by forget, forgetEntry and forgetProject", () => {
+  it("stays when the comment is deleted (Undo brings it back); is dropped by a change that cannot be mapped, by forget, forgetEntry and forgetProject", () => {
     const short = () => { const now = change(start("p"), backspace(9)); expect(spot()).toBe(5); return now; };
     let now = short();
     withCommentRevisions(now.project, { ...now.project, annotations: [] });
-    expect(recall("p", "s", "c")).toBeUndefined();
-    now = short();
+    expect(spot()).toBe(5);
     withCommentRevisions(now.project, { ...now.project, entries: [{ ...now.project.entries[0], content: docOf("Other text") }] });
     expect(recall("p", "s", "c")).toBeUndefined();
     now = short();
@@ -167,6 +166,18 @@ describe("C1: the memory of a whole comment", () => {
     expect(spot("p", "s2")).toBe(42);
     moveMemory("p", "none", "s", "s2", 1);
     expect(recall("p", "s2", "none")).toBeUndefined();
+  });
+
+  it.each([[1, 3], [3, 5]])("text deleted right after the passage the comment went with comes back first at Undo, and is not taken for its neighbour (%i-%i)", (from, to) => {
+    let now = start("p");
+    const states = [now.project];
+    for (const [a, b] of [[7, 9], [1, 9], [from, to]]) states.push((now = change(now, (tr) => tr.delete(a, b))).project);
+    expect(now.project.annotations![0].anchor).toMatchObject({ lost: true });
+    for (const [at, words] of [[from, states[2].entries[0]], [1, states[1].entries[0]], [7, states[0].entries[0]]] as const) {
+      const whole = schema.nodeFromJSON(words.content), more = whole.content.size - now.state.doc.content.size;
+      now = change(now, (tr) => tr.insertText(whole.textBetween(at, at + more), at).setMeta("history$", { redo: false }));
+    }
+    expect(now.project.annotations![0]).toMatchObject({ quote: "Echo", anchor: { status: "attached", from: 5, to: 9 } });
   });
 
   it("without a project id nothing is remembered", () => {

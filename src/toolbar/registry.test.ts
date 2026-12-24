@@ -4,14 +4,14 @@ import { alwaysVisible, overflowOrder, toolbarGroups, toolbarOrder } from "./reg
 // What Writer.tsx held in TOOLBAR_ORDER, OVERFLOW_ORDER and ALWAYS_VISIBLE before the groups moved out.
 const WAS_TOOLBAR_ORDER = [
   "history", "zoom", "paragraph", "font", "size", "marks", "colour", "align", "insert",
-  "lists", "indent", "spacing", "view", "outline", "aids", "setup", "more", "comment",
+  "lists", "indent", "spacing", "view", "outline", "aids", "setup", "commentView", "more", "comment",
   "fragments",
 ];
 // T423: the Text colour and Alignment groups fold into More before every older group;
 // the Page view toggle (owner decision 2026-12-01 (9)) folds third, before Prose check.
 // 0.7.0 (owner default D9): Bold, Italic, Underline and Strikethrough (the marks group) fold last.
 const WAS_OVERFLOW_ORDER = [
-  "outline", "colour", "align", "view", "aids", "setup", "spacing", "indent", "insert", "lists",
+  "outline", "colour", "align", "view", "aids", "setup", "commentView", "spacing", "indent", "insert", "lists",
   "size", "font", "paragraph", "zoom", "marks",
 ];
 

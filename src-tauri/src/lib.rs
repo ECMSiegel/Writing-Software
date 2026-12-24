@@ -160,6 +160,13 @@ fn stage_assets(
 ) -> Result<Vec<assets::AssetMeta>, String> {
     state.0.lock().map_err(|e| e.to_string())?.stage_assets(&project_id, &assets)
 }
+/// A complete project file. The body is `store::decode_import`'s run of bytes, not JSON.
+#[tauri::command]
+fn import_complete(request: tauri::ipc::Request, state: tauri::State<State>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(body) = request.body() else { return Err("Nothing to import.".into()) };
+    let bundle = store::decode_import(body)?;
+    state.0.lock().map_err(|e| e.to_string())?.import_complete(bundle)
+}
 #[tauri::command]
 fn create_project_with_assets(
     change: Change,
@@ -320,6 +327,7 @@ pub fn run() {
         flush_mirrors,
         stage_assets,
         create_project_with_assets,
+        import_complete,
         read_asset,
         create_snapshot,
         list_versions,
@@ -389,6 +397,7 @@ pub fn run() {
         flush_mirrors,
         stage_assets,
         create_project_with_assets,
+        import_complete,
         read_asset,
         create_snapshot,
         list_versions,

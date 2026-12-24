@@ -8,6 +8,7 @@ const ownUndoStep = (c: Chain) => c.command(({ tr }) => { closeHistory(tr); retu
 const format = (id: string, label: string, order: number, run: (c: Chain) => void,
   extra: { defaultChord?: { key: string; meta?: boolean; shift?: boolean; alt?: boolean }; checked?: (ctx: AppContext) => boolean } = {}) =>
   defineAction({ id, label, group: "Format", where: "editor", order,
+    changesWriting: true,
     defaultChord: extra.defaultChord, checked: extra.checked,
     enabled: (ctx) => !!ctx.editor, run: (ctx) => { if (ctx.editor) run(ctx.editor.chain().focus()); } });
 const active = (name: string, attrs?: Record<string, unknown>) => (ctx: AppContext) => !!ctx.editor?.isActive(name, attrs);

@@ -8,6 +8,7 @@ import type { EditorView } from "@tiptap/pm/view";
 import { editsHeld } from "../../app/saveGate";
 import { insertPastedImages, pastedImageFiles } from "../../import/pasteImages";
 import { needsNormalising, normalisePastedHtml } from "../../import/pasteHtml";
+import { jsonDepthOk } from "../../model";
 import { plainPasteArmed } from "../../native/clipboard";
 import { markerIdsIn, notesRider, type PastedNote } from "../../research/pastedNotes";
 import { timelineOf } from "../../undo/timeline";
@@ -53,6 +54,13 @@ function isBlank(slice: Slice): boolean {
     if (node.isText ? node.text!.trim() : node.isLeaf && node.type.name !== "hardBreak") blank = false;
   });
   return blank;
+}
+
+/** A text about thirty lists or tables deep cannot be saved, wherever in it a paste put them: that is said, and true. */
+export function tooDeep(tr: Transaction, say: (text: string) => void, where = "a section"): boolean {
+  if (jsonDepthOk(tr.doc.toJSON())) return false;
+  say(`Nothing was pasted: here it would nest lists or tables deeper than ${where} can be saved.`);
+  return true;
 }
 
 // picture-branch: a screenshot, or "Copy image", arrives as files with no words beside them.
@@ -103,6 +111,12 @@ export const part: LivePart = {
           // The last moment before the history takes the paste in: it starts an undo step of its own.
           filterTransaction(tr) {
             if (!flight || flight.claimed || !tr.docChanged) return true;
+            if (tooDeep(tr, say)) {
+              // Nothing came in, so there is nothing else to say about it.
+              flight.notes = [];
+              flight.report = emptyReport();
+              return false;
+            }
             flight.claimed = true;
             landed.add(tr);
             const here = flight.notes.length ? markerIdsIn(tr.doc.toJSON()) : null;

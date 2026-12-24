@@ -49,7 +49,6 @@ export function makeSidebarHandlers({
   setResearchTab,
   setFocusFootnote,
   setResearchEpoch,
-  addAnnotation,
   snapshot,
   mutate,
 }: SidebarHandlersInput): Pick<
@@ -103,8 +102,7 @@ export function makeSidebarHandlers({
       }
     },
     onCollectionAdd: (group) => {
-      if (group === "comments") addAnnotation();
-      else if (group === "history") snapshot();
+      if (group === "history") snapshot();
       else {
         // Adding a research note needs the panel's Notes tab.
         setFullResearch(true);

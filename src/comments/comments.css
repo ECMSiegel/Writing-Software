@@ -1,0 +1,89 @@
+/* C8: the comment cards beside the page. The layer and its cards are placed by script from what it measured. */
+.writer-scroll.has-comment-cards {
+  position: relative;
+}
+.comment-layer {
+  position: absolute;
+  inset-block-start: var(--measured-top);
+  inset-inline-start: var(--measured-left);
+  inline-size: var(--measured-width);
+  z-index: var(--layer-card);
+  pointer-events: none;
+}
+.comment-layer > * {
+  pointer-events: auto;
+}
+/* On the desk beside the sheet, never on it: the interface's own colours, whatever the page's are. */
+.comment-card {
+  background: var(--elevation-page);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: var(--type-body);
+  overflow-wrap: anywhere;
+}
+.comment-card.is-chosen {
+  border-color: var(--text);
+}
+.comment-layer > article {
+  position: absolute;
+  inset-block-start: var(--measured-top);
+  inset-inline: 0;
+}
+.comment-layer > .is-held {
+  position: sticky;
+  z-index: 1;
+}
+/* It does not scroll with the page, so what the pane cannot hold scrolls inside it. */
+.comment-card.is-held {
+  max-block-size: var(--measured-pane);
+  overflow-y: auto;
+}
+/* One card at a time (C12): a menu under its words. The layer is as wide as the pane and takes no click of its own. */
+.comment-layer.is-single {
+  inset-inline: 0;
+  inline-size: auto;
+  z-index: var(--layer-popover);
+}
+.comment-layer > .comment-single {
+  position: absolute;
+  inset-block-start: var(--measured-top);
+  inset-inline-start: var(--measured-left);
+  inline-size: var(--measured-width);
+  pointer-events: none;
+}
+/* No words to stand by: it stays at the top of the pane. */
+.comment-layer > .comment-single.is-held {
+  position: sticky;
+  inset-inline: 0;
+  inline-size: calc(100% - var(--space-2));
+}
+.comment-single-anchor {
+  position: absolute;
+  inset: 0;
+}
+.comment-single > .popover {
+  inline-size: var(--measured-card);
+  pointer-events: auto;
+}
+/* The popover is the card's surface. */
+.comment-single .comment-card {
+  background: none;
+  border: 0;
+}
+.comment-single .comment-card:focus-visible {
+  outline-offset: calc(var(--focus-offset) * -1); /* the popover clips what stands outside */
+}
+.comment-measure {
+  inline-size: var(--measured-width);
+}
+.comment-text {
+  white-space: pre-wrap;
+}
+.is-done > .comment-text {
+  color: var(--muted);
+}
+.comment-date {
+  color: var(--muted);
+  font-size: var(--type-small);
+  font-variant-numeric: tabular-nums;
+}

@@ -26,7 +26,7 @@ describe("placePopover without a boundary (today's window rules)", () => {
       boundary: null,
       align: "start",
     });
-    expect(out).toEqual({ end: false, up: false, maxWidth: null, maxHeight: 120 });
+    expect(out).toEqual({ end: false, up: false, maxWidth: null, maxHeight: 120, shift: 0 });
   });
 
   it("flips to the end at the window's right edge", () => {
@@ -125,6 +125,7 @@ describe("placePopover with a scroll-container boundary", () => {
     });
     expect(out.end).toBe(true); // 146 px to the right of its start, 152 to the left of its end
     expect(out.maxWidth).toBe(160 - 8);
+    expect(out.shift).toBe(0); // as capped it lies inside: from 8 to 160
   });
 
   it("flips up when the menu would cross the boundary's bottom edge", () => {
@@ -164,6 +165,7 @@ describe("placePopover with a scroll-container boundary", () => {
     });
     expect(out.end).toBe(true);
     expect(out.maxWidth).toBe(174 - 16);
+    expect(out.shift).toBe(26); // ending at 140 it would start at -18: the room starts at 8
   });
 
   it("falls back to window rules when the boundary is outside the viewport", () => {
@@ -175,7 +177,7 @@ describe("placePopover with a scroll-container boundary", () => {
       boundary: rect(2000, 0, 100, 100),
       align: "start",
     });
-    expect(out).toEqual({ end: false, up: false, maxWidth: null, maxHeight: 120 });
+    expect(out).toEqual({ end: false, up: false, maxWidth: null, maxHeight: 120, shift: 0 });
   });
 });
 
@@ -196,5 +198,37 @@ describe("a menu the stylesheet caps at 320 px", () => {
   it("a menu with no stylesheet cap keeps its natural height and still flips", () => {
     expect(cappedHeight(600, NaN)).toBe(600);
     expect(placePopover({ ...input, popupHeight: cappedHeight(600, NaN) }).up).toBe(true);
+  });
+});
+
+describe("how far a popup must go sideways to lie inside its room", () => {
+  // A pane 112 px wide and words from 50 to 60: a card 96 wide fits neither from their left edge nor to their right.
+  const input = { trigger: rect(50, 100, 10, 20), popupHeight: 102, viewport: VIEWPORT, boundary: rect(0, 0, 112, 600), align: "end" as const };
+
+  it("moves it between the room's two edges: from 8 to 104", () => {
+    const out = placePopover({ ...input, popupWidth: 96 });
+    expect(out.maxWidth).toBe(96);
+    expect(60 - 96 + out.shift).toBe(8);
+    expect(60 + out.shift).toBe(104);
+  });
+
+  it("is 0 for a popup that fits", () => {
+    expect(placePopover({ ...input, popupWidth: 40 }).shift).toBe(0);
+  });
+
+  it("is 0 for a popup that is inside, however near the edge its button stands (the Research panel's lists)", () => {
+    expect(placePopover({ ...input, align: "start", trigger: rect(4, 100, 90, 20), popupWidth: 90 }).shift).toBe(0);
+  });
+
+  it("is a whole number of pixels, so the popup's edges stay sharp", () => {
+    expect(placePopover({ ...input, trigger: rect(50.3, 100, 10, 20), popupWidth: 96 }).shift).toBe(44);
+  });
+
+  it("is 0 without a scrolling box, so no toolbar menu moves", () => {
+    expect(placePopover({ ...input, popupWidth: 96, boundary: null }).shift).toBe(0);
+  });
+
+  it("moves it back when it would run out of the right edge", () => {
+    expect(placePopover({ ...input, trigger: rect(100, 100, 40, 20), popupWidth: 96 }).shift).toBe(104 - 140);
   });
 });

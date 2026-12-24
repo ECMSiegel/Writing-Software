@@ -5,9 +5,11 @@ import { type PendingPdf, verifyPendingPdf } from "../../assets/pdf";
 import { projectAssetRefs } from "../../assets/refs";
 import type { AssetId, PendingAsset } from "../../assets/types";
 import { checkCount } from "../../carry/manifest";
-import type { RecoveryCopy, StoreHome, StoredMeta } from "../types";
+import { lacking, neededFiles } from "../../carry/neededFiles";
+import type { CompleteBundle, RecoveryCopy, StoreHome, StoredMeta } from "../types";
 import { type StoreName, ask, openWebDb, tx, within } from "./idb";
 import { readLibrary, writeLibrary } from "./library";
+import { requestPersistence } from "../../web/persist";
 import { checkSave, planBlobs, retained } from "./rules";
 
 // The web version: every project lives in this browser's own database. The record layout is in idb.ts.
@@ -332,8 +334,43 @@ const setMark = (id: string, asideAt: string | null) =>
     t.objectStore("projects").put(row);
   });
 
-// A complete project file comes with card O9.
-const unbuilt = () => Promise.reject(new Error("This is not built yet."));
+// ---- import-complete (card O9): a complete project file, in one transaction ----
+const EXISTS = "A project with this identity already exists; nothing was replaced.";
+const MOVED = "This project changed while the file was being brought in. Nothing was replaced.";
+
+async function importComplete(bundle: CompleteBundle): Promise<{ revision: number }> {
+  const { mode, project, versions, files } = bundle;
+  const needed = neededFiles(bundle);
+  // Every check and hash first: a transaction waits for nothing but the database.
+  const next = await prepare({ header: headerOf(project), entries: project.entries });
+  const { id, revision } = next.header;
+  const kept = await Promise.all(versions.map(async ({ key, name, createdAt, project: old }) => ({
+    row: { projectId: id, id: key, name, createdAt, header: JSON.stringify(headerOf(old)) },
+    texts: await Promise.all(old.entries.map(hashed)),
+  })));
+  const rows = await checkedFiles(id, files);
+  await run(PROJECT_STORES, "readwrite", async (t) => {
+    const old = await rowOf(t, id);
+    if (mode.kind === "create") {
+      if (old) throw new Error(EXISTS);
+    } else if (!old || old.asideAt || old.revision !== mode.expectRevision || revision !== old.revision + 1)
+      throw new Error(MOVED);
+    // What is not brought must be here already, which for a new project nothing is.
+    const here = await Promise.all(needed.map((file) => metaOf(t, id, file)));
+    const absent = needed.filter((_, i) => !here[i]);
+    if (absent.length) throw new Error(lacking(absent));
+    for (const row of rows) t.objectStore("assets").put(row);
+    await requireFiles(t, next, false);
+    await putState(t, old, next, crypto.randomUUID());
+    for (const { row, texts } of kept) {
+      for (const { blob, data } of texts)
+        t.objectStore("blobs").put({ projectId: id, key: blob, data } satisfies BlobRow);
+      t.objectStore("snapshots").put({ ...row, blobs: texts.map((e) => e.blob) } satisfies SnapshotRow);
+    }
+  });
+  // No editing base: opening the project takes one.
+  return { revision };
+}
 
 export const webHome: StoreHome = {
   kind: "web",
@@ -355,7 +392,11 @@ export const webHome: StoreHome = {
     editingBase.set(id, revision);
     attempts.delete(id);
   },
-  save: (change) => commit(change, [], false),
+  async save(change) {
+    await commit(change, [], false);
+    // Not awaited: the save is done, and the browser may take its time to answer.
+    void requestPersistence();
+  },
   /** Erases the project and everything it owns. Kept recovery copies stay. */
   async delete(id) {
     await run(PROJECT_STORES, "readwrite", async (t) => erase(t, id));
@@ -435,7 +476,7 @@ export const webHome: StoreHome = {
     const files = await checkedFiles(project.id, assets);
     await commit({ header: headerOf(project), entries: project.entries, baseRevision: null }, files, true);
   },
-  importComplete: unbuilt,
+  importComplete,
   /** Never in localStorage, which a full journal may have filled (K1.1). */
   async keepRecoveryCopy(copy) {
     const { projectId, keptAt } = copy;

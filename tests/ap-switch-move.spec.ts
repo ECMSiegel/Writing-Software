@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import JSZip from "jszip";
+import { openPreview, savedPdfText } from "./helpers/previewPdf";
 
 // AP-24: switching a Chicago project to APA 7 through Settings > Writing > Citation style moves each in-text citation
 // before its punctuation in the text itself ("matter (cite)."), after a safety snapshot; one Undo takes the whole switch
@@ -112,13 +113,28 @@ async function wordDocument(page: Page) {
 }
 
 async function readText(page: Page) {
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-  const reader = page.locator(".manuscript-read");
-  await expect(reader).toContainText("(Okafor, 2019, p. 42)", { timeout: 10000 });
-  const text = (await reader.innerText()).replace(/\s+/g, " ");
+  await openPreview(page);
+  const text = (await savedPdfText(page)).replace(/\s+/g, " ").replace(/\s+([.,;:?!])/g, "$1");
   await openIntroduction(page);
   return text;
 }
+
+test("saved PDF text contains two typed paragraphs in order", async ({ page }) => {
+  await createChicago(page, "Preview text");
+  const editor = editorOf(page);
+  await editor.click();
+  await page.keyboard.type("First typed paragraph.");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Second typed paragraph.");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+
+  await openPreview(page);
+  const text = await savedPdfText(page);
+  const first = text.indexOf("First typed paragraph.");
+  const second = text.indexOf("Second typed paragraph.");
+  expect(first, "the first typed paragraph is in the saved PDF").toBeGreaterThanOrEqual(0);
+  expect(second, "the second typed paragraph follows it in the saved PDF").toBeGreaterThan(first);
+});
 
 /** A made-up Cmd+Z on a sidebar row (see tests/my-find-project.spec.ts): the project's own Undo, not the editor's. */
 async function projectUndo(page: Page) {
@@ -134,7 +150,7 @@ function stable(project: Stored): Json {
   return JSON.parse(JSON.stringify(rest), (key, value) => (["updatedAt", "contentRevision", "entryRevision"].includes(key) ? undefined : value));
 }
 
-test("switching to APA moves each citation before its punctuation; Undo, Read, Word, the snapshot and the way back", async ({ page }, testInfo) => {
+test("switching to APA moves each citation before its punctuation; Undo, PDF preview, Word, the snapshot and the way back", async ({ page }, testInfo) => {
   // What APA printed before AP-24, on the same paper with the style set and the text unmoved.
   await createChicago(page, "Switch move");
   await seed(page, "apa");
@@ -177,12 +193,12 @@ test("switching to APA moves each citation before its punctuation; Undo, Read, W
     }
   await page.emulateMedia({ colorScheme: "light" });
 
-  // Word prints exactly what it printed before the move; Read now follows the editor.
+  // Word and the PDF preview print the same text before and after the move.
   const wordMoved = await wordDocument(page);
   expect(wordMoved).toContain("Tide pools matter (Okafor, 2019, p. 42).");
   expect(wordMoved.replace("Switch move", "")).toBe(wordUnmoved.replace("Switch move", ""));
   const readMoved = await readText(page);
-  console.log(`AP-24 Read before the move: ${readUnmoved}\nAP-24 Read after the move: ${readMoved}`);
+  console.log(`AP-24 PDF before the move: ${readUnmoved}\nAP-24 PDF after the move: ${readMoved}`);
   expect(readMoved).toContain("Tide pools matter (Okafor, 2019, p. 42).");
   expect(readMoved).toContain("Kelp shelters fish (Adler, 2021, p. 5; Okafor, 2019, p. 6).");
 

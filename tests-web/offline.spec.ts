@@ -73,7 +73,7 @@ async function swap(dir: string) {
 const main = (page: Page) => page.locator("main.library");
 const isGate = (page: Page) => expect(main(page)).toHaveAttribute("aria-label", GATE);
 const isProjects = (page: Page) => expect(main(page)).toHaveAttribute("aria-label", "Projects");
-const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true }).first();
+const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor" }).first();
 const row = (page: Page, title: string) => page.locator("[data-key]", { hasText: title }).first();
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const notice = (page: Page) => page.locator(".notice > span");
@@ -284,6 +284,7 @@ for (const [why, build] of noCopy) {
     const gaveUp = () => page.waitForFunction(() => (window as unknown as { gaveUp?: boolean }).gaveUp, null, { timeout: 30_000 });
     await gaveUp();
     expect(await copies(page)).toEqual([]);
+    await expect(notice(page)).toHaveText("This browser could not keep the app for use with no network.");
     await page.reload();
     await isProjects(page);
     await open(page);
@@ -332,7 +333,12 @@ for (const [why, wrong] of notWhole) {
     const kept = await copies(page);
     await swap(doctored(`half-${testInfo.workerIndex}-${why.replaceAll(/\W/g, "-")}`, TWO, wrong));
     expect(await tried(page)).toBe("redundant");
-    await expect(page.locator(".notice", { hasText: READY })).toHaveCount(0);
+    await expect(notice(page)).toHaveText("A newer version could not be kept in this browser, so you stay on the one you have.");
+    await button(page, "Dismiss notification").click();
+    // Once is enough, however often it is tried.
+    expect(await tried(page)).toBe("redundant");
+    await page.waitForTimeout(500);
+    await expect(notice(page)).toHaveCount(0);
     expect(await copies(page)).toEqual(kept);
     await worksOffline(page, context);
   });
@@ -643,8 +649,8 @@ test("the gate page of the old version, once it takes over, says that a new vers
   await context.route(/\/assets\/[^/]+\.js$/, (route) => route.fulfill({ status: 404 }));
   await b.locator(".topbar").getByRole("button", { name: "Export", exact: true }).click();
   await b.getByRole("menuitem", { name: "PDF", exact: true }).click();
-  // It waits its turn: the offer above stays for its ten seconds first (M2).
-  await expect(notice(b)).toHaveText("Reload to get the newest version.", { timeout: 15_000 });
+  // It waits its turn: the offer above and O14's warning stay for their ten seconds each (M2).
+  await expect(notice(b)).toHaveText("Reload to get the newest version.", { timeout: 30_000 });
   await type(b, " beta");
   await press(b);
   await updated(b, "alpha beta");

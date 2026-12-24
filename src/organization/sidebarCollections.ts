@@ -5,7 +5,7 @@ import { listTitle } from "../research/citationStyle";
 import { showBibliography } from "../research/showBibliography";
 import type { PaneContent } from "../split";
 
-/** One Research, Comments or History row in the sidebar. */
+/** One Research or History row in the sidebar. */
 export type SidebarCollectionRow = {
   id: string;
   title: string;
@@ -14,10 +14,9 @@ export type SidebarCollectionRow = {
   beside?: PaneContent;
 };
 
-/** The rows under the sidebar's Research, Comments and History headings. */
+/** The rows under the sidebar's Research and History headings. */
 export function sidebarCollections(project: Project): {
   research: SidebarCollectionRow[];
-  comments: SidebarCollectionRow[];
   history: SidebarCollectionRow[];
 } {
   return {
@@ -36,9 +35,6 @@ export function sidebarCollections(project: Project): {
         detail: n.kind,
       })),
     ],
-    comments: (project.annotations ?? [])
-      .filter((a) => !a.resolved)
-      .map((a) => ({ id: a.id, title: a.text })),
     history: [],
   };
 }

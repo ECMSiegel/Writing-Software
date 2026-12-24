@@ -3,8 +3,10 @@ import { FilePicker } from "../components/controls/FilePicker";
 import "./shortcuts-settings.css";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { isModifierOnly, formatChord, parseChord } from "../shortcuts/chords";
+import { isModifierOnly, formatChord, parseChord, sameChord } from "../shortcuts/chords";
+import { isMacPlatform } from "../shortcuts/platform";
 import {
+  BROWSER_RESERVED,
   chordFor,
   listedShortcutActions,
   shortcutActions,
@@ -97,9 +99,11 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
         return;
       }
       setRecording(null);
-      setMessage("");
-      setMessageIsError(false);
-      setMessageAction(null);
+      // Saved all the same: this browser let the key through, but another may keep it, and the row says so.
+      const lost = !isMacPlatform() && BROWSER_RESERVED.some((r) => sameChord(r, chord));
+      setMessage(lost ? `Some browsers keep ${formatChord(chord)} for themselves, so it may not work everywhere.` : "");
+      setMessageIsError(lost);
+      setMessageAction(lost ? recording : null);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);

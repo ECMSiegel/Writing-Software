@@ -68,10 +68,9 @@ test("keyboard focus on a field row's control, a toggle's checkbox and Palette's
   await expect(tip(page)).toHaveText(/Plain keeps one accent colour/);
 });
 
-// RD-10: the two "Section headings" rows (Reading, and This document > Contents) carry their approved line.
+// RD-10: the "Section headings" row under Reading carries its approved line.
 for (const [id, words] of [
   ["read.sectionHeadings", /Turning it off changes Read only/],
-  ["export.sectionHeadings", /one continuous piece/],
 ] as const) {
   test(`RD-10: ${id} shows its tip by pointer and by keyboard, inside Settings, and Escape hides it`, async ({ page }, testInfo) => {
     await openSettings(page, "Tip headings", "Writing");

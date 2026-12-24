@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { desktop, storage } from "../storage";
+import { home } from "../storeHomes/home";
 
 /** `revision` and `updatedAt` are those inside the newest copy; null when unreadable, missing in the browser preview. */
 export type BackupItem = { path: string; madeAt: string; revision?: number | null; updatedAt?: string | null };
@@ -20,6 +21,7 @@ function dateFolder(date: Date): string {
 export async function backupNow(id: string, folder: string, keep = 10, title = "Project"): Promise<string> {
   if (![5, 10, 30].includes(keep)) throw new Error("Choose to keep 5, 10 or 30 backups.");
   if (desktop) return invoke<string>("backup_now", { id, folder, keep });
+  if (home().kind === "web") throw new Error("Backups to a folder need the Mac app. Save a copy of the project instead.");
   let made = new Date();
   let path = `${folder.replace(/\/+$/, "")}/${safeTitle(title)} (${id.slice(0, 8)})/${dateFolder(made)}`;
   for (let minute = 0; preview.some((item) => item.path === path) && minute < 24 * 60; minute += 1) {
@@ -38,6 +40,7 @@ export async function backupNow(id: string, folder: string, keep = 10, title = "
 }
 export async function listBackups(id: string, folder: string): Promise<BackupItem[]> {
   if (desktop) return invoke<BackupItem[]>("list_backups", { id, folder });
+  if (home().kind === "web") return [];
   return preview
     .filter((b) => b.id === id && b.folder === folder)
     .map(({ path, madeAt }) => ({ path, madeAt }));

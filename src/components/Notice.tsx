@@ -176,7 +176,7 @@ export default function Notice({ text, action, style, onDismiss, lingerMs, boxRe
 
       const placed = el.getBoundingClientRect();
       const obstacles = Array.from(
-        document.querySelectorAll<HTMLElement>(".editor-paper, .pane-footer span, .research-aside, .versions, .citation-card-float"),
+        document.querySelectorAll<HTMLElement>(".editor-paper, .pane-footer span, .research-aside, .versions, .citation-card-float, .comment-card, .comment-rail"),
       ).filter(isVisible);
       const meetsDeskObstacle = obstacles.some((obs) => intersects(placed, drawnBox(obs)));
       if (!meetsDeskObstacle || didScroll.current) return;

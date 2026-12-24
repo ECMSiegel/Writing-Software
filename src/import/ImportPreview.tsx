@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { ModalFrame } from "../app/ProjectDialogs";
 import type { ManuscriptPreview } from "./manuscript";
 import type { ImportDraft, ImportDraftCounts } from "./importLimits";
@@ -18,6 +18,7 @@ export function ImportPreview({
 }) {
   const [title, setTitle] = useState(preview.project.title);
   const counts = "counts" in preview ? preview.counts : undefined;
+  const comments = preview.project.annotations?.length ?? 0;
 
   return (
     <ModalFrame title="Import writing" busy={busy} onCancel={onCancel}>
@@ -32,25 +33,24 @@ export function ImportPreview({
           {preview.filename} -- {preview.format}. Creates a new project; the
           original file stays unchanged.
         </p>
-        {"counts" in preview && counts && (
-          <div className="import-counts-bar cluster gap-2" aria-label="Document contents">
-            <span className="count-pill">{counts.paragraphs} paragraphs</span>
-            {counts.images > 0 && (
-              <span className="count-pill">
-                {counts.images} {counts.images === 1 ? "image" : "images"}
-              </span>
-            )}
-            {counts.tables > 0 && (
-              <span className="count-pill">
-                {counts.tables} {counts.tables === 1 ? "table" : "tables"}
-              </span>
-            )}
-            {counts.notes > 0 && (
-              <span className="count-pill">
-                {counts.notes} {counts.notes === 1 ? "note" : "notes"}
-              </span>
-            )}
-          </div>
+        {counts && (
+          // One sentence, so it wraps between counts like any line of text; no count breaks inside.
+          <p className="import-counts-bar">
+            {([
+              [counts.paragraphs, "paragraphs"],
+              [counts.images, counts.images === 1 ? "image" : "images"],
+              [counts.tables, counts.tables === 1 ? "table" : "tables"],
+              [counts.notes, counts.notes === 1 ? "note" : "notes"],
+              [comments, comments === 1 ? "comment" : "comments"],
+            ] as const)
+              .filter(([count], index) => index === 0 || count > 0)
+              .map(([count, word], index) => (
+                <Fragment key={word}>
+                  {index > 0 && ", "}
+                  <span className="count-pill">{`${count}\u00a0${word}`}</span>
+                </Fragment>
+              ))}
+          </p>
         )}
         <label className="stack gap-2">
           Project title

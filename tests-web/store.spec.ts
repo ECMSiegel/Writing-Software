@@ -25,7 +25,10 @@ const dump = (page: Page): Promise<Record<string, unknown[]>> =>
       r.onerror = () => reject(r.error);
     })));
     db.close();
-    return Object.fromEntries(stores.map((store, i) => [store, rows[i].map((row) =>
+    // The browser's answer to "keep this writing" (web/persist.ts) arrives on its own after the first good save, and is
+    // no project's: it is left out, so that two readings around it still compare.
+    const own = (row: unknown) => row !== "granted" && row !== "denied";
+    return Object.fromEntries(stores.map((store, i) => [store, rows[i].filter(own).map((row) =>
       (row as { bytes?: Uint8Array }).bytes ? { ...(row as object), bytes: (row as { bytes: Uint8Array }).bytes.length } : row)]));
   }, STORES);
 
@@ -48,7 +51,7 @@ function manuscript(title: string, sections: number, each: number): Project {
 // ---------------------------------------------------------------------------------------------------------------------
 
 test.describe("the app", () => {
-  const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true }).first();
+  const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor" }).first();
 
   /** Counts what the save button says, from the first moment on: a passing "Save failed" is seen too. */
   async function watchSaves(page: Page) {
@@ -510,7 +513,10 @@ test.describe("the store", () => {
       };
       out.noTransaction = [await w.said(w.webHome.save(w.change(w.edit(w.p, "two"), 1))), open, added - before];
       IDBDatabase.prototype.transaction = transaction;
-      out.after = [await w.said(w.webHome.save(w.change(w.edit(w.p, "two"), null))), open, added > 0];
+      const last = await w.said(w.webHome.save(w.change(w.edit(w.p, "two"), null)));
+      // The first good save also asks the browser to keep the writing, unwaited: let that finish with the connection.
+      await new Promise((done) => setTimeout(done, 300));
+      out.after = [last, open, added > 0];
       return out;
     });
     expect(left).toEqual({

@@ -73,6 +73,7 @@ export function holdOnMount(editor: Editor): void {
 
 export const isHolding = (editor: Editor): boolean => held.has(editor);
 export const heldRepair = (editor: Editor): readonly Transaction[] | undefined => held.get(editor) ?? undefined;
-export function releaseHeld(editor: Editor): void {
-  if (held.has(editor)) held.set(editor, null);
+/** The repair is written; or `again`: a step put back the words saved before it, and this repair of them is not. */
+export function releaseHeld(editor: Editor, again: Transaction | null = null): void {
+  if (held.has(editor)) held.set(editor, again && [again]);
 }

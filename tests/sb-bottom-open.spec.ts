@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 // SB-6: the bottom rows' open look, measured. Written look (design-system "Sidebar selection"):
-// Read, Comments and History keep their own look -- 500 at rest, 600 when their page is open, in the
+// Read and History keep their own look -- 500 at rest, 600 when their page is open, in the
 // normal text colour in Plain and the tint in Color -- and are never lit by data-open. Settings is a
 // popover, so it looks the same with the popover open as at rest.
 
@@ -63,7 +63,7 @@ for (const palette of ["plain", "color"] as const) {
   test(`bottom rows keep their own open look (${palette})`, async ({ page }, testInfo) => {
     await start(page, palette);
     const table: string[] = [];
-    for (const id of ["read", "comments", "history"]) {
+    for (const id of ["read", "history"]) { // Comments is a switch, not a page (tests/cv-row.spec.ts)
       const rest = await readRow(page, id);
       await page
         .locator(`.sidebar-bottom-groups .sidebar-group[data-group="${id}"] .group-title`)

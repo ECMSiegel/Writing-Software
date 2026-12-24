@@ -293,12 +293,16 @@ test("Color palette tints the interface in light and keeps the document colours"
   await group("research").locator(".group-title").click();
   await expect(group("research").locator(".group-title")).toHaveCSS("color", "rgb(36, 36, 40)");
   await expect(group("research").locator(".group-title")).toHaveCSS("font-weight", "700");
-  // Settings is a popover and never "open"; Comments is a destination, and a bottom row keeps its own look.
+  await page.getByRole("button", { name: "Close research", exact: true }).click();
+  // Settings is a popover and never "open"; Comments is a switch, drawn in the accent while on.
   await page.locator(".group-title").filter({ hasText: /^Comments$/ }).click();
   await expect(group("comments").locator(".group-title")).toHaveCSS("color", "rgb(0, 98, 205)");
   await expect(group("comments").locator(".group-title")).toHaveCSS("font-weight", "600");
   // Fragments: a selected fragment bolds its heading in the text colour (W7); its icon keeps the tint.
-  await page.getByRole("button", { name: "New fragment", exact: true }).click();
+  const addFragment = page.getByRole("button", { name: "New fragment", exact: true });
+  await group("fragments").hover();
+  await expect(addFragment).toBeVisible();
+  await addFragment.click();
   const title = page.getByLabel("Title", { exact: true });
   if (await title.count()) {
     await title.fill("Tint fragment");

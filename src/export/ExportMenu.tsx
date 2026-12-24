@@ -1,25 +1,45 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
 import { Download } from "lucide-react";
 import { Popover, PopoverItem } from "../components/Popover";
 import { OverflowTip } from "../components/OverflowTip";
 import { CheckboxListRow } from "../components/CheckboxListRow";
 import { focusByKey } from "../components/focusByKey";
 import { keepKeyFromText } from "../components/keepKeyFromText";
-import { ModalFrame } from "../app/ProjectDialogs";
 import type { DocumentSettings } from "../research/types";
 import { exportMenuRows, type ExportRow } from "./exportRows";
 import { getAction, hintFor } from "../actions/registry";
 import "./export-menu.css";
-import type { ExportProject } from "./document";
+import { safeFilename, type ExportProject } from "./document";
+import { PdfPreviewWindow, type PdfPreviewWindowProps } from "./PdfPreviewWindow";
+import { previewMessage, savePreviewed } from "./savePreview";
+import { printedNumber } from "./pageLabel";
+import { projectLayout } from "../layoutTraits";
+import { exportSettings } from "../research/documentSettingsDefaults";
+import { isDocumentSetupOpen, requestDocumentSetup } from "../app/useDocumentSetup";
+import { working } from "../app/atWork";
+import { saveFile } from "../native/saveFile";
+import { insetFromBox, play } from "../motion";
+import { animatesNow } from "../inputMode";
 import { CitationCheckPanel } from "../research/CitationCheckPanel";
 import type { CitationCheckIssue } from "../research/citationCheck";
 import {
-  collectAndResolveAssets,
   citationIssuesForExport,
   exportProject,
   exportFormatLabel,
   type ExportFormat,
 } from "./exportActions";
+
+/** An open PDF preview. `made` is the project its pages were built from; `controller` names this one opening. */
+type Preview = Pick<PdfPreviewWindowProps, "status" | "bytes" | "error"> & {
+  made: ExportProject;
+  controller: AbortController;
+  frontPages: number | null;
+  /** The last thing that happened in the window. */
+  last: string | null;
+};
+
+const noNumber = () => null;
 
 /** The header's Export menu. `open` is controlled so the Cmd+Shift+E shortcut
  * and the command palette (App.tsx) can open it. */
@@ -47,13 +67,122 @@ export function ExportMenu({
   const [busy, setBusy] = useState(false);
   const [citationIssues, setCitationIssues] = useState<CitationCheckIssue[]>([]);
   const [pendingFormat, setPendingFormat] = useState<ExportFormat | "preview" | null>(null);
-  const [preview, setPreview] = useState("");
-  useEffect(
-    () => () => {
-      if (preview) URL.revokeObjectURL(preview);
-    },
-    [preview],
-  );
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const root = useRef<HTMLSpanElement>(null);
+  const job = useRef<AbortController | null>(null);
+  const saving = useRef(false);
+  /** The page's caret or selection, held while the window is up. */
+  const caret = useRef<Range | null>(null);
+  /** Where the Export box stood: the preview window grows from there and goes back. */
+  const origin = useRef<DOMRect | null>(null);
+
+  // Stops the work and lets go of the pages. It writes nothing.
+  const dropPreview = () => {
+    job.current?.abort();
+    job.current = null;
+    setPreview(null);
+  };
+  useEffect(() => dropPreview, [project.id]);
+  const closePreview = () => {
+    flushSync(dropPreview);
+    const held = caret.current;
+    if (held?.startContainer.isConnected) {
+      document.getSelection()?.removeAllRanges();
+      document.getSelection()?.addRange(held);
+    }
+    button.current?.focus(); // after the range: WebKit gives the keyboard to the writing a range is put in
+  };
+
+  const showPreview = () => {
+    const controller = new AbortController();
+    job.current = controller;
+    const made = project;
+    // WebKit types wherever the page's caret stands, whatever has the keyboard: it leaves the writing for now.
+    const selection = document.getSelection();
+    caret.current = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
+    selection?.removeAllRanges();
+    setPreview({ made, controller, status: "making", bytes: null, frontPages: null, error: null, last: null });
+  };
+
+  // Not awaited: a build can only be dropped, and the box must not stay busy for one.
+  const build = ({ made, controller }: Preview) => {
+    const answer = (patch: Partial<Preview>) => {
+      if (!controller.signal.aborted) setPreview((p) => (p?.controller === controller ? { ...p, ...patch } : p));
+    };
+    void import("./pdfPreview")
+      .then(({ makePdfPreview }) => makePdfPreview(made, { signal: controller.signal }))
+      .then(
+        ({ bytes, frontPages }) => answer({ status: "ready", bytes, frontPages }),
+        (e) => answer({ status: "error", error: e instanceof Error ? e.message : String(e) }),
+      );
+  };
+
+  const windowBox = () => root.current?.querySelector<HTMLElement>(".dialog-preview") ?? null;
+  /** The window clipped to the Export box, when this change may move at all. */
+  const asExportBox = (el: Element): Keyframe | null => {
+    const from = origin.current;
+    if (!from || !animatesNow()) return null;
+    const at = el.getBoundingClientRect();
+    return { clipPath: insetFromBox({ x: from.x - at.x, y: from.y - at.y, w: from.width, h: from.height }), opacity: 0 };
+  };
+
+  // The window grows first and is built after: the build holds the page, and would leave it half grown.
+  useLayoutEffect(() => {
+    if (!preview) return;
+    const el = windowBox();
+    const small = el && asExportBox(el);
+    const grow = el && small ? play(el, [small, { clipPath: "inset(0)", opacity: 1 }], { speed: "base", easing: "out" }) : null;
+    if (grow) void grow.finished.then(() => build(preview), () => {});
+    else build(preview);
+  }, [preview?.controller]);
+
+  const back = () => {
+    const controller = job.current;
+    if (!controller || controller.signal.aborted) return;
+    controller.abort();
+    const done = () => {
+      if (job.current !== controller) return;
+      closePreview();
+      onOpenChange(true);
+    };
+    const el = windowBox();
+    const small = el && asExportBox(el);
+    // From where it is: it may still be growing.
+    const now = el && getComputedStyle(el);
+    const whole = now && { clipPath: now.clipPath === "none" ? "inset(0)" : now.clipPath, opacity: now.opacity };
+    const leave = el && small && whole ? play(el, [whole, small], { speed: "fast", easing: "in", fill: "forwards" }) : null;
+    if (leave) void leave.finished.then(done, done);
+    else done();
+  };
+
+  const savePdf = async () => {
+    if (!preview?.bytes || preview.controller.signal.aborted || saving.current) return;
+    const { controller, bytes, made } = preview;
+    saving.current = true;
+    const answer = await working(() => savePreviewed({ bytes, name: `${safeFilename(made.title)}.pdf`, save: saveFile }));
+    saving.current = false;
+    if (answer.close && job.current === controller) closePreview();
+    if (answer.notice) onNotice(answer.notice);
+    else setPreview((p) => (p?.controller === controller ? { ...p, last: answer.message } : p));
+  };
+
+  // The pages' numbers come from the project the pages were made from, not from the one on screen now.
+  const printed = useMemo(() => {
+    const made = preview?.made;
+    const front = preview?.frontPages;
+    if (!made || front === null || front === undefined) return noNumber;
+    const settings = exportSettings(made.documentSettings);
+    const layout = projectLayout(made);
+    return (index: number) => printedNumber(settings, layout, index, front);
+  }, [preview?.made, preview?.frontPages]);
+
+  // Document setup asked for from outside the window (the Mac's menu bar) takes the page: the window goes.
+  const setupOpen = isDocumentSetupOpen();
+  const setupWas = useRef(setupOpen);
+  useEffect(() => {
+    if (setupOpen && !setupWas.current && preview) dropPreview();
+    setupWas.current = setupOpen;
+  }, [setupOpen]);
 
   const items = () =>
     [...(menu.current?.querySelectorAll<HTMLElement>("[data-popover-item]") ?? [])].filter(
@@ -86,12 +215,7 @@ export function ExportMenu({
   };
 
   const runExport = async (format: ExportFormat | "preview") => {
-    if (format === "preview") {
-      const assets = await collectAndResolveAssets(project);
-      const blob = await (await import("./pdfEngine")).exportPdfChosen(project, undefined, assets);
-      setPreview(URL.createObjectURL(blob));
-      return;
-    }
+    if (format === "preview") return showPreview();
     const result = await exportProject(project, format);
     onNotice(
       result === "saved"
@@ -177,8 +301,10 @@ export function ExportMenu({
     if (focusWasIn && document.activeElement === document.body) menu.current?.focus();
   }, [greyed]);
 
-  const run = (id: Extract<ExportRow, { kind: "action" }>["id"]) =>
+  const run = (id: Extract<ExportRow, { kind: "action" }>["id"]) => {
+    if (id === "preview") origin.current = menu.current?.getBoundingClientRect() ?? null;
     void choose(id === "complete" ? onExportComplete : () => chooseExport(id));
+  };
 
   const tick = (row: Extract<ExportRow, { kind: "tick" }>) => {
     const box = (
@@ -201,7 +327,14 @@ export function ExportMenu({
   };
 
   return (
-    <span style={{ position: "relative", display: "inline-flex" }}>
+    <span
+      ref={root}
+      style={{ position: "relative", display: "inline-flex" }}
+      // A press on the dimmed surround of the preview would drop the keyboard onto the page behind it.
+      onMouseDown={(e) => {
+        if (preview && (e.target as Element).classList.contains("modal-backdrop")) e.preventDefault();
+      }}
+    >
       <OverflowTip label={(getAction("exportDocument")?.label ?? "") + (hint ? ` (${hint})` : "")} always closed={open}>
         <button
           ref={button}
@@ -256,9 +389,21 @@ export function ExportMenu({
         />
       )}
       {preview && (
-        <ModalFrame title="PDF preview" size="wide" onCancel={() => setPreview("")}>
-          <iframe className="export-preview" title="PDF export preview" src={preview} />
-        </ModalFrame>
+        <PdfPreviewWindow
+          status={preview.status}
+          bytes={preview.bytes}
+          error={preview.error}
+          message={previewMessage({ madeAtRevision: preview.made.revision, currentRevision: project.revision, last: preview.last })}
+          typeface={preview.made.documentSettings?.font}
+          printedNumber={printed}
+          onBack={back}
+          onSave={() => void savePdf()}
+          onClose={closePreview}
+          onOpenDocumentSetup={() => {
+            closePreview();
+            requestDocumentSetup();
+          }}
+        />
       )}
     </span>
   );

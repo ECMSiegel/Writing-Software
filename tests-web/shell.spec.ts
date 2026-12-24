@@ -36,7 +36,7 @@ test.describe("web shell", () => {
     expect(csp).toContain("base-uri 'none'");
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("form-action 'none'");
-    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("frame-ancestors 'self'");
     expect(csp).not.toContain("ipc:");
     expect(csp).not.toContain("asset:");
     expect(csp).not.toContain("unsafe-eval");

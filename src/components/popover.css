@@ -24,6 +24,10 @@
   top: 0;
   left: 0;
 }
+/* It would run out of its scroll container's side: moved back inside (placePopover's `shift`). */
+.popover[data-shifted] {
+  translate: var(--measured-shift) 0;
+}
 /* Bounded popovers (placePopover set a maxWidth) wrap long labels instead of
    spilling past their scroll container. */
 .popover[data-bounded] {

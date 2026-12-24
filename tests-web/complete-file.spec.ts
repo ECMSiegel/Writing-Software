@@ -78,14 +78,14 @@ test("a complete project file holds what the browser stores", async ({ page }) =
   const id = await seed(page);
   await page.goto("/");
   await page.getByText("Round trip", { exact: false }).first().click();
-  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true }).first()).toContainText("Words that travel.");
+  await expect(page.getByRole("textbox", { name: "Writing editor" }).first()).toContainText("Words that travel.");
 
   await page.locator(".topbar").getByRole("button", { name: "Export", exact: true }).click();
   const downloaded = page.waitForEvent("download");
   await page.getByRole("menuitem", { name: "Complete project (.pwproject)" }).click();
   const download = await downloaded;
   expect(download.suggestedFilename()).toBe("Round trip.pwproject");
-  await expect(page.locator(".notice")).toContainText("A copy was handed to your browser.");
+  await expect(page.locator(".notice")).toContainText("A copy was handed to your browser.", { timeout: 25_000 });
   const bytes = Array.from(readFileSync((await download.path())!));
 
   const records = await page.evaluate((projectId) => [

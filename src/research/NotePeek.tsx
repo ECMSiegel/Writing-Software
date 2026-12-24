@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { CARD_NEED } from "../app/workspaceFit";
+import { getCommentView } from "../comments/commentViewStore";
 import { FLOAT_GAP, drawnEdges, reportsUnzoomedRects, totalZoom } from "../components/floating";
 import type { CitationPart } from "./citations";
 import { peekDelay, peekWidth } from "./notePeek.ts";
@@ -36,10 +38,13 @@ function place(marker: HTMLElement): Peek | null {
   const unzoomed = zoom !== 1 && reportsUnzoomedRects();
   const { right } = drawnEdges(doc.getBoundingClientRect(), zoom, unzoomed);
   const paneBox = pane.getBoundingClientRect();
-  const width = peekWidth(paneBox.left + pane.clientWidth - right);
+  // The comment cards' column stands next to the page: the note goes past it.
+  const { cardsMode } = getCommentView();
+  const column = cardsMode === "wide" || cardsMode === "slim" ? CARD_NEED[cardsMode] : 0;
+  const width = peekWidth(paneBox.left + pane.clientWidth - right - column);
   if (width === null) return null;
   const top = marker.getBoundingClientRect().top * (unzoomed ? totalZoom(marker) : 1);
-  return { id: marker.dataset.footnoteId!, top, left: right + FLOAT_GAP, width };
+  return { id: marker.dataset.footnoteId!, top, left: right + column + FLOAT_GAP, width };
 }
 
 /** True when the peek has room for this marker (the margin beside the page is wide enough and the citation card is not in it). */

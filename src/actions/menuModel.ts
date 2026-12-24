@@ -189,21 +189,21 @@ export function buildMenuModel(
     ...(editOthers.length && findItems.length ? [{ id: "separator.edit.find", label: "", enabled: true, separator: true }] : []),
     ...findItems,
   ]);
-  // Format: marks, lists, blocks and alignment each in their own block, then the two colour submenus (MN-12).
+  // Format: marks, lists, blocks, alignment and the page header and footer each in their own block, then the two colour submenus (MN-12).
   const orderOf = new Map(actions.map((action) => [action.id, action.order ?? 0]));
   const format = byGroup.get("Format")!;
   const inSubmenu = (menuItem: MenuItem, prefix: string, clear: string) => menuItem.id.startsWith(prefix) || menuItem.id === clear;
-  const sections: MenuItem[][] = [[], [], [], [], []];
+  const sections: MenuItem[][] = [[], [], [], [], [], []];
   for (const menuItem of format) {
     if (inSubmenu(menuItem, "format.colour.", "format.clearColour") || inSubmenu(menuItem, "format.highlight.", "format.clearHighlight")) continue;
     const order = orderOf.get(menuItem.id) ?? 0;
-    sections[order < 50 ? 0 : order < 70 ? 1 : order < 200 ? 2 : 3].push(menuItem);
+    sections[order < 50 ? 0 : order < 70 ? 1 : order < 200 ? 2 : order < 240 ? 3 : 4].push(menuItem);
   }
   const submenu = (id: string, label: string, prefix: string, clear: string): MenuItem[] => {
     const children = format.filter((menuItem) => inSubmenu(menuItem, prefix, clear));
     return children.length ? [{ id, label, enabled: true, children }] : [];
   };
-  sections[4] = [
+  sections[5] = [
     ...submenu("format.textColour", "Text colour", "format.colour.", "format.clearColour"),
     ...submenu("format.highlight", "Highlight", "format.highlight.", "format.clearHighlight"),
   ];

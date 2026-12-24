@@ -126,15 +126,17 @@ describe("Adversarial WP5: HTML Import & Active Content Neutralization", () => {
     expect(() => validateProject(draft.project)).not.toThrow();
   });
 
-  it("demonstrates mixed block/inline container issue: inline siblings of block elements in div are dropped", async () => {
+  it("keeps inline siblings of block elements in a div", async () => {
     const mixedHtml = "<div>Hello <b>world</b><p>Second block</p></div>";
     const draft = await previewHtml(mixedHtml, "mixed.html");
-    const text = draft.project.entries[0].text;
-    // Note: 'Hello' is preserved, 'Second block' is preserved, but inline <b>world</b> was dropped!
-    expect(text).toContain("Hello");
-    expect(text).toContain("Second block");
-    // This exposes that <b>world</b> was omitted due to hasBlockChildren dropping inline elements
-    expect(text).not.toContain("world");
+    const blocks = draft.project.entries[0].content.content ?? [];
+    expect(blocks).toHaveLength(2);
+    expect(blocks[0].type).toBe("paragraph");
+    expect(blocks[0].content?.map((node) => node.text)).toEqual(["Hello ", "world"]);
+    expect(blocks[0].content?.[1].marks?.some((mark) => mark.type === "bold")).toBe(true);
+    expect(blocks[1].type).toBe("paragraph");
+    expect(blocks[1].content?.map((node) => node.text)).toEqual(["Second block"]);
+    expect(draft.project.entries[0].text).toBe("Hello world\nSecond block");
   });
 
   it("rejects oversized base64 images (> 25 megapixels)", async () => {

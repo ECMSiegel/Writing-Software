@@ -3,6 +3,7 @@ import type { DocumentSettings } from "../../research/types";
 import type { PageLayout } from "../../editor/formatting";
 import { newProject, validateProject, type Project } from "../../model";
 import { parseDocumentSettingsPart, withoutRunningKeys } from "../../templates/templateFile";
+import { writingTemplates } from "../../templates";
 import { LookFileButtons, NewProjectBlock, SetupBlock, TemplateFileButtons } from "../SetupBlock";
 import { defineSetting, readSetting, writeSetting } from "../store";
 import { scrollThroughSections } from "./scrollThroughSections";
@@ -49,7 +50,7 @@ function parseDefaults(raw: unknown): NewProjectDefaults | undefined {
     const l = r.pageLayout;
     if (!l || typeof l !== "object" || Array.isArray(l)) return undefined;
     const known: Record<string, unknown> = {};
-    for (const key of ["mode", "paper", "margin", "zoom", "margins", "lineLength", "topGap"])
+    for (const key of ["mode", "paper", "margin", "zoom", "margins", "marginsLinked", "lineLength", "topGap"])
       if (Object.hasOwn(l, key)) known[key] = (l as Record<string, unknown>)[key];
     if (!PAPERS.includes(known.paper as string)) return undefined;
     // The page margin the page view clamps to (24..192 px).
@@ -126,8 +127,16 @@ export function applyNewProjectDefaults(project: Project): Project {
   let next = project;
   if (d.documentSettings) next = { ...next, documentSettings: { ...next.documentSettings, ...d.documentSettings } as DocumentSettings };
   if (d.pageLayout) next = { ...next, pageLayout: { ...next.pageLayout, ...d.pageLayout } };
-  if (typeof d.scrollThroughSections === "boolean") next = scrollThroughSections.project!.set(next, d.scrollThroughSections);
+  // A Blank project has Scroll through sections on unless the person saved it off.
+  const scroll = d.scrollThroughSections ?? (project.templateId !== "blank" ? undefined : true);
+  if (scroll !== undefined) next = scrollThroughSections.project!.set(next, scroll);
   return next;
+}
+
+/** A new project that brings no look of its own starts with Blank's; a value it already holds is never changed. */
+export function startsFromBlank(project: Project): Project {
+  const next = { ...project, documentSettings: { ...writingTemplates[0].settings, ...project.documentSettings } };
+  return project.settings?.[scrollThroughSections.id] === undefined ? scrollThroughSections.project!.set(next, true) : next;
 }
 
 /**

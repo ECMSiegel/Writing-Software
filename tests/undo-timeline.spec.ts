@@ -309,7 +309,10 @@ test("a hold that begins while a note is being deleted: the page and the project
   await notesTab(page);
   await page.evaluate(async () => {
     const w = window as unknown as { __saveGate: { holdEdits(): Promise<() => void> }; __release: () => void };
-    [...document.querySelectorAll("button")].find((b) => b.textContent!.trim() === "Delete footnote")!.click();
+    const button = [...document.querySelectorAll("button")].find((b) => b.textContent!.trim() === "Delete footnote")!;
+    // Pressed at the very moment of the hold, which takes the keyboard away first: before that a hold rests a moment.
+    button.focus();
+    button.addEventListener("blur", () => button.click(), { once: true });
     w.__release = await w.__saveGate.holdEdits();
   });
   await page.waitForTimeout(1000);
@@ -353,7 +356,7 @@ test("a comment made after a note was deleted is undone first, then the note com
   await editorOf(page).locator("p").last().dblclick({ position: { x: 12, y: 10 } });
   await editorCaughtUp(editorOf(page));
   await page.getByRole("button", { name: "Comment on selection" }).first().click();
-  await page.getByLabel("Note", { exact: true }).fill("Check this");
+  await page.getByLabel("Comment", { exact: true }).fill("Check this");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   // C4: the comment is a step of its own, and newer: the deletion's notice is gone (K6.5) and the comment goes first.
   await expect(noticeUndo(page)).toHaveCount(0);

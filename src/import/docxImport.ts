@@ -19,6 +19,7 @@ import { previewManuscript } from "./manuscript";
 import { previewHtml } from "./htmlImport";
 import { COLOURS, type ColourName } from "../editor/colours";
 import { buildNestedList, type ListItemAcc } from "./listBuild";
+import { attachWordComments, commentMarks, readAs, readWordComments, takenAway } from "./docxComments";
 import { headingLevelOf, listOfStyle, paragraphLookOf, readStyles, styleKind, runMarksOf, type StyleTable } from "./docxStyles";
 
 export function docxTitle(filename: string): string {
@@ -274,15 +275,7 @@ export async function previewDocx(
     warnings.push("This file has footnotes and endnotes; all of them became notes.");
   }
 
-  /** Word's comments: the one place word/comments.xml is read. */
-  async function readComments(): Promise<Element[]> {
-    const entry = zip.file("word/comments.xml");
-    if (!entry) return [];
-    const xml = await entry.async("text");
-    validateXmlSafe(xml);
-    return getChildrenByLocalName(new DOMParser().parseFromString(xml, "application/xml").documentElement, "comment");
-  }
-  const commentCount = (await readComments()).length;
+  const comments = await readWordComments(zip);
 
   // 6. Numbering definitions (word/numbering.xml): per list and level, ordered or bullet and the first number.
   type ListLevel = { kind: "ordered" | "bullet"; start: number };
@@ -357,6 +350,10 @@ export async function previewDocx(
   if (!body) {
     throw new Error("Invalid DOCX file: w:body is missing.");
   }
+
+  const commentsAt = commentMarks(body);
+  /** The pieces of the built text that stood between a comment's two marks. */
+  const commented = new Map<JSONContent, string[]>();
 
   // 4. Staging embedded media (PNG/JPEG). Only pictures the document body actually
   // draws are staged; other embedded media would be saved as orphan assets.
@@ -495,7 +492,9 @@ export async function previewDocx(
     const inlines: JSONContent[] = [];
 
     for (let i = 0; i < r.children.length; i++) {
-      const child = r.children[i];
+      // Word for Windows wraps an emoji in mc:AlternateContent, its letter in mc:Fallback.
+      const wrapped = r.children[i].localName === "AlternateContent" ? findChildByLocalName(readAs(r.children[i]), "t") : null;
+      const child = wrapped ?? r.children[i];
       const name = child.localName;
 
       if (name === "t") {
@@ -710,6 +709,7 @@ export async function previewDocx(
         if (fieldDepth > 0 && !fieldInResult) continue; // the instruction part of a field shows nothing
         // Run inlines
         const runInlines = parseRun(child, depth + 1, styleVal, headingLevel !== undefined);
+        for (const item of runInlines) commented.set(item, commentsAt.over(child));
         if (fieldHref && fieldDepth === 1) {
           for (const item of runInlines) item.marks = [...(item.marks ?? []), { type: "link", attrs: { href: fieldHref } }];
         }
@@ -752,7 +752,7 @@ export async function previewDocx(
       } else if (name === "ins" || name === "moveTo") {
         hasTrackedChanges = true;
         walkInline(child, wrapDepth + 1, out);
-      } else if (name === "del" || name === "moveFrom") {
+      } else if (takenAway(child)) {
         hasTrackedChanges = true;
         // Omitted in accepted state
       } else if (name === "oMath" || name === "smartArt") {
@@ -1171,7 +1171,7 @@ export async function previewDocx(
       flushListItems();
       const table = parseTable(child, 1);
       if (table) documentBlocks.push(table);
-    } else if (name === "del" || name === "moveFrom") {
+    } else if (takenAway(child)) {
       hasTrackedChanges = true;
     }
   }
@@ -1199,14 +1199,10 @@ export async function previewDocx(
   if (symbolOmitted) {
     warnings.push("A symbol character was omitted.");
   }
-  if (commentCount > 0) {
-    warnings.push(commentCount === 1 ? "1 comment was not imported." : `${commentCount} comments were not imported.`);
-  }
-
   const finalBlocks =
     documentBlocks.length > 0 ? documentBlocks : [{ type: "paragraph" }];
 
-  const project = newProject(docxTitle(filename));
+  let project = newProject(docxTitle(filename));
   project.entries[0].content = { type: "doc", content: finalBlocks };
   project.entries[0].text = textOf(project.entries[0].content);
 
@@ -1215,6 +1211,27 @@ export async function previewDocx(
   }
   if (endnoteCount > 0 && footnoteCount === 0) {
     project.documentSettings = { ...project.documentSettings, notes: "end" };
+  }
+
+  // Comments the text points at and comments.xml does not give: a damaged file.
+  const unread = [...commentsAt.marked].filter((id) => !comments?.some((c) => c.id === id)).length;
+  if (unread > 0) {
+    warnings.push(
+      unread === 1
+        ? "1 comment could not be read from this file and was not imported."
+        : `${unread} comments could not be read from this file and were not imported.`,
+    );
+  } else if (comments === null) {
+    warnings.push("Word's comments could not be read and were not imported.");
+  }
+  if (comments?.length) {
+    const attached = attachWordComments(project, comments, commented);
+    project = attached.project;
+    if (attached.unplaced > 0) {
+      warnings.push(
+        `${comments.length === 1 ? "1 comment" : `${comments.length} comments`} came in; ${attached.unplaced} could not be placed on words.`,
+      );
+    }
   }
 
   validateProject(project);

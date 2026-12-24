@@ -5,6 +5,7 @@ import { browserAssetStore, isAssetId } from "../assets/assets";
 import type { PendingAsset } from "../assets/types";
 import type { PendingPdf } from "../assets/pdf";
 import type { TrashItem } from "../native/trash";
+import { lacking, neededFiles } from "../carry/neededFiles";
 import type { StoreHome, StoredFile } from "./types";
 
 // The browser preview: our test home. localStorage keys folio.preview.*, pictures and PDFs in IndexedDB.
@@ -150,7 +151,10 @@ export const previewHome: StoreHome = {
   async snapshot(id, name) {
     const project = await this.loadRaw(id);
     validateProject(project);
-    return this.snapshotStored(id, name, project);
+    const key = await this.snapshotStored(id, name, project);
+    // A test holds the finished copy here, as a slow disk would. No app or website keeps its projects in this home.
+    await (globalThis as { __previewSnapshotHold?: Promise<void> }).__previewSnapshotHold;
+    return key;
   },
   async snapshotStored(id, name, stored) {
     const key = crypto.randomUUID();
@@ -210,8 +214,27 @@ export const previewHome: StoreHome = {
     await requireBrowserAssets(project);
     write("project." + project.id, project);
   },
-  async importComplete() {
-    throw new Error("This is not built yet.");
+  // ---- import-complete (card O9): new projects only; a failure takes back what this call wrote ----
+  async importComplete(bundle) {
+    const { mode, project, versions, files } = bundle;
+    if (mode.kind !== "create") throw new Error("Replacing is not offered in the browser preview.");
+    validateProject(structuredClone(project));
+    if (read("project." + project.id, null))
+      throw new Error("A project with this identity already exists; nothing was replaced.");
+    const absent = neededFiles(bundle);
+    if (absent.length) throw new Error(lacking(absent));
+    try {
+      await this.stageAssets(project.id, files);
+      write("snapshots." + project.id,
+        versions.map(({ key, name, createdAt, project: old }) => ({ id: key, name, createdAt, project: old })));
+      // Last: the project is in the list only once everything of it is there.
+      write("project." + project.id, project);
+    } catch (e) {
+      await browserAssetStore.removeProject(project.id);
+      for (const kind of ["snapshots.", "project."]) localStorage.removeItem(prefix + kind + project.id);
+      throw e;
+    }
+    return { revision: project.revision };
   },
   async keepRecoveryCopy(copy) {
     const key = `${prefix}recovery-aside.${copy.projectId}.${copy.keptAt}.${crypto.randomUUID()}`;

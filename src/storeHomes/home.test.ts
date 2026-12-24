@@ -81,9 +81,7 @@ describe("which home", () => {
     }
   });
 
-  it("has stand-ins that refuse until their cards", async () => {
-    for (const other of [macHome, previewHome])
-      await expect(other.importComplete({} as never)).rejects.toThrow("This is not built yet.");
+  it("names the key a project's last downloaded copy is kept under", () => {
     expect(lastCopyKey("abc")).toBe("folio.web.lastCopy.abc");
   });
 });

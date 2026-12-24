@@ -4,7 +4,7 @@ import { DEFAULT_FONT, setInterfaceFont } from "../fonts/registry";
 import type { ShortcutOverrides } from "../shortcuts/store";
 import { defaultSidebarPreferences, readSidebarPreferences, writeSidebarPreferences } from "../sidebarPreferences";
 import { RESET_LABELS } from "./defs/defaults";
-import { allSettings, readSetting, resetSetting, writeSetting } from "./store";
+import { allSettings, hasStoredSetting, readSetting, resetSetting, writeSetting } from "./store";
 import { EVERYTHING_KEEPS } from "./pageConfig";
 
 /** Sent after the sidebar's stored width and pin change, so an open sidebar reads them again. */
@@ -21,7 +21,8 @@ export function useReset({ shortcuts, onShortcuts }: { shortcuts: ShortcutOverri
   const resetEverything = () => {
     setAskReset(false);
     const defs = allSettings().filter((def) => def.reach === "app" && !EVERYTHING_KEEPS.has(def.id));
-    const before = defs.map((def) => [def, readSetting(def)] as const);
+    // A backup folder nobody chose is kept as null, so that Undo gives it back unset rather than turned off.
+    const before = defs.map((def) => [def, def.id === "backup.folder" && !hasStoredSetting(def) ? null : readSetting(def)] as const);
     const font = document.documentElement.style.getPropertyValue("--ui-font");
     const priorShortcuts = shortcuts;
     // The sidebar's width and pin sit in the sidebar's own stored object (not a setting); the open sidebar is told.
@@ -36,6 +37,8 @@ export function useReset({ shortcuts, onShortcuts }: { shortcuts: ShortcutOverri
     setSidebar(defaultSidebarPreferences.width, defaultSidebarPreferences.pinned);
     undo.current = () => {
       for (const [def, value] of before) {
+        // A folder chosen (or turned off) since the reset stays.
+        if (def.id === "backup.folder" && hasStoredSetting(def)) continue;
         if (value === null) resetSetting(def);
         else writeSetting(def, value);
       }

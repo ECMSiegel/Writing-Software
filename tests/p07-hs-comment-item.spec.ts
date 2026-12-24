@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { showTuckedSidebar } from "./helpers/settings";
+import { goToComments } from "./helpers/goToComments";
 
 // HS-8: a comment item's small line names its kind with a capital ("Comment -- Introduction"), and the quoted words
 // sit under it at the item's left edge, in curly quotation marks, wrapping inside the item when long.
@@ -35,15 +35,14 @@ async function commentOnEnd(page: Page, text: string, length: number, note: stri
   }, length);
   await expect.poll(() => editor.evaluate(() => (window.getSelection()?.toString() ?? "").length)).toBe(length);
   await page.getByRole("button", { name: "Comment on selection" }).click();
-  await page.getByLabel("Note", { exact: true }).fill(note);
+  await page.getByLabel("Comment", { exact: true }).fill(note);
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByLabel("Comment", { exact: true })).toHaveCount(0);
   await page.setViewportSize(size);
 }
 
 async function openComments(page: Page) {
-  await showTuckedSidebar(page);
-  await page.locator(".group-title").filter({ hasText: /^Comments$/ }).click();
+  await goToComments(page);
   await expect(page.locator(".feature-panel")).toBeVisible();
   const size = page.viewportSize()!;
   await page.mouse.move(size.width - 10, size.height / 2);

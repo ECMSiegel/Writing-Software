@@ -2,6 +2,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
 import { openSettings, closeSettings, showTuckedSidebar } from "./helpers/settings";
+import { insertAction } from "./helpers/toolbarMenus";
 
 const TAB = process.env.PW_BROWSER === "webkit" ? "Alt+Tab" : "Tab";
 
@@ -356,4 +357,248 @@ test("a long list runs over pages, and no line lies in the gap between them", as
     }).map((b) => b.textContent);
   });
   expect(outside).toEqual([]);
+});
+
+// ---------------------------------------------------------------- numbers (H3)
+
+/** The hidden sheets the numbers are counted on. */
+const measured = (page: Page) => page.locator("body > div:has(> .paged-sheet)");
+const lines = (page: Page) => contents(page).locator(".writing-surface > .row").evaluateAll((all) =>
+  all.map((el) => [el.firstElementChild!.textContent!.trim(), el.querySelector(".row-value")!.textContent!] as [string, string]));
+const labels = async (page: Page) => (await lines(page)).map(([, label]) => label);
+
+/** Replaces the text of the sections, in their order. */
+const setSections = (page: Page, sections: unknown[][], settings: Record<string, unknown> = {}) =>
+  edit(page, (project, arg) => {
+    arg.sections.forEach((blocks: unknown[], i: number) => {
+      project.entries.find((e: any) => e.id === project.order[i]).content = { type: "doc", content: blocks };
+    });
+    project.documentSettings = { ...project.documentSettings, ...arg.settings };
+  }, { sections, settings });
+
+const pageBreak = { type: "pageBreak" };
+const LONG = 'Lines of ordinary words, long enough to run across most of the width of a sheet, and then a little further.';
+
+/** Every line's number against the hidden sheets: which sheet, counting through them all, holds its heading. */
+async function placed(page: Page) {
+  const shown = await lines(page);
+  return measured(page).evaluate((wrapper, shown) => {
+    const sheets = [...wrapper.querySelectorAll(".page-sheet")].map((s) => ({
+      box: s.getBoundingClientRect(), surface: s.parentElement!.querySelector(".writing-surface")!,
+    }));
+    const heads = [...wrapper.querySelectorAll(".writing-surface :is(h1, h2)")];
+    const wrong = heads.flatMap((head, i) => {
+      const r = head.getBoundingClientRect();
+      const at = sheets.findIndex((s) => s.surface === head.closest(".writing-surface") && r.top >= s.box.top - 1 && r.bottom <= s.box.bottom + 1) + 1;
+      return String(at) === shown[i]?.[1] && head.textContent === shown[i][0] ? [] : [`${head.textContent}: on sheet ${at}, listed ${shown[i]}`];
+    });
+    return { wrong, heads: heads.length, pages: sheets.length, sheetWidth: sheets[0].box.width, widest: Math.max(...sheets.map((s) => s.box.width)) };
+  }, shown);
+}
+
+test("over 40 pages every heading has the number of its own page", async ({ page }) => {
+  await seedSections(page, {
+    count: 20,
+    blocks: (i) => [
+      heading(1, `Part ${i}`), ...Array.from({ length: 18 }, () => para(LONG)),
+      heading(2, `Middle of part ${i}`), ...Array.from({ length: 14 }, () => para(LONG)),
+      // A heading first on its page stands exactly on the boundary.
+      ...(i % 7 === 3 ? [pageBreak, heading(1, `Top of a page ${i}`), para(LONG)] : []),
+      ...(i === 19 ? [pageBreak, heading(1, "The very end")] : []),
+    ],
+  });
+  await openContents(page);
+  await expect.poll(async () => (await labels(page)).at(-1)).toMatch(/^\d+$/);
+  const all = await labels(page);
+  expect(all.filter((label) => !/^\d+$/.test(label)), "every typed heading has a number").toEqual([]);
+  const values = all.map(Number);
+  expect(values).toEqual([...values].sort((a, b) => a - b));
+  expect(values[0]).toBe(1);
+  const seen = await placed(page);
+  expect(seen.sheetWidth, "a real-size sheet, not a 1 px box").toBeGreaterThanOrEqual(700);
+  await expect(measured(page)).toHaveClass("offscreen");
+  expect(seen.wrong).toEqual([]);
+  expect(seen.heads).toBe(values.length);
+  expect(seen.pages).toBeGreaterThanOrEqual(40);
+  expect(values.at(-1), "the last number is the last page").toBe(seen.pages);
+  await expect(measured(page)).toHaveCount(1);
+  await expect(measured(page)).not.toBeVisible();
+
+  const slots = await contents(page).locator(".row-value").evaluateAll((all) => all.map((el) => ({
+    right: el.getBoundingClientRect().right,
+    cut: el.scrollWidth > el.clientWidth + 1,
+    figures: getComputedStyle(el).fontVariantNumeric,
+  })));
+  expect(Math.max(...slots.map((s) => s.right)) - Math.min(...slots.map((s) => s.right))).toBeLessThan(1);
+  expect(slots.filter((s) => s.cut)).toEqual([]);
+  expect(new Set(slots.map((s) => s.figures))).toEqual(new Set(["tabular-nums"]));
+});
+
+for (const template of ["Blank", "Chicago", "APA"]) {
+  test(`${template}: the hidden sheet sets headings as the editor does, and a title page takes its own page`, async ({ page }) => {
+    await create(page, `${template} numbers`, template);
+    const titled = template !== "Blank";
+    const written = [heading(1, "On the first page"), heading(2, "Under it"), para("Words.")];
+    await setSections(page, titled ? [written, [heading(1, "In the body"), para("Words.")]] : [written]);
+    const inEditor = [await type(editor(page).getByRole("heading", { name: "On the first page" })), await type(editor(page).getByRole("heading", { name: "Under it" }))];
+    await openContents(page);
+    // A Chicago title page has no number; an APA paper numbers its own. Chicago and APA always list their
+    // sources after the headings, with no number.
+    const want = { Blank: ["1", "1"], Chicago: ["", "", "1", ""], APA: ["1", "1", "2", ""] }[template]!;
+    await expect.poll(() => labels(page)).toEqual(want);
+    expect([await type(measured(page).locator("h1").first()), await type(measured(page).locator("h2").first())]).toEqual(inEditor);
+  });
+}
+
+test("a page break and where the body starts begin a new page; the body counts from 1, its number bare whatever prints beside it", async ({ page }) => {
+  await seedSections(page, {
+    count: 3,
+    blocks: (i) => [
+      [heading(1, "Front")],
+      // Its own break adds no empty page: the body starts on a new one anyway.
+      [pageBreak, heading(1, "Body"), pageBreak, heading(2, "After a break"), pageBreak, pageBreak, heading(1, "After two")],
+      [heading(1, "Last section runs on")],
+    ][i],
+  });
+  await edit(page, (project) => {
+    project.documentSettings = { ...project.documentSettings, frontMatterEnd: project.order[1], pageHeaderText: "Siegel", pageNumbers: false, pageNumberStyle: "n-of-total" };
+  });
+  await openContents(page);
+  await expect.poll(() => labels(page)).toEqual(["", "1", "2", "4", "4"]);
+});
+
+test("a heading with only a note, and one in a table, do not lose the numbers; Bibliography has none", async ({ page }) => {
+  await create(page, "Odd headings");
+  const id = "00000000-0000-4000-9000-000000000001";
+  const note = { type: "heading", attrs: { level: 1 }, content: [{ type: "footnoteReference", attrs: { id } }] };
+  await edit(page, (project, arg) => {
+    project.entries.find((e: any) => e.kind === "section").content = { type: "doc", content: arg.blocks };
+    project.research = { sources: [{ id: "s1", kind: "book", title: "A book", authors: ["Ann Author"] }], notes: [], footnotes: [{ id: arg.id, text: "A note" }] };
+  }, { blocks: [heading(1, "One"), note, table("In a table"), pageBreak, heading(2, "Two")], id });
+  await openContents(page);
+  await expect.poll(() => lines(page)).toEqual([["One", "1"], ["Two", "2"], ["Bibliography", ""]]);
+});
+
+test("notes keep their room: every heading has the number of the page the editor draws it on", async ({ page }) => {
+  await create(page, "Noted", "Chicago");
+  const ids = Array.from({ length: 40 }, (_, i) => `00000000-0000-4000-9000-${String(i).padStart(12, "0")}`);
+  const noted = (id: string) => ({
+    type: "paragraph",
+    content: [{ type: "text", text: LONG.repeat(3) }, { type: "footnoteReference", attrs: { id } }, { type: "text", text: LONG.repeat(4) }],
+  });
+  await edit(page, (project, arg) => {
+    // The body is the one section: the editor counts a section's pages from its own first.
+    const body = project.entries.find((e: any) => e.id === project.order[1]);
+    body.content = { type: "doc", content: arg.blocks };
+    project.entries.find((e: any) => e.id === project.order[0]).content = { type: "doc", content: [arg.title] };
+    project.order = project.order.slice(0, 2);
+    project.entries = project.entries.filter((e: any) => e.kind !== "section" || project.order.includes(e.id));
+    project.research = { ...project.research, footnotes: arg.ids.map((id: string, i: number) => ({ id, text: `Note ${i + 1}. ${arg.long.repeat(i % 3 + 1)}` })) };
+  }, { title: para("A title"), ids, long: LONG, blocks: ids.flatMap((id, i) => [...(i % 2 ? [] : [heading(i % 4 ? 2 : 1, `Heading ${i}`)]), noted(id)]) });
+  await showTuckedSidebar(page);
+  await sidebar(page).locator(".entry-main").filter({ hasText: /^Introduction/ }).click();
+  await expect(page.locator(".writer .editor-paper")).toHaveAttribute("data-footnote-reserves", /\d/);
+  const onPages = () => page.locator(".writer .editor-paper").evaluate((paper) => {
+    const sheets = [...paper.querySelectorAll(".page-sheet")].map((s) => s.getBoundingClientRect());
+    return [...paper.querySelectorAll(".ProseMirror :is(h1, h2)")].map((h) => {
+      const { top } = h.getBoundingClientRect();
+      return String(sheets.findIndex((s) => top >= s.top && top < s.bottom) + 1);
+    });
+  });
+  await expect(async () => {
+    const seen = await onPages();
+    await page.waitForTimeout(300);
+    expect(await onPages()).toEqual(seen);
+    expect(seen).toHaveLength(20);
+    expect(Number(seen.at(-1))).toBeGreaterThan(12);
+  }).toPass();
+  const drawn = await onPages();
+  await openContents(page);
+  await expect.poll(async () => (await labels(page)).slice(0, 20)).toEqual(drawn);
+});
+
+test("pictures take their room on the hidden sheet", async ({ page }) => {
+  await create(page, "Pictured");
+  await editor(page).click();
+  await page.keyboard.type("Words.");
+  const chooser = page.waitForEvent("filechooser");
+  await insertAction(page, "Insert image");
+  const bytes = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 600;
+    canvas.height = 500;
+    canvas.getContext("2d")!.fillRect(0, 0, 600, 500);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await (await chooser).setFiles({ name: "tall.png", mimeType: "image/png", buffer: Buffer.from(bytes, "base64") });
+  const alt = page.getByRole("textbox", { name: "Image alternative text" });
+  await alt.fill("A tall picture");
+  await alt.press("Enter");
+  await expect(editor(page).locator("figure.doc-image img")).toHaveAttribute("src", /^blob:/);
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await edit(page, (project, arg) => {
+    const section = project.entries.find((e: any) => e.kind === "section");
+    const image = section.content.content.find((n: any) => n.type === "image");
+    section.content.content = [arg.before, image, image, arg.after];
+  }, { before: heading(1, "Before the pictures"), after: heading(1, "After the pictures") });
+  await openContents(page);
+  await expect.poll(() => labels(page)).toEqual(["1", "2"]);
+});
+
+/** The baseline of each line's number against that of its text's last line, and whether it is cut. */
+const numberFaults = (page: Page) => contents(page).evaluate((region) => {
+  const baseline = (el: Element) => {
+    // A marker in the text's own line stands on its last baseline.
+    const text = el.firstChild!;
+    const inline = el.appendChild(document.createElement("span"));
+    const mark = document.createElement("b");
+    mark.style.cssText = "display:inline-block;width:0;height:0";
+    inline.append(text, mark);
+    const at = mark.getBoundingClientRect().bottom;
+    inline.replaceWith(text);
+    return at;
+  };
+  // The headings' lines only: the list of sources has no number.
+  return [...region.querySelectorAll(".writing-surface > .row")].slice(0, 4).flatMap((line, i) => {
+    const number = line.querySelector(".row-value")!;
+    if (!number.textContent) return [`line ${i}: no number`];
+    const off = baseline(number) - baseline(line.querySelector("button")!);
+    const faults = Math.abs(off) > 1 ? [`line ${i}: number ${off} px off the last baseline`] : [];
+    if (number.scrollWidth > number.clientWidth + 1 || number.getBoundingClientRect().right > line.getBoundingClientRect().right + 1)
+      faults.push(`line ${i}: number cut`);
+    return faults;
+  });
+});
+
+for (const [template, size] of [["Blank", 10], ["Blank", 12], ["Blank", 18], ["APA", 12]] as const) {
+  test(`${template} at ${size} pt: each number stands on the last baseline of its line`, async ({ page }) => {
+    await create(page, `${template} ${size} numbers`, template);
+    await setText(page, [heading(1, "Short one"), heading(1, WRAPPED), heading(2, "Short two"), heading(2, WRAPPED_2), para("Words.")], { fontSize: size });
+    await openContents(page);
+    await expect.poll(() => labels(page)).toEqual(template === "APA" ? ["1", "1", "1", "1", ""] : ["1", "1", "1", "1"]);
+    expect(await numberFaults(page)).toEqual([]);
+  });
+}
+
+test("Research waits while the page is open, and nothing is counted while it is closed", async ({ page }) => {
+  await create(page, "Waits");
+  await setText(page, [heading(1, "One"), para("Words.")]);
+  const research = page.locator(".research-aside:not(.fragment-aside)");
+  await showTuckedSidebar(page);
+  await sidebar(page).locator('.group-title[data-row-id="research"]').click();
+  await expect(research).toBeVisible();
+  const width = async () => (await research.boundingBox())!.width;
+  await expect.poll(width).toBeGreaterThan(200);
+  await page.waitForTimeout(600);
+  const before = await width();
+  await expect(measured(page)).toHaveCount(0);
+
+  await openContents(page);
+  await expect(research).toBeHidden();
+  await expect.poll(() => labels(page)).toEqual(["1"]);
+  await showTuckedSidebar(page);
+  await sidebar(page).locator(".entry-main").filter({ hasText: /^Opening/ }).click();
+  await expect(research).toBeVisible();
+  await expect.poll(width).toBeCloseTo(before, 0);
+  await expect(measured(page)).toHaveCount(0);
 });

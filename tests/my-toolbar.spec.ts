@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { openProjectWithEntry } from "./layout-helpers";
-import { closeSettings, openList } from "./helpers/settings";
+import { closeSettings, openList, openSettings } from "./helpers/settings";
 import { editorCaughtUp } from "./editor-sync";
 
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -19,7 +19,7 @@ test("toolbar settings reorder and hide groups, and a hidden group stays in the 
   const rows = customise.locator("[data-toolbar-setting-group]");
   await expect(customise.getByRole("checkbox", { name: "Show History" })).toBeDisabled();
   for (const name of ["Show Comment", "Show Move to Fragments"])
-    await expect(customise.getByRole("checkbox", { name })).toBeEnabled();
+    await expect(customise.getByRole("checkbox", { name, exact: true })).toBeEnabled();
   const fontRow = rows.filter({ has: page.getByText("Font", { exact: true }) });
   await fontRow.dragTo(rows.first());
   await expect(rows.first()).toHaveAttribute("data-toolbar-setting-group", "font");
@@ -53,6 +53,45 @@ test("toolbar settings reorder and hide groups, and a hidden group stays in the 
   await expect(palette).toHaveCount(0);
 
   await expect(editor.locator("strong")).toContainText("opening paragraph");
+});
+
+test("Comment view is a button the writer switches on: off for an old list of hidden groups, kept over a reload, gone after Reset everything", async ({ page }) => {
+  await openProjectWithEntry(page, "Comment view button");
+  const bar = page.locator(".format-bar");
+  const button = bar.getByRole("button", { name: "Comment view", exact: true });
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  const list = async () => {
+    await openSettings(page, "Writing");
+    await openList(page, "toolbar.order");
+    return page.getByRole("region", { name: "Customise toolbar" });
+  };
+  const shut = async () => {
+    await page.keyboard.press("Escape"); // the list, then the dialog
+    await closeSettings(page);
+  };
+  await expect(bar).toBeVisible();
+  await expect(button).toHaveCount(0);
+  let customise = await list();
+  // A list of hidden groups written before this group existed does not switch it on.
+  await customise.getByRole("checkbox", { name: "Show Zoom", exact: true }).uncheck();
+  const shown = customise.getByRole("checkbox", { name: "Show Comment view", exact: true });
+  await expect(shown).not.toBeChecked();
+  await expect(button).toHaveCount(0);
+  await shown.check();
+  await expect(button).toHaveCount(1);
+  await shut();
+  await page.reload();
+  await expect(bar).toBeVisible();
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".comment-rail, .comment-layer").first()).toBeAttached();
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  await openSettings(page, "General");
+  await settings.getByRole("button", { name: "Reset everything", exact: true }).click();
+  await page.getByRole("dialog", { name: "Reset everything to defaults?" }).getByRole("button", { name: "Reset everything", exact: true }).click();
+  await expect(button).toHaveCount(0);
 });
 
 // TB-4: Bold folds into More last, so this row is there only at a narrow window (520 px).

@@ -96,7 +96,6 @@ function typedStyles(source: string): string[] {
 
 /** What was typed before the guard. This list only gets shorter. */
 const KNOWN_INLINE = [
-  'src/editor/PageLabels.tsx left: "50%"',
   'src/editor/sectionTrial.tsx height: "100vh"',
   "src/research/CslImportPreview.tsx gap: 8",
   "src/research/panel/AddSource.tsx gap: 8",

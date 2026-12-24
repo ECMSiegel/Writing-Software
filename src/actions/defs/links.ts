@@ -1,4 +1,5 @@
 import { makeLink } from "../../native/links";
+import { capabilities } from "../../web/capabilities";
 import type { AppContext } from "../context";
 import { defineAction } from "../core";
 
@@ -20,7 +21,7 @@ defineAction({
   group: "File",
   where: "projects",
   target: "project",
-  enabled: (_ctx, target) => !!target?.id,
+  enabled: (_ctx, target) => capabilities.copyLinks() && !!target?.id,
   run: (ctx, target) => {
     if (target?.id) return copy(ctx, makeLink(target.id), "Project");
   },
@@ -34,6 +35,7 @@ defineAction({
   where: "editor",
   target: "section",
   enabled: (ctx, target) =>
+    capabilities.copyLinks() &&
     !!ctx.project &&
     !!target?.id &&
     ctx.project.entries.some(

@@ -379,12 +379,12 @@ test.describe("floating sidebar", () => {
   });
 
   test("a destination page falls back to the panel", async ({ page }) => {
-    // Settings is a popover now, not a destination page; Comments is one.
+    // Settings is a popover now, not a destination page; Bibliography is one.
     await seedFloating(page, true);
-    await create(page, "Floating settings");
+    await create(page, "Floating settings", "Chicago"); // Chicago: the sidebar has its Bibliography row
     await setPaged(page, true);
     await expect(shell(page)).toHaveClass(/is-floating/);
-    await page.getByRole("button", { name: "Comments", exact: true }).click();
+    await page.getByRole("complementary", { name: "Project sidebar" }).getByRole("button", { name: "Bibliography", exact: true }).click();
     await expect(shell(page)).not.toHaveClass(/is-floating/);
   });
 

@@ -11,7 +11,7 @@ const NOT_ANSWERING = "The other tab is not answering. Close it, then try again.
 const main = (page: Page) => page.locator("main.library");
 const isGate = (page: Page) => expect(main(page)).toHaveAttribute("aria-label", TITLE);
 const isProjects = (page: Page) => expect(main(page)).toHaveAttribute("aria-label", "Projects");
-const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true }).first();
+const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor" }).first();
 const row = (page: Page, title: string) => page.locator("[data-key]", { hasText: title }).first();
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const said = (page: Page) => main(page).locator("[role=status]");

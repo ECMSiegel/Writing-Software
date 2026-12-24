@@ -29,10 +29,15 @@ import type { ShortcutOverrides } from "../shortcuts/store";
 import type { FootnoteNote } from "./FootnoteArea";
 import { SideRuler } from "./SideRuler";
 import { PageLabels } from "./PageLabels";
+import { PageEdges, type PageEdge } from "./PageEdges";
 import type { LayoutTraits } from "../layoutTraits";
 import { exportSettings } from "../research/documentSettingsDefaults";
 import type { DocumentSettings } from "../research/types";
-import type { Entry } from "../model";
+import type { Annotation, Entry } from "../model";
+import { commentHighlightsKey, highlightsBehind } from "../comments/commentHighlights";
+import { useCommentView } from "../comments/commentViewStore";
+import { useSetting } from "../settings/store";
+import { focusMode as focusModeSetting } from "../settings/defs/writing";
 import type { rulerDragHandlers } from "./rulerDrag";
 import { useSectionNotes } from "./useSectionNotes";
 import { SectionNotes } from "./SectionNotes";
@@ -56,6 +61,7 @@ export type SectionBodyProps = {
   onFootnote?: (id: string) => void;
   onFootnoteTextChange?: (id: string, text: string) => void;
   onFootnoteDelete?: (id: string) => void;
+  onDocumentSettingsChange?: (patch: Partial<DocumentSettings>) => void;
   focusMode: boolean;
   proseCheck: boolean;
   shortcuts: ShortcutOverrides;
@@ -217,11 +223,13 @@ export function useBodyPaper(
     onSheets,
     onOverlongFootnote,
     onCounted,
+    onDocumentSettingsChange,
   }: SectionBodyProps,
   editor: Editor | null,
   content?: ReactNode,
 ) {
   const [pages, setPages] = useState(1);
+  const [edge, setEdge] = useState<PageEdge | null>(null);
   const restartPerSection = documentSettings?.noteNumbering === "per-section";
   useFootnoteNumbers(editor, footnoteNumbers, restartPerSection, inlineCitations);
   useEffect(() => {
@@ -381,6 +389,21 @@ export function useBodyPaper(
           settings={exportSettings(documentSettings)}
           templateId={templateId}
           layout={layoutTraits}
+          editing={edge}
+        />
+      )}
+      {layout.mode === "pages" && editor && onDocumentSettingsChange && (
+        <PageEdges
+          pages={sheets}
+          geometry={geometry}
+          settings={exportSettings(documentSettings)}
+          templateId={templateId}
+          layout={layoutTraits}
+          editor={editor}
+          editing={edge}
+          onEditing={setEdge}
+          onDocumentSettingsChange={onDocumentSettingsChange}
+          notify={(text) => actionCtxRef.current.notify(text)}
         />
       )}
       {layout.mode === "pages" &&
@@ -400,6 +423,7 @@ export function useBodyPaper(
           />
         ))}
       {content ?? <EditorContent editor={editor} />}
+      {editor && <CommentRefresh editor={editor} entryId={item.id} annotations={actionCtxRef.current.project?.annotations} />}
       <SectionNotes
         mode={layout.mode}
         notes={notes}
@@ -417,4 +441,23 @@ export function useBodyPaper(
       />
     </div>
   );
+}
+
+/** Has one body's editor redraw its comment highlights (C7). Its own component, so that what is typed into a new
+ *  comment's card re-renders only this. */
+function CommentRefresh({ editor, entryId, annotations }: { editor: Editor; entryId: string; annotations: Annotation[] | undefined }) {
+  const { on, selectedId, showResolved, draft } = useCommentView();
+  // Where the draft's words are, if they are this body's: not what is typed into its card.
+  const drafted = draft?.entryId === entryId ? `${draft.id} ${draft.anchor?.from} ${draft.anchor?.to}` : "";
+  // The setting, not the body's prop: in the scrolling view only the caret's body is told that Focus mode is on.
+  const [focus] = useSetting(focusModeSetting);
+  const refresh = () => {
+    if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(commentHighlightsKey, "refresh"));
+  };
+  useEffect(refresh, [editor, on, selectedId, showResolved, focus, drafted]);
+  // The saved list changes with every letter typed in a commented section: ask only when it says something else.
+  useEffect(() => {
+    if (highlightsBehind(editor.state, annotations, entryId)) refresh();
+  }, [annotations]);
+  return null;
 }

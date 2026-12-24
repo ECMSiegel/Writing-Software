@@ -28,7 +28,6 @@ export type PaneWriterArgs = {
   mutate: WriterBridge["mutate"];
   notifyUndo: WriterBridge["notifyUndo"];
   extract: (editor: Editor) => void;
-  addAnnotation: (kind?: "comment" | "task") => void;
   callbacksFor: (id: string) => { editor: (e: Editor | null) => void; writer: (c: WriterCommands | null) => void };
   // What the editor shows.
   shortcuts: ShortcutOverrides;
@@ -91,7 +90,6 @@ export function renderPaneWriter({
   mutate,
   notifyUndo,
   extract,
-  addAnnotation,
   callbacksFor,
   shortcuts,
   focusMode,
@@ -190,7 +188,6 @@ export function renderPaneWriter({
         })
       }
       onEdit={scroll ? NO_EDIT : handlers.onEdit}
-      onComment={() => addAnnotation("comment")}
       onPageStatus={scroll ? paneStatus : (s) =>
         setPageStatus((prev) =>
           prev[entry.id]?.current === s.current && prev[entry.id]?.total === s.total

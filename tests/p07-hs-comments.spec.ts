@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { showTuckedSidebar } from "./helpers/settings";
+import { goToComments } from "./helpers/goToComments";
 
 // HS-7: the Comments page is one centred column (as Read's text column), its title is the row's name "Comments",
 // "Add task" is a quiet button with a plus icon at the end of the title row, and the empty page says how to add one.
@@ -24,15 +25,14 @@ async function commentOnAll(page: Page, note: string) {
   await page.keyboard.press("ControlOrMeta+a");
   await expect.poll(() => editor.evaluate(() => (window.getSelection()?.toString() ?? "").length)).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Comment on selection" }).click();
-  await page.getByLabel("Note", { exact: true }).fill(note);
+  await page.getByLabel("Comment", { exact: true }).fill(note);
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByLabel("Comment", { exact: true })).toHaveCount(0);
   await page.setViewportSize(size);
 }
 
 async function openComments(page: Page) {
-  await showTuckedSidebar(page);
-  await page.locator(".group-title").filter({ hasText: /^Comments$/ }).click();
+  await goToComments(page);
   await expect(page.locator(".feature-panel")).toBeVisible();
   // At a narrow window the revealed sidebar lies over the page's left edge: move away, or Escape, so it tucks again.
   const size = page.viewportSize()!;

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { goToComments } from "./helpers/goToComments";
 import { seedSections } from "./helpers/sectionScroll";
 import { showTuckedSidebar } from "./helpers/settings";
 
@@ -203,8 +204,7 @@ const ROUTES: Record<string, { out(page: Page): Promise<void>; back(page: Page):
   },
   "the Comments page": {
     out: async (page) => {
-      await showTuckedSidebar(page);
-      await heading(page, "Comments").click();
+      await goToComments(page);
       await expect(page.locator(".writer")).toHaveCount(0);
     },
     back: manuscript,

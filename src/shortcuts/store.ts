@@ -10,6 +10,7 @@ import {
   sameChord,
   type Chord,
 } from "./chords";
+import { isMacPlatform } from "./platform";
 
 export const SHORTCUTS_KEY = "folio.workspace.shortcuts";
 export type ActionId = string;
@@ -38,6 +39,13 @@ export const RESERVED: Chord[] = [
   cmd("o"),
   cmd("p"),
   cmd("t"),
+];
+
+/** What some browser off the Mac keeps for itself, so the page there never sees the press: Chrome the first
+ * (a new incognito window), Firefox the second (a new private window). Not refused. */
+export const BROWSER_RESERVED: Chord[] = [
+  cmd("n", true),
+  cmd("p", true),
 ];
 
 // The person's own chords, read once from storage and shared by every surface.
@@ -156,19 +164,18 @@ export function chordFor(
   return chord;
 }
 
-/** The action a key press triggers, or null. Ctrl counts as Command, as the
- * app's handlers always did. Rebindable actions are matched before fixed editor-library ones,
+/** The action a key press triggers, or null. On a Mac Ctrl counts as Command, as the
+ * app's handlers always did; elsewhere a press is read as Command already, and a key saved
+ * with Control is matched that way too. Rebindable actions are matched before fixed editor-library ones,
  * so a saved override on a library key keeps running the person's action (independent of the
  * display order of the list). */
 export function resolveChord(
   event: Parameters<typeof parseChord>[0],
   overrides: ShortcutOverrides,
 ): ActionId | null {
-  const pressed = parseChord(event);
-  const folded: Chord =
-    pressed.ctrl && !pressed.meta
-      ? { ...pressed, ctrl: undefined, meta: true }
-      : pressed;
+  const mac = isMacPlatform();
+  const pressed = parseChord(event, mac);
+  const held = folded(pressed);
   const actions = allActions();
   // A key the person chose wins over any default, then the other changeable keys, then fixed ones.
   const stored = actions.filter((a) => overrides[a.id]);
@@ -179,7 +186,7 @@ export function resolveChord(
     ...rest.filter((a) => a.fixedChord),
   ]) {
     const chord = chordFor(action.id, overrides);
-    if (chord && (sameChord(chord, pressed) || sameChord(chord, folded)))
+    if (chord && (sameChord(chord, pressed) || sameChord(mac ? chord : folded(chord), held)))
       return action.id;
   }
   return null;
@@ -214,12 +221,16 @@ export function chordProblem(
     !chord.alt &&
     !/^F\d{1,2}$/.test(chord.key)
   ) {
-    return "Add Command, Control or Option to that shortcut.";
+    return isMacPlatform()
+      ? "Add Command, Control or Option to that shortcut."
+      : "Add Ctrl or Alt to that shortcut.";
   }
   const f = folded(chord);
   if (RESERVED.some((r) => sameChord(folded(r), f))) {
-    return "That shortcut is reserved by macOS.";
+    return isMacPlatform() ? "That shortcut is reserved by macOS." : "That shortcut is reserved.";
   }
+  // The writing redoes on this key as well (undoMarks.ts, "Mod-y"). On the Mac one given away before is left as it is.
+  if (!(isMacPlatform() && rebindableOnly) && id !== "redo" && sameChord(f, cmd("y"))) return `That shortcut is taken by ${getAction("redo")!.label}.`;
   const other = allActions().find((a) => {
     const skip =
       (a.yieldsKey && !overrides[a.id]) ||

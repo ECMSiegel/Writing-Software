@@ -12,6 +12,8 @@ import {
   resolveCommentAnchor,
   withCommentRevisions,
 } from "./commentAnchors";
+import { composeHeld, heldRepair, holdOnMount } from "./mountRepair";
+import { splitEntry } from "../organization/splitMerge";
 import betaFixture from "../../tests/fixtures/beta-synthetic-project.json";
 
 const schema = getSchema(documentExtensions());
@@ -784,6 +786,28 @@ describe("OW-1: the first edit in a section ending in a table, list, heading or 
       const prior = s.previous(s.comments());
       s.editor.view.dispatch(s.editor.state.tr.insertText("Z", 1));
       expect(s.save(prior).anchors).toEqual(kept);
+    });
+
+    it(`${kind}: a comment made in the editor, before that paragraph is saved, is found in both documents and outlives a split`, () => {
+      const s = open(content, quotes, true);
+      click(s.editor);
+      const prior = s.previous(s.comments());
+      const saved = s.editor.schema.nodeFromJSON(content);
+      for (const a of prior.annotations!) for (const doc of [saved, s.editor.state.doc]) expect(resolveCommentAnchor(a, doc)).not.toBeNull();
+      const split = withCommentRevisions(prior, splitEntry(prior, entryId, 1 + "Intro".length, "New"));
+      expect(split.annotations!.map((a) => a.anchor!.status)).toEqual(quotes.map(() => "attached"));
+    });
+
+    it(`${kind}: in Scroll through sections the first letter keeps a comment made in the editor`, () => {
+      const s = open(content, quotes, true);
+      holdOnMount(s.editor);
+      const prior = s.previous(s.comments());
+      const held = heldRepair(s.editor)!;
+      const tr = s.editor.state.tr.insertText("Z", 1);
+      s.editor.view.dispatch(tr);
+      const next = { ...prior, entries: [{ ...prior.entries[0], content: s.editor.getJSON() }] };
+      const { annotations } = withCommentRevisions(prior, next, { entryId, transaction: composeHeld(held, [tr], s.editor.state.doc) });
+      expect(annotations!.map((a) => ({ status: a.anchor!.status, text: s.editor.state.doc.textBetween(a.anchor!.from, a.anchor!.to) }))).toEqual(kept);
     });
 
     it(`${kind}: a comment whose own words are typed over still detaches; the others stay`, () => {

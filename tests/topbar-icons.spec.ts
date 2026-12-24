@@ -13,6 +13,7 @@ const controls = (page: Page) => ({
   trash: bar(page).getByRole("button", { name: "Delete section", exact: true }),
   saved: saved(page),
   snapshot: bar(page).getByRole("button", { name: "Snapshot", exact: true }),
+  setup: bar(page).getByRole("button", { name: "Document setup", exact: true }),
   export: bar(page).getByRole("button", { name: "Export", exact: true }),
 });
 
@@ -68,6 +69,7 @@ test("each icon shows its own name in the shared tip on keyboard focus, and none
     [c.toggle, "Toggle sidebar (⌘\\)", "Toggle sidebar"],
     [c.trash, "Delete section", "Delete section"],
     [c.snapshot, "Take snapshot (⌥⌘S)", "Snapshot"],
+    [c.setup, "Document setup", "Document setup"],
     [c.export, "Export (⇧⌘E)", "Export"],
   ];
   for (const [control, text, name] of names) {
@@ -79,10 +81,10 @@ test("each icon shows its own name in the shared tip on keyboard focus, and none
   await expect(bar(page).locator("[title]")).toHaveCount(0);
 });
 
-test("the three save, snapshot and export icons have no visible word and are slots", async ({ page }) => {
+test("the save, snapshot, setup and export icons have no visible word and are slots", async ({ page }) => {
   const c = controls(page);
-  for (const control of [c.snapshot, c.export]) await expect(control).toHaveText("");
-  for (const control of [c.toggle, c.trash, c.saved, c.snapshot, c.export]) {
+  for (const control of [c.snapshot, c.setup, c.export]) await expect(control).toHaveText("");
+  for (const control of [c.toggle, c.trash, c.saved, c.snapshot, c.setup, c.export]) {
     const box = (await control.boundingBox())!;
     expect([box.width, box.height], String(control)).toEqual([24, 24]);
   }
@@ -94,7 +96,7 @@ test("the three save, snapshot and export icons have no visible word and are slo
 test("each icon is muted at rest and takes the text colour on hover; the trash turns red", async ({ page }) => {
   const c = controls(page);
   const [muted, text, danger] = [await token(page, "--muted"), await token(page, "--text"), await token(page, "--danger")];
-  for (const [control, over] of [[c.toggle, text], [c.trash, danger], [c.saved, text], [c.snapshot, text], [c.export, text]] as const) {
+  for (const [control, over] of [[c.toggle, text], [c.trash, danger], [c.saved, text], [c.snapshot, text], [c.setup, text], [c.export, text]] as const) {
     await rest(page);
     await expect(control.locator("svg"), `${control} at rest`).toHaveCSS("color", muted);
     await control.hover();
@@ -117,12 +119,12 @@ test("at 2560 px the Export icon's right ink stands on the format bar's last ico
     return width;
   });
   expect(2560 - exported.right, "well inside the window").toBeGreaterThan(edge + 1);
-  // The three icons on the right are evenly spaced (the slot's icon, not the hidden word).
+  // The four icons on the right are evenly spaced (the slot's icon, not the hidden word).
   const icons = [];
-  for (const control of [controls(page).saved, controls(page).snapshot, controls(page).export])
+  for (const control of [controls(page).saved, controls(page).snapshot, controls(page).setup, controls(page).export])
     icons.push((await control.locator("svg, .save-dot").boundingBox())!);
-  const gaps = [icons[1].x - (icons[0].x + icons[0].width), icons[2].x - (icons[1].x + icons[1].width)];
-  expect(Math.abs(gaps[0] - gaps[1]), `gaps ${gaps.join(", ")}`).toBeLessThanOrEqual(0.5);
+  const gaps = icons.slice(1).map((icon, i) => icon.x - (icons[i].x + icons[i].width));
+  expect(Math.max(...gaps) - Math.min(...gaps), `gaps ${gaps.join(", ")}`).toBeLessThanOrEqual(0.5);
 });
 
 test("unsaved and saved each say themselves", async ({ page }) => {

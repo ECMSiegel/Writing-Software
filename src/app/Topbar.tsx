@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { AlertCircle, Check, History, PanelLeftClose, Trash2 } from "lucide-react";
+import { AlertCircle, Check, History, PanelLeftClose, PanelRight, Trash2 } from "lucide-react";
 import { listTitle } from "../research/citationStyle";
 import { focusByKey } from "../components/focusByKey";
 import type { Transaction } from "@tiptap/pm/state";
@@ -10,6 +10,7 @@ import type { ExportProject } from "../export/document";
 import { getAction, hintFor, runAction } from "../actions/registry";
 import { useAppContext } from "../actions/context";
 import { HealthPopover } from "./HealthPopover";
+import { isDocumentSetupOpen } from "./useDocumentSetup";
 import { OverflowTip } from "../components/OverflowTip";
 
 /** The Saved mark's word: its name for a screen reader, and its tip. */
@@ -158,6 +159,17 @@ export function Topbar({
           <OverflowTip label={tipFor("snapshot")} always>
             <button tabIndex={0} className="snapshot-button icon-button slot icon-grow" aria-label="Snapshot" onClick={snapshot}>
               <History size={16} />
+            </button>
+          </OverflowTip>
+          <OverflowTip label={tipFor("documentSetup")} always>
+            <button
+              tabIndex={0}
+              className="document-setup-button icon-button slot icon-grow"
+              aria-label="Document setup"
+              aria-pressed={isDocumentSetupOpen()}
+              onClick={() => runAction("documentSetup", actionCtx)}
+            >
+              <PanelRight size={16} />
             </button>
           </OverflowTip>
           <ExportMenu

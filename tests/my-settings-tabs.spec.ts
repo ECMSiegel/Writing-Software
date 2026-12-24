@@ -623,7 +623,7 @@ test("Appearance and Writing list their groups and rows in the agreed order", as
   const [last, rows] = writing.at(-1)!;
   expect(last).toBe("This document");
   expect([...(rows as string[])].sort()).toEqual([
-    "export.sectionHeadings", "page.copyScreenTypeface", "page.exportTypeface", "page.footerText", "page.frontMatterEnd",
+    "page.copyScreenTypeface", "page.exportTypeface", "page.footerText", "page.frontMatterEnd",
     "page.hyphenate", "page.noteNumbering", "page.notes", "page.numberStyle", "page.paragraphLook", "page.screenTypeface",
     "page.toc", "pageLayout.lineLength", "research.citationStyle",
   ]);

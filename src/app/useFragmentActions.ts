@@ -2,8 +2,11 @@ import { useState, type MutableRefObject } from "react";
 import type { Editor } from "@tiptap/react";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Transaction } from "@tiptap/pm/state";
+import { tooDeep } from "../editor/live/paste";
 import { rideWith } from "../editor/projectRider";
 import { entry, now, textOf, type Entry, type Project } from "../model";
+import { commentsForExtraction, withAppended } from "../organization/commentTransfer";
+import { savablePiece } from "../organization/savablePiece";
 import { withRowShown } from "../organization/sidebarRows";
 import { turnScissors } from "../research/snipMotion";
 import { editsHeld, noteRefusedEdit } from "./saveGate";
@@ -26,6 +29,9 @@ function dropEmptied(tr: Transaction, from: number): void {
  */
 export function cutForFragment(editor: Editor, from: number, to: number): Transaction | undefined {
   let cut: Transaction | undefined;
+  let added: Transaction[] = [];
+  const heard = (e: { appendedTransactions: Transaction[] }) => { added = e.appendedTransactions; };
+  editor.on("transaction", heard);
   const done = editor
     .chain()
     .setMeta("preventUpdate", true)
@@ -34,7 +40,9 @@ export function cutForFragment(editor: Editor, from: number, to: number): Transa
     .deleteRange({ from, to })
     .command(({ tr }) => { dropEmptied(tr, from); cut = tr; return true; })
     .run();
-  return done ? cut : undefined;
+  editor.off("transaction", heard);
+  // A cut into a table is followed by its repair: without it the comments beside the cut let go.
+  return done && cut ? withAppended(cut, added, editor.state.doc) : undefined;
 }
 
 /** The project with one more place the fragment was used. */
@@ -73,8 +81,12 @@ export function useFragmentActions({
     if (!p || !source || source.kind !== "section" || empty) return;
     // While edits are held the project takes no change: the page must not lose words the project keeps.
     if (editsHeld()) return noteRefusedEdit();
-    const content = editor.state.doc.cut(from, to).toJSON();
-    const selected = editor.state.doc.textBetween(from, to, "\n");
+    const page = editor.state.doc;
+    // Made fit to be saved before anything is cut: an unfit piece would stop the whole project from saving.
+    const piece = savablePiece(page.cut(from, to));
+    if (!piece) return setNotice("Nothing was moved: this selection cannot be saved as a fragment.");
+    const content = piece.doc.toJSON();
+    const selected = page.textBetween(from, to, "\n");
     const fragment: Entry = {
       ...entry(
         "fragment",
@@ -96,6 +108,8 @@ export function useFragmentActions({
     if (!cut) return;
     const step = mutate((p) => ({
       ...withRowShown(p, "fragments"),
+      // Comments on the words go with them, in this same step: one Undo brings back words and comments.
+      ...(p.annotations && { annotations: commentsForExtraction(p.annotations, source.id, page, from, to, fragment, piece.doc, piece.mapping) }),
       entries: [
         ...p.entries.map((e) =>
           e.id === source.id
@@ -110,7 +124,7 @@ export function useFragmentActions({
         fragment,
       ],
     }), { entryId: source.id, transaction: cut },
-      { label: "Move to Fragments", undo: true, discrete: true, place: { entryId: source.id, from, to, caret: cut.selection.from } });
+      { label: "Move to Fragments", undo: true, discrete: true, place: { entryId: source.id, from, to, caret: editor.state.selection.from } });
     notifyUndo("Moved to Fragments.", step);
     // A pointer click shows where the snip went; the shortcut stays still.
     if (pointerInput.current) {
@@ -164,16 +178,19 @@ export function useFragmentActions({
       setNotice("Open a section and place the cursor to insert a fragment.");
       return;
     }
+    let refused = false;
     editor
       .chain()
       .focus()
       .insertContent(fragment.content.content ?? [])
       .command(({ tr }) => {
-        rideWith(tr, { label: "Insert fragment", amend: (p) => used(p, fragment.id, section.id) });
+        // A chain dispatches whatever its commands answer: a refused insert has to say so on the change itself.
+        if ((refused = tooDeep(tr, setNotice))) tr.setMeta("preventDispatch", true);
+        else rideWith(tr, { label: "Insert fragment", amend: (p) => used(p, fragment.id, section.id) });
         return true;
       })
       .run();
-    setNotice("Fragment inserted. The original remains in Fragments.");
+    if (!refused) setNotice("Fragment inserted. The original remains in Fragments.");
   };
   return { newFragmentId, extract, appendFragment, insertFragment };
 }

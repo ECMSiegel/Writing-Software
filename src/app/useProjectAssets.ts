@@ -4,6 +4,7 @@ import { storage } from "../storage";
 import { setHeldPictures, setImageInserter, setImageSourceResolver } from "../editor/media";
 import { collectAssetIds, createPendingAsset } from "../assets/assets";
 import type { PendingAsset } from "../assets/types";
+import { working } from "./atWork";
 
 // The open project's pictures: the resolver that turns an asset id into a blob address, its three
 // caches (cleared and revoked whenever the open project changes), the insert-image path, and what a
@@ -25,9 +26,11 @@ export function useProjectAssets(
   const heldPictures = useRef<Map<string, Set<string>>>(new Map());
 
   const stageImage = useCallback(async (file: File, projectId: string) => {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const pendingAsset = await createPendingAsset(bytes);
-    await storage.stageAssets(projectId, [pendingAsset]);
+    const pendingAsset = await working(async () => {
+      const made = await createPendingAsset(new Uint8Array(await file.arrayBuffer()));
+      await storage.stageAssets(projectId, [made]);
+      return made;
+    });
     assetBytesCache.current.set(pendingAsset.id, pendingAsset);
     heldPictures.current.get(projectId)?.add(pendingAsset.id);
     return {

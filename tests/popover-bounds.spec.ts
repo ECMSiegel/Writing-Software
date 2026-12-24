@@ -155,6 +155,9 @@ test("repeat-rule menus stay inside a narrow research aside", async ({
     await expect.poll(async () => within(asideBox, await menuRect(page))).toBe(true);
     const menu = await menuRect(page);
     expect(within(asideBox, menu)).toBe(true);
+    // Level with its button on the side it opens from, also 4 px from the panel's edge.
+    const button = (await page.locator('.research-aside [aria-haspopup="listbox"][aria-expanded="true"]').boundingBox())!;
+    expect(Math.min(Math.abs(menu.x - button.x), Math.abs(menu.right - button.x - button.width)), `${label}: off its button`).toBeLessThanOrEqual(1);
     // The narrow case is where the clamp wraps labels: the wrapped menu must
     // still be tall enough to show its last item (this failed before the fix).
     const cut = await lastItemBottom(page);

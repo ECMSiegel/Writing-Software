@@ -1,4 +1,5 @@
 import { Fragment, useState, type ReactNode } from "react";
+import { useOptionalAppContext } from "../actions/context";
 import { Dropdown, type DropdownOption } from "../components/Dropdown";
 import { DropTarget, type DropItem } from "../components/DropTarget";
 import { readDroppedPdf } from "../import/dropImport";
@@ -121,6 +122,8 @@ function addButtons(source: Source): Add[] {
 }
 export function SourceForm({ source, patch, idPrefix, onError, onAttachPdf, beforeAttach, onOpenPdf, variant = "full", citationStyle = "chicago", children }: { source: Source; patch: (value: Partial<Source>) => void; idPrefix: string; onError: (text: string, error?: boolean) => void; onAttachPdf?: (id: string, file: File) => Promise<void>; beforeAttach?: () => void; onOpenPdf?: (id: string) => void; variant?: "full" | "card"; citationStyle?: "chicago" | "apa"; children?: ReactNode }) {
  const fieldId=(key:string)=>`${idPrefix}-${key}`;
+ const describeBeside = useOptionalAppContext()?.app.describeBeside;
+ const besideHint = variant === "full" && source.pdf ? describeBeside?.({ kind: "pdf", sourceId: source.id }) : null;
  // The plain authors list follows the author creators; removing the last one leaves it as it was.
  const changeCreators = (creators: SourceCreator[]) => {
   const authorsNow = creators.filter((person) => person.role === "author");
@@ -320,9 +323,10 @@ export function SourceForm({ source, patch, idPrefix, onError, onAttachPdf, befo
                           ? `${(source.pdf.byteLength / 1024).toFixed(1)} KB`
                           : `${(source.pdf.byteLength / (1024 * 1024)).toFixed(1)} MB`}</span>
                       <div className="item-actions">
-                        <button type="button" onClick={() => onOpenPdf?.(source.id)}>Open beside</button>
+                        <button type="button" aria-describedby={besideHint ? `${idPrefix}-beside` : undefined} onClick={() => onOpenPdf?.(source.id)}>Open beside</button>
                         <button type="button" className="is-danger" onClick={() => patch({ pdf: undefined })}>Remove PDF</button>
                       </div>
+                      {besideHint && <p className="quiet-note" id={`${idPrefix}-beside`}>{besideHint}</p>}
                     </>
                   ) : (
                     <DropTarget

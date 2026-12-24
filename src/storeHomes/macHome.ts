@@ -4,7 +4,7 @@ import { type Change, headerOf } from "../save-queue";
 import type { AssetMeta, PendingAsset } from "../assets/types";
 import { inspectImage, inspectPageCopy, toBase64 } from "../assets/assets";
 import { type PendingPdf, inspectPdf } from "../assets/pdf";
-import type { StoreHome, StoredMeta } from "./types";
+import type { CompleteBundle, StoreHome, StoredMeta } from "./types";
 
 const upload = (a: PendingAsset | PendingPdf) => ({ id: a.id, meta: a.meta, data: toBase64(a.bytes) });
 
@@ -17,6 +17,26 @@ function kindOf(bytes: Uint8Array): StoredMeta {
     }
   }
   return inspectPageCopy(bytes);
+}
+
+/**
+ * A complete project as the one run of bytes `import_complete` reads: the length of a list (four bytes, little end
+ * first), the list in JSON, then the files it names end to end. As base64 inside the JSON a large project would take
+ * a gigabyte on the way.
+ */
+export function importBody({ mode, project, versions, files, allowedMissing }: CompleteBundle): Uint8Array {
+  const change: Change = { header: headerOf(project), entries: project.entries, baseRevision: null };
+  const list = new TextEncoder().encode(JSON.stringify(
+    { mode, change, versions, assets: files.map(({ id, meta }) => ({ id, meta })), allowedMissing }));
+  const body = new Uint8Array(files.reduce((size, file) => size + file.bytes.length, 4 + list.length));
+  new DataView(body.buffer).setUint32(0, list.length, true);
+  body.set(list, 4);
+  let at = 4 + list.length;
+  for (const { bytes } of files) {
+    body.set(bytes, at);
+    at += bytes.length;
+  }
+  return body;
 }
 
 /** The Mac app: every member is a command of the Rust store. */
@@ -88,8 +108,9 @@ export const macHome: StoreHome = {
     const change: Change = { header: headerOf(project), entries: project.entries, baseRevision: null };
     return invoke("create_project_with_assets", { change, assets: assets.map(upload) });
   },
-  async importComplete() {
-    throw new Error("This is not built yet.");
+  async importComplete(bundle) {
+    await invoke("import_complete", importBody(bundle));
+    return { revision: bundle.project.revision };
   },
   async keepRecoveryCopy(copy) {
     return invoke<string>("keep_recovery_copy", { id: copy.projectId, copy: JSON.stringify(copy) });

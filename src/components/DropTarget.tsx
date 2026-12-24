@@ -1,4 +1,5 @@
 import { FilePicker } from "./controls/FilePicker";
+import { editsHeld, noteRefusedEdit } from "../app/saveGate";
 import { useEffect, useReducer, useRef } from "react";
 import type { DragEvent, ReactNode } from "react";
 import "./drop-target.css";
@@ -122,6 +123,10 @@ export function DropTarget(props: {
             const x = payload.position.x / window.devicePixelRatio;
             const y = payload.position.y / window.devicePixelRatio;
             if (!box || x < box.left || x > box.right || y < box.top || y > box.bottom) return;
+            if (payload.paths.length && editsHeld()) {
+              noteRefusedEdit();
+              return;
+            }
             const reason = firstRejection(itemsFromPaths(payload.paths), latest.current.accept);
             if (reason) latest.current.onReject?.(reason);
             else latest.current.onFiles(payload.paths);
@@ -157,6 +162,10 @@ export function DropTarget(props: {
 
   const take = (files: File[]) => {
     if (!files.length) return;
+    if (editsHeld()) {
+      noteRefusedEdit();
+      return;
+    }
     const reason = firstRejection(
       files.map((f) => ({ name: f.name, size: f.size, type: f.type })),
       props.accept,

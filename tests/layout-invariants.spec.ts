@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { expectEvenRows, expectSharedEdge, expectSlots, ink, openProjectWithEntry } from "./layout-helpers";
 import { settle, setPageView } from "./pages-helpers";
 import { showTuckedSidebar } from "./helpers/settings";
+import { goToComments } from "./helpers/goToComments";
 import { backTabKey, tabKey } from "./helpers/tab";
 
 // Layout invariants (plan T0, docs/agent-work/2026-11-12-layout-primitives/PLAN.md, "The system").
@@ -842,11 +843,11 @@ test.describe("comments, fragments, revisions (T8)", () => {
     // One comment on a passage, then the passage is replaced so the comment is detached.
     await editor.press("ControlOrMeta+a");
     await page.getByRole("button", { name: "Comment on selection" }).click();
-    await page.getByLabel("Note", { exact: true }).fill("Check this passage");
+    await page.getByLabel("Comment", { exact: true }).fill("Check this passage");
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByLabel("Comment", { exact: true })).toHaveCount(0);
     await editor.fill("Different words now.");
-    await page.locator(".group-title").filter({ hasText: /^Comments$/ }).click();
+    await goToComments(page);
     for (const note of ["First task", "Second task", "Third task"]) {
       await page.getByRole("button", { name: "Add task" }).click();
       await page.getByLabel("Note", { exact: true }).fill(note);

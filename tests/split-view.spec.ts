@@ -3,6 +3,7 @@ import { seedSections } from "./helpers/sectionScroll";
 import { setPageView } from "./pages-helpers";
 import { showTuckedSidebar } from "./helpers/settings";
 import { listAction } from "./helpers/toolbarMenus";
+import { goToComments } from "./helpers/goToComments";
 
 async function createProject(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
@@ -543,10 +544,10 @@ test("split jumps: Go to passage focuses the pane that shows the commented secti
   await page.keyboard.type("Alpha Beta");
   await right.evaluate((el: any) => el.editor.commands.setTextSelection({ from: 7, to: 11 }));
   await page.getByRole("button", { name: "Comment on selection" }).click();
-  await page.getByLabel("Note", { exact: true }).fill("About beta");
+  await page.getByLabel("Comment", { exact: true }).fill("About beta");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await leftEditor(page).click(); // the commented section is now in the unfocused pane
-  await page.locator(".group-title").filter({ hasText: /^Comments$/ }).click();
+  await goToComments(page);
   await page.locator("article.feature-item").filter({ hasText: "About beta" })
     .getByRole("button", { name: "Go to passage" }).click();
   await expect(page.locator(".split-pane")).toHaveCount(2);

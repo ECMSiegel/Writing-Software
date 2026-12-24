@@ -17,18 +17,13 @@ export type RailItem = {
  *  so the two end dashes need their whole pitch too. */
 export const railFull = (count: number, height: number, pitch: number) => count * pitch > height;
 
-// #region full-on
-// Off until C9, which switches it on for every rail: a long list keeps today's squeezed dashes.
-const FULL_RAIL = false;
-// #endregion
-
 /** A full rail (`data-full`, layout.css) scrolls; the chosen dash is kept in view by the rail's own scroll, never
  *  `scrollIntoView`, which would move the panel around it too. */
 function useFullRail(ref: RefObject<HTMLDivElement | null>, count: number, active: string | undefined) {
   useLayoutEffect(() => {
     const rail = ref.current;
     const box = rail?.parentElement;
-    if (!FULL_RAIL || !rail || !box) return;
+    if (!rail || !box) return;
     const measure = () => {
       const pitch = parseFloat(getComputedStyle(rail).getPropertyValue("--rail-pitch"));
       rail.toggleAttribute("data-full", railFull(count, box.clientHeight, pitch));

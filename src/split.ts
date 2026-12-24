@@ -191,8 +191,31 @@ export function openBeside(
     };
   }
   if (target.kind === "entry") return select(split, target.id);
-  const spare = split.panes.map((_, index) => index).reverse().find((index) => index !== split.focused)!;
+  const spare = sparePane(split);
   return { ...split, panes: split.panes.map((pane, index) => (index === spare ? target : pane)) };
+}
+
+/** The last pane that is not focused: the one a pdf takes when every pane is in use. */
+const sparePane = (split: Split) => split.panes.map((_, index) => index).reverse().find((index) => index !== split.focused)!;
+
+/** What `openBeside` would do with `target`, and the pane it lands on: its branches, read without doing them. */
+export function besideOutcome(
+  split: Split | null,
+  active: string,
+  target: PaneContent,
+): { kind: "adds" | "focuses" | "replaces-pdf" | "replaces-pane"; pane: number } {
+  if (!split) {
+    const nothing = !active || (target.kind === "entry" && target.id === active);
+    return nothing ? { kind: "focuses", pane: 0 } : { kind: "adds", pane: 1 };
+  }
+  const shown = split.panes.findIndex((pane) => same(pane, target));
+  if (shown >= 0) return { kind: "focuses", pane: shown };
+  if (target.kind === "pdf") {
+    const pdf = split.panes.findIndex((pane) => pane.kind === "pdf");
+    if (pdf >= 0) return { kind: "replaces-pdf", pane: pdf };
+  }
+  if (split.panes.length < MAX_PANES) return { kind: "adds", pane: split.panes.length };
+  return { kind: "replaces-pane", pane: target.kind === "entry" ? split.focused : sparePane(split) };
 }
 
 /** Whether opening `target` beside would add a pane (the caller refuses that on a narrow window). */

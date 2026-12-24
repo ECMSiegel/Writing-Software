@@ -77,7 +77,7 @@ export const density = defineSetting<AppearanceControls["density"]>({
 });
 
 export function applyAppearanceExtras(root: HTMLElement, theme = root.dataset.theme): void {
-  for (const token of ["--page-text", "--page-muted", "--page-scheme"]) root.style.removeProperty(token);
+  for (const token of ["--page-text", "--page-muted", "--page-scheme", "--comment-hl-selected"]) root.style.removeProperty(token);
   applyLook(root, resolveLook(readSetting(lookId)), theme === "dark" || theme === "light" ? theme : "system");
   const values: AppearanceControls = {
     accent: readSetting(accent), page: readSetting(pageColour), desk: readSetting(deskColour),

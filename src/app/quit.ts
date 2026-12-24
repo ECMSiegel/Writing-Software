@@ -1,8 +1,6 @@
 import { wordsOf } from "../save-queue";
+import { typedCommentInStoredProject } from "../comments/typedCommentInStoredProject";
 import { holdEdits, STILL_TYPING } from "./saveGate";
-
-/** The editor puts a letter in the document up to 20 ms after it is on the screen. */
-const LETTER_LANDS_MS = 30;
 
 export type QuitSteps = {
   save: () => Promise<void>;
@@ -11,6 +9,8 @@ export type QuitSteps = {
   finish: () => Promise<void>;
   setBusy: (busy: boolean) => void;
   setError: (text: string) => void;
+  /** A comment whose text waits for its card's Save button. */
+  typedComment?: () => Promise<string | undefined>;
 };
 
 /**
@@ -18,7 +18,7 @@ export type QuitSteps = {
  * until the app is gone: nothing asks the save queue again after it. Every end that leaves the app open gives the
  * page back. A quit asked for while one runs is ignored. `before` goes in front of the reason a step failed.
  */
-export function makeQuit({ save, backup, finish, setBusy, setError }: QuitSteps): (before?: string) => Promise<void> {
+export function makeQuit({ save, backup, finish, setBusy, setError, typedComment = typedCommentInStoredProject }: QuitSteps): (before?: string) => Promise<void> {
   let running = false;
   return async (before = "") => {
     if (running) return;
@@ -26,21 +26,36 @@ export function makeQuit({ save, backup, finish, setBusy, setError }: QuitSteps)
     setError("");
     setBusy(true);
     let release: (() => void) | null = null;
+    let leaving = false;
     try {
-      await new Promise((landed) => setTimeout(landed, LETTER_LANDS_MS));
       release = await holdEdits();
-      if (release) {
-        await save();
-        await backup();
-        await finish();
-        return; // still held, still running: the app is going
+      if (!release) {
+        setError(STILL_TYPING);
+        return;
       }
-      setError(STILL_TYPING);
+      await save();
+      let title: string | undefined;
+      try {
+        title = await typedComment();
+      } catch (e) {
+        setError(`Could not check for an unsaved comment. ${wordsOf(e)}`);
+        return;
+      }
+      if (title) {
+        setError(`A comment typed in “${title}” is not saved yet. Turn on Comments in that project, save or cancel the comment, then quit again.`);
+        return;
+      }
+      await backup();
+      await finish();
+      leaving = true; // still held, still running: the app is going
     } catch (e) {
       setError(before + wordsOf(e));
+    } finally {
+      if (!leaving) {
+        release?.();
+        running = false;
+        setBusy(false);
+      }
     }
-    release?.();
-    running = false;
-    setBusy(false);
   };
 }

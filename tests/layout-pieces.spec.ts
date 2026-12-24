@@ -553,7 +553,7 @@ test("rail: even pitch while it fits; full, it scrolls with both ends in reach",
   expect(await fullRailFaults(page, ".spy-rail")).toEqual([]);
 });
 
-test("the Research panel's rail: full by hand it keeps its place, and the app never sets it", async ({ page }) => {
+test("the Research panel's rail: with more dashes than it can hold it is a full rail, and keeps its place", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openProjectWithEntry(page, "Rail");
   await setPageView(page, false);
@@ -571,7 +571,7 @@ test("the Research panel's rail: full by hand it keeps its place, and the app ne
   await page.setViewportSize({ width: 850, height: 600 });
   const lines = page.locator(".research-rail .spy-line");
   await expect(lines).toHaveCount(60);
-  await expect(page.locator("[data-full]")).toHaveCount(0);
+  await expect(page.locator("[data-full]")).toHaveCount(1);
   expect(await fullRailFaults(page, ".research-rail .spy-rail")).toEqual([]);
 });
 

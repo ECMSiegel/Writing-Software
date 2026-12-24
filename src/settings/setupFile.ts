@@ -11,7 +11,7 @@ import { retiredActions, retiredSetting } from "./retired";
 const FORMAT = "personal-word-setup";
 const FIELDS = ["format", "version", "settings", "shortcuts", "looks"];
 /** Settings that only draw buttons (they hold nothing), and the looks, which travel in their own list. */
-const NOT_IN_SETUP = new Set(["look.custom", "setup.file", "look.file", "template.file"]);
+const NOT_IN_SETUP = new Set(["look.custom", "setup.file", "look.file", "template.file", "storage.browser"]);
 /** A path on one Mac: a setup file never carries it, and one that names it (0.7.0 wrote it) changes nothing. */
 const NEVER_IN_SETUP = new Set(["backup.folder"]);
 

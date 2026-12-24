@@ -102,6 +102,77 @@ pub struct Version {
     pub name: String,
     pub created_at: String,
 }
+/// How a complete project file is put in place: as a new project, or over the one it came from.
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ImportMode {
+    Create,
+    #[serde(rename_all = "camelCase")]
+    Replace { expect_revision: i64 },
+}
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportedVersion {
+    pub key: String,
+    pub name: String,
+    pub created_at: String,
+    pub project: Project,
+}
+/// A complete project file, ready to be written in one piece.
+#[derive(Debug, Clone)]
+pub struct ImportBundle {
+    pub mode: ImportMode,
+    pub change: Change,
+    pub versions: Vec<ImportedVersion>,
+    pub assets: Vec<Asset>,
+    /// PDFs and page copies the source itself lacked.
+    pub allowed_missing: Vec<String>,
+}
+/// The app sends a complete project as one run of bytes: the length of a list (u32, little end first), the list in
+/// JSON, then the files it names end to end. As numbers in a JSON list the files would take gigabytes on the way.
+pub fn decode_import(body: &[u8]) -> Result<ImportBundle> {
+    #[derive(Deserialize)]
+    struct Named {
+        id: String,
+        meta: assets::AssetMeta,
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct List {
+        mode: ImportMode,
+        change: Change,
+        versions: Vec<ImportedVersion>,
+        assets: Vec<Named>,
+        allowed_missing: Vec<String>,
+    }
+    let cut_short = || "The project arrived incomplete, so nothing was imported.".to_string();
+    let (length, rest) = body.split_first_chunk::<4>().ok_or_else(cut_short)?;
+    let (list, mut rest) = rest.split_at_checked(u32::from_le_bytes(*length) as usize).ok_or_else(cut_short)?;
+    let list: List = serde_json::from_slice(list).map_err(err)?;
+    let mut files = vec![];
+    for named in list.assets {
+        let (bytes, after) = rest.split_at_checked(named.meta.byte_length as usize).ok_or_else(cut_short)?;
+        files.push(assets::verify_bytes(&named.id, &named.meta, bytes.to_vec())?);
+        rest = after;
+    }
+    if !rest.is_empty() {
+        return Err(cut_short());
+    }
+    Ok(ImportBundle {
+        mode: list.mode,
+        change: list.change,
+        versions: list.versions,
+        assets: files,
+        allowed_missing: list.allowed_missing,
+    })
+}
+/// Names the files a refused import could not do without.
+fn lacking(mut ids: Vec<&str>) -> String {
+    ids.sort_unstable();
+    let short: Vec<&str> = ids.iter().map(|id| id.get(..8).unwrap_or(id)).collect();
+    let files = if ids.len() == 1 { "1 file it needs" } else { &format!("{} files it needs", ids.len()) };
+    format!("This file is missing {files}, so nothing was imported: {}.", short.join(", "))
+}
 impl Project {
     fn header(&self) -> Header {
         Header {
@@ -430,6 +501,133 @@ impl Store {
             return Err("A project with this identity already exists; nothing was replaced.".into());
         }
         self.commit(change, &verified, true)
+    }
+    /// Brings a complete project in, in one transaction: a failure at any step, a full disk among them, leaves what
+    /// was there. Versions keep their names and times.
+    pub fn import_complete(&mut self, bundle: ImportBundle) -> Result<()> {
+        self.import_complete_with(bundle, &|_| Ok(()))
+    }
+    /// `before_last_version` lets a test fail the very last write.
+    fn import_complete_with(&mut self, bundle: ImportBundle, before_last_version: &dyn Fn(&Transaction) -> Result<()>) -> Result<()> {
+        let ImportBundle { mode, change, versions, assets, allowed_missing } = bundle;
+        // Everything that can be judged without a database is judged before one is opened or made.
+        let h = &change.header;
+        validate_header(h)?;
+        let entries: HashMap<String, Entry> = change.entries.iter().map(|e| (e.id.clone(), e.clone())).collect();
+        if change.entries.len() != h.entry_ids.len() {
+            return Err("Project is missing sections or fragments; nothing was saved".into());
+        }
+        let project = Project::assemble(h.clone(), entries)?;
+        validate(&project)?;
+        let mut keys = HashSet::new();
+        for v in &versions {
+            // As a named version of this project would be read: a damaged table is kept as it was.
+            validate_with(&v.project, true)?;
+            if v.project.id != h.id || v.name.trim().is_empty() || Uuid::parse_str(&v.key).is_err() || !keys.insert(v.key.as_str()) {
+                return Err("A saved version in this file is not valid, so nothing was imported.".into());
+            }
+        }
+        let mut supplied = HashSet::new();
+        if !assets.iter().all(|a| supplied.insert(a.id.as_str())) {
+            return Err("This file names a picture or a PDF twice, so nothing was imported.".into());
+        }
+        let mut used = HashSet::new();
+        let mut pictures = HashSet::new();
+        for p in std::iter::once(&project).chain(versions.iter().map(|v| &v.project)) {
+            used.extend(used_assets(p));
+            for e in &p.entries {
+                image_ids(&e.content, &mut pictures);
+            }
+        }
+        // A picture can never be missing; a PDF or a saved page the source itself lacked may stay so.
+        let allowed: HashSet<&str> = allowed_missing.iter().map(String::as_str).filter(|id| !pictures.contains(*id)).collect();
+        let needed: Vec<&str> = used.iter().map(String::as_str).filter(|id| !supplied.contains(id) && !allowed.contains(id)).collect();
+        let dir = self.dir(&h.id)?;
+        let create = mode == ImportMode::Create;
+        let already = "A project with this identity already exists; nothing was replaced.";
+        if create {
+            if dir.join("project.sqlite3").is_file() {
+                return Err(already.into());
+            }
+            if !needed.is_empty() {
+                return Err(lacking(needed));
+            }
+        }
+        let made = create && !dir.exists();
+        let written: Result<()> = (|| {
+            let mut db = self.connect(&h.id, create)?;
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(err)?;
+            let old: Option<i64> = tx
+                .query_row("SELECT revision FROM project WHERE id=?1", [&h.id], |r| r.get(0))
+                .optional()
+                .map_err(err)?;
+            match mode {
+                ImportMode::Create => {
+                    if old.is_some() {
+                        return Err(already.into());
+                    }
+                }
+                ImportMode::Replace { expect_revision } => {
+                    if old != Some(expect_revision) || h.revision != expect_revision + 1 {
+                        return Err("This project changed while the file was being brought in. Nothing was replaced.".into());
+                    }
+                    let mut stored = tx.prepare("SELECT 1 FROM assets WHERE id=?1").map_err(err)?;
+                    let mut absent = vec![];
+                    for id in &needed {
+                        if !stored.exists([id]).map_err(err)? {
+                            absent.push(*id);
+                        }
+                    }
+                    if !absent.is_empty() {
+                        return Err(lacking(absent));
+                    }
+                    archive(&tx, expect_revision)?;
+                }
+            }
+            insert_assets(&tx, &assets)?;
+            for e in &project.entries {
+                let data = serde_json::to_string(e).map_err(err)?;
+                tx.execute("INSERT INTO entries (id,kind,data,blob) VALUES (?1,?2,?3,NULL) ON CONFLICT(id) DO UPDATE SET kind=excluded.kind,data=excluded.data,blob=NULL WHERE data<>excluded.data", params![e.id, e.kind, data]).map_err(err)?;
+            }
+            let stored: Vec<String> = {
+                let mut q = tx.prepare("SELECT id FROM entries").map_err(err)?;
+                let rows = q.query_map([], |r| r.get(0)).map_err(err)?;
+                rows.collect::<std::result::Result<_, _>>().map_err(err)?
+            };
+            for id in stored.iter().filter(|id| !h.entry_ids.contains(id)) {
+                tx.execute("DELETE FROM entries WHERE id=?1", [id]).map_err(err)?;
+            }
+            let now = chrono::Utc::now().timestamp();
+            let header = serde_json::to_string(h).map_err(err)?;
+            tx.execute("INSERT INTO project VALUES (?1,?2,?3,?4) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,saved_at=excluded.saved_at,data=excluded.data", params![h.id, h.revision, now, header]).map_err(err)?;
+            prune(&tx, now)?;
+            // A file lists its versions newest first, and a listing shows the last written first.
+            for (at, v) in versions.iter().rev().enumerate() {
+                if at + 1 == versions.len() {
+                    before_last_version(&tx)?;
+                }
+                let data = serde_json::to_string(&v.project).map_err(err)?;
+                tx.execute("INSERT INTO snapshots VALUES (?1,?2,?3,?4)", params![v.key, v.name, v.created_at, data]).map_err(err)?;
+            }
+            tx.commit().map_err(err)
+        })();
+        // A refused new project leaves nothing behind: only the folder this call made, and nothing was committed.
+        if written.is_err() && made {
+            let _ = fs::remove_dir_all(&dir);
+        }
+        written?;
+        // The rows are the truth. The loose copy of each version beside them is a convenience: failing to write one
+        // does not undo an import that has happened.
+        let loose = dir.join("snapshots");
+        if fs::create_dir_all(&loose).is_ok() {
+            for v in &versions {
+                if let Ok(data) = serde_json::to_vec(&v.project) {
+                    let _ = atomic(&loose.join(format!("{}.json", v.key)), &data);
+                }
+            }
+        }
+        self.dirty.insert(h.id.clone());
+        Ok(())
     }
     /// Writes each referenced image once as attachments/<id>.<ext>; files are immutable.
     fn write_attachments(&self, id: &str, dir: &Path, project: &Project) -> Result<()> {
@@ -3080,5 +3278,263 @@ mod tests {
         assert!(n > 0);
         assert!(db.execute("CREATE TABLE nope (x)", []).is_err());
         assert!(s.read_only(&Uuid::new_v4().to_string()).is_err());
+    }
+
+    // ---- a complete project file (card O9) ----
+    fn file_of(bytes: &[u8]) -> Asset {
+        assets::verify_bytes(&crate::assets::tests::id_of(bytes), &crate::assets::tests::meta_of(bytes), bytes.to_vec()).unwrap()
+    }
+    fn with_research(p: &mut Project, pdf: &str, page: &str) {
+        p.extra.insert("research".into(), serde_json::json!({"sources":[{"pdf":{"assetId":pdf},"snapshot":{"assetId":page}}]}));
+    }
+    /// A project with a picture in its text, and one saved version that alone uses a source PDF and a saved page.
+    fn carried() -> (Project, Project, Vec<Vec<u8>>) {
+        let files = vec![
+            crate::assets::tests::png(2, 3),
+            crate::assets::tests::pdf("1 0 obj <<>> endobj"),
+            b"<html><body>A saved page.</body></html>".to_vec(),
+        ];
+        let mut p = with_image(project(), &crate::assets::tests::id_of(&files[0]));
+        p.revision = 1;
+        let other = section("A second part.");
+        p.order.push(other.id.clone());
+        p.entries.push(other);
+        let mut old = p.clone();
+        old.title = "As it was".into();
+        with_research(&mut old, &crate::assets::tests::id_of(&files[1]), &crate::assets::tests::id_of(&files[2]));
+        (p, old, files)
+    }
+    fn version_of(name: &str, p: &Project) -> ImportedVersion {
+        ImportedVersion { key: Uuid::new_v4().to_string(), name: name.into(), created_at: format!("2026-01-0{}T10:00:00.5Z", name.len() % 9 + 1), project: p.clone() }
+    }
+    fn bundle(mode: ImportMode, p: &Project, versions: Vec<ImportedVersion>, files: &[Vec<u8>]) -> ImportBundle {
+        ImportBundle {
+            mode,
+            change: Change { header: p.header(), entries: p.entries.clone(), base_revision: None },
+            versions,
+            assets: files.iter().map(|b| file_of(b)).collect(),
+            allowed_missing: vec![],
+        }
+    }
+    /// Every row the project's database holds, to show that a refused import left it alone.
+    fn dump(s: &Store, id: &str) -> Vec<String> {
+        let db = s.connect(id, false).unwrap();
+        let mut out = vec![];
+        for query in [
+            "SELECT id||'|'||revision||'|'||data FROM project",
+            "SELECT id||'|'||kind||'|'||data FROM entries ORDER BY id",
+            "SELECT revision||'|'||header FROM history ORDER BY revision",
+            "SELECT revision||'|'||entry_id||'|'||blob FROM history_entries ORDER BY revision,entry_id",
+            "SELECT id||'|'||data FROM history_blobs ORDER BY id",
+            "SELECT id||'|'||name||'|'||created_at||'|'||data FROM snapshots ORDER BY id",
+            "SELECT id||'|'||mime FROM assets ORDER BY id",
+        ] {
+            let mut q = db.prepare(query).unwrap();
+            out.push(query.to_string());
+            out.extend(q.query_map([], |r| r.get::<_, String>(0)).unwrap().map(|r| r.unwrap()));
+        }
+        out
+    }
+    #[test]
+    fn import_complete_creates_a_project_that_a_new_store_loads_whole() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::new(t.path().into()).unwrap();
+        let (p, old, files) = carried();
+        let fragment = { let mut f = section("A spare paragraph."); f.kind = "fragment".into(); f };
+        let mut p = p;
+        p.entries.push(fragment);
+        let versions = vec![version_of("First", &old), version_of("Second draft", &p)];
+        s.import_complete(bundle(ImportMode::Create, &p, versions.clone(), &files)).unwrap();
+        drop(s);
+        let mut s = Store::new(t.path().into()).unwrap();
+        assert_eq!(s.load(&p.id).unwrap(), p);
+        assert_eq!(s.list().unwrap().projects.len(), 1);
+        let kept = s.versions(&p.id, false).unwrap();
+        assert_eq!(kept.iter().map(|v| (v.name.clone(), v.created_at.clone())).collect::<Vec<_>>(),
+            versions.iter().map(|v| (v.name.clone(), v.created_at.clone())).collect::<Vec<_>>());
+        for v in &versions {
+            let loaded = s.version(&p.id, &v.key, false).unwrap();
+            assert_eq!(loaded, v.project);
+            assert_eq!(loaded.id, p.id);
+            assert!(t.path().join(&p.id).join("snapshots").join(format!("{}.json", v.key)).is_file());
+        }
+        // The picture of the current text, and the PDF and saved page only a version uses.
+        for bytes in &files {
+            assert_eq!(&s.read_asset(&p.id, &crate::assets::tests::id_of(bytes)).unwrap(), bytes);
+        }
+    }
+    #[test]
+    fn import_complete_refuses_what_it_cannot_write_whole_and_makes_nothing() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::new(t.path().into()).unwrap();
+        let (p, old, files) = carried();
+        let nothing = |t: &tempfile::TempDir| assert_eq!(fs::read_dir(t.path()).unwrap().count(), 0, "nothing may be left");
+        let pdf = crate::assets::tests::id_of(&files[1]);
+        let without_pdf = vec![files[0].clone(), files[2].clone()];
+
+        let refused = s.import_complete(bundle(ImportMode::Create, &p, vec![version_of("First", &old)], &without_pdf)).unwrap_err();
+        assert!(refused.contains("missing 1 file it needs") && refused.contains(&pdf[..8]), "{refused}");
+        nothing(&t);
+
+        // A picture is never allowed to be missing, whatever the file says.
+        let mut lied = bundle(ImportMode::Create, &p, vec![], &[]);
+        lied.allowed_missing = vec![crate::assets::tests::id_of(&files[0])];
+        assert!(s.import_complete(lied).unwrap_err().contains("missing 1 file"));
+        nothing(&t);
+
+        let mut twice = bundle(ImportMode::Create, &p, vec![version_of("First", &old), version_of("Second", &old)], &files);
+        twice.versions[1].key = twice.versions[0].key.clone();
+        assert!(s.import_complete(twice).unwrap_err().contains("saved version"));
+        nothing(&t);
+
+        let mut foreign = bundle(ImportMode::Create, &p, vec![version_of("First", &old)], &files);
+        foreign.versions[0].project.id = Uuid::new_v4().to_string();
+        assert!(s.import_complete(foreign).unwrap_err().contains("saved version"));
+        nothing(&t);
+
+        let mut unordered = bundle(ImportMode::Create, &p, vec![], &files);
+        unordered.change.header.order.pop();
+        assert!(s.import_complete(unordered).unwrap_err().contains("Section order"));
+        nothing(&t);
+
+        // The same file, allowed to lack the PDF its source lacked, is taken.
+        let mut lacks = bundle(ImportMode::Create, &p, vec![version_of("First", &old)], &without_pdf);
+        lacks.allowed_missing = vec![pdf.clone()];
+        s.import_complete(lacks).unwrap();
+        assert_eq!(s.load(&p.id).unwrap(), p);
+
+        let before = dump(&s, &p.id);
+        let again = s.import_complete(bundle(ImportMode::Create, &p, vec![], &files)).unwrap_err();
+        assert!(again.contains("already exists"), "{again}");
+        assert_eq!(dump(&s, &p.id), before);
+
+        let gone = project();
+        assert!(s.import_complete(bundle(ImportMode::Replace { expect_revision: 1 }, &gone, vec![], &[])).is_err());
+        assert!(!t.path().join(&gone.id).exists(), "replacing must not make a project");
+    }
+    #[test]
+    fn import_complete_replaces_keeping_the_earlier_writing_and_versions() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::new(t.path().into()).unwrap();
+        let (p, old, files) = carried();
+        s.import_complete(bundle(ImportMode::Create, &p, vec![version_of("First", &old)], &files)).unwrap();
+        let mine = s.snapshot(&p.id, "Mine").unwrap();
+        let mut next = p.clone();
+        next.revision = 2;
+        next.title = "Carried back".into();
+        let removed = next.entries.pop().unwrap();
+        next.order.retain(|id| id != &removed.id);
+        let added = section("Written on the other machine.");
+        next.order.push(added.id.clone());
+        next.entries.push(added);
+        let new_picture = crate::assets::tests::png(4, 4);
+        next.entries[0].content = serde_json::json!({"type":"doc","content":[
+            {"type":"image","attrs":{"assetId":crate::assets::tests::id_of(&new_picture),"alt":"","title":null,"width":null,"height":null}}]});
+        let arriving = version_of("From there", &old);
+
+        // The project must still be the one that was looked at.
+        for (expect, revision) in [(2, 3), (1, 3)] {
+            let mut wrong = next.clone();
+            wrong.revision = revision;
+            let before = dump(&s, &p.id);
+            let refused = s.import_complete(bundle(ImportMode::Replace { expect_revision: expect }, &wrong, vec![arriving.clone()], &[new_picture.clone()])).unwrap_err();
+            assert!(refused.contains("changed while"), "{refused}");
+            assert_eq!(dump(&s, &p.id), before);
+        }
+
+        // Neither the file nor the project has the new picture.
+        let before = dump(&s, &p.id);
+        let refused = s.import_complete(bundle(ImportMode::Replace { expect_revision: 1 }, &next, vec![arriving.clone()], &[])).unwrap_err();
+        assert!(refused.contains("missing 1 file"), "{refused}");
+        assert_eq!(dump(&s, &p.id), before);
+
+        // The new picture comes with the file; the version's PDF and page are already here.
+        s.import_complete(bundle(ImportMode::Replace { expect_revision: 1 }, &next, vec![arriving.clone()], &[new_picture.clone()])).unwrap();
+        drop(s);
+        let mut s = Store::new(t.path().into()).unwrap();
+        assert_eq!(s.load(&p.id).unwrap(), next);
+        assert_eq!(s.versions(&p.id, false).unwrap().iter().map(|v| v.name.clone()).collect::<Vec<_>>(), ["From there", "Mine", "First"]);
+        assert_eq!(s.version(&p.id, &mine, false).unwrap(), p);
+        assert_eq!(s.version(&p.id, "1", true).unwrap(), p, "what was here stays in History");
+        assert_eq!(s.read_asset(&p.id, &crate::assets::tests::id_of(&new_picture)).unwrap(), new_picture);
+
+        // A PDF this project lacks too may stay missing when the file says its source lacked it.
+        let mut third = next.clone();
+        third.revision = 3;
+        with_research(&mut third, &"a".repeat(64), &crate::assets::tests::id_of(&files[2]));
+        assert!(s.import_complete(bundle(ImportMode::Replace { expect_revision: 2 }, &third, vec![], &[])).unwrap_err().contains("missing 1 file"));
+        let mut allowed = bundle(ImportMode::Replace { expect_revision: 2 }, &third, vec![], &[]);
+        allowed.allowed_missing = vec!["a".repeat(64)];
+        s.import_complete(allowed).unwrap();
+        assert_eq!(s.load(&p.id).unwrap(), third);
+    }
+    #[test]
+    fn import_complete_leaves_nothing_when_the_very_last_write_fails() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::new(t.path().into()).unwrap();
+        let (p, old, files) = carried();
+        let versions = vec![version_of("First", &old), version_of("Second draft", &old)];
+        let full = |tx: &Transaction| -> Result<()> {
+            // Everything but the last version is in the transaction by now.
+            let row = |sql: &str| tx.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+            assert_eq!(row("SELECT count(*) FROM project"), 1);
+            assert!(row("SELECT count(*) FROM snapshots") >= 1);
+            Err("database or disk is full".into())
+        };
+        let refused = s.import_complete_with(bundle(ImportMode::Create, &p, versions.clone(), &files), &full).unwrap_err();
+        assert!(refused.contains("disk is full"), "{refused}");
+        drop(s);
+        let mut s = Store::new(t.path().into()).unwrap();
+        assert!(!t.path().join(&p.id).exists(), "no folder, no row, no asset");
+        assert_eq!(s.list().unwrap().projects.len(), 0);
+        assert_eq!(s.list().unwrap().damaged.len(), 0);
+
+        s.import_complete(bundle(ImportMode::Create, &p, vec![version_of("Kept", &old)], &files)).unwrap();
+        s.snapshot(&p.id, "Mine").unwrap();
+        let before = dump(&s, &p.id);
+        let mut next = p.clone();
+        next.revision = 2;
+        next.title = "Carried back".into();
+        let replaced = s.import_complete_with(
+            bundle(ImportMode::Replace { expect_revision: 1 }, &next, versions, &[crate::assets::tests::png(5, 5)]), &full);
+        assert!(replaced.unwrap_err().contains("disk is full"));
+        drop(s);
+        let mut s = Store::new(t.path().into()).unwrap();
+        assert_eq!(dump(&s, &p.id), before, "the old project, its History, versions and files as they were");
+        assert_eq!(s.load(&p.id).unwrap(), p);
+    }
+    #[test]
+    fn import_complete_reads_the_body_the_app_sends() {
+        // Made by importBody() in src/storeHomes/macHome.ts; src/carry/bringBack.test.ts keeps the two the same.
+        let body: &[u8] = include_bytes!("../../tests/fixtures/import-body.bin");
+        let sent = decode_import(body).unwrap();
+        assert_eq!(sent.mode, ImportMode::Create);
+        assert_eq!(sent.versions.len(), 1);
+        assert_eq!(sent.assets.len(), 2);
+        assert_eq!(sent.allowed_missing.len(), 1);
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::new(t.path().into()).unwrap();
+        let id = sent.change.header.id.clone();
+        let (title, version, files) = (sent.change.header.title.clone(), sent.versions[0].clone(), sent.assets.clone());
+        s.import_complete(sent).unwrap();
+        assert_eq!(s.load(&id).unwrap().title, title);
+        assert_eq!(s.version(&id, &version.key, false).unwrap(), version.project);
+        for file in files {
+            assert_eq!(s.read_asset(&id, &file.id).unwrap(), file.bytes);
+        }
+        // Cut short, one byte over, and a changed byte in the last file.
+        assert!(decode_import(&body[..body.len() - 1]).unwrap_err().contains("incomplete"));
+        assert!(decode_import(&[body, &[0]].concat()).unwrap_err().contains("incomplete"));
+        let mut changed = body.to_vec();
+        *changed.last_mut().unwrap() ^= 1;
+        assert!(decode_import(&changed).unwrap_err().contains("do not match"));
+        assert!(decode_import(&[1, 2]).unwrap_err().contains("incomplete"));
+    }
+    #[test]
+    fn import_complete_reads_a_replace_mode() {
+        let p = project();
+        let head = serde_json::json!({"mode":{"kind":"replace","expectRevision":4},"change":{"header":p.header(),"entries":p.entries,"baseRevision":null},"versions":[],"assets":[],"allowedMissing":[]}).to_string();
+        let body = [&(head.len() as u32).to_le_bytes()[..], head.as_bytes()].concat();
+        assert_eq!(decode_import(&body).unwrap().mode, ImportMode::Replace { expect_revision: 4 });
     }
 }

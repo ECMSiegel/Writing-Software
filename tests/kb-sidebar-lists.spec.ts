@@ -216,7 +216,7 @@ test("arrows move focus only: the open row, the picked rows and the title stay",
 });
 
 // KB-18: the bottom rows (Read, Comments, History, Settings) are one Tab stop.
-test("the bottom rows are one Tab stop: Up and Down move between them, Alt+Down moves one, Enter opens", async ({ page }) => {
+test("the bottom rows are one Tab stop: Up and Down move between them, Alt+Down moves one, Enter presses", async ({ page }) => {
   await create(page, "Bottom rows keys");
   await showTuckedSidebar(page);
   const bottom = ".sidebar-bottom-groups";
@@ -252,12 +252,12 @@ test("the bottom rows are one Tab stop: Up and Down move between them, Alt+Down 
   await page.keyboard.press("Alt+ArrowDown");
   await expect.poll(order).toEqual(["read", "comments", "settings", "history"]);
   expect(await at()).toBe("history");
-  // Enter opens Comments.
+  // Enter switches comment view on.
   await page.keyboard.press("Home");
   await page.keyboard.press("ArrowDown");
   expect(await at()).toBe("comments");
   await page.keyboard.press("Enter");
-  await expect(page.locator(`${bottom} [data-group="comments"] .group-title`)).toHaveClass(/selected/);
+  await expect(page.locator(`${bottom} [data-group="comments"] .group-title`)).toHaveAttribute("aria-pressed", "true");
 });
 
 // Pictures for the reviewer: "Which row is open, which is picked, which has keyboard focus?"

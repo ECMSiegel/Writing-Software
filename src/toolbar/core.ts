@@ -108,6 +108,8 @@ export type ToolbarGroupDef = {
   order: number;
   /** 1 moves into More first; "always" never moves. */
   overflowRank: number | "always";
+  /** Off until the writer ticks it in Customise toolbar. */
+  optional?: true;
   /** Never hidden and never has a divider before it. */
   fixed?: true;
   /** Belongs at the end of the bar: More stands before it and it takes the free space. */

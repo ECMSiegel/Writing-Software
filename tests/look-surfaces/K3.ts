@@ -6,14 +6,14 @@ import type { LookSurface } from "./types";
 const bar = ".topbar .cluster.flush-end";
 const mark = `${bar} .save-status`;
 
-/** The Export icon's right ink stands on the format bar's last icon's, and the three icons sit on one line. */
+/** The Export icon's right ink stands on the format bar's last icon's, and the four icons sit on one line. */
 const checks = (saveIcon: string): LookSurface["checks"] => [
   { kind: "edge", side: "right", of: "ink", items: [
     `${bar} .export-menu-button svg`, ".format-bar .toolbar-group.flush-end > button:last-child svg",
   ] },
-  { kind: "centre", items: [`${mark} ${saveIcon}`, `${bar} .snapshot-button svg`, `${bar} .export-menu-button svg`] },
-  { kind: "apart", items: [mark, `${bar} .snapshot-button`, `${bar} .export-menu-button`] },
-  { kind: "inside", items: [mark, `${bar} .snapshot-button`, `${bar} .export-menu-button`] },
+  { kind: "centre", items: [`${mark} ${saveIcon}`, `${bar} .snapshot-button svg`, `${bar} .document-setup-button svg`, `${bar} .export-menu-button svg`] },
+  { kind: "apart", items: [mark, `${bar} .snapshot-button`, `${bar} .document-setup-button`, `${bar} .export-menu-button`] },
+  { kind: "inside", items: [mark, `${bar} .snapshot-button`, `${bar} .document-setup-button`, `${bar} .export-menu-button`] },
 ];
 
 async function type(page: Page) {

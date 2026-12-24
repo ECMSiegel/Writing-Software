@@ -3,6 +3,7 @@ import { exportKeywordOptions } from "../../editor/documentFont";
 import { useDocumentFontOptions } from "../../fonts/registry";
 import { editorSettings } from "../../research/documentSettingsDefaults";
 import { withCurrent } from "../../toolbar/core";
+import { HandSetNote } from "../HandSetNote";
 import { lineSpacingOptions, paragraphsOf, withDocumentSettings, withParagraphs, withTypeface, type ParagraphsMode } from "../rows";
 import { CheckRow, DropdownRow, NumberRow, type SectionProps } from "./fields";
 
@@ -54,6 +55,7 @@ export function TextSection({ project, write }: SectionProps) {
         checked={!!look.hyphenate}
         set={(hyphenate) => write.step("Hyphenate words", (p) => withDocumentSettings(p, { hyphenate }))}
       />
+      <HandSetNote key={project.id} project={project} />
     </div>
   );
 }

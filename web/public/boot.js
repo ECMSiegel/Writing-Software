@@ -20,7 +20,8 @@
       new RegExp("(?<=a)")
     );
   } catch (e) {
-    ok = false;
+    // Not too old: it refuses its storage, and the app has a page that says so.
+    ok = e.name === "SecurityError";
   }
   if (!ok) {
     window.__WS_UNSUPPORTED__ = true;

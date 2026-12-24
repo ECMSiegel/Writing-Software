@@ -40,6 +40,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 const inert = () => at.root.has("inert");
+/** A hold with no composition to wait for: it is taken once a letter just typed has landed. */
+async function held() {
+  const asked = holdEdits();
+  await vi.advanceTimersByTimeAsync(30);
+  return asked;
+}
 /** Starts a hold; `now()` is undefined until it has answered. */
 function ask() {
   let answer: (() => void) | null | undefined;
@@ -48,8 +54,28 @@ function ask() {
 }
 
 describe("holdEdits", () => {
-  it("holds at once, and the release undoes it and gives the focus back", async () => {
-    const release = (await holdEdits())!;
+  it("holds only 30 ms after it was asked, with the page live: a letter just typed is not in the document yet", async () => {
+    const hold = ask();
+    await vi.advanceTimersByTimeAsync(29);
+    expect([await hold.now(), inert(), editsHeld()]).toEqual([undefined, false, false]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await hold.now()).toBeTypeOf("function");
+    expect([inert(), editsHeld()]).toEqual([true, true]);
+  });
+
+  it("waits for a composition that starts inside those 30 ms", async () => {
+    const hold = ask();
+    await vi.advanceTimersByTimeAsync(10);
+    at.start();
+    await vi.advanceTimersByTimeAsync(100);
+    expect([await hold.now(), inert()]).toEqual([undefined, false]);
+    at.end();
+    await vi.advanceTimersByTimeAsync(30);
+    expect(await hold.now()).toBeTypeOf("function");
+  });
+
+  it("holds, and the release undoes it and gives the focus back", async () => {
+    const release = (await held())!;
     expect([inert(), editsHeld()]).toEqual([true, true]);
     release();
     expect([inert(), editsHeld()]).toEqual([false, false]);
@@ -57,27 +83,27 @@ describe("holdEdits", () => {
   });
 
   it("takes the focus away before it refuses, so a field that keeps its text then still gets it in", async () => {
-    await holdEdits();
+    await held();
     expect(at.log).toEqual(["selection remembered", "blur, held false"]);
   });
 
   it("puts back what was selected at the last release only, and only in a place that takes writing", async () => {
     const back = () => at.log.filter((l) => l === "selection put back").length;
-    const [outer, inner] = [(await holdEdits())!, (await holdEdits())!];
+    const [outer, inner] = [(await held())!, (await held())!];
     inner();
     expect(back()).toBe(0);
     outer();
     expect(back()).toBe(1);
     at.is.clear();
-    (await holdEdits())!();
+    (await held())!();
     expect(back()).toBe(1);
   });
 
   it("leaves the caret of a writer who is there again already, and of an element that is gone", async () => {
-    const release = (await holdEdits())!;
+    const release = (await held())!;
     at.at.focus = at.field;
     release();
-    const gone = (await holdEdits())!;
+    const gone = (await held())!;
     at.field.isConnected = false;
     gone();
     expect(at.log.filter((l) => /^focus|put back/.test(l))).toEqual([]);
@@ -183,7 +209,7 @@ describe("holdEdits", () => {
     const gone = { isConnected: true };
     at.start(gone);
     gone.isConnected = false;
-    (await holdEdits())!();
+    (await held())!();
     const going = { isConnected: true };
     at.start(going);
     const hold = ask();
@@ -219,14 +245,14 @@ describe("holdEdits", () => {
   });
 
   it("two holds need two releases, and a release counts once", async () => {
-    const [one, two] = [(await holdEdits())!, (await holdEdits())!];
+    const [one, two] = [(await held())!, (await held())!];
     one();
     one();
     expect([inert(), editsHeld()]).toEqual([true, true]);
     two();
     expect([inert(), editsHeld()]).toEqual([false, false]);
     one();
-    const three = (await holdEdits())!;
+    const three = (await held())!;
     two();
     expect(editsHeld()).toBe(true);
     three();
@@ -235,14 +261,14 @@ describe("holdEdits", () => {
   it("says once, at the last release, how many changes were refused", async () => {
     const refused = vi.fn();
     off = registerSaveSource({ queue: { settled: async () => ({ ok: true, revisions: {} }) }, open: () => [], refused });
-    const [one, two] = [(await holdEdits())!, (await holdEdits())!];
+    const [one, two] = [(await held())!, (await held())!];
     noteRefusedEdit();
     noteRefusedEdit();
     one();
     expect(refused).not.toHaveBeenCalled();
     two();
     expect(refused.mock.calls).toEqual([[2]]);
-    (await holdEdits())!();
+    (await held())!();
     expect(refused).toHaveBeenCalledTimes(1);
   });
 
@@ -252,7 +278,7 @@ describe("holdEdits", () => {
     const said = async (during: () => void) => {
       refused.mockClear();
       off = registerSaveSource({ queue: { settled: async () => ({ ok: true, revisions: {} }) }, open: () => [], refused });
-      const release = (await holdEdits())!;
+      const release = (await held())!;
       during();
       expect(refused).not.toHaveBeenCalled();
       release();
@@ -288,9 +314,9 @@ describe("holdEdits", () => {
     it("count for a second hold inside the first, which has taken the focus away already", async () => {
       const refused = vi.fn();
       off = registerSaveSource({ queue: { settled: async () => ({ ok: true, revisions: {} }) }, open: () => [], refused });
-      const outer = (await holdEdits())!;
+      const outer = (await held())!;
       at.is.clear();
-      const inner = (await holdEdits())!;
+      const inner = (await held())!;
       at.press("a");
       outer();
       expect(refused).not.toHaveBeenCalled();
@@ -329,7 +355,7 @@ describe("holdEdits", () => {
   it("the release works after the source and the focused field are gone", async () => {
     const refused = vi.fn();
     const unregister = registerSaveSource({ queue: { settled: async () => ({ ok: true, revisions: {} }) }, open: () => [], refused });
-    const release = (await holdEdits())!;
+    const release = (await held())!;
     noteRefusedEdit();
     unregister();
     at.field.isConnected = false;
@@ -380,6 +406,7 @@ describe("saveEverything", () => {
     expect(await saveEverything()).toEqual({
       saved: false,
       message: "Your writing in “Essay” could not be saved: disk full. “Poems” has changes that are not saved yet.",
+      unsaved: [a.id, b.id],
     });
     store.fail.clear();
     map.delete("folio.recovery." + b.id);
@@ -392,7 +419,7 @@ describe("saveEverything", () => {
     queue.open(p.id, p);
     const key = `folio.recovery-entry.${p.id}.${p.entries[0].id}.a`;
     map.set(key, JSON.stringify({ ...p.entries[0], title: "Latest title" }));
-    expect(await saveEverything()).toEqual({ saved: false, message: "“Essay” has changes that are not saved yet." });
+    expect(await saveEverything()).toEqual({ saved: false, message: "“Essay” has changes that are not saved yet.", unsaved: [p.id] });
     expect([...map.keys()]).toEqual([key]);
   });
 
@@ -406,12 +433,12 @@ describe("saveEverything", () => {
     const asked = saveEverything();
     tabs.length = 0;
     land();
-    const answer = { saved: false, message: "Your writing in “Closed” could not be saved: disk full." };
+    const answer = { saved: false, message: "Your writing in “Closed” could not be saved: disk full.", unsaved: [p.id] };
     expect(await asked).toEqual(answer);
     expect(await saveEverything()).toEqual(answer);
     off();
     off = registerSaveSource({ queue: { settled: async () => ({ ok: false, problems: [{ id: "x", reason: "journal-left" }] }) }, open: () => [] });
-    expect(await saveEverything()).toEqual({ saved: false, message: "A project that is no longer open has changes that are not saved yet." });
+    expect(await saveEverything()).toEqual({ saved: false, message: "A project that is no longer open has changes that are not saved yet.", unsaved: ["x"] });
   });
 
   it("while a store never answers the hold can be released, and a failed or thrown answer changes nothing about that", async () => {
@@ -420,7 +447,7 @@ describe("saveEverything", () => {
     store.hold = new Promise(() => {});
     queue.enqueue(typed(p));
     const answered = vi.fn();
-    const release = (await holdEdits())!;
+    const release = (await held())!;
     void saveEverything().then(answered);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(answered).not.toHaveBeenCalled();
@@ -429,7 +456,7 @@ describe("saveEverything", () => {
     for (const settled of [async () => ({ ok: false as const, problems: [] }), async () => Promise.reject(Error("gone"))]) {
       off();
       off = registerSaveSource({ queue: { settled }, open: () => [] });
-      const again = (await holdEdits())!;
+      const again = (await held())!;
       await saveEverything().catch(() => {});
       expect(editsHeld()).toBe(true);
       again();

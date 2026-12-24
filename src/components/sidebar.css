@@ -356,6 +356,11 @@
   box-sizing: border-box;
   margin-bottom: 0;
 }
+/* A row's count (Comments): quiet, not the heading's weight. */
+.sidebar-bottom-groups .row-value {
+  color: var(--muted);
+  font-weight: 400;
+}
 /* Read, Comments and History: their dividers and labels both start at --edge. */
 .sidebar-bottom-groups .sidebar-group:not(:last-child) {
   margin-inline: var(--edge);

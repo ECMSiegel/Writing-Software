@@ -1,6 +1,7 @@
 import { getSchema, type JSONContent } from "@tiptap/core";
+import type { Fragment } from "@tiptap/pm/model";
 import { createCommentAnchor, resolveCommentAnchor, stretchOf, touches, withCommentRevisions } from "../editor/commentAnchors";
-import { holdMemory } from "../editor/commentMemory";
+import { forget, holdMemory, recall } from "../editor/commentMemory";
 import { documentExtensions } from "../editor/extensions";
 import { defaultPageLayout } from "../editor/formatting";
 import { now, textOf, type Annotation, type CommentAnchor, type Entry, type Project } from "../model";
@@ -13,8 +14,8 @@ import { removeFootnoteMarkers } from "../research/removeFootnote";
 
 export type Change =
   | { kind: "field"; path: string; before: unknown; after: unknown }
-  /** A whole record of a list, added or removed. */
-  | { kind: "record"; path: string; before: unknown; after: unknown }
+  /** A whole record of a list, added or removed. `words`: those of its section when the comment was removed. */
+  | { kind: "record"; path: string; before: unknown; after: unknown; words?: unknown }
   /** The order of a list and what is in it, by id. */
   | { kind: "ids"; path: string; before: string[]; after: string[] };
 export type Patch = { changes: Change[] };
@@ -101,15 +102,21 @@ export function diffProject(before: Project, after: Project): Patch {
       else if (prior !== record) byKey(join(path, record.id), path, prior, record);
     }
     for (const record of was)
-      if (!kept.has(record.id)) changes.push({ kind: "record", path: join(path, record.id), before: record, after: undefined });
+      if (!kept.has(record.id)) changes.push({ kind: "record", path: join(path, record.id), before: record, after: undefined,
+        ...(path === "annotations" && { words: before.entries.find((e) => e.id === record.entryId)?.content }) });
   };
   const layout = !before.pageLayout !== !after.pageLayout;
   byKey("", "", layout ? withLayout(before) : before, layout ? withLayout(after) : after);
   // A comment that stayed where it was in a section with other words is named too: one made since can then be told from it.
   const named = new Set(changes.map((c) => c.path));
   for (const a of after.annotations ?? []) {
-    const [at, old] = [join(join("annotations", a.id), "anchor"), before.annotations?.find((b) => b.id === a.id)?.anchor];
-    if (old && !named.has(at) && named.has(join(join("entries", a.entryId), "content"))) changes.push({ kind: "field", path: at, before: old, after: a.anchor });
+    const old = before.annotations?.find((b) => b.id === a.id);
+    if (!old?.anchor || !named.has(join(join("entries", a.entryId), "content"))) continue;
+    // With its words: they can have changed by the time the step is taken back or put back.
+    for (const key of ["anchor", "quote"] as const) {
+      const at = join(join("annotations", a.id), key);
+      if (!named.has(at)) changes.push({ kind: "field", path: at, before: old[key], after: a[key] });
+    }
   }
   return { changes };
 }
@@ -152,6 +159,13 @@ function usedSince(p: Project, own: Set<string>, id: string, note: boolean): boo
   ].some(([user, on]) => on === id && !own.has(user!));
 }
 
+/** The words, and where each thing that is not words stands. */
+function places(words: Fragment): string {
+  const nodes: string[] = [];
+  words.descendants((node, pos) => void (node.isText || nodes.push(`${node.type.name}${pos}`)));
+  return nodes.join() + words.textBetween(0, words.size, "\n", "\0");
+}
+
 /**
  * How far a place in a section moves when its words go from `was` to `is`. Null: the words there change, or it cannot
  * be told which of two equal passages it is in.
@@ -159,7 +173,8 @@ function usedSince(p: Project, own: Set<string>, id: string, note: boolean): boo
 function shiftOf({ from, to }: Pick<CommentAnchor, "from" | "to">, was: unknown, is: unknown): number | null {
   const [old, next] = [was, is].map((content) => schema.nodeFromJSON(content).content);
   const start = old.findDiffStart(next);
-  if (start === null) return 0;
+  // Only marks or attributes differ ("Make them match"): nothing moved.
+  if (start === null || (old.size === next.size && places(old) === places(next))) return 0;
   const { unsure } = stretchOf(old, next)!;
   // Only the end differs: all before it stands where it stood.
   if (unsure && start === Math.min(old.size, next.size) && !old.lastChild!.eq(next.lastChild!)) return to <= start ? 0 : null;
@@ -246,11 +261,14 @@ export function applyPatch(current: Project, patch: Patch, dir: Direction): Proj
     if (!RECORDS.has(change.path)) put(change.path, ids);
     else put(change.path, ids.flatMap((id) => (list as Item[]).filter((r) => r.id === id)));
   }
-  return rebuildStamps(current, p);
+  return rebuildStamps(current, p, new Map(patch.changes.map((c) => [keysOf(c.path)[1], c.kind === "record" ? c.words : undefined])));
 }
 
-/** Makes again what follows the words: an entry's text and dates, every revision, and each comment's hold on them. */
-export function rebuildStamps(before: Project, applied: Project): Project {
+/**
+ * Makes again what follows the words: an entry's text and dates, every revision, and each comment's hold on them.
+ * `words`: by comment, the words its place was in, when they are not those of `applied`.
+ */
+export function rebuildStamps(before: Project, applied: Project, words?: Map<string, unknown>): Project {
   const was = new Map(before.entries.map((e) => [e.id, e]));
   // That function lets a changed section's remembered comments go, as after any change with no editor behind it (K7.2).
   // Here the words are known: each spot moves by what changed before it.
@@ -267,7 +285,15 @@ export function rebuildStamps(before: Project, applied: Project): Project {
   });
   for (const { id, was, put } of remembered) {
     const now = next.entries.find((e) => e.id === id)!;
-    put((at) => shiftOf({ from: at, to: at }, was, now.content), now.contentRevision ?? 0);
+    put((at, comment) => {
+      const by = shiftOf({ from: at, to: at }, was, now.content);
+      const [old, a] = [before, applied].map((p) => p.annotations?.find((a) => a.id === comment));
+      if (by !== null || !a?.anchor || a === old) return by;
+      // Text put back right at the spot, with the comment the step puts back in it: the spot is where that comment starts.
+      if (a.entryId === id) return a.anchor.status === "attached" ? a.anchor.from - at : null;
+      // Put on again, the step takes the comment out with its words: the spot is where they stood, for the next Undo.
+      return old?.entryId === id ? schema.nodeFromJSON(was).content.findDiffStart(schema.nodeFromJSON(now.content).content)! - at : null;
+    }, now.contentRevision ?? 0);
   }
   if (!applied.annotations) return next;
   // Without a transaction that function lets go of every comment of a changed section. Here the words are exactly those
@@ -279,23 +305,36 @@ export function rebuildStamps(before: Project, applied: Project): Project {
     ...next,
     annotations: applied.annotations.map((a, i) => {
       const [e, old] = [entries.get(a.entryId), was.get(a.entryId)];
-      if (a.anchor && e && a !== comments.get(a.id)) return held(a, e);
-      const by = a.anchor && e && old && e.content !== old.content ? shiftOf(a.anchor, old.content, e.content) : null;
+      if (a.anchor && e && a !== comments.get(a.id)) {
+        const back = held(a, e, words?.get(a.id));
+        // Lost again where it was before its words were pasted in this section: what is remembered of another spot is not of this one.
+        if (back.anchor!.lost && e.content !== old?.content && recall(before.id, e.id, a.id)?.at !== back.anchor!.from) forget(before.id, e.id, a.id);
+        return back;
+      }
+      // An old comment without a place is looked for by its words, all over the section: it stays so while those stay.
+      const by = e && old && e.content !== old.content ? shiftOf(a.anchor ?? { from: 0, to: Infinity }, old.content, e.content) : null;
       if (by === null) return next.annotations![i];
-      const [from, to, stamp] = [a.anchor!.from + by, a.anchor!.to + by, e!.contentRevision ?? 0];
-      const anchor = a.anchor!.status === "attached"
-        ? createCommentAnchor(schema.nodeFromJSON(e!.content), from, to, stamp) : { ...a.anchor!, from, to, entryRevision: stamp };
+      if (!a.anchor) return a;
+      const [from, to, stamp] = [a.anchor.from + by, a.anchor.to + by, e!.contentRevision ?? 0];
+      const anchor = a.anchor.status === "attached"
+        ? createCommentAnchor(schema.nodeFromJSON(e!.content), from, to, stamp) : { ...a.anchor, from, to, entryRevision: stamp };
       return anchor ? { ...a, anchor } : next.annotations![i];
     }),
   };
 }
 
-/** The comment at its own place, or lost there when that place does not hold its words: never moved (K7). */
-function held(a: Annotation, e: Entry): Annotation {
-  const anchor = { ...a.anchor!, entryRevision: e.contentRevision ?? 0 };
+/**
+ * The comment at its own place, or lost there when that place does not hold its words: never moved (K7), but by what
+ * was written before its place since its section held `words`.
+ */
+function held(a: Annotation, e: Entry, words?: unknown): Annotation {
+  const doc = schema.nodeFromJSON(e.content);
+  const by = words ? shiftOf(a.anchor!, words, e.content) : null;
+  const old = { ...a.anchor!, from: a.anchor!.from + (by ?? 0), to: a.anchor!.to + (by ?? 0), entryRevision: e.contentRevision ?? 0 };
+  // The text beside its words can be new too.
+  const anchor = by !== null && old.status === "attached" ? createCommentAnchor(doc, old.from, old.to, old.entryRevision) ?? old : old;
   const placed = { ...a, anchor };
   if (anchor.status !== "attached") return placed;
-  const doc = schema.nodeFromJSON(e.content);
   if (resolveCommentAnchor(placed, doc)) return placed;
   const at = Math.min(anchor.from, doc.content.size);
   return { ...a, anchor: { ...anchor, from: at, to: at, status: "detached", lost: true } };

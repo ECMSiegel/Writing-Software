@@ -1,6 +1,7 @@
 import { useLayoutEffect } from "react";
 import type { Split, PaneContent } from "../split";
-import { MIN_PANE_WIDTH, openBeside } from "../split";
+import { besideOutcome, MIN_PANE_WIDTH, openBeside } from "../split";
+import { paneNames } from "./panes";
 import { fullPanes, panesOf, pdfBesideChoice, type WorkspaceFit } from "./useWorkspaceFit";
 import { useDividerDrag } from "./asideResizer";
 import type { Destination } from "./destinations";
@@ -20,13 +21,16 @@ export type OpenBesideDeps = {
   setPreview: (next: null) => void;
   setDestination: (next: Destination) => void;
   setMode: (next: "write" | "read") => void;
+  /** What a pane is headed: the section's title or the PDF's name. */
+  titleOf: (content: PaneContent) => string;
 };
 
 export function useOpenBeside(deps: OpenBesideDeps): {
   openPdfBeside: (sourceId: string) => void;
   refuseThirdPane: (target: PaneContent) => boolean;
+  describeBeside: (target: PaneContent) => string | null;
 } {
-  const { splitRef, active, splitRatio, panelWidth, stoodAside, stepAside, bringBack, workspace, setNotice, changeSplit, setPreview, setDestination, setMode } = deps;
+  const { splitRef, active, splitRatio, panelWidth, stoodAside, stepAside, bringBack, workspace, setNotice, changeSplit, setPreview, setDestination, setMode, titleOf } = deps;
 
   // The panel comes back by itself as soon as three panes leave it room, or are three no longer; not in the middle of a drag.
   const held = useDividerDrag();
@@ -36,20 +40,36 @@ export function useOpenBeside(deps: OpenBesideDeps): {
     if (panes.length < 3 || fullPanes(workspace.predict(panes, panelWidth))) bringBack();
   });
 
+  const refusal = `A third pane needs at least ${MIN_PANE_WIDTH} px for each pane.`;
+  /** What opening `target` beside would do. The click and the line that foretells it both ask here. */
+  const planBeside = (target: PaneContent) => {
+    const open = splitRef.current;
+    const opened = openBeside(open, active, target, splitRatio);
+    const choice = opened ? pdfBesideChoice({ open, proposed: opened, target, panelWidth, predict: workspace.predict }) : "keep";
+    return { opened, outcome: besideOutcome(open, active, target), choice };
+  };
+  const describeBeside = (target: PaneContent) => {
+    const { outcome, choice } = planBeside(target);
+    if (choice === "refuse") return refusal;
+    if (outcome.kind === "replaces-pdf" || outcome.kind === "replaces-pane") {
+      const panes = splitRef.current!.panes;
+      const title = titleOf(panes[outcome.pane]);
+      const side = paneNames(panes.length)[outcome.pane];
+      return title ? `Replaces ${title} ${side === "middle" ? "in" : "on"} the ${side}` : null;
+    }
+    return choice === "aside" ? "Research steps aside and comes back when there is room" : null;
+  };
   /** The split with `target` beside, or null: nothing to open, or no room for a third pane (said in a notice). */
   const admit = (target: PaneContent) => {
-    const open = splitRef.current;
-    const proposed = openBeside(open, active, target, splitRatio);
-    if (!proposed) return null;
-    const choice = pdfBesideChoice({ open, proposed, target, panelWidth, predict: workspace.predict });
-    if (choice === "refuse") setNotice(`A third pane needs at least ${MIN_PANE_WIDTH} px for each pane.`);
+    const { opened, choice } = planBeside(target);
+    if (choice === "refuse") setNotice(refusal);
     if (choice === "aside") {
       stepAside();
       // It would take the focus with it: on to the new pane.
       if (document.activeElement?.closest(".research-aside"))
         requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>(".split-close")].pop()?.focus());
     }
-    return choice === "refuse" ? null : proposed;
+    return choice === "refuse" ? null : opened;
   };
   const refuseThirdPane = (target: PaneContent) => !!openBeside(splitRef.current, active, target, splitRatio) && !admit(target);
   const openPdfBeside = (sourceId: string) => {
@@ -61,5 +81,5 @@ export function useOpenBeside(deps: OpenBesideDeps): {
     setMode("write");
   };
 
-  return { openPdfBeside, refuseThirdPane };
+  return { openPdfBeside, refuseThirdPane, describeBeside };
 }

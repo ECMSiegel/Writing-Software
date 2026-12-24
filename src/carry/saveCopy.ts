@@ -1,4 +1,5 @@
 /** The one way any button makes a complete copy of a project (CONTRACTS K5). */
+import { working } from "../app/atWork";
 import { projectOrigin } from "../model";
 import { saveFile, type SaveResult } from "../native/saveFile";
 import { readStoredBundle } from "./bundle";
@@ -7,16 +8,18 @@ import { CARRY_EXTENSION } from "./manifest";
 import { packCarryFile } from "./pack";
 import { readSync, writeSync } from "./sync";
 
+type Wanted = { id: string; title: string; record: boolean };
+type Made = { result: SaveResult; missing: string[] };
+
 const IO = { read: readStoredBundle, pack: packCarryFile, save: saveFile };
 
 /**
  * Makes the copy from the project as stored: save first. With `record`, a copy that was saved or handed over is
  * noted at the revision that was packed, not at whatever the project has reached since.
  */
-export async function saveCompleteCopy(
-  { id, title, record }: { id: string; title: string; record: boolean },
-  io: typeof IO = IO,
-): Promise<{ result: SaveResult; missing: string[] }> {
+export const saveCompleteCopy = (what: Wanted, io: typeof IO = IO): Promise<Made> => working(() => makeCopy(what, io));
+
+async function makeCopy({ id, title, record }: Wanted, io: typeof IO): Promise<Made> {
   const bundle = await io.read(id);
   const { revision } = bundle.project;
   const data = await io.pack(bundle, { basedOn: readSync(id)?.receivedFp });

@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 import { ChevronDown, Columns2, FileText, MoreHorizontal, Plus } from "lucide-react";
 import type { Entry } from "../../model";
 import { tintPaint } from "../../looks/controls";
+import { setCommentView, useCommentView } from "../../comments/commentViewStore";
 import { reorderSelection } from "../../organization/selection";
 import { groupOf, groupTitle, isManuscriptGroup } from "../../organization/groups";
 import { SWATCHES, type SectionColours, type Swatch } from "../../appearance";
@@ -78,14 +79,23 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
     openCustomColour,
   } = ctx;
   const { sections, fragmentEntries, allFragments, shownIn, allIn, bibliographyRow, shownItem, shownSources, shownLoose, shownNotes } = ctx.find;
-  const { setMenu, menuProps, moveItems, chord } = ctx.menu;
+  const { setMenu, menuProps, moveItems, chord, openBesideItem } = ctx.menu;
   const { onSelect, onRename, onAdd, onReorder } = props;
   const ms = isManuscriptGroup(project, id);
   const custom = ms && id !== "manuscript";
+  const row = rowById.get(id);
+  const commentView = useCommentView();
   const customTint = custom ? project.groups?.find((g) => g.id === id)?.colour : undefined;
-  // Read and Settings open a page of their own and list nothing under themselves.
-  const collection = ms || (rowById.has(id) && id !== "read" && id !== "settings");
-  const RowIcon = ms ? FileText : rowById.get(id)?.icon;
+  // Read and Settings open a page of their own and Comments is a switch: none lists anything under itself.
+  const collection = ms || (!!row && !row.toggles && id !== "read" && id !== "settings");
+  const RowIcon = ms ? FileText : row?.icon;
+  const press = () => {
+    if (!row?.toggles) return selectDestination(ms ? "manuscript" : id);
+    // From Read, Bibliography, History or the old page, the click comes back to the manuscript with the view on.
+    const away = mode === "read" || ["bibliography", "comments", "history"].includes(props.activeDestination ?? "");
+    setCommentView(away || !commentView.on);
+    if (away) selectDestination("manuscript");
+  };
   const kind =
     ms
       ? "section"
@@ -151,7 +161,7 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
   const rowItemsFor = (e: Entry) => (): ContextMenuItem[] => [
     { label: "Open", run: () => onSelect(e.id) },
     ...(props.onOpenBeside
-      ? [{ label: "Open beside", disabled: onlyOpen(e.id), run: () => props.onOpenBeside?.({ kind: "entry", id: e.id }) }]
+      ? [openBesideItem({ kind: "entry", id: e.id }, () => props.onOpenBeside?.({ kind: "entry", id: e.id }), onlyOpen(e.id))]
       : []),
     { label: "Rename", run: () => onRename(e) },
     ...(ms
@@ -344,7 +354,8 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
             "group-title " + (titleSelected ? "selected" : "")
           }
           data-row-id={id}
-          onClick={() => selectDestination(ms ? "manuscript" : id)}
+          aria-pressed={row?.toggles ? commentView.on : undefined}
+          onClick={press}
           {...menuProps(
                 id,
                 labelOf(id),
@@ -378,6 +389,11 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
           <span className="group-label">{labelOf(id)}</span>
         </button>
         </OverflowTip>
+        {row?.count && (
+          <div className="row-trail" onClick={press}>
+            <span className="row-value">{row.count(project)}</span>
+          </div>
+        )}
         {isTop(id) && (
           <div className="row-trail">
           <div className="cluster gap-0 flush-end">
@@ -394,11 +410,9 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
                     ? "section"
                     : id === "fragments"
                       ? "fragment"
-                      : id === "comments"
-                        ? "comment"
-                        : id === "history"
-                          ? "snapshot"
-                          : "research note")
+                      : id === "history"
+                        ? "snapshot"
+                        : "research note")
                 }
                 onClick={() => {
                   if (ms) onAdd("section", id);

@@ -1,4 +1,7 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
+import { bringBack, type Question } from "../carry/bringBack";
+import { BringBackDialog } from "../carry/BringBackDialog";
+import { useAppContext } from "../actions/context";
 import type { Summary } from "../model";
 import type { DamagedJournal } from "../save-queue";
 import { ProjectLibrary } from "../components/ProjectLibrary";
@@ -27,6 +30,7 @@ export function LibraryHome({
   nameDialog,
   choice,
   setError,
+  setNotice,
   setSettingsOpen,
   damagedJournals,
   download,
@@ -52,6 +56,7 @@ export function LibraryHome({
   nameDialog: NameDialog | null;
   choice: ChoiceDialog | null;
   setError: Dispatch<SetStateAction<string>>;
+  setNotice: (text: string) => void;
   setSettingsOpen: Dispatch<SetStateAction<boolean>>;
   damagedJournals: DamagedJournal[];
   download: (filename: string, data: string, type: string) => void;
@@ -60,7 +65,19 @@ export function LibraryHome({
   onDiscardJournal: (d: DamagedJournal) => void;
   onSetAside: (id: string) => void;
 }) {
-  return (
+  // ---- bring-back (card O9): a complete project file is a zip; anything else is an old backup ----
+  const [question, setQuestion] = useState<Question | null>(null);
+  const { refreshLibrary } = useAppContext();
+  const recover = async (file: File) => {
+    const start = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+    if (start[0] !== 0x50 || start[1] !== 0x4b) return importProject(file);
+    const show = (id: string) => open(id).catch(async (e) => {
+      await refreshLibrary(); // the list stays on screen, and the project is in it now
+      throw e;
+    });
+    await bringBack(file, show, { ask: setQuestion, tell: setNotice });
+  };
+  return (<>
     <ProjectLibrary
       projects={library}
       listed={libraryListed}
@@ -84,9 +101,9 @@ export function LibraryHome({
       onOpen={(id) => void run(() => open(id))}
       onDelete={(s) => void trashProject(s.id)}
       onTrashMany={(list) => void trashProjects(list.map((s) => s.id))}
-      onImport={(file) => void run(() => importProject(file))}
+      onImport={(file) => void run(() => recover(file))}
       onImportWriting={(file) => void run(() => importWriting(file))}
-      dropEnabled={!busy && !importBusy && !importPreview && !nameDialog && !choice}
+      dropEnabled={!busy && !importBusy && !importPreview && !nameDialog && !choice && !question}
       onDropError={(message) => setError(message)}
       onOpenSettings={() => setSettingsOpen(true)}
       damagedJournals={damagedJournals}
@@ -99,5 +116,6 @@ export function LibraryHome({
       path={path}
       onSetAside={onSetAside}
     />
-  );
+    {question && <BringBackDialog question={question} onClose={() => setQuestion(null)} />}
+  </>);
 }

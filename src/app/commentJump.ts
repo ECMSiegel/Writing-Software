@@ -24,12 +24,13 @@ export function resolvePendingJump({ editor, entryId, current, pendingJump, muta
   const annotation = current.current?.annotations?.find((a) => a.id === pendingJump.current?.id);
   pendingJump.current = null;
   const entry = current.current?.entries.find((e) => e.id === annotation?.entryId);
-  if (!annotation || !entry || !editor.state.doc.eq(editor.schema.nodeFromJSON(entry.content))) return;
+  if (!annotation || !entry) return;
   if (!annotation.quote) {
     editor.commands.focus("start");
     return;
   }
-  const migrated = migrateLegacyCommentAnchor(annotation, editor.state.doc, entry.contentRevision ?? 0);
+  // An old comment gets its place in the saved words, so what is saved is right whatever the editor holds.
+  const migrated = migrateLegacyCommentAnchor(annotation, editor.schema.nodeFromJSON(entry.content), entry.contentRevision ?? 0);
   const range = migrated.anchor?.entryRevision === (entry.contentRevision ?? 0)
     ? resolveCommentAnchor(migrated, editor.state.doc) : null;
   if (!range) {
@@ -41,7 +42,7 @@ export function resolvePendingJump({ editor, entryId, current, pendingJump, muta
   showPassage(editor, range);
 }
 
-/** The "Go to" of a comment card: opens its section in the manuscript and says so. */
+/** The "Go to" of a comment card: opens its section in the manuscript and, unless `quiet`, says so. */
 export function makeCommentJump({ pendingJump, pendingFootnote, visitSection, editorReady, setMode, setDestination, setNotice }: {
   pendingJump: MutableRefObject<Jump | null>;
   pendingFootnote: MutableRefObject<Jump | null>;
@@ -50,14 +51,14 @@ export function makeCommentJump({ pendingJump, pendingFootnote, visitSection, ed
   setMode: (mode: "write" | "read") => void;
   setDestination: (to: Destination) => void;
   setNotice: (text: string) => void;
-}): (annotation: Annotation) => void {
-  return (annotation) => {
+}): (annotation: Annotation, quiet?: boolean) => void {
+  return (annotation, quiet) => {
     const jump = { id: annotation.id, entryId: annotation.entryId };
     pendingFootnote.current = pendingJump.current = null;
     if (!visitSection(jump.entryId, "keep", (editor) => { pendingJump.current = jump; editorReady(editor, jump.entryId); }))
       pendingJump.current = jump;
     setMode("write");
     setDestination("manuscript");
-    setNotice(annotation.quote ? "Opened commented passage." : "Opened section.");
+    if (!quiet) setNotice(annotation.quote ? "Opened commented passage." : "Opened section.");
   };
 }

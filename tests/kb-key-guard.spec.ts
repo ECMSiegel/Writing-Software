@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
+import { goToComments } from "./helpers/goToComments";
 import { openSettingsGroup } from "./helpers/settings";
 import { create } from "./pages-helpers";
 
@@ -30,7 +31,8 @@ async function aim(page: Page, control: Locator) {
     if (box.textContent !== text) commands.setContent(`<p>${text}</p>`);
     // The editor's own selection too: on taking the keyboard it puts that one back on the page.
     commands.setTextSelection({ from: text.length - 3, to: text.length + 1 });
-    const node = box.querySelector("p")!.firstChild!;
+    let node: Node = box.querySelector("p")!;
+    while (node.firstChild) node = node.firstChild; // the words of a comment being written stand in a highlight
     getSelection()!.setBaseAndExtent(node, text.length - 4, node, text.length);
   }, WORDS);
   await control.evaluate((el: HTMLElement) => el.focus());
@@ -103,9 +105,9 @@ test("the comment box", async ({ page }) => {
   await start(page);
   await editorOf(page).press("Meta+a");
   await page.getByRole("button", { name: "Comment on selection" }).click();
-  // The box takes the keyboard into its field first: the words are chosen again only after that.
-  await expect(page.getByLabel("Note", { exact: true })).toBeFocused();
-  await leaves(page, page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }));
+  // The card takes the keyboard into its field first: the words are chosen again only after that.
+  await expect(page.getByLabel("Comment", { exact: true })).toBeFocused();
+  await leaves(page, page.locator(".comment-layer").getByRole("button", { name: "Cancel", exact: true }));
 });
 
 test("Settings: a tab, a switch and the slider", async ({ page }) => {
@@ -138,7 +140,7 @@ test("the export preview", async ({ page }) => {
   await page.getByRole("button", { name: "Export", exact: true }).click();
   await page.getByRole("menuitem", { name: "Preview PDF" }).click();
   const preview = page.getByRole("dialog", { name: "PDF preview" });
-  await expect(preview.locator("iframe")).toBeVisible({ timeout: 30_000 });
+  await expect(preview.locator("canvas").first()).toBeVisible({ timeout: 30_000 });
   await leaves(page, preview.getByRole("button", { name: "Close", exact: true }));
 });
 
@@ -272,9 +274,9 @@ test("a long panel still scrolls by keys, with words selected beside it", async 
 
 test("with no words behind, every key is left as it was", async ({ page }) => {
   await start(page);
-  // Comments takes the page's place: there is no writing on screen to protect.
-  await page.locator(".group-title").filter({ hasText: /^Comments$/ }).click();
-  await expect(page.locator(".ProseMirror")).toHaveCount(0);
+  // The sidebar Comments row now switches comment view (C10); its command opens the separate page.
+  await goToComments(page);
+  await expect(editorOf(page)).toHaveCount(0);
   const add = page.getByRole("button", { name: "Add task" });
   // (Not Backspace: Playwright's WebKit goes back a page on it.)
   for (const key of ["q", "Space", "ArrowDown", "Shift+Home", "Control+h"]) {

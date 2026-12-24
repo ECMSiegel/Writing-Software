@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { setPageView } from "./pages-helpers";
+import { goToComments } from "./helpers/goToComments";
 
 // MY57: find across the project from the sidebar search box, then "Replace in project..."
 // (one safety snapshot, one Undo, titles only when "Titles too" is ticked).
@@ -223,12 +224,12 @@ test("ED-6: Replace in project changes the quoted words of a comment, the commen
   for (let i = 0; i < 3; i++) await page.keyboard.press("Shift+ArrowLeft");
   await expect.poll(() => editor.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("cat");
   await page.getByRole("button", { name: "Comment on selection" }).click();
-  await page.getByLabel("Note", { exact: true }).fill("cat is wrong");
+  await page.getByLabel("Comment", { exact: true }).fill("cat is wrong");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 10_000 });
   const comment = page.locator("article.feature-item").filter({ hasText: "cat is wrong" });
   const openComments = async () => {
-    if (!(await comment.isVisible())) await page.locator(".group-title").filter({ hasText: /^Comments$/ }).click();
+    if (!(await comment.isVisible())) await goToComments(page);
     await expect(comment).toBeVisible();
   };
   await openComments();

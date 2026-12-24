@@ -1,13 +1,13 @@
 // The section editor's part in the one undo list: its typing steps are marks there (undo/editorMarks.ts), its own undo
 // keys and the page's Undo go through the list, and a step of the project changes its words in place.
 import { Extension, type Editor, type JSONContent } from "@tiptap/core";
-import { Plugin, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { EditorState, Plugin, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { ReplaceStep } from "@tiptap/pm/transform";
 import type { Mark, Node as PMNode, Slice } from "@tiptap/pm/model";
 import type { AppContext, UndoSource } from "../../actions/context";
 import { closeGroupOn, registerLiveEditor } from "../../undo/editorMarks";
 import { inTextField } from "../../undo/undoKeys";
-import { heldRepair } from "../mountRepair";
+import { heldRepair, normalizeOnMount, releaseHeld } from "../mountRepair";
 import type { LivePart } from "./index";
 
 export const part: LivePart = {
@@ -71,23 +71,27 @@ export const part: LivePart = {
  * Makes the editor's document `content` in one change that is no undo event and no edit of the section. Only the
  * paragraphs whose words differ are touched, each between its first and last difference; what differs only in marks or
  * attributes moves no position. So the typing steps the editor has still work, but for words inside such a stretch.
+ * What the editor adds to such words by itself (the empty last paragraph, a missing cell) it keeps, unsaved as on load.
  * False: the editor could not take it (or its own plugins changed it again) and must be drawn again.
  */
 export function applyContentInPlace(editor: Editor, content: JSONContent): boolean {
   const { doc, schema, selection, tr } = editor.state;
-  if (heldRepair(editor)) return false;
   try {
     const next = schema.nodeFromJSON(content);
-    if (doc.eq(next)) return true;
-    next.check();
+    if (!doc.eq(next)) next.check();
+    const repair = doc.eq(next) ? null : normalizeOnMount(EditorState.create({ doc: next }));
+    const page = repair?.doc ?? next;
+    if (doc.eq(page)) return releaseHeld(editor, repair), true;
+    if (heldRepair(editor)) return false;
     const swaps: Swap[] = [];
-    compare(tr, swaps, doc, next, 0);
+    compare(tr, swaps, doc, page, 0);
     for (const { from, to, slice } of swaps.reverse()) tr.step(new ReplaceStep(from, to, slice)); // from the end: no position moves
     // A caret in changed words goes to their start, as when the section is drawn again.
     const at = swaps.find((s) => selection.from > s.from && selection.from < s.to)?.from;
     if (at !== undefined) tr.setSelection(TextSelection.near(tr.doc.resolve(tr.mapping.map(at, -1))));
     editor.view.dispatch(tr.setMeta("addToHistory", false).setMeta("preventUpdate", true));
-    return editor.state.doc.eq(next);
+    if (!editor.state.doc.eq(page)) return false;
+    return releaseHeld(editor, repair), true;
   } catch {
     return false;
   }

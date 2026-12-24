@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { useCommentView } from "../comments/commentViewStore";
 import { words as countWords } from "../model";
 import { DEFAULT_FOOTER_ITEMS, type FooterItem } from "../settings/defs/footer";
 
@@ -40,6 +41,7 @@ export function PaneFooter({
   paused?: boolean;
 }) {
   const selected = useSelectedWords(items.includes("selection"));
+  const { on: commentsOn, hereCount } = useCommentView();
   const shown = (item: FooterItem): ReactNode => {
     switch (item) {
       case "pages":
@@ -71,6 +73,11 @@ export function PaneFooter({
     }
   };
   const list = items.map((item) => shown(item));
+  // Comment view's own item (C13), after the word count. Not one of the chosen items.
+  if (side === "single" && commentsOn && hereCount) {
+    const at = items.indexOf("words");
+    list.splice(at < 0 ? list.length : at + 1, 0, <span key="comments">{hereCount === 1 ? "1 comment here" : `${hereCount.toLocaleString()} comments here`}</span>);
+  }
   // Just before the word count, which .pane-footer-words holds at the far end: after it, the line would push it inward.
   if (paused) {
     const at = items.indexOf("words");

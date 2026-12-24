@@ -6,7 +6,7 @@ import { EditorState, TextSelection, type Plugin, type Transaction } from "@tipt
 import { CellSelection } from "@tiptap/pm/tables";
 import type { EditorView } from "@tiptap/pm/view";
 import type { AppContext } from "../../actions/context";
-import { newProject, type Project } from "../../model";
+import { jsonDepthOk, newProject, type Project } from "../../model";
 import { documentExtensions } from "../extensions";
 import { emptyReport, reportPaste } from "../pasteReport";
 import { passRiders, ridersOn } from "../projectRider";
@@ -365,5 +365,35 @@ describe("a paste without formatting", () => {
   it("a Shift that ProseMirror still holds down does not make a paste plain", () => {
     const { editor } = make(para(text("a")));
     expect(pasteInto(editor, noted, undefined, { shift: true }).input.shiftKey).toBe(false);
+  });
+});
+
+describe("a paste that would nest lists deeper than a section can be saved", () => {
+  /** `deep` bullet lists inside each other, the last holding `words`. */
+  const nest = (deep: number, words: string): JSONContent => ({
+    type: "bulletList",
+    content: [{ type: "listItem", content: [para(text(words)), ...(deep > 1 ? [nest(deep - 1, words + "i")] : [])] }],
+  });
+  const at = "c" + "i".repeat(20);
+
+  it("is not let in: nine levels at a caret 21 lists deep", async () => {
+    const { editor } = make(nest(21, "c"));
+    caret(editor, at);
+    const before = editor.getJSON();
+    pasteInto(editor, { html: "<ul></ul>", slice: [nest(9, "p")] });
+    await over();
+    expect(jsonDepthOk(editor.getJSON())).toBe(true);
+    expect(editor.getJSON()).toEqual(before);
+    expect(said).toEqual(["Nothing was pasted: here it would nest lists or tables deeper than a section can be saved."]);
+  });
+
+  it("goes in as ever with eight levels, which a save takes", async () => {
+    const { editor } = make(nest(21, "c"));
+    caret(editor, at);
+    pasteInto(editor, { html: "<ul></ul>", slice: [nest(8, "p")] });
+    await over();
+    expect(JSON.stringify(editor.getJSON())).toContain('"p' + "i".repeat(7) + '"');
+    expect(jsonDepthOk(editor.getJSON())).toBe(true);
+    expect(said).toEqual([]);
   });
 });

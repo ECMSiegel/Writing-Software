@@ -181,9 +181,9 @@ for (const kind of Object.keys(LAST)) {
         }, { findIn, quote });
         await expect.poll(() => box.evaluate(() => window.getSelection()?.toString() ?? "")).toBe(quote);
         await page.getByRole("button", { name: "Comment on selection" }).click();
-        await page.getByLabel("Note", { exact: true }).fill(`About ${quote}`);
+        await page.getByLabel("Comment", { exact: true }).fill(`About ${quote}`);
         await page.getByRole("button", { name: "Save", exact: true }).click();
-        await expect(page.getByLabel("Note", { exact: true })).toHaveCount(0);
+        await expect(page.getByLabel("Comment", { exact: true })).toHaveCount(0);
       }
       await settle(page, 1_000);
       const commented = await stored(page);

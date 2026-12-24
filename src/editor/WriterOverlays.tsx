@@ -1,8 +1,10 @@
-import type { RefObject } from "react";
+import { useMemo, type RefObject } from "react";
 import type { Editor } from "@tiptap/react";
 import type { PageLayout } from "./formatting";
 import type { BodyMap } from "./bodyRegistry";
 import type { ScrollProps } from "./SectionSlots";
+import { CommentLayer } from "../comments/CommentLayer";
+import { CommentRail } from "../comments/CommentRail";
 
 /**
  * Where an overlay sits. `scroll` is the last child of `.writer-scroll` (it scrolls with the words; the
@@ -25,7 +27,19 @@ export type WriterOverlaysProps = {
   layoutKey: string;
 };
 
-/** The slot for the writer's overlays. It draws nothing yet: C8 fills `where="scroll"`, C9 fills `where="edge"`. */
-export function WriterOverlays(_props: WriterOverlaysProps): null {
-  return null;
+/** The writer's overlays: `where="scroll"` mounts the comment cards (C8), `where="edge"` the comment rail (C9). */
+export function WriterOverlays(props: WriterOverlaysProps) {
+  // `scroll` is a new object at every draw; the editors stay the same while the same sections are on the page.
+  const scrolling = !!props.scroll;
+  const editors = useMemo<Record<string, Editor | null>>(() => {
+    if (scrolling) {
+      const out: Record<string, Editor | null> = {};
+      for (const [id, body] of Object.entries(props.bodies)) out[id] = body.editor;
+      return out;
+    }
+    return props.soleEditor ? { [props.entryId]: props.soleEditor } : {};
+  }, [scrolling, props.bodies, props.soleEditor, props.entryId]);
+
+  if (props.where === "edge") return <CommentRail editors={editors} scrollerRef={props.scrollerRef} />;
+  return <CommentLayer editors={editors} viewportRef={props.viewportRef} layoutKey={props.layoutKey} viewedId={props.scroll?.viewId} />;
 }

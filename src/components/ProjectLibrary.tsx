@@ -4,6 +4,7 @@ import { ChevronDown, FolderPlus, Search, Settings } from "lucide-react";
 import type { Summary } from "../model";
 import type { DamagedJournal } from "../save-queue";
 import { desktop } from "../storage";
+import { storageNote } from "../web/warnings";
 import { baseName, dropProblem, readDroppedPath } from "../import/dropImport";
 import { DropTarget, type DropItem } from "./DropTarget";
 import { Popover, PopoverItem } from "./Popover";
@@ -1003,7 +1004,7 @@ export function ProjectLibrary({
             </PopoverItem>
             <PopoverItem
               onClick={() => {
-                setCreating(false);
+                closeCreate(true); // what the file asks is a dialog: closing it gives the focus back here
                 projectInput.current?.click();
               }}
             >
@@ -1264,7 +1265,7 @@ export function ProjectLibrary({
         inputRef={projectInput}
         id="import-project-json"
         label="Recover from a project.json file"
-        accept=".json"
+        accept=".json,.pwproject"
         onFiles={([file]) => { if (file) onImport(file); }}
       >{() => null}</FilePicker>
       <span id="import-writing-label" className="visually-hidden">
@@ -1279,9 +1280,11 @@ export function ProjectLibrary({
       >{() => null}</FilePicker>
       <p className="storage-note">
         <span>
-          {desktop
-            ? "Your writing stays on this Mac."
-            : "Browser preview -- writing is stored in this browser only."}
+          {import.meta.env.VITE_FOLIO_HOME === "web"
+            ? storageNote()
+            : desktop
+              ? "Your writing stays on this Mac."
+              : "Browser preview -- writing is stored in this browser only."}
         </span>
         {/* The maker's credit, right-aligned on the same line (owner, 2026-12-07). */}
         <em className="row-trail">ECMS</em>

@@ -1,6 +1,6 @@
 import { defineAction } from "../core";
 import { RESTORE_BACKUP_EVENT } from "../../native/restore";
-import { desktop } from "../../storage";
+import { capabilities } from "../../web/capabilities";
 
 // Restore from a backup. The overlay (src/app/overlays/RestoreBackup.tsx) opens the folder chooser and runs it.
 defineAction({
@@ -9,7 +9,7 @@ defineAction({
   menuLabel: "Restore from a backup...",
   group: "File",
   where: "app",
-  enabled: () => desktop,
+  enabled: () => capabilities.restoreFromFolder(),
   run: () => {
     window.dispatchEvent(new Event(RESTORE_BACKUP_EVENT));
   },

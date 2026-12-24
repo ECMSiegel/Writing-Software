@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { openSettings } from "./helpers/settings";
+import { goToComments } from "./helpers/goToComments";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -86,7 +87,7 @@ for (const scheme of ["light", "dark"] as const) {
         });
       }, word);
       await page.getByRole("button", { name: "Comment on selection" }).click();
-      await page.getByLabel("Note", { exact: true }).fill("Check " + word);
+      await page.getByLabel("Comment", { exact: true }).fill("Check " + word);
       await page.getByRole("button", { name: "Save", exact: true }).click();
     }
     await editor.evaluate((el: any) => el.editor.commands.focus("end"));
@@ -95,10 +96,7 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(editor).toContainText("Endx");
     await page.locator('button[aria-label="Undo"]:visible').first().click();
     for (const word of ["Cell passage", "Before the table"]) {
-      await page
-        .locator(".group-title")
-        .filter({ hasText: /^Comments$/ })
-        .click();
+      await goToComments(page);
       await page
         .locator("article.feature-item")
         .filter({ hasText: "Check " + word })

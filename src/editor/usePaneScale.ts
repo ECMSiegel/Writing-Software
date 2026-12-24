@@ -22,6 +22,7 @@ export function usePaneScale({
   pageStatusRef,
   hasPageStatus,
   liveEditors,
+  layoutKey,
   scrollBy,
 }: {
   editor: Editor | null;
@@ -40,6 +41,8 @@ export function usePaneScale({
   hasPageStatus: boolean;
   /** SC-6 (thing 6): in the mode, every live body's editor; absent, the one `editor`. */
   liveEditors?: Editor[];
+  /** Changes whenever a setting may have moved words on the page (pageVars.ts). */
+  layoutKey: string;
   /** In the mode: the section window's scroll. */
   scrollBy?: (dy: number) => void;
 }) {
@@ -159,10 +162,11 @@ export function usePaneScale({
       observer?.disconnect();
     };
   }, [layout.mode, layout.zoom, fitScale, geometry.height, geometry.gap, sheets]);
-  // The line being read stays where it is when the pane, the zoom, the view or Focus mode changes the page. In the mode
-  // the section window writes the scroll too: the hold goes through the window's own `scrollBy`, so the two agree.
+  // The line being read stays where it is when the pane, the zoom, the view, Focus mode or a document setting (margins,
+  // spacing, typeface) changes the page. In the mode the section window writes the scroll too: the hold goes through the
+  // window's own `scrollBy`, so the two agree.
   const held = useHeldEditor(editor, liveEditors, viewport);
-  useLineHold({ editor: held, viewport, scrollBy, deps: [layout.zoom, layout.mode, focusMode, fitScale] });
+  useLineHold({ editor: held, viewport, scrollBy, deps: [layoutKey, focusMode, fitScale] });
   useEffect(() => {
     pageStatusRef.current?.({
       current: Math.min(currentPage, sheets),

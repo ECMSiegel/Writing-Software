@@ -175,6 +175,11 @@ export function MainPane({
       revision={`${project.id}|${project.revision}`}
       onGo={contents.goTo}
       onGoBibliography={() => setDestination("bibliography")}
+      project={project}
+      numbers={footnoteNumbers}
+      inline={inlineCitations}
+      peekNote={peekNote}
+      resolveAsset={resolveAsset}
     />
   ) : destination === "comments" ? (
     <CommentsPanel

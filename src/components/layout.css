@@ -236,7 +236,7 @@
 /* M4: a leaving panel held where it was. */
 .out-of-flow { position: absolute; inset-block-start: var(--measured-top); inset-inline-start: var(--measured-left); inline-size: var(--measured-width); block-size: var(--measured-height); z-index: var(--layer-bar); pointer-events: none; }
 /* F4, F6, G7, C8, L3, L5, L6: the one quiet sentence. */
-.quiet-note { margin-block: 0; font-size: var(--type-small); color: var(--muted); line-height: 1.5; }
+.quiet-note { margin-block: 0; font-size: var(--type-small); color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
 
 /* J3, I3: the header row of the two large dialogs (lead, title, aside, X on one centre line). */
 .dialog-head { display: flex; align-items: center; gap: var(--space-3); }

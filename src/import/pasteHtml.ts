@@ -15,7 +15,7 @@ import { buildNestedList, type ListItemAcc } from "./listBuild";
 /** The addresses notes have: Word's, Google Docs', web pages' (MediaWiki; Pandoc and other Markdown). */
 export const NOTE = /^(?:(?:_ftn|_edn|ftnt|fn:?)\d+|cite_note-.+)$/;
 /** The addresses of links from a note back to its marker. */
-const BACK = /^(?:(?:_ftnref|_ednref|ftnt_ref|fnref:?)\d+(?::\d+)?|cite_ref-.+)$/;
+export const BACK = /^(?:(?:_ftnref|_ednref|ftnt_ref|fnref:?)\d+(?::\d+)?|cite_ref-.+)$/;
 const BLOCK = /^(?:P|LI|DIV|SECTION|ASIDE|OL|UL|DL|DT|DD|TABLE|TR|TD|TH|BLOCKQUOTE|PRE|H[1-6])$/;
 /** WebKit writes a pasted page's own `#x` links so when the paste comes from another app. */
 const BLANK = /(<a\s[^<>]*?href\s*=\s*["']?)about:blank#/gi;
@@ -29,8 +29,30 @@ const within = (el: Element, box: Element): boolean => {
 };
 /** Where a link inside the clipboard leads, or "". */
 export const goalOf = (a: Element) => /^#(.+)$/.exec(a.getAttribute("href") ?? "")?.[1] ?? "";
-/** A link of three words and more is no note's number: a page's contents can have such addresses too. */
-export const isWordy = (a: Element) => /\S\s+\S+\s+\S/.test(a.textContent ?? "");
+/** The note labels that can be words in a link: numbers, letters, and common citation shorthand. */
+const NOTE_LABEL = /^[\s()[\].,:;]*(?:[\p{L}]|[ivxlcdm]+|(?:ibid|idem)\.?|(?:op|loc)\.\s*cit\.?)\s*[\s()[\].,:;]*$/iu;
+/** A link with ordinary words is not a note number, even when its address looks like one. */
+export const isWordy = (a: Element) => {
+  const textOf = (node: Node): string => {
+    if (node.nodeType === 3) return node.textContent ?? "";
+    if (node.nodeType !== 1) return "";
+    const el = node as Element;
+    return el.tagName.toUpperCase() === "BR"
+      ? " "
+      : Array.from(node.childNodes, textOf).join("");
+  };
+  const text = textOf(a).replace(/\s+/g, " ").trim();
+  if (!text || !/[\p{L}\p{N}]/u.test(text)) return false;
+  if (text.split(/\s+/u).length >= 3) return true;
+  const bracketed = /^(?:\[[\s\S]*\]|\([\s\S]*\)|\{[\s\S]*\})$/u.test(text);
+  const raised = (() => {
+    for (let up: Node | null = a; up; up = up.parentNode) {
+      if (up.nodeType === 1 && (up as Element).tagName.toUpperCase() === "SUP") return true;
+    }
+    return !!a.querySelector("sup");
+  })();
+  return !/[\p{N}]/u.test(text) && !bracketed && !raised && !NOTE_LABEL.test(text);
+};
 
 /** The paragraphs of a note, without the links back. */
 function wordsOf(body: Element, isBack: (a: Element) => boolean): string {
@@ -49,8 +71,11 @@ function wordsOf(body: Element, isBack: (a: Element) => boolean): string {
 function noteText(body: Element, mine: Set<string>, markers: Set<Element>): string {
   const back: Element[] = [];
   const words = wordsOf(body, (a) => {
-    // A return to a marker that was not copied is a letter or an arrow; a link with words in it is the note's own.
-    const isBack = mine.has(goalOf(a)) || (BACK.test(goalOf(a)) && (a.textContent ?? "").trim().length < 4);
+    // Back addresses are removed only for labels or short return phrases, even when the marker itself is absent.
+    const goal = goalOf(a);
+    const label = (a.textContent ?? "").replace(/\s+/g, " ").trim();
+    const shortReturn = /^(?:up|back|return|back to note|return to note)$/i.test(label);
+    const isBack = (mine.has(goal) || BACK.test(goal) || /^fnref/i.test(goal)) && (!isWordy(a) || shortReturn);
     if (isBack) back.push(a);
     return isBack;
   });

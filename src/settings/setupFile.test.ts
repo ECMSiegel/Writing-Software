@@ -1,14 +1,15 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import "./registry";
-import { SETTINGS_MAP_KEY, hasStoredSetting, readSetting, resetSetting, useStorage, writeSetting } from "./store";
+import { SETTINGS_MAP_KEY, allSettings, hasStoredSetting, readSetting, resetSetting, useStorage, writeSetting } from "./store";
 import { launch } from "./defs/launch";
 import { focusHideToolbar as hideToolbarSetting } from "./defs/focus";
 import { exportSetup, importSetup, loadSetup, makeUndo } from "./setupFile";
 import { customLooks, saveCustomLook } from "../looks/looks";
 import { exportLookFile, loadLookFile, readLookFile } from "../looks/lookFile";
 import { getShortcutOverrides, setShortcutOverrides } from "../shortcuts/store";
-import { applyNewProjectDefaults, newProjectDefaults, saveProjectAsDefaults } from "./defs/defaults";
+import { applyNewProjectDefaults, newProjectDefaults, saveProjectAsDefaults, startsFromBlank } from "./defs/defaults";
+import { writingTemplates } from "../templates";
 import { scrollThroughSections } from "./defs/scrollThroughSections";
 import { newProject } from "../model";
 import { lookId } from "./defs/look";
@@ -85,6 +86,10 @@ describe("setup file", () => {
     expect(parsed.settings).not.toHaveProperty("look.custom");
   });
 
+  it("names no setting that only draws buttons", () => {
+    const { settings } = JSON.parse(exportSetup()) as { settings: object };
+    expect(allSettings().filter((def) => def.buttonsOnly && def.id in settings).map((def) => def.id)).toEqual([]);
+  });
   it("loading never touches a key that is not a setting", () => {
     importSetup(file({ settings: { "focus.hideToolbar": false } }));
     expect(store.data.get("folio.project.secret")).toBe("WRITING");
@@ -197,6 +202,37 @@ describe("defaults and templates", () => {
     expect(applyNewProjectDefaults(saved).documentSettings).toMatchObject({ lineSpacing: 1.5 });
     const chosen = { ...newProject("C"), templateId: "chicago", documentSettings: { lineSpacing: 2 } as never };
     expect(applyNewProjectDefaults(chosen)).toEqual(chosen);
+  });
+  const blankLook = writingTemplates.find((t) => t.id === "blank")!.settings;
+  const scrollOf = (p: ReturnType<typeof newProject>) => p.settings?.[scrollThroughSections.id];
+  it("a project that brings no look starts with Blank's, Scroll on", () => {
+    const got = startsFromBlank(newProject("A"));
+    expect(got.documentSettings).toEqual(blankLook);
+    expect(scrollOf(got)).toBe(true);
+  });
+  it("Blank's look never changes a key the project holds", () => {
+    const own = { ...newProject("A"), documentSettings: { font: "mono" } as never, settings: { [scrollThroughSections.id]: false } };
+    const got = startsFromBlank(own);
+    expect(got.documentSettings).toEqual({ ...blankLook, font: "mono" });
+    expect(scrollOf(got)).toBe(false);
+    expect(own.documentSettings).toEqual({ font: "mono" });
+  });
+  it("a new Blank project has Scroll on unless the saved choice is off", () => {
+    const blank = { ...newProject("A"), templateId: "blank" };
+    expect(scrollOf(applyNewProjectDefaults(blank))).toBe(true);
+    writeSetting(newProjectDefaults, { scrollThroughSections: false });
+    expect(scrollOf(applyNewProjectDefaults(blank))).toBe(false);
+  });
+  it("a template the person saved takes only a saved Scroll choice", () => {
+    writeSetting(newProjectDefaults, { templateId: "essay" });
+    const saved = { ...newProject("B"), templateId: "essay" };
+    expect(scrollOf(applyNewProjectDefaults(saved))).toBeUndefined();
+  });
+  it("saved margins keep their four sides unlinked", () => {
+    const margins = { top: 96, right: 72, bottom: 96, left: 144 };
+    saveProjectAsDefaults({}, { mode: "pages", paper: "letter", margin: 96, zoom: 100, margins, marginsLinked: false });
+    const blank = applyNewProjectDefaults({ ...newProject("A"), templateId: "blank" });
+    expect(blank.pageLayout).toMatchObject({ margins, marginsLinked: false });
   });
 });
 

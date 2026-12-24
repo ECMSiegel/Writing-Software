@@ -4,6 +4,9 @@ import type { Annotation, CommentAnchor } from "../model";
 import { mapAt, type PutBack, type Span } from "./commentMapping";
 import { onTimelineDropped } from "../undo/timeline";
 
+/** One deletion at a remembered spot: what it took before the spot, in all, and of the neighbours after it. */
+type Gone = { before: number; size: number; right: number };
+
 /**
  * K7.2: a comment as it was before its first letter went, so it can cover all of its words again when they come back
  * at their spot. In memory only, never saved. `at` is where its first letter stood, carried through every change.
@@ -16,6 +19,8 @@ export type Remembered = {
    * letter in the very change that took it (`offset`).
    */
   behind?: number; ahead?: number; offset?: number;
+  /** Each deletion at the spot since, the last one last. */
+  gone?: Gone[];
   /** What changes at the spot also deleted past the comment's own length. */
   beyond?: number;
   /** The text at the spot put in since, neighbours that came back left out: besides what is left of them, only this can be the comment's words. */
@@ -117,9 +122,9 @@ export function owed(at: number, mapping: Mapping | StepMap): { offset: number; 
  * that back first: an equal sentence that was deleted beside the comment's and comes back is never taken for it.
  * More put in there than was ever seen to leave holds text deleted before the count began: nothing in it is taken.
  */
-function carried(memory: Remembered, mapping: Mapping | StepMap, lost: boolean, back?: readonly PutBack[], docs?: readonly ProseMirrorNode[]): Remembered {
-  const { behind: _b, ahead: _a, offset: _o, beyond: _y, fresh: _f, ...rest } = memory;
-  let { at, behind = 0, ahead = 0, offset = 0, beyond = 0, fresh } = memory;
+function carried(memory: Remembered, mapping: Mapping | StepMap, lost: boolean, back?: readonly PutBack[], docs?: readonly ProseMirrorNode[], undone = false): Remembered {
+  const { behind: _b, ahead: _a, offset: _o, beyond: _y, fresh: _f, gone: _g, ...rest } = memory;
+  let { at, behind = 0, ahead = 0, offset = 0, beyond = 0, fresh, gone = [] } = memory;
   const moved = mapAt(at, mapping, back);
   if (moved !== mapAt(at, mapping)) [at, fresh] = [moved, undefined]; // along with its paragraph: the neighbours came too
   else for (const [i, map] of stepMaps(mapping).entries()) {
@@ -141,16 +146,28 @@ function carried(memory: Remembered, mapping: Mapping | StepMap, lost: boolean, 
     else beyond += Math.max(0, hit.after - places(memory.quote));
     const more = size > Math.max(0, behind) + Math.max(0, ahead) + offset + beyond + places(memory.quote);
     // The neighbour deleted before the spot comes back first, then the one after it, and only then the comment's own.
-    const left = Math.min(size, Math.max(0, behind));
-    const right = Math.min(size - left, Math.max(0, ahead));
-    const own = start > at ? 0 : Math.min(size - left - right, offset); // in the second paragraph: nothing went before the first letter there
+    // Undo brings back the last deletion first, or a few made in one go: when that is what came back, no guess is needed.
+    let known: Gone | undefined;
+    if (undone && size) {
+      let n = gone.length;
+      known = { before: 0, size: 0, right: 0 };
+      while (n && known.size < size) {
+        const last = gone[--n];
+        known = { before: known.before + last.before, size: known.size + last.size, right: known.right + last.right };
+      }
+      if (known.size !== size) [known, n] = [undefined, 0];
+      gone = gone.slice(0, n);
+    } else if (!undone && hit.before + hit.after) gone = [...gone, { before: hit.before, size: hit.before + hit.after, right: lost ? Math.max(0, Math.min(hit.after, ahead)) : 0 }];
+    const left = known?.before ?? Math.min(size, Math.max(0, behind));
+    const right = known?.right ?? Math.min(size - left, Math.max(0, ahead));
+    const own = start > at || known ? 0 : Math.min(size - left - right, offset); // in the second paragraph: nothing went before the first letter there
     behind -= left;
     offset -= own;
     if (lost) ahead -= size - left;
     if (start <= at) at = start + left + own;
     fresh = more ? undefined : joined(fresh, { from: start + left, to: start + size - right }, true);
   }
-  return { ...rest, at, ...set({ behind, ahead, offset, beyond, fresh: fresh && fresh.to > fresh.from ? fresh : undefined }) };
+  return { ...rest, at, ...(gone.length ? { gone } : {}), ...set({ behind, ahead, offset, beyond, fresh: fresh && fresh.to > fresh.from ? fresh : undefined }) };
 }
 
 /** Carries every spot of a section through a change of it. `nextRevision`: the section's revision after the change; `back`: see `putBack`; `lost`: the comments that had none of their words left before it. */
@@ -160,7 +177,7 @@ export function carryMemory(projectId: string, entryId: string, mapping: Mapping
     if (memory.projectId !== projectId || memory.entryId !== entryId) continue;
     if (nextRevision !== undefined && revision !== undefined && revision !== nextRevision - 1) held.delete(key);
     else {
-      const next = carried(memory, mapping, !!lost?.has(memory.id), back, docs);
+      const next = carried(memory, mapping, !!lost?.has(memory.id), back, docs, undone);
       held.set(key, { memory: next.size === undefined ? next : { ...next, size: next.size + by }, revision: nextRevision });
     }
   }
@@ -170,11 +187,11 @@ export function carryMemory(projectId: string, entryId: string, mapping: Mapping
  * For a change with no mapping (a project undo or redo), which lets a section's memory go: holds it, and answers with
  * the way to put it back, each spot moved by `shift` (null: it cannot be told, so it stays forgotten).
  */
-export function holdMemory(projectId: string, entryId: string): (shift: (at: number) => number | null, revision: number) => void {
+export function holdMemory(projectId: string, entryId: string): (shift: (at: number, id: string) => number | null, revision: number) => void {
   const mine = [...held.values()].map((h) => h.memory).filter((m) => m.projectId === projectId && m.entryId === entryId);
   return (shift, revision) => {
     for (const memory of mine) {
-      const by = shift(memory.at);
+      const by = shift(memory.at, memory.id);
       const { fresh: _f, size: _s, ...kept } = memory; // where text was put in, and how long the section can get, is known no more
       if (by !== null) keep({ ...kept, at: memory.at + by }, revision);
     }

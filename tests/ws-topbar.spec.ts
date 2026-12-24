@@ -68,6 +68,7 @@ const tip = (page: Page) => page.locator(".overflow-tip[role='tooltip']");
 const bar = (page: Page) => page.locator("header.topbar");
 const snapshot = (page: Page) => bar(page).getByRole("button", { name: "Snapshot", exact: true });
 const exportButton = (page: Page) => bar(page).getByRole("button", { name: "Export", exact: true });
+const setup = (page: Page) => bar(page).getByRole("button", { name: "Document setup", exact: true });
 
 /** Keyboard focus on the control after the top bar's Toggle sidebar button, `steps` Tabs on. */
 async function tabTo(page: Page, steps: number) {
@@ -85,7 +86,7 @@ const nameState = (page: Page) =>
 
 async function insideWindow(page: Page) {
   const width = page.viewportSize()!.width;
-  for (const button of [snapshot(page), exportButton(page)]) {
+  for (const button of [snapshot(page), setup(page), exportButton(page)]) {
     const b = (await button.boundingBox())!;
     expect(b.x, "starts inside the window").toBeGreaterThanOrEqual(0);
     expect(b.x + b.width, "ends inside the window").toBeLessThanOrEqual(width);
@@ -110,6 +111,8 @@ for (const handBack of [false, true]) {
     await tabTo(page, 4);
     await expect(snapshot(page)).toBeFocused();
     await page.keyboard.press(tabKey(page));
+    await expect(setup(page)).toBeFocused();
+    await page.keyboard.press(tabKey(page));
     await expect(exportButton(page)).toBeFocused();
   });
 }
@@ -117,7 +120,7 @@ for (const handBack of [false, true]) {
 test("(b) at 1240 x 840 Snapshot and Export are icons with their names, each shown in a tip on keyboard focus", async ({ page }) => {
   await page.setViewportSize({ width: 1240, height: 840 });
   await create(page, "Opening");
-  for (const [button, steps, word] of [[snapshot(page), 4, "Snapshot"], [exportButton(page), 5, "Export"]] as const) {
+  for (const [button, steps, word] of [[snapshot(page), 4, "Snapshot"], [setup(page), 5, "Document setup"], [exportButton(page), 6, "Export"]] as const) {
     expect((await button.boundingBox())!.width, `${word} shows its icon only`).toBeLessThanOrEqual(32);
     await expect(button).toHaveText("");
     await tabTo(page, steps);
@@ -165,6 +168,8 @@ for (const size of [
       await expect(snapshot(page)).toBeFocused();
       await shot("focus-snapshot");
       await page.keyboard.press(tabKey(page));
+      await expect(setup(page)).toBeFocused();
+      await page.keyboard.press(tabKey(page));
       await expect(exportButton(page)).toBeFocused();
       await shot("focus-export");
       if (size.width > 862) return;
@@ -176,6 +181,8 @@ for (const size of [
       await tabTo(page, 4);
       await expect(snapshot(page)).toBeFocused();
       await shot("hand-back-focus-snapshot");
+      await page.keyboard.press(tabKey(page));
+      await expect(setup(page)).toBeFocused();
       await page.keyboard.press(tabKey(page));
       await expect(exportButton(page)).toBeFocused();
       await shot("hand-back-focus-export");

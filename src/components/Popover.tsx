@@ -71,7 +71,7 @@ export function placePopover(input: {
   align: "start" | "end";
   /** The space the stylesheet leaves between the trigger and the popup (toolbar popovers 6 px). */
   gap?: number;
-}): { end: boolean; up: boolean; maxWidth: number | null; maxHeight: number } {
+}): { end: boolean; up: boolean; maxWidth: number | null; maxHeight: number; shift: number } {
   const { trigger, popupWidth, popupHeight, viewport, align, gap = 0 } = input;
 
   // The visible part of the boundary; an invisible boundary is no boundary.
@@ -100,13 +100,16 @@ export function placePopover(input: {
   const below = (box?.bottom ?? viewport.height) - trigger.bottom - gap - MARGIN;
   const above = trigger.top - (box?.top ?? 0) - gap - MARGIN;
   const up = popupHeight > below && above > below;
+  const maxWidth = box ? Math.min(box.width - BOUNDARY_INSET, tight ? Math.max(roomStart, roomEnd) : Infinity) : null;
 
-  return {
-    end,
-    up,
-    maxWidth: box ? Math.min(box.width - BOUNDARY_INSET, tight ? Math.max(roomStart, roomEnd) : Infinity) : null,
-    maxHeight: Math.max(0, Math.min(popupHeight, up ? above : below)),
-  };
+  // How far a popup that runs out of the box, as wide as it is let be, must go sideways to lie between the room's two
+  // edges: whole pixels, or its border is drawn blurred. One that is inside stays level with its trigger.
+  const width = Math.min(popupWidth, maxWidth ?? popupWidth);
+  const left = end ? trigger.right - width : trigger.left;
+  const outside = !!box && (left < box.left || left + width > box.right);
+  const shift = outside ? Math.round(Math.max(fitsStart - left, Math.min(0, fitsEnd - width - left))) : 0;
+
+  return { end, up, maxWidth, maxHeight: Math.max(0, Math.min(popupHeight, up ? above : below)), shift };
 }
 
 /** The height the flip decision uses: a menu the stylesheet caps never grows past its cap. */
@@ -236,9 +239,11 @@ export function Popover({
         popupHeight: cappedHeight(popup.scrollHeight + popup.offsetHeight - popup.clientHeight, cssMaxHeight),
         viewport,
         boundary: box,
-        align,
+        align: natural.end ? "end" : "start", // the side that is applied: `shift` belongs to it
         gap,
       });
+      popup.style.setProperty("--measured-shift", `${out.shift}px`);
+      popup.toggleAttribute("data-shifted", out.shift !== 0);
       // Panels that let nested menus spill out (overflow: visible) keep their height.
       const style = getComputedStyle(popup);
       if (style.overflowY !== "visible") {

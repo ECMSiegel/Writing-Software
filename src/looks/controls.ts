@@ -63,6 +63,8 @@ export function applyAppearanceControls(
     root.style.setProperty("--page-text", lightPage ? "#1d1d1f" : "#ededf0");
     root.style.setProperty("--page-muted", lightPage ? "#6e6e73" : "#a5a5af");
     root.style.setProperty("--page-scheme", lightPage ? "light" : "dark");
+    // The chosen comment's tint is the sheet's too: the light one is too strong under light text (styles.css).
+    root.style.setProperty("--comment-hl-selected", lightPage ? "#ffd60a8c" : "#ffd60a58");
   }
   if (hex.test(values.desk)) root.style.setProperty("--desk", values.desk);
 

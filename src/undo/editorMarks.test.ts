@@ -3,12 +3,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getSchema, type Editor, type JSONContent } from "@tiptap/core";
 import { redoDepth, undoDepth } from "@tiptap/pm/history";
+import { Slice } from "@tiptap/pm/model";
 import { TextSelection, type Transaction } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
 import type { AppContext } from "../actions/context";
 import { runAction } from "../actions/registry";
 import { holdEdits, setGateDomForTesting, STILL_TYPING } from "../app/saveGate";
 import { useProjectMutation } from "../app/useProjectMutation";
 import { makeWriterHandlers } from "../app/writerBridge";
+import { createCommentAnchor } from "../editor/commentAnchors";
 import { documentExtensions } from "../editor/extensions";
 import { applyContentInPlace } from "../editor/live/undoMarks";
 import { holdOnMount } from "../editor/mountRepair";
@@ -55,6 +58,7 @@ function open(start: Project, { scroll = false } = {}) {
     performUndo: () => api.performUndo("key"),
     performRedo: () => api.performRedo("key"),
   } as unknown as AppContext;
+  const drawn = ref({ ...ctx });
   const app = {
     notices: [] as string[],
     remounts: 0,
@@ -63,12 +67,15 @@ function open(start: Project, { scroll = false } = {}) {
     get api() { return api; },
     editor: (id: string) => shown.get(id)!.editor,
     text: (id: string) => saved(id)?.text,
+    /** What the editors are given when the app is drawn, as after every change. */
+    draw() { drawn.current = { ...ctx }; },
     show(id: string) {
       if (shown.has(id)) return;
+      app.draw();
       const item = saved(id)!;
       const write = makeWriterHandlers(bridge, { mountEpoch: epoch.current, projectId: start.id, entryId: id });
       const ports = {
-        onEdit: write.onEdit, itemRef: ref(item), actionCtxRef: ref({ ...ctx }), // a copy of when it was drawn, as in WriterShell
+        onEdit: write.onEdit, itemRef: ref(item), actionCtxRef: drawn, // a copy of when it was drawn, as in WriterShell
         analysisRevisionRef: ref({ entryId: id, revision: 0 }),
         focusModeRef: ref(false), proseCheckRef: ref(false), dismissedIssuesRef: ref(new Set()), settingsRef: ref(undefined), shortcutsRef: ref({}), writerRootRef: ref(null),
         setTableMenuAt: none, setProseIssues: none, setProsePage: none, setProsePending: none, setProseUnavailable: none, setTick: none,
@@ -391,6 +398,88 @@ describe("what an editor adds to a change", () => {
     expect(undoAvailable(app.project.id)).toBe(false);
     expect(app.redo()).toBe(true);
     expect(app.project.title).toBe("Second");
+  });
+
+  const table = (...rows: string[][]) => ({ type: "table", content: rows.map((cells) => ({ type: "tableRow", content: cells.map((c) => ({ type: "tableCell", content: [{ type: "paragraph", content: [words(c)] }] })) })) });
+  it.each([
+    [false, "a list", li("item")], [true, "a list", li("item")],
+    [false, "a table that lacks a cell", table(["x", "y"], ["z"])], [true, "a table that lacks a cell", table(["x", "y"], ["z"])],
+  ] as const)("a step that is the first change of a section saved without what the editor adds to it is undone in place (Scroll through sections: %s, %s last)", async (scroll, _what, last) => {
+    const [a, b] = [section("A"), section("B", { type: "doc", content: [...doc([words("here")]).content!, last] })];
+    const comment = { id: "c", entryId: b.id, quote: "ere", text: "", resolved: false, createdAt: "", kind: "comment" as const, anchor: createCommentAnchor(schema.nodeFromJSON(b.content), 2, 5, 0)! };
+    const app = open({ ...book(a, b), annotations: [comment] }, { scroll });
+    app.show(a.id);
+    app.show(b.id);
+    /** Without the stamp of the comment's anchor: the section's revision. */
+    const now = () => JSON.parse(JSON.stringify(made(app.project), (key, value) => (key === "entryRevision" ? undefined : value)));
+    const states = [now()];
+    await type(app, a.id, "x");
+    states.push(now());
+    await addNote(app, b.id, "n1");
+    states.push(now());
+    for (const at of [1, 0]) expect([app.undo(), now()]).toEqual([true, states[at]]);
+    for (const at of [1, 2]) expect([app.redo(), now()]).toEqual([true, states[at]]);
+    expectPageIsSaved(app);
+    for (const at of [1, 0]) expect([app.undo(), now()]).toEqual([true, states[at]]);
+    expect(app.remounts).toBe(0);
+    // What the editor added is unsaved again: the next letter writes it, and the comment goes along.
+    await change(app, b.id, (tr) => tr.insertText("T", 1));
+    expectPageIsSaved(app);
+    if (!scroll && last.type === "table") return; // there a repaired table lets the comments of its section go, as after opening it
+    expect(app.project.annotations![0]).toMatchObject({ quote: "ere", anchor: { status: "attached", from: 3, to: 6 } });
+    app.undo();
+    expect(app.text(b.id)).not.toContain("T");
+    expect(app.project.annotations![0]).toMatchObject({ quote: "ere", anchor: { status: "attached", from: 2, to: 5 } });
+  });
+});
+
+describe("comments that go along with cut words", () => {
+  /** Cuts, pastes or deletes the words `on`, each a second after the last; pasted over nothing where `on` is empty: at the end of the first paragraph. */
+  async function act(app: App, [what, id, on]: readonly ["cut" | "paste" | "delete", string, string]) {
+    app.draw();
+    const editor = app.editor(id);
+    const at = on ? editor.getText({ blockSeparator: "\n\n" }).indexOf(on) + 1 : editor.state.doc.firstChild!.nodeSize - 1;
+    expect(at).toBeGreaterThan(0);
+    await change(app, id, (tr) => tr.setSelection(TextSelection.create(tr.doc, at, at + on.length)), 1000);
+    const { plugins } = editor.state, view = { get state() { return editor.state; }, dispatch: editor.view.dispatch.bind(editor.view) } as unknown as EditorView;
+    if (what === "paste") {
+      const event = { clipboardData: { getData: () => "", files: [], items: [] }, preventDefault: none } as unknown as ClipboardEvent;
+      const slice = Slice.fromJSON(editor.schema, clip as never), mine = plugins.filter((p) => !(p as unknown as { key: string }).key.startsWith("handlePasteLink"));
+      for (const p of mine) p.props.handleDOMEvents?.paste?.call(p, view, event);
+      if (!mine.some((p) => p.props.handlePaste?.call(p, view, event, slice))) view.dispatch(editor.state.tr.replaceSelection(slice).setMeta("paste", true).setMeta("uiEvent", "paste"));
+    } else {
+      if (what === "cut") {
+        clip = editor.state.selection.content().toJSON();
+        for (const p of plugins) p.props.handleDOMEvents?.cut?.call(p, view, {} as ClipboardEvent);
+      }
+      view.dispatch(editor.state.tr.deleteSelection().setTime(clock));
+    }
+    await null;
+  }
+  let clip: unknown;
+
+  it.each([
+    ["the words beside the old place deleted since", [["cut", "a", "say Echo now "], ["paste", "b", ""], ["delete", "a", "two"]]],
+    ["pasted over the words round the old place", [["cut", "a", "Echo"], ["paste", "a", "ay  no"]]],
+    ["pasted right beside the old place, then deleted with what is round it", [["cut", "a", "Echo"], ["paste", "a", " now"], ["delete", "a", " Echo two"]]],
+  ] as const)("every Undo and Redo puts the comment where it was: %s", async (_what, acts) => {
+    const a = section("A", doc([words("One say Echo now two.")], [words("End.")])), b = section("B", doc([words("Here Kilo now.")], [words("End.")]));
+    const on = (e: Entry, quote: string) => {
+      const from = e.text.indexOf(quote) + 1;
+      return { id: quote, entryId: e.id, quote, text: "", resolved: false, createdAt: "", kind: "comment" as const, anchor: createCommentAnchor(schema.nodeFromJSON(e.content), from, from + quote.length, 0)! };
+    };
+    const app = open({ ...book(a, b), annotations: [on(a, "Echo"), on(b, "Kilo")] });
+    app.show(a.id);
+    app.show(b.id);
+    const now = () => [app.text(a.id)!.replace(/\n+/, "/"), app.text(b.id)!.replace(/\n+/, "/"), ...app.project.annotations!.map((c) => [c.entryId === a.id ? "a" : "b", c.quote, c.anchor!.lost ? "lost" : c.anchor!.from])];
+    const states = [now()];
+    for (const [what, id, words] of acts) {
+      await act(app, [what, id === "a" ? a.id : b.id, words]);
+      states.push(now());
+    }
+    const back = states.slice(1).map(() => (app.undo(), now())).reverse();
+    const forth = states.slice(1).map(() => (app.redo(), now()));
+    expect([back, forth]).toEqual([states.slice(0, -1), states.slice(1)]);
   });
 });
 

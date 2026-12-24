@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { sampleById } from "../src/import/pasteSamples";
 import { editorCaughtUp } from "./editor-sync";
 import { seedSections } from "./helpers/sectionScroll";
@@ -39,8 +39,8 @@ async function open(page: Page, blocks: unknown[] = [p()], scroll?: boolean) {
 
 type Clip = { html?: string; text?: string };
 /** A paste, with what is typed right before and after it (a few ms apart, each an event of its own), and Shift+Cmd+V before it if `plain`. */
-const paste = (page: Page, clip: Clip, around: { before?: string; after?: string; plain?: boolean } = {}) =>
-  editorOf(page).evaluate(async (el: any, { clip, around }) => {
+const paste = (page: Page, clip: Clip, around: { before?: string; after?: string; plain?: boolean } = {}, into = editorOf(page)) =>
+  into.evaluate(async (el: any, { clip, around }) => {
     const next = () => new Promise((done) => setTimeout(done));
     const type = (words?: string) => words && el.editor.view.dispatch(el.editor.state.tr.insertText(words));
     type(around.before);
@@ -327,4 +327,48 @@ test("a paste from this editor is left as it is", async ({ page }) => {
   await expect(editorOf(page).locator('a[href="#_ftn1"]')).toHaveText("[1]");
   await page.waitForTimeout(100); // a notice would come in the same moment as the paste
   await expect(notice(page)).toHaveCount(0);
+});
+
+// HOLD: about thirty lists inside each other cannot be saved, wherever in the text they end up.
+const nest = (deep: number): object => ({
+  type: "bulletList",
+  content: [{ type: "listItem", content: [p(`level ${deep}`), ...(deep > 1 ? [nest(deep - 1)] : [])] }],
+});
+const nestHtml = (deep: number): string => `<ul><li><p>pasted ${deep}</p>${deep > 1 ? nestHtml(deep - 1) : ""}</li></ul>`;
+/** The caret goes to the end of the innermost line; the end of the text is after the lists. */
+const toInnermost = (editor: Locator) =>
+  editor.evaluate((el: any) => {
+    el.editor.state.doc.descendants((node: any, pos: number) => {
+      if (node.isText && node.text === "level 1") el.editor.commands.setTextSelection(pos + node.nodeSize);
+    });
+  });
+
+test("a paste that would nest lists too deep to save is refused and said, and the section stays saved", async ({ page }) => {
+  await open(page, [nest(21)]);
+  await toInnermost(editorOf(page));
+  await editorCaughtUp(editorOf(page));
+  const before = await stored(page);
+  await paste(page, { html: nestHtml(14) });
+  await expect(notice(page)).toContainText("Nothing was pasted");
+  await expect(editorOf(page)).not.toContainText("pasted");
+  await expect(page.locator(".save-status")).toHaveText("Saved");
+  expect(await stored(page)).toEqual(before);
+});
+
+test("in a fragment too: too deep is refused and said, and a paste that can be saved goes in", async ({ page }) => {
+  await open(page, [nest(21)]);
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.getByRole("button", { name: "Move to Fragments" }).click();
+  await page.locator(".group-title").filter({ hasText: /^Fragments$/ }).click();
+  await page.locator(".fragment-library .fragment-item").getByRole("button", { name: /^level 21/ }).first().click();
+  const fragment = page.locator(".fragment-library .fragment-text");
+  await toInnermost(fragment);
+  const kept = () => page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith("folio.preview.project.")).map(([, value]) => value).join());
+  await paste(page, { html: nestHtml(14) }, {}, fragment);
+  await expect(notice(page).filter({ hasText: "Nothing was pasted: here it would nest lists or tables deeper than a fragment can be saved." })).toBeVisible();
+  await expect(fragment).not.toContainText("pasted");
+  await paste(page, { html: nestHtml(2) }, {}, fragment);
+  await expect(fragment).toContainText("pasted 1");
+  await expect.poll(kept).toContain("pasted 1");
+  await expect(page.locator(".save-status")).toHaveText("Saved");
 });

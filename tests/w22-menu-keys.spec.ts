@@ -32,11 +32,11 @@ async function selectFour(page: Page, inTable = false, words = WORDS) {
 }
 
 /** Opens the menu afresh for each key, so a key that gets through cannot hide the next one. */
-async function keysStayInMenu(page: Page, menu: Locator, open: () => Promise<void>, keys = KEYS, inTable = false) {
+async function keysStayInMenu(page: Page, menu: Locator, open: () => Promise<void>, keys = KEYS, inTable = false, still = "four") {
   for (const key of keys) {
     await selectFour(page, inTable);
     await open();
-    expect(await selected(page), "the words are still selected under the menu").toBe("four");
+    expect(await selected(page), "the words are still selected under the menu").toBe(still);
     await page.evaluate(() => {
       const w = window as unknown as { keyStopped?: boolean };
       const last = (event: KeyboardEvent) => {
@@ -138,16 +138,20 @@ test("a long right-click menu still scrolls with Page Down", async ({ page }) =>
   await expect.poll(() => menu.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
 });
 
-test("the table menu: letters, Backspace and Delete leave the selected words alone", async ({ page }) => {
+// Words selected in a cell have their own menu (K6, selection-context-menu.spec.ts), so this one is opened with the caret
+// after them.
+test("the table menu: letters, Backspace and Delete leave the words of its cell alone", async ({ page }) => {
   await create(page, "Menu keys");
   const menu = page.getByRole("menu", { name: "Table actions", exact: true });
   const open = async () => {
+    if (await selected(page)) await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(150);
     await page.keyboard.press("Shift+F10");
     await expect(menu.getByRole("menuitem", { name: "Add row below" })).toBeFocused();
   };
-  await keysStayInMenu(page, menu, open, KEYS, true);
+  await keysStayInMenu(page, menu, open, KEYS, true, "");
 
-  // Escape gives the focus back to the text with the words still selected; the arrows and Enter still pick.
+  // Escape gives the focus back to the text; the arrows and Enter still pick.
   await selectFour(page, true);
   const rows = editorOf(page).locator("tr");
   const before = await rows.count();
@@ -156,7 +160,7 @@ test("the table menu: letters, Backspace and Delete leave the selected words alo
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   await expect(editorOf(page)).toBeFocused();
-  expect(await selected(page)).toBe("four");
+  expect(await selected(page)).toBe("");
   await page.waitForTimeout(150); // opened again at once after a letter and Escape, the menu does not get the focus in WebKit (an old fault)
   await open();
   await page.keyboard.press("ArrowDown");

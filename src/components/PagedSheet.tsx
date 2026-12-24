@@ -28,6 +28,7 @@ export function PagedSheet({
   contentKey,
   className,
   children,
+  onPaginated,
 }: {
   layout: PageLayout;
   settings: DocumentSettings;
@@ -37,6 +38,8 @@ export function PagedSheet({
   contentKey: string;
   className?: string;
   children: ReactNode;
+  /** Told after every pass: the laid-out writing and how many pages it took. */
+  onPaginated?: (surface: HTMLElement, pages: number) => void;
 }) {
   const geometry = paperGeometry(layout);
   const { width, height, gap, margin, margins } = geometry;
@@ -44,11 +47,15 @@ export function PagedSheet({
   const surface = useRef<HTMLDivElement>(null);
   const [pages, setPages] = useState(1);
   const [fit, setFit] = useState(1);
+  // Kept in a ref: a new function each render must not lay the pages out again.
+  const paginated = useRef(onPaginated);
+  paginated.current = onPaginated;
   const run = useCallback(() => {
     const el = surface.current;
     if (!el) return;
     const count = paginateStatic(el, { pageHeight: height, gap, margin, marginTop: margins.top, marginBottom: margins.bottom, reserve: 0 });
     setPages((previous) => (previous === count ? previous : count));
+    paginated.current?.(el, count);
   }, [height, gap, margin, margins.top, margins.right, margins.bottom, margins.left]);
   // A pane narrower than the page scales the paper down (CSS zoom), never reflows it.
   useLayoutEffect(() => {

@@ -279,7 +279,7 @@ test("captured quote inserts with its citation and one undo removes both", async
   const citationCheck = page.getByRole("dialog", { name: "Check citations before export" });
   await expect(citationCheck).toBeVisible();
   await citationCheck.getByRole("button", { name: "Export anyway", exact: true }).click();
-  await expect(page.getByTitle("PDF export preview")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("dialog", { name: "PDF preview" }).getByRole("region", { name: "Pages" }).locator("canvas").first()).toBeVisible({ timeout: 30_000 });
 });
 
 test("opt-in Ibid. rules reach the page notes and research preview, persist, and turn off cleanly", async ({ page }) => {

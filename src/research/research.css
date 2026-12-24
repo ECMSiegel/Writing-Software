@@ -440,12 +440,6 @@
   overflow-wrap: anywhere;
 }
 
-.export-preview {
-  width: 100%;
-  height: 540px;
-  border: 1px solid var(--line);
-}
-
 .template-list {
   display: grid;
 }

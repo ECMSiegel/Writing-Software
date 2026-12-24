@@ -226,8 +226,7 @@ test("Preview PDF opens the preview in its own dialog", async ({ page }) => {
   await page.getByRole("textbox", { name: "Writing editor" }).fill("Preview me.");
   await exportButton(page).click();
   await popover(page).getByRole("menuitem", { name: "Preview PDF" }).click();
-  await expect(page.getByTitle("PDF export preview")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole("dialog", { name: "PDF preview" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "PDF preview" }).getByRole("region", { name: "Pages" }).locator("canvas").first()).toBeVisible({ timeout: 30_000 });
 });
 
 for (const scheme of ["light", "dark"] as const) {
@@ -289,10 +288,10 @@ for (const state of ["full", "empty"] as const) {
   });
 }
 
-// RD-1 Reach: the two "Section headings" rows in Settings > Writing. At 1280 (the 900 case of this file meets WS-1's
-// tucked sidebar). The Contents one is the project's export setting; the Reading one is the app's Read setting and
-// keeps its value when Settings is closed and opened again.
-test("Settings > Writing has Section headings under Reading and under This document > Contents, and each keeps its own value", async ({ page }) => {
+// RD-1 Reach, after X6: the export switch is gone, so Settings > Writing has one "Section headings" row, under Reading.
+// At 1280 (the 900 case of this file meets WS-1's tucked sidebar). It is the app's Read setting and keeps its value
+// when Settings is closed and opened again.
+test("Settings > Writing has Section headings under Reading, and it keeps its value", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await createProject(page, "Section headings settings");
   const rows = async () => {
@@ -300,30 +299,17 @@ test("Settings > Writing has Section headings under Reading and under This docum
     const group = (name: string) =>
       dialog.locator("section.settings-section", { has: page.getByRole("heading", { name, exact: true, level: 2 }) });
     const reading = group("Reading").locator('[data-setting="read.sectionHeadings"]').getByRole("checkbox", { name: "Section headings" });
-    const contents = group("This document")
-      .locator("div.stack", { has: page.getByRole("heading", { name: "Contents", exact: true, level: 3 }) })
-      .locator('[data-setting="export.sectionHeadings"]')
-      .getByRole("checkbox", { name: "Section headings" });
     await expect(reading).toBeVisible();
-    await expect(contents).toBeVisible();
-    return { reading, contents };
+    await expect(dialog.locator('[data-setting="export.sectionHeadings"]')).toHaveCount(0);
+    return reading;
   };
 
-  let { reading, contents } = await rows();
+  let reading = await rows();
   await expect(reading).toBeChecked();
-  await expect(contents).toBeChecked();
-  await contents.click();
-  await expect(contents).not.toBeChecked();
-  await expect(reading).toBeChecked();
-  await closeSettings(page);
-
-  // Toggle the Reading one; it stays toggled after Settings is closed and opened again, and the Contents one is unchanged.
-  ({ reading, contents } = await rows());
   await reading.click();
   await expect(reading).not.toBeChecked();
   await closeSettings(page);
-  ({ reading, contents } = await rows());
+  reading = await rows();
   await expect(reading).not.toBeChecked();
-  await expect(contents).not.toBeChecked();
   await closeSettings(page);
 });

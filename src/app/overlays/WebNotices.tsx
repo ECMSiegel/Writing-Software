@@ -1,0 +1,66 @@
+import { useEffect, useRef, useState } from "react";
+import type { AppContext } from "../../actions/context";
+import { focusMounted } from "../../editor/restorePlace";
+import { doneThisSession, noteDone, readBrowserFacts } from "../../web/browserFacts";
+import { CopyList } from "../../web/CopyList";
+import { webWarnings } from "../../web/warnings";
+import { defineOverlay } from "../overlays";
+import { DialogResult, ModalFrame } from "../ProjectDialogs";
+import { editsHeld, saveEverything } from "../saveGate";
+
+const WARNED = "folio.web.warned";
+
+/** The browser version only: one notice a session of what puts the writing at risk, and a save when the page is hidden. */
+function WebNotices({ ctx }: { ctx: AppContext }) {
+  const app = useRef(ctx);
+  app.current = ctx;
+  const [open, setOpen] = useState(false);
+  const [line, setLine] = useState("");
+
+  useEffect(() => {
+    // A best effort, never proof (K2.3). Whoever holds the page saves it, and may be emptying the store (O7).
+    const save = () => {
+      if (!editsHeld()) void saveEverything();
+    };
+    const hidden = () => {
+      if (document.hidden) save();
+    };
+    document.addEventListener("visibilitychange", hidden);
+    addEventListener("pagehide", save);
+    return () => {
+      document.removeEventListener("visibilitychange", hidden);
+      removeEventListener("pagehide", save);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (doneThisSession(WARNED)) return;
+    let live = true;
+    const copy = () => {
+      // The notice goes with this press: the dialog gives the keyboard back to the text, not to a button that is gone.
+      if (app.current.editor) focusMounted(app.current.editor);
+      setLine("");
+      setOpen(true);
+    };
+    readBrowserFacts().then((facts) => {
+      const said = webWarnings(facts);
+      if (!live || !said.length) return;
+      noteDone(WARNED);
+      app.current.notify(said.join(" "), { label: "Save a copy", run: copy });
+    }, () => {}); // a list that cannot be read is said by the Projects page
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  return open && (
+    <ModalFrame title="Save a copy" onCancel={() => setOpen(false)}>
+      <CopyList onResult={setLine} />
+      <DialogResult text={line} />
+    </ModalFrame>
+  );
+}
+
+// The compile-time test that picks the web home (storeHomes/home.ts), so no other build holds any of this.
+if (import.meta.env.VITE_FOLIO_HOME === "web")
+  defineOverlay({ id: "webNotices", render: (ctx) => <WebNotices ctx={ctx} /> });

@@ -60,7 +60,7 @@
     ).set.call(el, text);
     el.dispatchEvent(new Event("input", { bubbles: true }));
   };
-  const editor = () => document.querySelector('[aria-label="Writing editor"]');
+  const editor = () => document.querySelector('[aria-label^="Writing editor"]');
   const status = () => document.querySelector(".save-status")?.textContent;
   const type = async (text) => {
     const el = await wait(editor, "writing editor");

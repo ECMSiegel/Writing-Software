@@ -12,7 +12,7 @@ import {
   checkAbortSignal,
   type ImportDraft,
 } from "./importLimits";
-import { NOTE, goalOf, isWordy } from "./pasteHtml";
+import { BACK, NOTE, goalOf, isWordy } from "./pasteHtml";
 import { markerIdsIn } from "../research/pastedNotes";
 import { oneScript } from "./scriptTags";
 
@@ -163,18 +163,29 @@ export async function previewHtml(
   const footnotes: Footnote[] = [];
   const footnoteIdMap = new Map<string, string>(); // htmlRefId -> internalUUID
 
-  const footnoteContainers = doc.querySelectorAll(
+  const footnoteContainers = Array.from(doc.querySelectorAll(
     "section.footnotes, div.footnotes, section[role='doc-endnotes'], .footnotes-list",
-  );
+  ));
+  const seenListItems = new Set<Element>();
   for (const container of footnoteContainers) {
     const listItems = container.querySelectorAll("li");
     for (const li of listItems) {
+      if (seenListItems.has(li)) continue;
+      seenListItems.add(li);
       const id = li.getAttribute("id") || (li as any).id || li.getAttribute("data-footnote-id") || "";
       // Extract text, excluding back-links
       const clone = li.cloneNode(true) as HTMLElement;
-      const backLinks = clone.querySelectorAll(
-        "a.footnote-back, a[href^='#fnref'], a[role='doc-backlink']",
-      );
+      const backLinks = Array.from(clone.querySelectorAll("a")).filter((a) => {
+        const goal = goalOf(a);
+        const label = (a.textContent ?? "").replace(/\s+/g, " ").trim();
+        const shortReturn = /^(?:up|back|return|back to note|return to note)$/i.test(label);
+        const isBack =
+          a.classList.contains("footnote-back") ||
+          a.getAttribute("role") === "doc-backlink" ||
+          BACK.test(goal) ||
+          /^fnref/i.test(goal);
+        return isBack && (!isWordy(a) || shortReturn);
+      });
       for (const bl of backLinks) bl.remove();
       const text = (clone.textContent ?? "").trim();
       if (text) {
@@ -199,16 +210,16 @@ export async function previewHtml(
   };
 
   // 4. Transform DOM nodes into ProseMirror AST
-  async function parseInlineChildren(
-    parentElement: Element,
+  async function parseInlineNodes(
+    nodes: Iterable<Node>,
     depth: number,
     inheritedMarks: { type: string; attrs?: Record<string, unknown> }[] = [],
+    includeImages = false,
   ): Promise<JSONContent[]> {
     assertTreeDepth(depth);
     const inlines: JSONContent[] = [];
 
-    for (let i = 0; i < parentElement.childNodes.length; i++) {
-      const child = parentElement.childNodes[i];
+    for (const child of nodes) {
 
       if (child.nodeType === TEXT_NODE) {
         const text = child.textContent ?? "";
@@ -228,17 +239,29 @@ export async function previewHtml(
           inlines.push({ type: "hardBreak" });
           continue;
         }
+        if (tag === "IMG" && includeImages) {
+          const image = await parseImageElement(el);
+          if (image) inlines.push(image);
+          continue;
+        }
 
         // Footnote references: a marker that says it is one, or a link to a note the file holds.
         const footnoteAttr = el.getAttribute("data-footnote-id");
         const href = el.getAttribute("href") ?? "";
         const declared = footnoteAttr !== null || el.classList.contains("footnote-ref");
-        // Unless the file says so, a link with a phrase in it keeps its words, as in a paste.
-        const markerAt = declared ? noteAt : (a: Element) => (isWordy(a) ? undefined : noteAt(a));
+        const declaredAt = (a: Element) => {
+          const id = a.getAttribute("data-footnote-id");
+          return (id ? footnoteIdMap.get(id) : undefined) ?? noteAt(a);
+        };
+        // A declaration on either the raised box or its link takes precedence over the link's words.
+        const markerAt = (a: Element) => {
+          const saysMarker = declared || a.getAttribute("data-footnote-id") !== null || a.classList.contains("footnote-ref");
+          return saysMarker ? declaredAt(a) : isWordy(a) ? undefined : noteAt(a);
+        };
         // A <sup> with nothing but brackets round such a link is the marker itself; other words in it stay.
         const held = tag === "SUP" ? Array.from(el.querySelectorAll("a")).find(markerAt) : undefined;
         const alone = held && /^[\s[\]()]*$/.test((el.textContent ?? "").replace(held.textContent ?? "", ""));
-        const linked = tag === "A" ? markerAt(el) : alone ? noteAt(held) : undefined;
+        const linked = tag === "A" ? markerAt(el) : alone ? markerAt(held) : undefined;
 
         if (declared || linked) {
           const rawId =
@@ -249,7 +272,7 @@ export async function previewHtml(
             "";
           const numMatch = rawId.match(/\d+/);
           const key = numMatch ? numMatch[0] : rawId;
-          let internalId = (declared ? footnoteIdMap.get(key) ?? footnoteIdMap.get(rawId) : undefined) ?? linked;
+          let internalId = linked ?? (declared ? footnoteIdMap.get(key) ?? footnoteIdMap.get(rawId) : undefined);
 
           if (!internalId && el.textContent?.trim()) {
             // Self-contained footnote reference without endnotes section
@@ -292,12 +315,67 @@ export async function previewHtml(
           }
         }
 
-        const childInlines = await parseInlineChildren(el, depth + 1, currentMarks);
+        const childInlines = await parseInlineChildren(el, depth + 1, currentMarks, includeImages);
         inlines.push(...childInlines);
       }
     }
 
     return inlines;
+  }
+
+  async function parseInlineChildren(
+    parentElement: Element,
+    depth: number,
+    inheritedMarks: { type: string; attrs?: Record<string, unknown> }[] = [],
+    includeImages = false,
+  ): Promise<JSONContent[]> {
+    return parseInlineNodes(Array.from(parentElement.childNodes), depth, inheritedMarks, includeImages);
+  }
+
+  async function parseMixedBlocks(parentElement: Element, depth: number): Promise<JSONContent[]> {
+    const blocks: JSONContent[] = [];
+    let inlineRun: Node[] = [];
+    const flush = async () => {
+      if (inlineRun.length === 0) return;
+      const content = await parseInlineNodes(inlineRun, depth + 1, [], true);
+      inlineRun = [];
+      const [first, last] = [content[0], content[content.length - 1]];
+      if (first?.type === "text") first.text = first.text?.trimStart();
+      if (last?.type === "text") last.text = last.text?.trimEnd();
+      const trimmed = content.filter((node) => node.type !== "text" || !!node.text);
+      let paragraph: JSONContent[] = [];
+      const flushParagraph = () => {
+        if (paragraph.some((node) => node.type === "footnoteReference" || (node.type === "text" && !!node.text?.trim()))) {
+          blocks.push({ type: "paragraph", content: paragraph });
+        }
+        paragraph = [];
+      };
+      for (const node of trimmed) {
+        if (node.type === "image") {
+          flushParagraph();
+          blocks.push(node);
+        } else {
+          paragraph.push(node);
+        }
+      }
+      flushParagraph();
+    };
+
+    for (const child of Array.from(parentElement.childNodes)) {
+      checkAbortSignal(signal);
+      if (isBlockElement(child)) {
+        await flush();
+        blocks.push(...(await parseBlockElement(child as Element, depth + 1)));
+      } else if (child.nodeType === ELEMENT_NODE && (child as Element).tagName.toUpperCase() === "IMG") {
+        await flush();
+        const image = await parseImageElement(child as Element);
+        if (image) blocks.push(image);
+      } else if (child.nodeType === ELEMENT_NODE || child.nodeType === TEXT_NODE) {
+        inlineRun.push(child);
+      }
+    }
+    await flush();
+    return blocks;
   }
 
   async function parseTableElement(tableEl: Element, depth: number): Promise<JSONContent> {
@@ -320,17 +398,7 @@ export async function previewHtml(
 
         const cellBlocks: JSONContent[] = [];
         if (hasBlockChildren(cellEl)) {
-          for (let i = 0; i < cellEl.childNodes.length; i++) {
-            const childNode = cellEl.childNodes[i];
-            if (isBlockElement(childNode)) {
-              cellBlocks.push(...(await parseBlockElement(childNode as Element, depth + 1)));
-            } else if (childNode.nodeType === TEXT_NODE && childNode.textContent?.trim()) {
-              cellBlocks.push({
-                type: "paragraph",
-                content: [{ type: "text", text: childNode.textContent.trim() }],
-              });
-            }
-          }
+          cellBlocks.push(...(await parseMixedBlocks(cellEl, depth)));
         } else {
           const inlines = await parseInlineChildren(cellEl, depth + 1);
           cellBlocks.push({
@@ -477,18 +545,7 @@ export async function previewHtml(
     }
 
     if (tag === "BLOCKQUOTE") {
-      const childBlocks: JSONContent[] = [];
-      for (let i = 0; i < el.childNodes.length; i++) {
-        const child = el.childNodes[i];
-        if (isBlockElement(child)) {
-          childBlocks.push(...(await parseBlockElement(child as Element, depth + 1)));
-        } else if (child.nodeType === TEXT_NODE && child.textContent?.trim()) {
-          childBlocks.push({
-            type: "paragraph",
-            content: [{ type: "text", text: child.textContent.trim() }],
-          });
-        }
-      }
+      const childBlocks = await parseMixedBlocks(el, depth);
       return [
         {
           type: "blockquote",
@@ -509,17 +566,7 @@ export async function previewHtml(
 
         const liBlocks: JSONContent[] = [];
         if (hasBlockChildren(li)) {
-          for (let j = 0; j < li.childNodes.length; j++) {
-            const childNode = li.childNodes[j];
-            if (isBlockElement(childNode)) {
-              liBlocks.push(...(await parseBlockElement(childNode as Element, depth + 1)));
-            } else if (childNode.nodeType === TEXT_NODE && childNode.textContent?.trim()) {
-              liBlocks.push({
-                type: "paragraph",
-                content: [{ type: "text", text: childNode.textContent.trim() }],
-              });
-            }
-          }
+          liBlocks.push(...(await parseMixedBlocks(li, depth)));
         } else {
           const inlines = await parseInlineChildren(li, depth + 1);
           liBlocks.push({
@@ -558,19 +605,7 @@ export async function previewHtml(
 
     // Default container or paragraph (P, DIV, SECTION, ARTICLE, etc.)
     if (hasBlockChildren(el)) {
-      const blocks: JSONContent[] = [];
-      for (let i = 0; i < el.childNodes.length; i++) {
-        const child = el.childNodes[i];
-        if (isBlockElement(child)) {
-          blocks.push(...(await parseBlockElement(child as Element, depth + 1)));
-        } else if (child.nodeType === TEXT_NODE && child.textContent?.trim()) {
-          blocks.push({
-            type: "paragraph",
-            content: [{ type: "text", text: child.textContent.trim() }],
-          });
-        }
-      }
-      return blocks;
+      return parseMixedBlocks(el, depth);
     }
 
     // Check if element contains any images
@@ -599,32 +634,7 @@ export async function previewHtml(
   }
 
   // 5. Parse root body children
-  const documentBlocks: JSONContent[] = [];
-  const bodyNodes = doc.body.childNodes;
-
-  for (let i = 0; i < bodyNodes.length; i++) {
-    checkAbortSignal(signal);
-    const child = bodyNodes[i];
-    if (isBlockElement(child)) {
-      documentBlocks.push(...(await parseBlockElement(child as Element, 1)));
-    } else if (child.nodeType === TEXT_NODE && child.textContent?.trim()) {
-      documentBlocks.push({
-        type: "paragraph",
-        content: [{ type: "text", text: child.textContent.trim() }],
-      });
-    } else if (child.nodeType === ELEMENT_NODE) {
-      const el = child as Element;
-      if (el.tagName.toUpperCase() === "IMG") {
-        const imgBlock = await parseImageElement(el);
-        if (imgBlock) documentBlocks.push(imgBlock);
-      } else {
-        const inlines = await parseInlineChildren(el, 1);
-        if (inlines.length > 0) {
-          documentBlocks.push({ type: "paragraph", content: inlines });
-        }
-      }
-    }
-  }
+  const documentBlocks = await parseMixedBlocks(doc.body, 0);
 
   if (hasMergedCells) {
     warnings.push("Merged table cells were flattened to standard cells.");

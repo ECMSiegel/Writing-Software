@@ -1,5 +1,6 @@
 import { defineConfig } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { webkitLaunch } from "./tests/webkit/launch";
 
 const port = process.env.PLAYWRIGHT_PORT || "1420";
 const isPreview = process.env.PLAYWRIGHT_PREVIEW === "1";
@@ -34,6 +35,7 @@ export default defineConfig({
     headless: true,
     // WebKit only when a card asks for it: PW_BROWSER=webkit
     browserName: process.env.PW_BROWSER === "webkit" ? "webkit" : "chromium",
+    ...(process.env.PW_BROWSER === "webkit" && { launchOptions: webkitLaunch() }),
     trace: "retain-on-failure",
     storageState,
   },

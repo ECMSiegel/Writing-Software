@@ -11,6 +11,7 @@ let registration: ServiceWorkerRegistration | undefined;
 let tell: ((text: string) => void) | undefined;
 /** Another version has taken over since this page was loaded. */
 let old = false;
+const COPY_FAILED = "folio.web.copyFailed";
 let leave = () => location.reload();
 
 /** As the page starts, the gate page too. `takeOff` takes the app off the page and loads it anew. */
@@ -30,8 +31,22 @@ export function watchUpdates(takeOff: () => void): void {
   });
 }
 
-/** Registers the worker, and calls `say` whenever there is a new version to go to. Without a worker the app works as before. */
-export async function registerServiceWorker(say: (text: string) => void): Promise<void> {
+/**
+ * Registers the worker, and calls `say` whenever there is a new version to go to. Without a worker the app works as
+ * before. A copy that cannot be made is `told` of once, and again only after one could be made in between.
+ */
+export async function registerServiceWorker(say: (text: string) => void, told: (text: string) => void): Promise<void> {
+  const failed = () => {
+    if (localStorage.getItem(COPY_FAILED)) return;
+    told(navigator.serviceWorker.controller
+      ? "A newer version could not be kept in this browser, so you stay on the one you have."
+      : "This browser could not keep the app for use with no network.");
+    try {
+      localStorage.setItem(COPY_FAILED, "1");
+    } catch {
+      // Full storage: told again at the next load.
+    }
+  };
   tell = say;
   // A part of this version that is no longer anywhere. With no network a reload would only lose the page.
   addEventListener("vite:preloadError", () => {
@@ -40,15 +55,19 @@ export async function registerServiceWorker(say: (text: string) => void): Promis
   const workers = navigator.serviceWorker;
   const found = (registration = await workers?.register("/sw.js").catch(() => undefined));
   if (old || found?.waiting) say(READY);
-  if (!found) return;
+  if (!found) return void (workers && failed());
   // Only a worker that is there to remove itself listens to this.
   found.active?.postMessage("REGISTERED");
   const watch = () => {
     // Asked here and not at the event: Safari may put the first worker in charge before it says that it is installed.
-    const next = workers.controller && found.installing;
+    const { controller } = workers;
+    const next = found.installing;
+    // Its first change is one of two: installed, or given up.
     next?.addEventListener("statechange", () => {
-      if (next.state === "installed") say(READY);
-    });
+      if (next.state === "redundant") return failed();
+      localStorage.removeItem(COPY_FAILED);
+      if (controller) say(READY);
+    }, { once: true });
   };
   watch();
   found.addEventListener("updatefound", watch);
@@ -89,8 +108,6 @@ export async function applyUpdate(): Promise<{ applied: true } | { applied: fals
   let given: Given | undefined;
   let message = NOT_STARTED;
   try {
-    // A letter typed during the press is on the screen up to 20 ms before the editor has it in the document.
-    await new Promise((landed) => setTimeout(landed, 30));
     given = await Promise.race([handOver(leave)(givenUp.signal), hung]);
     clearTimeout(clock);
     // Its hint is written for another tab.

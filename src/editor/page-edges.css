@@ -1,0 +1,69 @@
+/* F8: the margins whose double-click opens a field, and the field that stands in for a label. Nothing is painted at
+   rest, and the margins take no pointer (PageEdges.tsx reads the double-click by where it is made). */
+.is-paged .page-edge {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+/* The margin's inner edge, in the sheet's own quiet colour, while its field is open. */
+.is-paged .page-edge.is-editing[data-side="header"] {
+  border-bottom: 1px dashed var(--page-muted, var(--muted));
+}
+.is-paged .page-edge.is-editing[data-side="footer"] {
+  border-top: 1px dashed var(--page-muted, var(--muted));
+}
+.is-paged .page-label.page-edge-field {
+  z-index: 2;
+  display: flex;
+  pointer-events: auto;
+}
+/* As wide as its text: a hidden copy of the words sets the width, and the field lies over it. */
+.page-edge-fit {
+  display: inline-grid;
+  grid-template-columns: minmax(0, max-content);
+  min-width: 6ch;
+}
+.page-edge-fit > * {
+  grid-area: 1 / 1;
+}
+.page-edge-fit > span {
+  visibility: hidden;
+  overflow: hidden;
+  white-space: pre;
+}
+/* The field's box is taken away; the accent line is a shadow, so it moves nothing. */
+.page-edge-field .page-edge-fit > input {
+  width: calc(100% + 2px);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+.page-edge-field .page-edge-fit > input:focus-visible {
+  border: 0;
+  box-shadow: 0 1px 0 var(--accent);
+}
+.page-edge-field .page-edge-fit > input.center {
+  text-align: center;
+}
+.page-edge-field .page-edge-fit > input.right {
+  text-align: right;
+  justify-self: end;
+}
+.page-edge-number {
+  flex: none;
+  white-space: pre;
+}
+@media print {
+  .page-edge,
+  .page-edge-field {
+    display: none !important;
+  }
+}

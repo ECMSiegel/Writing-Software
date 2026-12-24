@@ -108,7 +108,7 @@ export function CommentsPanel({
             <small>
               {KIND_NAME[annotation.kind]} -- {entry?.title ?? "Removed section"}
               {anchorStatus === "detached" ? " -- Detached from text" : ""}
-              {anchorStatus === "ambiguous" ? " -- Ambiguous passage" : ""}
+              {anchorStatus === "ambiguous" ? " -- More than one passage matches" : ""}
             </small>
             {annotation.quote && <blockquote>{`“${annotation.quote}”`}</blockquote>}
             <div className="cluster gap-3">

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   activeOf,
+  besideOutcome,
   canClose,
   closePane,
   focusPane,
@@ -19,6 +20,7 @@ import {
   wouldAddPane,
   writeSplit,
   writeSplitRatio,
+  type PaneContent,
   type Split,
 } from "./split";
 
@@ -98,6 +100,44 @@ describe("openBeside", () => {
   it("with three panes open, a pdf replaces the last pane that is not focused", () => {
     expect(openBeside(trio, "b", pdf("s1"))?.panes).toEqual([entry("a"), entry("b"), pdf("s1")]);
     expect(openBeside({ ...trio, focused: 2 }, "c", pdf("s1"))?.panes).toEqual([entry("a"), pdf("s1"), entry("c")]);
+  });
+});
+
+describe("besideOutcome", () => {
+  const withPdf: Split = { panes: [entry("a"), pdf("s1")], focused: 0, ratios: [0.5] };
+  it.each([
+    ["no split, something new", null, "a", entry("b"), "adds", 1],
+    ["no split, the open entry", null, "a", entry("a"), "focuses", 0],
+    ["no split, nothing open", null, "", pdf("s1"), "focuses", 0],
+    ["already shown", trio, "b", entry("c"), "focuses", 2],
+    ["a pdf beside a pdf", withPdf, "a", pdf("s2"), "replaces-pdf", 1],
+    ["room for another", pair, "b", pdf("s1"), "adds", 2],
+    ["full, an entry", trio, "b", entry("d"), "replaces-pane", 1],
+    ["full, a pdf", { ...trio, focused: 2 }, "c", pdf("s1"), "replaces-pane", 1],
+  ] as const)("%s", (_name, split, active, target, kind, pane) => {
+    expect(besideOutcome(split, active, target)).toEqual({ kind, pane });
+  });
+  it("agrees with openBeside", () => {
+    const layouts: (Split | null)[] = [
+      null,
+      pair,
+      withPdf,
+      ...[0, 1, 2].map((focused) => ({ ...trio, focused })),
+      ...[0, 1].map((focused) => ({ ...trio, panes: [entry("a"), entry("b"), pdf("s1")], focused })),
+    ];
+    const targets: PaneContent[] = [entry("a"), entry("b"), entry("c"), entry("d"), pdf("s1"), pdf("s2")];
+    for (const split of layouts)
+      for (const target of targets) {
+        const active = split ? activeOf(split) : "a";
+        const before = split?.panes ?? [entry(active)];
+        const after = openBeside(split, active, target)?.panes ?? before;
+        const { kind, pane } = besideOutcome(split, active, target);
+        const why = JSON.stringify({ split, target, kind, pane });
+        const changed = after.flatMap((content, i) => (JSON.stringify(content) === JSON.stringify(before[i]) ? [] : [i]));
+        expect(changed, why).toEqual(kind === "focuses" ? [] : [pane]);
+        expect(after.length, why).toBe(before.length + (kind === "adds" ? 1 : 0));
+        if (kind !== "focuses") expect(after[pane], why).toEqual(target);
+      }
   });
 });
 

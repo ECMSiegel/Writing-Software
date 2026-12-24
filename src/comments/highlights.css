@@ -1,0 +1,16 @@
+/* Commented words, in comment view only (C7). Colour and underline: the words keep their own type and place. */
+.writing-surface .comment-hl { background-color: var(--comment-hl); }
+/* A ticked comment shown again. */
+.writing-surface .comment-hl-resolved {
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--muted);
+}
+/* The chosen one. */
+.writing-surface .comment-hl-selected {
+  background-color: var(--comment-hl-selected);
+  text-decoration-line: underline;
+  text-decoration-style: solid;
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 1px;
+}

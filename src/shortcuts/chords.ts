@@ -1,4 +1,7 @@
 // Keyboard chords: parsing a key event, showing a chord, comparing two chords.
+// `meta` is the app's primary key: Command on a Mac, Control everywhere else.
+import { isMacPlatform } from "./platform";
+
 export type Chord = {
   key: string;
   meta?: boolean;
@@ -20,12 +23,22 @@ const KEY_NAMES: Record<string, string> = {
   " ": "Space",
 };
 
-const MODIFIER_KEYS = new Set(["Meta", "Shift", "Alt", "Control"]);
+// The named keys whose word off the Mac is not the key's own name.
+const WORDS: Record<string, string> = {
+  Escape: "Esc",
+  ArrowUp: "Up",
+  ArrowDown: "Down",
+  ArrowLeft: "Left",
+  ArrowRight: "Right",
+  " ": "Space",
+};
+
+const MODIFIER_KEYS = new Set(["Meta", "Shift", "Alt", "AltGraph", "Control"]);
 
 type KeyLike = Pick<
   KeyboardEvent,
   "key" | "code" | "metaKey" | "shiftKey" | "altKey" | "ctrlKey"
->;
+> & Partial<Pick<KeyboardEvent, "getModifierState">>;
 
 /** The pressed key, lower-cased; with Alt held, read from the physical key
  * because macOS turns Alt+letter into a symbol. */
@@ -42,18 +55,27 @@ export function isModifierOnly(event: Pick<KeyboardEvent, "key">): boolean {
   return MODIFIER_KEYS.has(event.key);
 }
 
-export function parseChord(event: KeyLike): Chord {
+/** Off the Mac, Control is the primary key and the Windows key is ignored. */
+export function parseChord(event: KeyLike, mac = isMacPlatform()): Chord {
+  // AltGr types a character ("@", "ś"). A browser may report it as Ctrl+Alt too, which it is not.
+  if (!mac && event.ctrlKey && event.altKey && event.getModifierState?.("AltGraph")) return { key: event.key };
   const chord: Chord = { key: eventKey(event) };
-  if (event.metaKey) chord.meta = true;
+  if (mac ? event.metaKey : event.ctrlKey) chord.meta = true;
   if (event.shiftKey) chord.shift = true;
   if (event.altKey) chord.alt = true;
-  if (event.ctrlKey) chord.ctrl = true;
+  if (mac && event.ctrlKey) chord.ctrl = true;
   return chord;
 }
 
-/** "⇧⌘F": modifier order is control, option, shift, command. */
-export function formatChord(c: Chord): string {
-  const key = KEY_NAMES[c.key] ?? (c.key.length === 1 ? c.key.toUpperCase() : c.key);
+/** "⇧⌘F" on a Mac (control, option, shift, command); "Ctrl+Shift+F" elsewhere. A chord saved with both
+ *  Command and Control on a Mac needs the Windows key there, and says so. */
+export function formatChord(c: Chord, mac = isMacPlatform()): string {
+  const key = (mac ? KEY_NAMES : WORDS)[c.key] ?? (c.key.length === 1 ? c.key.toUpperCase() : c.key);
+  if (!mac) {
+    return [(c.meta || c.ctrl) && "Ctrl", c.meta && c.ctrl && "Win", c.alt && "Alt", c.shift && "Shift", key]
+      .filter(Boolean)
+      .join("+");
+  }
   return `${c.ctrl ? "⌃" : ""}${c.alt ? "⌥" : ""}${c.shift ? "⇧" : ""}${c.meta ? "⌘" : ""}${key}`;
 }
 

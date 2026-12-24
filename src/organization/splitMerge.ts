@@ -9,6 +9,8 @@ import {
 import { documentExtensions } from "../editor/extensions";
 import { entry, now, textOf, type Annotation, type Entry, type Project } from "../model";
 import { addSectionEntry, groupOf } from "./groups";
+import { savablePiece } from "./savablePiece";
+import type { Mapping } from "@tiptap/pm/transform";
 
 const schema = getSchema(documentExtensions());
 
@@ -54,6 +56,8 @@ function updatedAnnotationsForSplit(
   originalDoc: ReturnType<typeof readDocument>,
   firstDoc: ReturnType<typeof readDocument>,
   secondDoc: ReturnType<typeof readDocument>,
+  firstMapping: Mapping,
+  secondMapping: Mapping,
   splitAt: number,
   secondOffset: number,
   secondId: string,
@@ -71,13 +75,13 @@ function updatedAnnotationsForSplit(
     if (!range || annotation.anchor?.entryRevision !== previousRevision)
       return detached(annotation, original.id, firstRevision);
     if (range.to <= splitAt)
-      return rebased(annotation, firstDoc, range.from, range.to, original.id, firstRevision);
+      return rebased(annotation, firstDoc, firstMapping.map(range.from, 1), firstMapping.map(range.to, -1), original.id, firstRevision);
     if (range.from >= splitAt) {
       return rebased(
         annotation,
         secondDoc,
-        range.from - secondOffset,
-        range.to - secondOffset,
+        secondMapping.map(range.from - secondOffset, 1),
+        secondMapping.map(range.to - secondOffset, -1),
         secondId,
         secondRevision,
       );
@@ -102,14 +106,11 @@ export function splitEntry(
   if (!Number.isInteger(pos) || pos <= 0 || pos >= doc.content.size)
     throw new Error("Place the cursor inside the section to split it.");
 
-  const firstDoc = doc.cut(0, pos);
-  const secondDoc = doc.cut(pos, doc.content.size);
-  try {
-    firstDoc.check();
-    secondDoc.check();
-  } catch {
-    throw new Error("The section cannot be split at this position.");
-  }
+  // A cut through a table or an inner list can leave a half that cannot be saved: each is mended, or nothing is split.
+  const first = savablePiece(doc.cut(0, pos));
+  const second = savablePiece(doc.cut(pos, doc.content.size));
+  if (!first || !second) throw new Error("The section cannot be split at this position.");
+  const firstDoc = first.doc, secondDoc = second.doc;
   const splitDepth = doc.resolve(pos).depth;
   const secondOffset = pos - splitDepth;
   const timestamp = now();
@@ -138,6 +139,8 @@ export function splitEntry(
             doc,
             firstDoc,
             secondDoc,
+            first.mapping,
+            second.mapping,
             pos,
             secondOffset,
             nextEntry.id,

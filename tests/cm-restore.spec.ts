@@ -54,7 +54,7 @@ async function select(page: Page, from: number, to = from) {
 async function comment(page: Page, from: number, to: number, count: number) {
   await select(page, from, to);
   await page.getByRole("button", { name: "Comment on selection" }).click();
-  await page.getByLabel("Note", { exact: true }).fill("C3");
+  await page.getByLabel("Comment", { exact: true }).fill("C3");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(async () => (await notes(page)).length).toBe(count);
 }

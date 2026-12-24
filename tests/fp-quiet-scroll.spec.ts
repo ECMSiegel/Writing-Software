@@ -1,6 +1,7 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { showTuckedSidebar } from "./helpers/settings";
+import { goToComments } from "./helpers/goToComments";
 
 // FP23: panels and menus hide the Mac scroll bar; inner scrollers fade their cut edges, framed
 // surfaces (dialogs, popovers, menus) do not. The writing page, Read, Bibliography and the
@@ -138,7 +139,7 @@ test("the More formatting popover hides its bar with no fade", async ({ page }) 
 
 test("the Comments panel hides its bar and fades", async ({ page }) => {
   await create(page, "Quiet comments");
-  await page.locator(".group-title").filter({ hasText: /^Comments$/ }).click();
+  await goToComments(page);
   for (let i = 1; i <= 12; i++) {
     await page.getByRole("button", { name: "Add task" }).click();
     await page.getByLabel("Note", { exact: true }).fill(`Task number ${i}`);

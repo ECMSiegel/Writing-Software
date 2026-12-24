@@ -13,10 +13,9 @@ const row = (page: Page, id: string) => page.locator(`[data-setting="${id}"]`);
 const nameOf = (page: Page, id: string) => row(page, id).locator(":scope > .settings-label, label").last();
 const controlOf = (page: Page, id: string) => row(page, id).locator("input:not([disabled]), button:not([disabled])").first();
 
-// The two "Section headings" settings (RD-10) and one field row drawn with rowFocus (Keep bright, ST-2).
+// The "Section headings" setting for Read (RD-10) and one field row drawn with rowFocus (Keep bright, ST-2).
 const ROWS = [
   { id: "read.sectionHeadings", words: /Turning it off changes Read only/ },
-  { id: "export.sectionHeadings", words: /one continuous piece/ },
   { id: "focus.unit", words: /stays at full strength/ },
 ] as const;
 

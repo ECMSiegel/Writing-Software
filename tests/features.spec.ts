@@ -2,6 +2,7 @@ import JSZip from "jszip";
 import { test, expect } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
 import { closeSettings } from "./helpers/settings";
+import { goToComments } from "./helpers/goToComments";
 async function create(page: any, title: string, template = "Blank") {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: template, exact: true }).click();
@@ -142,12 +143,9 @@ test("research notes, footnote insertion, comments, and export route", async ({
     .click();
   await editor.press("ControlOrMeta+a");
   await page.getByRole("button", { name: "Comment on selection" }).click();
-  await page.getByLabel("Note", { exact: true }).fill("Check this claim");
+  await page.getByLabel("Comment", { exact: true }).fill("Check this claim");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await page
-    .locator(".group-title")
-    .filter({ hasText: /^Comments$/ })
-    .click();
+  await goToComments(page);
   await expect(
     page.getByText("Check this claim", { exact: true }).last(),
   ).toBeVisible();

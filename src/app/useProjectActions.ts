@@ -6,7 +6,7 @@ import { now, validateProject, type Entry, type Project } from "../model";
 import { mergeMissingResearch } from "../organization/operations";
 import { applyRestorePatch, type RestorePatch } from "../organization/revisionDiff";
 import type { SaveQueue } from "../save-queue";
-import { applyNewProjectDefaults, newProjectTemplateId } from "../settings/defs/defaults";
+import { applyNewProjectDefaults, newProjectTemplateId, startsFromBlank } from "../settings/defs/defaults";
 import { storage } from "../storage";
 import { repairForRestore } from "../tableRepair";
 import { writingTemplates, type WritingTemplate } from "../templates";
@@ -199,7 +199,7 @@ export function useProjectActions({
   };
   const confirmImport = async (title: string) => {
     if (!importPreview) return;
-    const imported = { ...importPreview.project, title };
+    const imported = startsFromBlank({ ...importPreview.project, title });
     if (!imported.pageLayout)
       imported.pageLayout = {
         mode: "pages",

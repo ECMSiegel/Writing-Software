@@ -116,14 +116,14 @@ test("the writer's elements keep their order", async ({ page }) => {
       writer: ["format-bar", "writer-scroll"],
       scroll: ["editor-viewport"],
       viewport: ["span", "ruler-strip", "editor-paper"],
-      paper: ["page-sheet", "page-label", "side-ruler", "div"],
+      paper: ["page-sheet", "page-label", "page-edge", "side-ruler", "div"],
       prosemirrors: 1,
     },
     find: {
       writer: ["format-bar", "find-bar", "writer-scroll"],
       scroll: ["editor-viewport"],
       viewport: ["span", "editor-paper"],
-      paper: ["page-sheet", "page-label", "div"],
+      paper: ["page-sheet", "page-label", "page-edge", "div"],
       prosemirrors: 1,
     },
     // Split view: the one bar sits in .writer.split-toolbar, so a pane's .writer holds only the scroller.
@@ -131,7 +131,7 @@ test("the writer's elements keep their order", async ({ page }) => {
       writer: ["writer-scroll"],
       scroll: ["editor-viewport"],
       viewport: ["span", "editor-paper"],
-      paper: ["page-sheet", "page-label", "div"],
+      paper: ["page-sheet", "page-label", "page-edge", "div"],
       prosemirrors: 1,
     },
   });

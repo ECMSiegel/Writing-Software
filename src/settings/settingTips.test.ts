@@ -20,10 +20,10 @@ function approved(): Map<string, string> {
   }
   // The draft's own note to the owner is not part of the line.
   rows.set("currentLine", rows.get("currentLine")!.replace(/ \(With .*$/, ""));
-  // RD-10 and SC-18: the "Section headings" rows and the scroll row sit in the "New in 0.7.0" table.
+  // RD-10 and SC-18: the "Section headings" row for Read and the scroll row sit in the "New in 0.7.0" table.
   for (const line of TIPS.slice(end).split("\n")) {
     const cells = line.slice(1, -1).split(" | ").map((c) => c.trim());
-    if (line.startsWith("|") && (cells[1] === "read.sectionHeadings" || cells[1] === "export.sectionHeadings" || cells[1] === SCROLL_ID)) rows.set(cells[1], cells[3]);
+    if (line.startsWith("|") && (cells[1] === "read.sectionHeadings" || cells[1] === SCROLL_ID)) rows.set(cells[1], cells[3]);
   }
   return rows;
 }

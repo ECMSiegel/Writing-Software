@@ -1,7 +1,7 @@
 import { CheckboxListRow } from "../components/CheckboxListRow";
 import { focusByKey } from "../components/focusByKey";
 import { useDragReorder } from "../components/useDragReorder";
-import { getToolbarGroup, mergedGroupIds } from "./registry";
+import { getToolbarGroup, groupShown, mergedGroupIds } from "./registry";
 import { toolbarHidden, toolbarOrder } from "../settings/defs/toolbar";
 import { useSetting } from "../settings/store";
 import "./toolbar-extra.css";
@@ -11,6 +11,7 @@ export const LABELS: Record<string, string> = {
   align: "Alignment",
   colour: "Text colour",
   comment: "Comment",
+  commentView: "Comment view",
   font: "Font",
   fragments: "Move to Fragments",
   history: "History",
@@ -57,9 +58,9 @@ export function CustomiseToolbar() {
               key={id}
               label={label}
               checkboxLabel={`Show ${label}`}
-              checked={!hidden.includes(id)}
+              checked={groupShown(getToolbarGroup(id)!, hidden)}
               disabled={getToolbarGroup(id)?.fixed}
-              onChange={(checked) => setHidden(checked ? hidden.filter((value) => value !== id) : [...hidden, id])}
+              onChange={() => setHidden(hidden.includes(id) ? hidden.filter((value) => value !== id) : [...hidden, id])}
               drag={drag.rowProps(index)}
               grip="drag"
               rowProps={{

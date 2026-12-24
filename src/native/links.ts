@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { desktop } from "../storage";
+import { home } from "../storeHomes/home";
 
 // Links opened with the app arrive as the event "folio:open-link" (macOS Opened event).
 const listeners = new Set<(urls: string[]) => void>();
@@ -73,6 +74,7 @@ export async function onOpenLink(
     drain();
     return stop;
   }
+  if (home().kind === "web") return () => {};
   listeners.add(handler);
   return () => void listeners.delete(handler);
 }

@@ -4,6 +4,8 @@ import { spacePx, usePresence } from "../motion";
 import { foldWords, matchTier } from "../search/match";
 import "./command-palette.css";
 import { watchScrollFade } from "./scrollFade";
+import { inTextField } from "../undo/undoKeys";
+import type { PaletteOrigin } from "../actions/core";
 
 // Shape follows the command palette pattern (search combobox driving a
 // grouped listbox, active option named by aria-activedescendant) seen in the
@@ -18,7 +20,7 @@ export type PaletteCommand = {
   hint?: string;
   /** Everyday words that also find it ("margin"); see src/search/words.ts. */
   words?: string[];
-  run: () => void;
+  run: (origin: PaletteOrigin) => void;
 };
 
 export type CommandPaletteProps = {
@@ -138,9 +140,11 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
 
   // Focus first, then close, then run: a command that moves focus itself wins.
   function finish(command?: PaletteCommand) {
+    const el = opener.current;
+    const origin: PaletteOrigin = { openedFromTextField: inTextField(el), openerConnected: !el || el.isConnected };
     restoreFocus();
     onClose();
-    command?.run();
+    command?.run(origin);
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {

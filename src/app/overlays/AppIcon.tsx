@@ -4,6 +4,7 @@ import { dockIconAction, tintIcon } from "../../looks/iconTint";
 import { setDockIcon } from "../../native/appicon";
 import { appIcon } from "../../settings/defs/appIcon";
 import { useSetting } from "../../settings/store";
+import { capabilities } from "../../web/capabilities";
 import { defineOverlay } from "../overlays";
 
 /** Draws the bundled icon, tints it, and returns PNG bytes. */
@@ -43,4 +44,4 @@ function AppIcon() {
   return null;
 }
 
-defineOverlay({ id: "appIcon", render: () => <AppIcon /> });
+defineOverlay({ id: "appIcon", render: () => (capabilities.dockIcon() ? <AppIcon /> : null) });

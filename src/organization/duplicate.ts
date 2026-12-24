@@ -95,12 +95,18 @@ export function duplicateEntry(project: Project, entryId: string): Project {
  * `project` as `newProjectId`, its entry ids renewed through `ids`; an id not in `ids` (a deleted section) is left
  * as it is. Which fields hold references is `mapReferences`' to say: a new one belongs there. Header ids
  * (Entry.group), footnote ids, annotation ids, content and every other field, unknown ones included, are copied
- * unchanged. A fragment's use moves to the new project when it names this project or one of its entries.
- * Never changes its argument.
+ * unchanged (a second comment under one id gets its own). A fragment's use moves to the new project when it names
+ * this project or one of its entries. Never changes its argument.
  */
 export function renewWith(project: Project, ids: ReadonlyMap<string, string>, newProjectId: string): Project {
   const copy = mapReferences(project, (id) => ids.get(id) ?? id, newProjectId);
   copy.id = newProjectId;
+  // A comment is found by its id alone, so a file with two of one id would have them edited and deleted as one.
+  const comments = new Set<string>();
+  for (const annotation of copy.annotations ?? []) {
+    if (comments.has(annotation.id)) annotation.id = crypto.randomUUID();
+    comments.add(annotation.id);
+  }
   return copy;
 }
 

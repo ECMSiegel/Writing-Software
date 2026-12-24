@@ -6,7 +6,7 @@ import type { Annotation, CommentAnchor, Entry, Project } from "../model";
 import { documentExtensions } from "./extensions";
 import { isBlockQuote } from "../research/quoteText";
 import { mapAt, mapPieces, mapSpan, putBack, type PutBack, type Span } from "./commentMapping";
-import { carryMemory, forget, forgetEntry, hasRoom, isLeftOf, longer, owed, recall, remember } from "./commentMemory";
+import { carryMemory, forget, forgetEntry, hasRoom, isLeftOf, longer, owed, places, recall, remember } from "./commentMemory";
 import { comeBack, written } from "./commentReattach";
 import { wholeText } from "../wholeText";
 
@@ -39,7 +39,9 @@ function hasCurrentContext(
   doc: ProseMirrorNode,
 ): boolean {
   const current = context(doc, anchor.from, anchor.to);
-  return anchor.prefix === current.prefix && anchor.suffix === current.suffix;
+  // The editor's empty last paragraph (TrailingNode) is not saved until the next edit: its line break is no difference.
+  const end = (suffix: string) => suffix.replace(/\n$/, "");
+  return anchor.prefix === current.prefix && end(anchor.suffix) === end(current.suffix);
 }
 
 export function createCommentAnchor(
@@ -293,6 +295,8 @@ export function mapCommentAnchors(
   if (projectId) {
     const lost = new Set<string>();
     for (const annotation of annotations) {
+      // K7.5: a comment that has gone along to another section has none of its words left here.
+      if (annotation.entryId !== entryId) lost.add(annotation.id);
       const anchor = annotation.entryId === entryId ? annotation.anchor : undefined;
       if (!anchor) continue;
       if (anchor.lost && anchor.entryRevision === nextEntryRevision - 1) {
@@ -301,6 +305,8 @@ export function mapCommentAnchors(
         if (hasRoom() && deletes(mapping, anchor.from)) remember(projectId, annotation, anchor.from, anchor.entryRevision);
       }
       const whole = recall(projectId, entryId, annotation.id);
+      // K7.5: a comment moved within its section leaves the memory of its old place, where none of its words are left.
+      if (whole && !anchor.lost && (whole.at < anchor.from - places(whole.quote) || whole.at > anchor.to)) lost.add(annotation.id);
       if (anchor.lost || (whole && whole.quote !== annotation.quote)) earlier.add(annotation.id);
     }
     carryMemory(projectId, entryId, mapping, nextEntryRevision, back, lost, transaction.docs, undone);
@@ -485,11 +491,6 @@ export function withCommentRevisions(
 ): Project {
   let annotations = next.annotations;
   let annotationsChanged = false;
-  if (previous.annotations && previous.annotations !== annotations) {
-    // A deleted comment takes its memory with it (K7.2).
-    const kept = new Set(annotations?.map((annotation) => annotation.id));
-    for (const { id, entryId } of previous.annotations) if (!kept.has(id)) forget(next.id, entryId, id);
-  }
   const replace = (updated: Annotation[] | undefined) => {
     if (updated?.some((annotation, index) => annotation !== annotations![index])) {
       annotations = updated;
@@ -563,7 +564,12 @@ export function withCommentRevisions(
         nextRevision,
         mapping === transaction ? undefined : transaction!.before,
         next.id,
-      );
+      // K6.9: a comment that a rider has just put here is already of the coming revision and its text.
+      ).map((updated, index) => {
+        const rode = annotations![index];
+        return rode.entryId === candidate.id && rode.anchor?.entryRevision === nextRevision && resolveCommentAnchor(rode, nextDoc!)
+          ? rode : updated;
+      });
     } else {
       forgetEntry(next.id, candidate.id); // no spot is carried through this change (K7.3)
       const stretch = priorDoc && nextDoc && stretchOf(priorDoc.content, nextDoc.content); // once, not once for each comment

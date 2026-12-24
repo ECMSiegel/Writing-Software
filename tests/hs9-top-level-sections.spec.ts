@@ -1,7 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openPreview, savedPdfText } from "./helpers/previewPdf";
 
 // HS9: custom top-level sections beside Manuscript. Their entries are part of the manuscript,
-// in sidebar order (Read and exports); they can be renamed, deleted (entries go to Manuscript)
+// in sidebar order (the PDF and other exports); they can be renamed, deleted (entries go to Manuscript)
 // and entries can be moved into them. Built-in headings can be renamed and restored.
 
 async function createProject(page: Page, title: string) {
@@ -44,7 +45,7 @@ const inOrder = (text: string, parts: string[]) => {
   expect(at).toEqual([...at].sort((a, b) => a - b));
 };
 
-test("add, fill, rename, reload, read, export, move into, delete a top-level section", async ({ page }) => {
+test("add, fill, rename, reload, preview, export, move into, delete a top-level section", async ({ page }) => {
   await createProject(page, "Top sections");
   await editor(page).fill("Opening body");
 
@@ -74,15 +75,14 @@ test("add, fill, rename, reload, read, export, move into, delete a top-level sec
   await expect(custom(page).locator(".group-title")).toHaveText("Appendix");
   expect(await rows(custom(page))).toEqual(["Alpha", "Beta"]);
 
-  // A new Manuscript entry is read and exported before the custom section's entries.
+  // A new Manuscript entry is previewed and exported before the custom section's entries.
   await page.getByRole("button", { name: "New section", exact: true }).click();
   await nameIt(page, "Gamma");
   await editor(page).fill("Gamma body");
   expect(await rows(manuscript(page))).toEqual(["Opening", "Gamma"]);
   await saved(page);
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-  await expect(page.locator(".read-prose").first()).toBeVisible();
-  inOrder((await page.locator(".read-prose").allInnerTexts()).join("\n"), ["Opening body", "Gamma body", "Alpha body", "Beta body"]);
+  await openPreview(page);
+  inOrder(await savedPdfText(page), ["Opening body", "Gamma body", "Alpha body", "Beta body"]);
   await page.locator('[data-group="manuscript"] .entry-main').filter({ hasText: "Opening" }).click();
   inOrder(await plainText(page), ["Opening body", "Gamma body", "Alpha body", "Beta body"]);
 
@@ -96,7 +96,7 @@ test("add, fill, rename, reload, read, export, move into, delete a top-level sec
   expect(await rows(manuscript(page))).toEqual(["Opening"]);
   inOrder(await plainText(page), ["Opening body", "Alpha body", "Beta body", "Gamma body"]);
 
-  // Move the section above Manuscript from its heading menu: Read and export order follow.
+  // Move the section above Manuscript from its heading menu: PDF and export order follow.
   for (let i = 0; i < 3; i++) {
     await custom(page).locator(".group-title").click({ button: "right" });
     await item(page, "Move up").click();
@@ -109,7 +109,8 @@ test("add, fill, rename, reload, read, export, move into, delete a top-level sec
   await custom(page).locator(".group-title").click({ button: "right" });
   await item(page, "Delete header").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+  // The PDF preview's own notices come first; each has its time on the one line.
+  await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible({ timeout: 15000 });
   await expect(custom(page)).toHaveCount(0);
   // The section sat above Manuscript, so its entries keep their place: first.
   expect(await rows(manuscript(page))).toEqual(["Alpha", "Beta", "Gamma", "Opening"]);
@@ -188,7 +189,7 @@ test("the row More button shifts nothing and overlaps neither the title nor the 
   }
 });
 
-test("restoring a snapshot taken before a heading move: sidebar order equals Read and export order", async ({ page }) => {
+test("restoring a snapshot taken before a heading move: sidebar order equals PDF and export order", async ({ page }) => {
   await createProject(page, "Restore order");
   await editor(page).fill("Opening body");
   await page.getByRole("button", { name: "Add header", exact: true }).click();
@@ -218,12 +219,12 @@ test("restoring a snapshot taken before a heading move: sidebar order equals Rea
     exported.indexOf(a === "Manuscript" ? "Opening body" : "Alpha body") -
     exported.indexOf(b === "Manuscript" ? "Opening body" : "Alpha body"));
   expect(headings, "sidebar heading order vs plain-text export order").toEqual(byExport);
-  await page.getByRole("button", { name: "Read manuscript", exact: true }).click();
-  const read = (await page.locator(".read-prose").allInnerTexts()).join("\n");
-  const byRead = [...headings].sort((a, b) =>
-    read.indexOf(a === "Manuscript" ? "Opening body" : "Alpha body") -
-    read.indexOf(b === "Manuscript" ? "Opening body" : "Alpha body"));
-  expect(headings, "sidebar heading order vs Read order").toEqual(byRead);
+  await openPreview(page);
+  const preview = await savedPdfText(page);
+  const byPreview = [...headings].sort((a, b) =>
+    preview.indexOf(a === "Manuscript" ? "Opening body" : "Alpha body") -
+    preview.indexOf(b === "Manuscript" ? "Opening body" : "Alpha body"));
+  expect(headings, "sidebar heading order vs PDF order").toEqual(byPreview);
 });
 
 test("hovering a row with body text moves no other row", async ({ page }) => {

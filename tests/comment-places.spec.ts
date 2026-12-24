@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
+import { goToComments } from "./helpers/goToComments";
 
 // C1: Replace in project, citation style switch, and dragging a whole line selected from line start to line start
 // keep comments on their own words (never jumping to another sentence or losing the comment).
@@ -54,7 +55,7 @@ async function addComment(page: Page, ed: Locator, title: string, from: number, 
   );
   await editorCaughtUp(ed);
   await page.getByRole("button", { name: "Comment on selection" }).click();
-  await page.getByLabel("Note", { exact: true }).fill(`Note ${count}`);
+  await page.getByLabel("Comment", { exact: true }).fill(`Note ${count}`);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(async () => (await saved(page, title))?.notes.length).toBe(count);
 }
@@ -87,7 +88,7 @@ test("Replace in project keeps a comment on its own sentence, with Go to passage
   const after = (await saved(page, title))!.notes[0];
   expect(after).toMatchObject({ status: "attached", quote: " very nice", at: [3, 13] });
 
-  await page.locator(".group-title").filter({ hasText: /^Comments$/ }).click();
+  await goToComments(page);
   const go = page.getByRole("button", { name: "Go to passage" });
   await expect(go).toBeEnabled();
   await go.click();
@@ -165,7 +166,7 @@ test("citation style switch keeps comments on their own words there and back", a
   expect(apa.notes[0].at).toEqual([12, 18]);
   expect(apa.notes[1].at).toEqual([22, 26]);
 
-  await page.locator(".group-title").filter({ hasText: /^Comments$/ }).click();
+  await goToComments(page);
   const go = page.getByRole("button", { name: "Go to passage" }).first();
   await expect(go).toBeEnabled();
   await go.click();

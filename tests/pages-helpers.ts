@@ -5,10 +5,10 @@ import { expect, type Locator, type Page } from "@playwright/test";
 // `measurePages` are copies of the helpers in tests/pages.spec.ts (that file
 // keeps its own copies; importing a spec from a spec registers its tests twice).
 
-export async function create(page: Page, title: string) {
+export async function create(page: Page, title: string, template = "Blank") {
   await page.goto("/");
   await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
+  await page.getByRole("button", { name: template, exact: true }).click();
   await page.getByLabel("Project title").fill(title);
   await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
@@ -77,7 +77,8 @@ export async function togglePageView(page: Page) {
 
 /** Sets Page view on or off: reads aria-pressed first and clicks only if it differs (new projects open paged). */
 export async function setPageView(page: Page, on: boolean) {
-  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true }).first()).toBeVisible();
+  // Not exact: with Scroll through sections on, each editor is "Writing editor, <section>".
+  await expect(page.getByRole("textbox", { name: "Writing editor" }).first()).toBeVisible();
   let button = page.getByRole("button", { name: "Page view", exact: true });
   const inMore = !(await button.count());
   if (inMore) await page.getByRole("button", { name: "More formatting" }).click();

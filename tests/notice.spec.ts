@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
 import { closeSettings, openSettings, showTuckedSidebar, openList } from "./helpers/settings";
 import { insertAction } from "./helpers/toolbarMenus";
+import { goToComments } from "./helpers/goToComments";
 
 async function createWithNotice(page: Page) {
   await page.goto("/");
@@ -98,7 +99,8 @@ test("notice stays clear of the comments and research panels at 1280x800", async
   await createWithNotice(page);
   const toast = (await page.locator(".notice").boundingBox())!;
   for (const name of ["Comments", "Research"]) {
-    await page.locator(".group-title").filter({ hasText: new RegExp(`^${name}$`) }).click();
+    if (name === "Comments") await goToComments(page);
+    else await page.locator(".group-title").filter({ hasText: new RegExp(`^${name}$`) }).click();
     await expectClear(page, "aside button", name, toast);
   }
 });

@@ -3,9 +3,11 @@
 import { formatChord, type Chord } from "../shortcuts/chords";
 import { chordFor as storeChordFor, getShortcutOverrides } from "../shortcuts/store";
 import type { AppContext } from "./context";
+import { editsHeld, noteRefusedEdit } from "../app/saveGate";
 
 export type ActionGroup = "File" | "Edit" | "View" | "Insert" | "Format" | "Go" | "Window" | "Help";
 export type ActionTarget = "project" | "folder" | "section" | "fragment" | "header" | "source";
+export type PaletteOrigin = { openedFromTextField: boolean; openerConnected: boolean };
 
 export type ActionDef = {
   id: string;
@@ -32,7 +34,9 @@ export type ActionDef = {
   words?: string[];
   /** Keeps it off the menu bar; the palette still lists it. */
   menuBar?: false;
-  run: (ctx: AppContext, target?: { id: string }) => void | Promise<void>;
+  /** Actions that directly change the writing are refused while a save or close holds the page. */
+  changesWriting?: boolean;
+  run: (ctx: AppContext, target?: { id: string }, origin?: PaletteOrigin) => void | Promise<void>;
   /** Target actions are disabled on global surfaces until a row supplies its target. */
   enabled?: (ctx: AppContext, target?: { id: string }) => boolean;
   checked?: (ctx: AppContext) => boolean;
@@ -62,11 +66,20 @@ export function getAction(id: string): ActionDef | undefined {
   return actions.get(id);
 }
 
+/** What still runs while the PDF preview covers the page: the rest would change it, or open something, out of sight. */
+const OVER_PREVIEW = /^(save|documentSetup|toggleAppearance|openSettings)$|^(documentSetup|help)\./;
+const behindPreview = (id: string) =>
+  !OVER_PREVIEW.test(id) && typeof document !== "undefined" && !!document.querySelector?.(".dialog-preview");
+
 /** Runs an action unless it is disabled. Returns true when it ran. */
-export function runAction(id: string, ctx: AppContext, target?: { id: string }): boolean {
+export function runAction(id: string, ctx: AppContext, target?: { id: string }, origin?: PaletteOrigin): boolean {
   const action = actions.get(id);
-  if (!action || (action.enabled && !action.enabled(ctx, target))) return false;
-  void action.run(ctx, target);
+  if (!action || behindPreview(id) || (action.enabled && !action.enabled(ctx, target))) return false;
+  if (action.changesWriting && editsHeld()) {
+    noteRefusedEdit();
+    return true;
+  }
+  void action.run(ctx, target, origin);
   return true;
 }
 

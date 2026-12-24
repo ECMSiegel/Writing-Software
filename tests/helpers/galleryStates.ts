@@ -3,6 +3,7 @@ import { openProjectWithEntry } from "../layout-helpers";
 import { setPageView } from "../pages-helpers";
 import { showTuckedSidebar } from "./settings";
 import { insertAction } from "./toolbarMenus";
+import { goToComments } from "./goToComments";
 
 // The layout gallery's list of states (moved out of tests/layout-gallery.spec.ts; same states, same
 // order). Shared by the gallery and by tests/fp-parity.spec.ts. Isolated browser storage only:
@@ -166,7 +167,7 @@ export const SURFACES: Surface[] = [
     run: async (page) => {
       await openProjectWithEntry(page, "Gallery project");
       await showTuckedSidebar(page);
-      await groupTitle(page, "Comments").click();
+      await goToComments(page);
     },
   },
   {

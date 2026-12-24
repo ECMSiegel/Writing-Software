@@ -26,7 +26,10 @@ import { useDock } from "../components/dock";
 import { FindBar } from "./FindBar";
 import { exportMarginsFromScreen } from "../page/margins";
 import { paragraphRange } from "./paragraphTarget";
-import { TableContextMenu } from "./TableContextMenu";
+import { EditorContextMenu } from "./EditorContextMenu";
+import { createCommentAnchor } from "./commentAnchors";
+import { showDraft } from "../comments/CommentLayer";
+import { beginDraft, getCommentView, setCommentView } from "../comments/commentViewStore";
 // Here, where the old Writer imported writingAids: SectionBody brings it (and its focus-options stylesheet) in at the same place in the CSS order.
 import { SectionBody } from "./SectionBody";
 import { SectionSlots, type ScrollerApi, type ScrollProps as SlotScrollProps, type SlotBase } from "./SectionSlots";
@@ -97,7 +100,6 @@ export type WriterProps = {
   onDocumentSettingsChange?: (patch: Partial<DocumentSettings>) => void;
   onPageCountChange?: (count: number) => void;
   onPageStatus?: (status: { current: number; total: number }) => void;
-  onComment?: () => void;
   onSelectionChange?: (editor: Editor) => void;
   header?: ReactNode;
   footer?: ReactNode;
@@ -141,7 +143,6 @@ export function WriterShell({
   onPageStatus,
   onEditorReady,
   onWriterCommands,
-  onComment,
   onSelectionChange,
   documentSettings,
   templateId,
@@ -320,9 +321,12 @@ export function WriterShell({
     scrollerApi.current = api;
     handUpScroller?.(api);
   }, [handUpScroller]);
+  const headings = headingStyleOf(templateId, layoutTraits?.headingLook);
+  const pageVars = buildPageVars({ layout, geometry, defaultFont, defaultSize, headings, shownTopGap, sheets, fitScale, caretColourValue, selectionColourValue, documentSettings });
+  const layoutKey = layoutKeyOf(layout, documentSettings, pageVars, [rulerShown && !focusMode, hidesBar && toolbarTarget === undefined]);
   usePaneScale({
     editor, viewport, rulerRef, layout, geometry, fitScale, setFitScale, setCurrentPage, rulerShown, focusMode, currentPage, sheets,
-    pageStatusRef, hasPageStatus: Boolean(onPageStatus), liveEditors,
+    pageStatusRef, hasPageStatus: Boolean(onPageStatus), liveEditors, layoutKey,
     scrollBy: scroll ? (dy) => scrollerApi.current?.scrollBy(dy) : undefined,
   });
   useEffect(() => {
@@ -352,9 +356,21 @@ export function WriterShell({
       canComment: () => paragraphRange(editor.state) !== null,
       comment: () => {
         const range = paragraphRange(editor.state);
-        if (!range) return;
+        const project = appContext.project;
+        if (!range || !project) return;
+        const { draft } = getCommentView();
+        if (draft?.text.trim()) {
+          setCommentView(true);
+          showDraft();
+          const title = draft.entryId !== itemRef.current.id && project.entries.find((e) => e.id === draft.entryId)?.title;
+          return appContext.notify(`Finish or cancel the comment you started ${title ? `in ${title} ` : ""}first.`);
+        }
         if (editor.state.selection.empty) editor.commands.setTextSelection(range);
-        onComment?.();
+        const { from, to } = editor.state.selection;
+        const anchor = createCommentAnchor(editor.state.doc, from, to, itemRef.current.contentRevision ?? 0);
+        if (!anchor) return appContext.notify("Select words to comment on.");
+        setCommentView(true);
+        beginDraft({ projectId: project.id, entryId: itemRef.current.id, quote: editor.state.doc.textBetween(from, to, "\n"), anchor });
       },
       link: () =>
         onLink(editor.getAttributes("link").href ?? "", (url) =>
@@ -374,9 +390,6 @@ export function WriterShell({
     },
   } : null;
   if (actionCtx) actionCtxRef.current = actionCtx;
-  const headings = headingStyleOf(templateId, layoutTraits?.headingLook);
-  const pageVars = buildPageVars({ layout, geometry, defaultFont, defaultSize, headings, shownTopGap, sheets, fitScale, caretColourValue, selectionColourValue, documentSettings });
-  const layoutKey = layoutKeyOf(layout, documentSettings, pageVars, [rulerShown && !focusMode, hidesBar && toolbarTarget === undefined]);
   const pageStyle = {
     ...pageVars,
     zoom: (layout.zoom / 100) * (layout.mode === "pages" ? fitScale : 1),
@@ -384,7 +397,7 @@ export function WriterShell({
   // What every body shares (the one body off the mode, each section's body in it).
   const bodyBase: SlotBase = {
     layout, geometry, paperStyle: pageStyle, fitScale, documentSettings, templateId, layoutTraits, footnoteNumbers,
-    inlineCitations, footnotes, onFootnote, focusMode, proseCheck, shortcuts, onSelectionChange, onPageCountChange,
+    inlineCitations, footnotes, onFootnote, onDocumentSettingsChange, focusMode, proseCheck, shortcuts, onSelectionChange, onPageCountChange,
     actionCtxRef, writerRootRef, setTableMenuAt, setTick,
     // SC-22: every body in the mode holds its repairs on load; off the mode the prop is absent, as before.
     holdMountRepair: scroll ? true : undefined,
@@ -543,10 +556,12 @@ export function WriterShell({
         <WriterOverlays where="scroll" scrollerRef={scrollerRef} viewportRef={viewport} scroll={scroll} bodies={bodies} soleEditor={soleEditor} entryId={item.id} layout={layout} layoutKey={layoutKey} />
       </div>
       <WriterOverlays where="edge" scrollerRef={scrollerRef} viewportRef={viewport} scroll={scroll} bodies={bodies} soleEditor={soleEditor} entryId={item.id} layout={layout} layoutKey={layoutKey} />
-      {editor && (
-        <TableContextMenu
+      {editor && actionCtx && (
+        <EditorContextMenu
           editor={editor}
+          actionCtx={actionCtx}
           at={tableMenuAt}
+          rootRef={writerRootRef}
           onClose={() => setTableMenuAt(null)}
         />
       )}

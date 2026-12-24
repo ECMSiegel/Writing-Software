@@ -5,7 +5,7 @@ import { configuredToolbarOrder, toolbarGroups } from "./registry";
 
 const WAS_TOOLBAR_ORDER = [
   "history", "zoom", "paragraph", "font", "size", "marks", "colour", "align", "insert",
-  "lists", "indent", "spacing", "view", "outline", "aids", "setup", "more", "comment",
+  "lists", "indent", "spacing", "view", "outline", "aids", "setup", "commentView", "more", "comment",
   "fragments",
 ];
 
@@ -82,5 +82,20 @@ describe("Customise toolbar labels", () => {
   it("has a real label for every registered group", async () => {
     const { LABELS } = await import("./CustomiseToolbar");
     for (const g of toolbarGroups()) expect(LABELS[g.id], g.id).toBeTruthy();
+  });
+});
+
+// C13: a group that is off until the writer ticks it. `toolbar.hidden` holds the boxes that were changed.
+describe("the optional Comment view group", () => {
+  const all = WAS_TOOLBAR_ORDER.filter((id) => id !== "more");
+  const ids = (hidden: string[]) => toolbarGroups(all, toolbarHidden.parse!(hidden)!).map((g) => g.id);
+  it("is off with nothing changed, and with a list saved before it existed", () => {
+    expect(ids([])).not.toContain("commentView");
+    expect(ids(["zoom"])).not.toContain("commentView");
+  });
+  it("is on once its box was ticked, and Zoom is hidden as before", () => {
+    expect(ids(["commentView"])).toContain("commentView");
+    expect(ids(["commentView", "zoom"])).not.toContain("zoom");
+    expect(ids(["zoom"])).not.toContain("zoom");
   });
 });

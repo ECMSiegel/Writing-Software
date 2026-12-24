@@ -1,11 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "../components/popover.css";
+import { describeLastCopy } from "../carry/lastCopy";
+import { keepKeyFromText } from "../components/keepKeyFromText";
 import { formatDate } from "../dates";
 import { allSettings, readSetting } from "../settings/store";
 import { listBackups } from "../native/backup";
 import { projectHealth, type Health } from "../native/health";
 import { revealPath } from "../native/shell";
 import { storage } from "../storage";
+import { home } from "../storeHomes/home";
 import type { SaveStatus } from "../save-queue";
 
 export type HealthRow = { label: string; value: string };
@@ -60,13 +63,23 @@ export function healthRows(
       : "Checking";
   const lastBackup =
     backup.state === "off" ? "Off" : backup.state === "none" ? "None yet" : when(backup.madeAt);
-  return [
+  const rows = [
     { label: "Last saved", value: lastSaved },
     { label: "Storage check", value: check },
     { label: "Safety copy from the last session", value: safety },
     { label: "Readable copy", value: readable },
     { label: "Last backup", value: lastBackup },
   ];
+  // region: last-copy-line. A browser keeps no safety copy and no readable copy: it has the last copy the writer
+  // saved, which may only have been handed over.
+  if (home().kind === "web") {
+    const changed = !!health?.changedSinceCopy || status.state !== "saved";
+    const copy = health?.safetyCopyAt && health.copyOutcome
+      ? { at: health.safetyCopyAt, outcome: health.copyOutcome, revision: changed ? 1 : 0 }
+      : null;
+    rows.splice(2, 2, { label: "Last copy", value: health ? describeLastCopy(copy, 0) : safety });
+  }
+  return rows;
 }
 
 /** The backup folder setting (MY32 declares it as "backup.folder"; empty or missing means off). */
@@ -111,7 +124,8 @@ export function HealthPopover({
     return () => {
       live = false;
     };
-  }, [projectId]);
+    // In a browser, read again when a save finishes: "changed since" speaks of what is stored now.
+  }, [projectId, home().kind === "web" && status.state]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -154,6 +168,9 @@ export function HealthPopover({
       className="popover panel health-popover"
       role="dialog"
       aria-label="Storage health"
+      // A click on a row leaves the focus here, and its keys stop here: none replaces the words selected behind.
+      tabIndex={-1}
+      onKeyDown={keepKeyFromText}
       style={{
         position: "fixed",
         left,

@@ -3,6 +3,7 @@ import { setPageView } from "./pages-helpers";
 import { expectSharedEdge } from "./layout-helpers";
 import { seedSections } from "./helpers/sectionScroll";
 import { listAction } from "./helpers/toolbarMenus";
+import { goToComments } from "./helpers/goToComments";
 import { tabKey, backTabKey, lineStartKey } from "./helpers/tab";
 
 async function create(page: any, title: string, template = "Blank") {
@@ -397,9 +398,9 @@ test("comment on a collapsed cursor captures the whole paragraph", async ({ page
   const comment = bar(page).getByRole("button", { name: "Comment on selection", exact: true });
   await expect(comment).toBeEnabled();
   await comment.click();
-  await page.getByLabel("Note", { exact: true }).fill("Paragraph comment");
+  await page.getByLabel("Comment", { exact: true }).fill("Paragraph comment");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await page.locator(".group-title").filter({ hasText: /^Comments$/ }).click();
+  await goToComments(page);
   await expect(page.locator("article.feature-item").filter({ hasText: "Paragraph comment" })).toContainText(paragraph);
 });
 

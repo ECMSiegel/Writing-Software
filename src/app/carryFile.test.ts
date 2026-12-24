@@ -26,14 +26,14 @@ describe("exporting the complete project", () => {
   const unsaved = "Your latest changes are not saved yet, so the file would miss them: ";
 
   it("makes no file when the latest writing is not saved, and says why", async () => {
-    vi.mocked(saveEverything).mockResolvedValue({ saved: false, message: "“Book” has changes that are not saved yet." });
+    vi.mocked(saveEverything).mockResolvedValue({ saved: false, message: "“Book” has changes that are not saved yet.", unsaved: [project.id] });
     await exportProject();
     expect(saveCompleteCopy).not.toHaveBeenCalled();
     expect(setNotice.mock.calls).toEqual([[unsaved + "“Book” has changes that are not saved yet."]]);
   });
 
   it("says to open the tab when it is another project that is not saved", async () => {
-    vi.mocked(saveEverything).mockResolvedValue({ saved: false, message: "“Other” has changes that are not saved yet." });
+    vi.mocked(saveEverything).mockResolvedValue({ saved: false, message: "“Other” has changes that are not saved yet.", unsaved: ["other"] });
     await exportProject();
     expect(setNotice.mock.calls).toEqual(
       [[unsaved + "“Other” has changes that are not saved yet. Open that project's tab, then try again."]]);

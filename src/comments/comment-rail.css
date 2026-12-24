@@ -1,0 +1,16 @@
+/* C9: the comment rail sits --edge-main from the pane's right edge; its hover card is a raised tip with a
+   one-line bold quote over the comment text. */
+.comment-rail {
+  --rail-inset: var(--edge-main);
+}
+.overflow-tip.comment-rail-tip {
+  background: var(--elevation-raised);
+  box-shadow: var(--shadow-raised);
+}
+.comment-rail-quote {
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { openProjectWithEntry } from "./layout-helpers";
 import { editorCaughtUp } from "./editor-sync";
+import { showTuckedSidebar } from "./helpers/settings";
 
 test("a rebound formatting key swallows the old key", async ({ page }) => {
   await page.addInitScript(() => {
@@ -30,9 +31,12 @@ test("Shift+Cmd+X strikes, Shift+Cmd+M moves to Fragments, Option+Cmd+M comments
   await page.keyboard.press("Meta+Shift+x");
   await expect(editor.locator("s")).toContainText("opening paragraph");
   await page.keyboard.press("Alt+Meta+m");
-  await expect(page.getByLabel("Note", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByLabel("Comment", { exact: true })).toBeVisible();
+  await page.locator(".comment-layer").getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByLabel("Comment", { exact: true })).toHaveCount(0);
+  await showTuckedSidebar(page);
+  await page.locator(".group-title").filter({ hasText: /^Comments$/ }).click();
+  await editor.focus();
   await editorCaughtUp(editor);
   await page.keyboard.press("Meta+Shift+m");
   await expect(editor).not.toContainText("opening paragraph");

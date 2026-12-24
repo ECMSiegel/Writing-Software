@@ -7,7 +7,7 @@ import type { SaveQueue } from "../save-queue";
 export const STILL_TYPING = "Finish the letter you are typing, then try again.";
 /** How long a hold waits for a letter that is being composed. */
 const COMPOSE_WAIT_MS = 1_500;
-/** The editor puts a composed letter in the document up to 20 ms after the composition ends. */
+/** The editor has a letter in the document up to 20 ms after it shows, or after its composition ends. */
 const LETTER_LANDS_MS = 30;
 /** The keys that change a text: one character (with Option too), an accent waiting for its letter, and these three. */
 const TYPES = /^(.|Dead|Enter|Backspace|Delete)$/u;
@@ -29,9 +29,10 @@ export function registerSaveSource(next: SaveSource): () => void {
   };
 }
 
-/** Saves what is unsaved and says whether all of it is safe. It has no timeout: each caller shows its own wait. */
+/** Saves what is unsaved and says whether all of it is safe, or the ids of the projects (`unsaved`) that are not. It has no
+ *  timeout: each caller shows its own wait. */
 export async function saveEverything(): Promise<
-  { saved: true; revisions: Record<string, number> } | { saved: false; message: string }
+  { saved: true; revisions: Record<string, number> } | { saved: false; message: string; unsaved: string[] }
 > {
   // No editor, so nothing to save: the gate page.
   if (!source) return { saved: true, revisions: {} };
@@ -51,7 +52,7 @@ export async function saveEverything(): Promise<
         : `${quoted[0].toUpperCase()}${quoted.slice(1)} has changes that are not saved yet.`,
     );
   }
-  return { saved: false, message: [...said.values()].join(" ") };
+  return { saved: false, message: [...said.values()].join(" "), unsaved: [...said.keys()] };
 }
 
 type Target = { isConnected: boolean; tagName?: string } | null;
@@ -188,13 +189,17 @@ function take(): () => void {
 }
 
 /**
- * Stops every change to the open projects until the release it answers with is called. While a letter is being
- * composed it first waits, with the page live, until that letter is in the document; `null` means it was not in time
+ * Stops every change to the open projects until the release it answers with is called. It first rests, with the page
+ * live, until a letter just typed or being composed is in the document; `null` means it was not in time
  * and nothing is held, now or later: say STILL_TYPING and stop.
  */
 export async function holdEdits(): Promise<(() => void) | null> {
   const typing = () => isComposing() || landing !== undefined;
-  if (!typing()) return take();
+  if (!typing()) {
+    // A letter just typed is on the screen before the editor has it: rest, with the page live, before the hold.
+    await new Promise((landed) => setTimeout(landed, LETTER_LANDS_MS));
+    if (!typing()) return take();
+  }
   return new Promise((resolve) => {
     const from = performance.now();
     const answer = (hold: boolean) => {

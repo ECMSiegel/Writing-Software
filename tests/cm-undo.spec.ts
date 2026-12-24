@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
 import { seedSections } from "./helpers/sectionScroll";
+import { goToComments } from "./helpers/goToComments";
 
 // Card C4: adding a comment and attaching one by hand are steps of undo.
 
@@ -10,7 +11,6 @@ const para = (...content: unknown[]) => ({ type: "paragraph", content });
 const text = (value: string) => ({ type: "text", text: value });
 
 const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
-const commentsRow = (page: Page) => page.locator(".group-title").filter({ hasText: /^Comments$/ });
 const undo = (page: Page) => page.keyboard.press("ControlOrMeta+z");
 const redo = (page: Page) => page.keyboard.press("ControlOrMeta+Shift+z");
 
@@ -72,7 +72,7 @@ async function select(page: Page, words: string, nth = 0) {
 async function addComment(page: Page, note: string, words = "Echo", nth = 0) {
   const [from, to] = await select(page, words, nth);
   await page.getByRole("button", { name: "Comment on selection" }).click();
-  await page.getByLabel("Note", { exact: true }).fill(note);
+  await page.getByLabel("Comment", { exact: true }).fill(note);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   const made = { note, quote: words, at: [from, to, "attached", false] };
   await expect.poll(async () => (await stored(page)).comments).toContainEqual(made);
@@ -81,7 +81,7 @@ async function addComment(page: Page, note: string, words = "Echo", nth = 0) {
 
 /** Through the old Comments page (card C17 moves this to the card's button). Ends on that page. */
 async function attachByHand(page: Page, words: string, nth = 0) {
-  await commentsRow(page).click();
+  await goToComments(page);
   await page.getByRole("button", { name: "Reattach to selection" }).click();
   const [from, to] = await select(page, words, nth);
   await page.getByRole("button", { name: "Attach comment to selection" }).click();

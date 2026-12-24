@@ -24,7 +24,7 @@ export function makeCarryFile({ queue, current, project, setNotice, enter }: Car
       return setNotice(
         "Your latest changes are not saved yet, so the file would miss them: " + everything.message +
           // A tab not opened yet with writing left from before only saves once it is opened.
-          (everything.message.includes(`“${p.title}”`) ? "" : " Open that project's tab, then try again."),
+          (everything.unsaved.includes(p.id) ? "" : " Open that project's tab, then try again."),
       );
     try {
       const { result, missing } = await saveCompleteCopy({ id: p.id, title: p.title, record: true });

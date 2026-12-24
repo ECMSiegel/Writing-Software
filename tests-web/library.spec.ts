@@ -35,7 +35,10 @@ const dump = (page: Page): Promise<Rows> =>
         const hash = await crypto.subtle.digest("SHA-256", row.bytes);
         row.bytes = [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
       }
-    return Object.fromEntries(stores.map((store, i) => [store, rows[i]]));
+    // The browser's answer to "keep this writing" (web/persist.ts) arrives on its own after the first good save, and is
+    // no project's: it is left out, so that two readings around it still compare.
+    const own = (row: unknown) => row !== "granted" && row !== "denied";
+    return Object.fromEntries(stores.map((store, i) => [store, rows[i].filter(own)]));
   }, STORES);
 
 /**
@@ -115,7 +118,7 @@ const run = <T>(page: Page, body: string): Promise<T> =>
 // ---------------------------------------------------------------------------------------------------------------------
 
 test.describe("the app", () => {
-  const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true }).first();
+  const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor" }).first();
   const row = (page: Page, title: string) => page.locator("[data-key]", { hasText: title }).first();
   const item = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
   const nameField = (page: Page) => page.getByRole("textbox", { name: "Folder name" });

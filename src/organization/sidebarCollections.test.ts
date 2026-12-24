@@ -42,9 +42,9 @@ describe("sidebarCollections", () => {
     expect(rows[6].title.startsWith("xxxxxxxx")).toBe(true);
   });
 
-  it("lists only unresolved comments and no history rows", () => {
+  it("lists no comments and no history rows", () => {
     const c = sidebarCollections(fixture("chicago"));
-    expect(c.comments).toEqual([{ id: "a1", title: "Open one" }]);
+    expect(Object.keys(c)).toEqual(["research", "history"]);
     expect(c.history).toEqual([]);
   });
 

@@ -1,15 +1,17 @@
 import { flushSync } from "react-dom";
 import { useEffect, useRef } from "react";
 import type { Editor } from "@tiptap/core";
-import { allActions, runAction } from "../../actions/registry";
+import { allActions, getAction, runAction } from "../../actions/registry";
 import type { AppContext } from "../../actions/context";
 import { buildMenuModel, createMenuSender, MENU_REFRESH, observeMenuEditor } from "../../actions/menuModel";
+import { capabilities } from "../../web/capabilities";
 import { defineOverlay } from "../overlays";
 import { onMenuClick, setAppMenu } from "../../native/menu";
 import { inTextField } from "../../undo/undoKeys";
 import { noteInput } from "../../inputMode";
 import { useShortcutOverrides } from "../../shortcuts/store";
 import { RECENT_CHANGED } from "../recent";
+import { editsHeld, noteRefusedEdit } from "../saveGate";
 
 function MenuBridge({ ctx }: { ctx: AppContext }) {
   const shortcuts = useShortcutOverrides();
@@ -86,6 +88,10 @@ function MenuBridge({ ctx }: { ctx: AppContext }) {
       // A menu bar command counts as a key, clicked or typed: the page gets no keydown for a Mac accelerator.
       noteInput("key");
       const ctx = currentContext.current;
+      if (editsHeld() && (getAction(id)?.changesWriting || id === "system.cut" || id === "system.paste")) {
+        noteRefusedEdit();
+        return;
+      }
       if (id === "edit.undo" || id === "redo") return historyClick(id, ctx);
       // Finish the editor hand-off before WebKit delivers the next keystroke.
       if (id === "view.scrollThroughSections") flushSync(() => runAction(id, ctx));
@@ -118,4 +124,4 @@ export function historyClick(id: "edit.undo" | "redo", ctx: AppContext): void {
   else ctx.performUndo("menu");
 }
 
-defineOverlay({ id: "menuBridge", render: (ctx) => <MenuBridge ctx={ctx} /> });
+defineOverlay({ id: "menuBridge", render: (ctx) => (capabilities.menuBar() ? <MenuBridge ctx={ctx} /> : null) });

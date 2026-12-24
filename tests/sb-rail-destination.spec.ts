@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { goToComments } from "./helpers/goToComments";
 
 // SB-7: the rail on Read, Bibliography and Comments, measured in every look. Written look ("Line
 // rail", master D14): the rail marks where you are; no row or heading text is lit.
@@ -145,7 +146,7 @@ for (const look of LOOKS) {
     await sidebarQuiet("bibliography");
 
     // Comments.
-    await page.locator('.sidebar-bottom-groups .sidebar-group[data-group="comments"] .group-title').click();
+    await goToComments(page);
     await quiet(page);
     const comments = [...(await readLines(page, "manuscript")), ...(await readLines(page, "research"))];
     await record("comments", comments);

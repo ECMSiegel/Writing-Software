@@ -17,6 +17,7 @@ for (const [id, targetKind, label] of [
     menuLabel: "Duplicate",
     group: "Edit",
     where: "editor",
+    changesWriting: true,
     target: targetKind,
     enabled: (ctx, target) =>
       !!target &&

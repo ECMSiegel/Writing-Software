@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
 import { seedSections } from "./helpers/sectionScroll";
+import { goToComments } from "./helpers/goToComments";
 
 // C2: a comment whose words are deleted comes back when they are put back at the same spot, by Undo or by paste.
 
@@ -64,7 +65,7 @@ async function select(ed: Locator, from: number, to = from) {
 async function comment(page: Page, ed: Locator, from: number, to: number) {
   await select(ed, from, to);
   await page.getByRole("button", { name: "Comment on selection" }).click();
-  await page.getByLabel("Note", { exact: true }).fill("Check");
+  await page.getByLabel("Comment", { exact: true }).fill("Check");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expectStands(page, ed, `${await textOf(ed, from, to)} at ${from}`);
 }
@@ -182,7 +183,7 @@ async function clipboard(ed: Locator, type: "cut" | "paste") {
 
 /** The writer chooses new words for a comment that is off its text, then goes to them. */
 async function attachByHand(page: Page, ed: Locator, from: number, to: number) {
-  await page.getByRole("button", { name: "Comments", exact: true }).click();
+  await goToComments(page);
   await page.getByRole("button", { name: "Reattach to selection" }).click();
   await expect(ed).toBeVisible();
   await select(ed, from, to);

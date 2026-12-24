@@ -34,6 +34,7 @@ const FOCUS_BACK: Record<string, string> = {
   pageNumberPosition: "pageNumbers",
   scrollThroughSections: "pageView",
   lineLength: "pageView",
+  handSet: "hyphenate",
 };
 
 const rowOf = (root: HTMLElement | null, field: string) => root?.querySelector<HTMLElement>(`[data-doc-setup-field="${field}"]`);

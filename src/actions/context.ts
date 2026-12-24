@@ -3,6 +3,7 @@ import type { Editor } from "@tiptap/react";
 import type { Project } from "../model";
 import type { TabId } from "../settings/store";
 import type { ChangeOptions } from "../undo/stack";
+import type { PaneContent } from "../split";
 
 /** Where an undo was asked for. */
 export type UndoSource = "key" | "button" | "menu" | "palette" | "notice";
@@ -22,6 +23,10 @@ export type AppCommands = {
   askSnapshot: () => void;
   openExport: () => void;
   toggleAppearance: () => void;
+  /** Selects a comment and shows its card, jumping to its words when they are still there (K8.3). `quiet`: no notice. */
+  goToComment: (id: string, quiet?: boolean) => void;
+  /** The line under an "Open beside": the pane it would replace, or that Research steps aside, or that there is no room. */
+  describeBeside?: (target: PaneContent) => string | null;
   togglePalette: () => void;
 };
 

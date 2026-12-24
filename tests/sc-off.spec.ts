@@ -35,7 +35,8 @@ function digest(lines: string[]): string {
 // Recorded on the untouched tree (2026-12-16, before SC-6 changed WriterShell), Chromium preview, default window.
 // Recorded again 2026-12-23 (0.8.0): the only differences from the 0.7.0 tree are the toolbar's (Insert and Lists are
 // one icon each, Move to Fragments its own button, so Spacing and Page setup stay on the bar) and `page-slide`.
-const RECORDED = "160:5d9b51c";
+// Once more 2026-12-24: two `page-edge` boxes at its end, to edit the page header and footer in place (F8).
+const RECORDED = "162:81b73b6c";
 
 const CASES: { name: string; scroll?: unknown }[] = [
   { name: "absent" },

@@ -24,6 +24,7 @@ import { projectAssetRefs } from "./assets/refs";
 import { type PendingPdf, inspectPdf, verifyPendingPdf } from "./assets/pdf";
 import type { LibraryState } from "./library/folders";
 import { home } from "./storeHomes/home";
+import type { CompleteBundle } from "./storeHomes/types";
 export let desktop = isTauri();
 export function setDesktopForTesting(val: boolean) {
   desktop = val;
@@ -302,5 +303,9 @@ export const storage = {
     validateProject(project);
     requireSourcePageCopies(project, assets);
     return home().createProject(project, assets);
+  },
+  // ---- import-complete (card O9): a complete project file, written in one piece; the home checks it ----
+  async importComplete(bundle: CompleteBundle): Promise<{ revision: number }> {
+    return home().importComplete(bundle);
   },
 };

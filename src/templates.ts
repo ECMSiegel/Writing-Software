@@ -49,12 +49,7 @@ export const writingTemplates: WritingTemplate[] = [
     name: "Blank",
     description: "One clean writing section.",
     sections: [section("Opening")],
-    settings: {
-      ...defaultDocumentSettings,
-      font: "sans",
-      lineSpacing: 1.5,
-      firstLineIndent: false,
-    },
+    settings: { ...defaultDocumentSettings, lineSpacing: 1.15 },
   },
   {
     id: "essay",

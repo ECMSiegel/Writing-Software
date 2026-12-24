@@ -297,9 +297,8 @@ test("the table menu, a letter, Escape and Shift+F10 at once: the menu opens wit
   await page.getByRole("menu", { name: "Insert", exact: true }).getByRole("menuitem", { name: /table/i }).click();
   await writing(page).locator("th, td").first().click();
   await page.keyboard.type("one two three four");
-  await page.waitForTimeout(150); // the editor takes a selection over a moment after the browser makes it
-  for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowLeft");
   await page.waitForTimeout(150);
+  // With a caret: words selected in a cell open their own menu (K6).
   const menu = page.getByRole("menu", { name: "Table actions", exact: true });
   const first = menu.getByRole("menuitem", { name: "Add row below" });
   for (let i = 0; i < 5; i++) {

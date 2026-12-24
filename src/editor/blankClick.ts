@@ -3,6 +3,14 @@ import type { EditorView } from "@tiptap/pm/view";
 import { Selection, TextSelection } from "@tiptap/pm/state";
 import { reportsUnzoomedRects, totalZoom } from "../components/floating";
 
+/** The place in the text at a point of the window. Under zoom ProseMirror's posAtCoords compares WebKit's drawn / zoom
+ *  block rects with drawn px and answers "after the block" (native run T278); caretRangeFromPoint takes drawn px. */
+export function posAtPoint(view: EditorView, left: number, top: number): number | undefined {
+  const caret = reportsUnzoomedRects() && totalZoom(view.dom) !== 1 ? view.dom.ownerDocument?.caretRangeFromPoint?.(left, top) : null;
+  const fromCaret = caret && view.dom.contains(caret.startContainer) ? view.posAtDOM(caret.startContainer, caret.startOffset) : -1;
+  return fromCaret >= 0 ? fromCaret : view.posAtCoords({ left, top })?.pos;
+}
+
 /** Returns true when it handled the click. */
 export function blankPageClick(view: EditorView, event: MouseEvent): boolean {
   if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey) return false;
@@ -24,16 +32,7 @@ export function blankPageClick(view: EditorView, event: MouseEvent): boolean {
   const belowText = lastChild && event.clientY > lastChild.getBoundingClientRect().bottom * scale;
   const left = Math.max(rect.left * scale + 1, Math.min(event.clientX, rect.right * scale - 1));
   const top = Math.max(rect.top * scale + 1, Math.min(event.clientY, rect.bottom * scale - 1));
-  // Under zoom ProseMirror's posAtCoords also compares WebKit's drawn / zoom block rects with
-  // drawn px and answers "after the block" (native run T278); caretRangeFromPoint takes drawn px.
-  const caret = !belowText && scale !== 1 ? view.dom.ownerDocument?.caretRangeFromPoint?.(left, top) : null;
-  const fromCaret = caret && view.dom.contains(caret.startContainer) ? view.posAtDOM(caret.startContainer, caret.startOffset) : -1;
-  const pos =
-    belowText
-      ? view.state.doc.content.size - 1
-      : fromCaret >= 0
-        ? fromCaret
-        : view.posAtCoords({ left, top })?.pos ?? view.state.doc.content.size - 1;
+  const pos = (belowText ? undefined : posAtPoint(view, left, top)) ?? view.state.doc.content.size - 1;
   // A position between blocks (a list, table or image at the end, a page-gap widget) is moved to the nearest text.
   const $pos = view.state.doc.resolve(pos);
   const head = $pos.parent.inlineContent

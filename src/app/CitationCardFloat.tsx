@@ -9,7 +9,8 @@ import { forgetTyped } from "../research/useLookup";
 import type { ProjectRider } from "../editor/projectRider";
 import type { ChangeOptions } from "../undo/stack";
 
-export function CitationCardFloat({ open, instant, ...props }: Omit<ComponentProps<typeof CitationCardFloatBody>, "takeKeyboard"> & { open: boolean; instant: boolean }) {
+/** `hidden`: Document setup is open. The card keeps what is half typed in it, out of sight. */
+export function CitationCardFloat({ open, instant, hidden, ...props }: Omit<ComponentProps<typeof CitationCardFloatBody>, "takeKeyboard"> & { open: boolean; instant: boolean; hidden: boolean }) {
   // Each `cardEpoch` is one request of the writer's. It stands until the writer does something else, a key, a press or
   // another window size: a card drawn before that takes the keyboard, one that only turns up later does not.
   const answered = useRef(props.cardEpoch);
@@ -29,7 +30,7 @@ export function CitationCardFloat({ open, instant, ...props }: Omit<ComponentPro
       inert={closing} aria-hidden={closing || undefined}
       ref={props.cardBox}
       className="citation-card-float"
-      style={{ position: "absolute", right: FLOAT_GAP, zIndex: "var(--layer-card)" }}
+      style={{ position: "absolute", right: FLOAT_GAP, zIndex: "var(--layer-card)", display: hidden ? "none" : undefined }}
     >
       <AsideFrame shell={props.cardBox} closing={closing}>
         <CitationCardFloatBody {...props} takeKeyboard={takeKeyboard} />

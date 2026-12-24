@@ -51,7 +51,7 @@
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, text);
     el.dispatchEvent(new Event("input", { bubbles: true }));
   };
-  const editor = () => document.querySelector('[aria-label="Writing editor"]');
+  const editor = () => document.querySelector('[aria-label^="Writing editor"]');
   const type = async (text) => {
     const el = await wait(editor, "writing editor");
     el.focus();
@@ -223,18 +223,18 @@
     await delay(300);
     screens.push(await snapshot("settings"));
 
-    // U17 probe: does this WebKit draw a PDF blob inside the export-preview iframe?
-    await click("Preview PDF");
-    const frame = await wait(() => document.querySelector("iframe.export-preview"), "export preview iframe", 1500);
-    frame.scrollIntoView();
+    // U17 probe: does this WebKit draw the PDF's real pages in the preview window?
+    (await wait(() => document.querySelector(".export-menu-button"), "export button")).click();
+    await click("Preview the PDF...");
+    const sheet = await wait(() => document.querySelector(".preview-pages canvas"), "preview pages", 1500);
     await delay(2000);
     const pdfProbe = {
-      contentType: frame.contentDocument?.contentType ?? null,
-      embedType: frame.contentDocument?.querySelector("embed")?.type ?? null,
-      width: frame.clientWidth,
-      height: frame.clientHeight,
+      pages: document.querySelectorAll(".preview-pages .pdf-page").length,
+      width: sheet.clientWidth,
+      height: sheet.clientHeight,
     };
     screens.push(await snapshot("pdf-preview"));
+    document.querySelector(".dialog-preview .dialog-close").click();
 
     // Wave 5 floating scenarios, always run last so the six scenarios above
     // are unchanged. Floating is switched on through the real Settings row
@@ -350,7 +350,7 @@
         ariaLabel: a?.getAttribute?.("aria-label") ?? null,
         label: a?.labels?.[0]?.textContent ?? null,
         inCard: !!dialog()?.contains(a),
-        inEditor: !!a?.closest?.('[aria-label="Writing editor"]'),
+        inEditor: !!a?.closest?.('[aria-label^="Writing editor"]'),
       };
       out.onPage = check("cite-here focus", out.inCard && /-locator$/.test(out.id ?? ""), JSON.stringify(out));
       return out;

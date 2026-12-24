@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "react";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
-import { createCommentAnchor, mapCommentAnchors } from "../editor/commentAnchors";
+import { mapCommentAnchors, resolveCommentAnchor } from "../editor/commentAnchors";
 import { forget } from "../editor/commentMemory";
-import { now, type Annotation, type CommentAnchor } from "../model";
+import { now, type Annotation, type CommentAnchor, type Project } from "../model";
 
 /** An unsaved comment, bound to its section (K8.2). */
 export type CommentDraft = Annotation & { projectId: string };
@@ -11,11 +11,16 @@ export type CommentView = {
   on: boolean;
   selectedId: string | null;
   draft: CommentDraft | null;
+  /** What is typed in saved comments that are open for Edit, by comment: kept here for the same reason as the draft's
+   *  text. Null: open, and nothing typed yet. */
+  edits: Record<string, string | null>;
   showResolved: boolean;
   /** The card "From deleted sections" is unfolded. */
   deletedOpen: boolean;
   cardsMode: "off" | "wide" | "slim" | "single";
   hereCount: number;
+  /** A command asks for this comment's card to take the keyboard, once it is drawn (C13). A new object each time. */
+  ask: { id: string } | null;
 };
 
 // Memory only, the same for every project. A draft's words are remembered (C1) under their own key, never the
@@ -23,8 +28,10 @@ export type CommentView = {
 const memoryKey = (d: CommentDraft) => "draft:" + d.projectId;
 const forgetDraft = (d: CommentDraft | null) => d && forget(memoryKey(d), d.entryId, d.id);
 
-let state: CommentView = { on: false, selectedId: null, draft: null, showResolved: false, deletedOpen: false, cardsMode: "off", hereCount: 0 };
+let state: CommentView = { on: false, selectedId: null, draft: null, edits: {}, showResolved: false, deletedOpen: false, cardsMode: "off", hereCount: 0, ask: null };
 let shown: string | null = null; // the project the selection belongs to
+/** What is typed in the cards of the projects that are not on screen. */
+const away = new Map<string, Pick<CommentView, "draft" | "edits">>();
 const listeners = new Set<() => void>();
 const seen = new WeakSet<Transaction>();
 
@@ -39,11 +46,13 @@ export const getCommentView = (): CommentView => state;
 export const useCommentView = (): CommentView => useSyncExternalStore(subscribe, getCommentView, getCommentView);
 
 export const setCommentView = (on: boolean) => set({ on });
-export const selectComment = (id: string | null) => set({ selectedId: id });
+/** Another choice, or none, also takes back what a command asked for: a card nobody waits for takes no keyboard. */
+export const selectComment = (id: string | null) => set({ selectedId: id, ask: null });
 export const setShowResolved = (showResolved: boolean) => set({ showResolved });
 export const setDeletedOpen = (deletedOpen: boolean) => set({ deletedOpen });
 export const setCardsMode = (cardsMode: CommentView["cardsMode"]) => set({ cardsMode });
 export const setHereCount = (hereCount: number) => set({ hereCount });
+export const askFocus = (id: string | null) => set({ ask: id ? { id } : null });
 
 export function beginDraft(d: { projectId: string; entryId: string; quote: string; anchor: CommentAnchor }) {
   forgetDraft(state.draft);
@@ -53,6 +62,12 @@ export function beginDraft(d: { projectId: string; entryId: string; quote: strin
 
 export function setDraftText(text: string) {
   if (state.draft) set({ draft: { ...state.draft, text } });
+}
+
+/** Opens a saved comment for Edit (null), or keeps what is typed in it; undefined closes it. */
+export function setEdit(id: string, text: string | null | undefined) {
+  const { [id]: _was, ...others } = state.edits;
+  set({ edits: text === undefined ? others : { ...others, [id]: text } });
 }
 
 /** New words for the draft; its text stays. */
@@ -78,19 +93,36 @@ export function carryDraft(entryId: string, transaction: Transaction) {
 
 /** The draft's anchor only while its own words stand at its own spot. It never searches the section. */
 export function draftAnchorIn(draft: CommentDraft, doc: ProseMirrorNode): CommentAnchor | null {
-  const { anchor, quote } = draft;
-  if (!anchor || anchor.status !== "attached" || anchor.lost) return null;
-  const here = createCommentAnchor(doc, anchor.from, anchor.to, anchor.entryRevision);
-  const ok = here && doc.textBetween(anchor.from, anchor.to, "\n") === quote && here.prefix === anchor.prefix && here.suffix === anchor.suffix;
-  return ok ? anchor : null;
+  return !draft.anchor?.lost && resolveCommentAnchor(draft, doc) ? draft.anchor! : null;
 }
 
-/** `projectId` is now the project on screen: a selection or draft of any other project is dropped. */
+/** `projectId` is now the project on screen: nothing is chosen, and what is typed waits with its own project. */
 export function clearForProject(projectId: string) {
-  const other = shown !== projectId;
+  if (shown === projectId) return;
+  away.set(shown ?? projectId, { draft: state.draft, edits: state.edits });
   shown = projectId;
-  if (state.draft && state.draft.projectId !== projectId) endDraft();
-  if (other) set({ selectedId: null });
+  set({ selectedId: null, ask: null, draft: null, edits: {}, ...away.get(projectId) });
+}
+
+/** What is typed in the cards, by project. What is kept for the one on screen has been given back to it: out of date. */
+const everywhere = () => new Map([...away, [shown ?? "", state]]);
+const drafted = ({ draft }: Pick<CommentView, "draft">) => !!draft?.text.trim();
+const typedIn = (cards: Pick<CommentView, "draft" | "edits">) => drafted(cards) || Object.values(cards.edits).some((text) => text !== null);
+
+/** Whether any card of any project holds typed words, asked of nothing stored: for a page that is just being left. */
+export const hasTypedComment = (): boolean => [...everywhere().values()].some(typedIn);
+
+/**
+ * The title of a project with words typed into a card that Save has not taken: a page that goes away loses them.
+ * `stored` reads a project; words for one that is gone, or for a comment that is, are nobody's any more.
+ */
+export async function typedCommentIn(stored: (projectId: string) => Promise<Project | null>): Promise<string | undefined> {
+  for (const [id, cards] of everywhere()) {
+    if (!typedIn(cards)) continue;
+    const { edits } = cards;
+    const project = await stored(id);
+    if (project && (drafted(cards) || project.annotations?.some((a) => (edits[a.id] ?? a.text) !== a.text))) return project.title;
+  }
 }
 
 // For specs: only when the page asked for it before it loaded (as `__saveGate` is).

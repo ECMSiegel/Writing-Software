@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
 import { seedSections, watchWrites, writeMark, writesSince } from "./helpers/sectionScroll";
+import { goToComments } from "./helpers/goToComments";
 
 // SC-15: "Scroll through sections" with a PDF beside, paused by a second writing pane,
 // reopening within a session, and side panels vs full-pane modes.
@@ -179,7 +180,7 @@ test("(d) & (e) reopening from Projects, Bibliography and back, Comments and bac
 
   // Comments and back: nothing mounted in Comments, returns to Section 5 at the top.
   await scrollToSlotTop(page, ids[4]);
-  await page.getByRole("button", { name: "Comments", exact: true }).click();
+  await goToComments(page);
   await expect(page.locator(".section-scroll")).toHaveCount(0);
   await page.locator(".sidebar .group-title").filter({ hasText: /^Manuscript$/ }).click();
   await expect(page.locator(".section-scroll")).toHaveCount(1);

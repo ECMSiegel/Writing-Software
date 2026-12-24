@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { sameChord } from "../shortcuts/chords";
 import { RESERVED, chordProblem, readShortcuts, resolveChord, setShortcutOverrides, getShortcutOverrides } from "../shortcuts/store";
 import { actionsFor, allActions, chordFor, defineAction, getAction, hintFor, hintForLabel, labelWithHint, runAction } from "./registry";
@@ -10,6 +10,20 @@ const memory = (initial?: string) => {
   let v = initial ?? null;
   return { getItem: () => v, setItem: (_k: string, x: string) => { v = x; } };
 };
+
+describe("behind the PDF preview", () => {
+  it("nothing runs that changes the project or opens something out of sight, from a key or from the menu bar", () => {
+    const app = { togglePalette: vi.fn(), newSection: vi.fn(), openExport: vi.fn(), save: vi.fn() };
+    const ctx = { project: {}, app } as unknown as AppContext;
+    const run = () => ["commandPalette", "newSection", "exportDocument", "save"].map((id) => runAction(id, ctx));
+    vi.stubGlobal("document", { querySelector: (s: string) => (s === ".dialog-preview" ? {} : null) });
+    expect(run()).toEqual([false, false, false, true]);
+    vi.stubGlobal("document", { querySelector: () => null });
+    expect(run()).toEqual([true, true, true, true]);
+    vi.unstubAllGlobals();
+    expect(app.newSection).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("actions list order", () => {
   it("lists whole groups together in a fixed group order, then by order (T353 repair)", () => {
@@ -73,6 +87,22 @@ describe("actions list", () => {
     const keyed = allActions().filter((a) => a.defaultChord);
     for (const a of keyed)
       expect(keyed.filter((b) => sameChord(b.defaultChord!, a.defaultChord!)), a.id).toHaveLength(1);
+  });
+  it("has the comment actions (C13): the view's toggle on Option+Shift+Cmd+M, the other four with no key", () => {
+    for (const [id, group, label] of [["toggleCommentView", "View", "Comment view"], ["toggleShowResolved", "View", "Show resolved"],
+      ["nextComment", "Go", "Next comment"], ["previousComment", "Go", "Previous comment"], ["editComment", "Edit", "Edit comment"]]) {
+      expect(getAction(id), id).toMatchObject({ group, label });
+      if (id !== "toggleCommentView") expect(getAction(id)!.defaultChord, id).toBeUndefined();
+    }
+    expect(resolveChord({ key: "Â", code: "KeyM", metaKey: true, shiftKey: true, altKey: true, ctrlKey: false }, {})).toBe("toggleCommentView");
+    const project = (resolved: boolean) => ({ project: { entries: [{ id: "s" }], order: ["s"], annotations: [{ id: "c", entryId: "s", resolved }] } }) as unknown as AppContext;
+    const enabled = (id: string, c: AppContext) => getAction(id)!.enabled!(c);
+    const none = { project: null } as unknown as AppContext;
+    expect(["toggleCommentView", "toggleShowResolved", "nextComment", "previousComment", "editComment"].map((id) => enabled(id, none))).toEqual([false, false, false, false, false]);
+    // A ticked comment only: Show resolved is there, with no open comment; there is nowhere to walk to.
+    expect([enabled("toggleShowResolved", project(true)), enabled("nextComment", project(true)), enabled("previousComment", project(true))]).toEqual([true, false, false]);
+    expect([enabled("toggleShowResolved", project(false)), enabled("nextComment", project(false)), enabled("previousComment", project(false))]).toEqual([false, true, true]);
+    expect(enabled("toggleCommentView", project(false))).toBe(true);
   });
   it("keeps default action chords unique", () => {
     const keyed = allActions().filter((a) => a.defaultChord);

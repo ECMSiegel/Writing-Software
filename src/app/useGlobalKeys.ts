@@ -5,6 +5,7 @@ import { resolveChord, type ShortcutOverrides } from "../shortcuts/store";
 import { getAction, runAction } from "../actions/registry";
 import type { AppContext } from "../actions/context";
 import { handleUndoRedoKey, refuseStrayHistory } from "../undo/undoKeys";
+import { capabilities } from "../web/capabilities";
 
 // The app's two window-level key handlers. Both effects have no dependency list on purpose: they
 // are re-registered after every render, so each handler sees this render's shortcuts and context. `getCtx` is read when a key is pressed, never earlier.
@@ -21,7 +22,9 @@ export function useGlobalKeys(input: {
     const handler = (event: KeyboardEvent) => {
       const id = resolveChord(event, shortcuts);
       const action = id ? getAction(id) : undefined;
-      if (!action || action.where === "editor" || action.fixedChord) return;
+      if (!action || action.where === "editor") return;
+      // A fixed key is the menu bar's. Where there is no menu bar, the page takes Settings' key itself.
+      if (action.fixedChord && !(action.id === "openSettings" && !capabilities.menuBar())) return;
       if (runAction(action.id, getCtx())) event.preventDefault();
     };
     window.addEventListener("keydown", handler);

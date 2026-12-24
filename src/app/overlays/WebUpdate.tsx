@@ -14,7 +14,7 @@ function WebUpdate({ ctx }: { ctx: AppContext }) {
       const done = await applyUpdate();
       if (!done.applied) offer(`The update waits: ${done.message}`);
     };
-    void registerServiceWorker(offer);
+    void registerServiceWorker(offer, (text) => notify.current(text));
   }, []);
   return null;
 }

@@ -32,12 +32,12 @@ type Editor = NonNullable<AppContext["editor"]>;
 const isOpen = (e: Editor) => getFind(e).open;
 // Replacing needs the replace row on screen (so the replacement text is visible) and a match.
 const canReplace = (e: Editor) => { const f = getFind(e); return f.open && f.replace && f.matches.length > 0; };
-const bar = (id: string, label: string, order: number, run: (editor: Editor) => void, can = isOpen) =>
-  defineAction({ id, label, group: "Edit", where: "editor", order, enabled: (ctx) => !!ctx.editor && can(ctx.editor),
+const bar = (id: string, label: string, order: number, run: (editor: Editor) => void, can = isOpen, changesWriting = false) =>
+  defineAction({ id, label, group: "Edit", where: "editor", order, changesWriting, enabled: (ctx) => !!ctx.editor && can(ctx.editor),
     run: (ctx) => { if (ctx.editor && can(ctx.editor)) run(ctx.editor); } });
 bar("edit.findMatchCase", "Match case", 64, (e) => setFind(e, { caseSensitive: !getFind(e).caseSensitive }));
 bar("edit.findWholeWord", "Whole word", 65, (e) => setFind(e, { wholeWord: !getFind(e).wholeWord }));
 bar("edit.findShowReplace", "Replace", 66, (e) => showReplace(e, !getFind(e).replace));
-bar("edit.replaceOne", "Replace one", 67, (e) => replaceCurrent(e, getFind(e).replacement), canReplace);
-bar("edit.replaceAll", "Replace all", 68, (e) => { replaceAll(e, getFind(e).replacement); }, canReplace);
+bar("edit.replaceOne", "Replace one", 67, (e) => replaceCurrent(e, getFind(e).replacement), canReplace, true);
+bar("edit.replaceAll", "Replace all", 68, (e) => { replaceAll(e, getFind(e).replacement); }, canReplace, true);
 bar("edit.findClose", "Close find", 69, (e) => { closeFind(e); e.view.focus(); });

@@ -3,6 +3,7 @@ import type { AppContext } from "../../actions/context";
 import { clickPreviewMenu } from "../../native/menu";
 import { onOpenLink, parseLink, previewOpenLink } from "../../native/links";
 import { desktop } from "../../storage";
+import { capabilities } from "../../web/capabilities";
 import { defineOverlay } from "../overlays";
 
 function LinkOpener({ ctx }: { ctx: AppContext }) {
@@ -72,4 +73,4 @@ function LinkOpener({ ctx }: { ctx: AppContext }) {
   return null;
 }
 
-defineOverlay({ id: "linkOpener", render: (ctx) => <LinkOpener ctx={ctx} /> });
+defineOverlay({ id: "linkOpener", render: (ctx) => (capabilities.copyLinks() ? <LinkOpener ctx={ctx} /> : null) });

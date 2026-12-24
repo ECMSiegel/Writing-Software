@@ -297,7 +297,8 @@ test("(h) refusal at 1240 x 840: no room for a third pane leaves the panel and t
   const source = page.locator(".source-item").filter({ hasText: "Atlas of Tides" });
   await source.locator("details.source-more").evaluate((el) => ((el as HTMLDetailsElement).open = true));
   await source.getByRole("button", { name: "Open beside" }).click();
-  await expect(page.getByText(/A third pane needs at least 420 px/)).toBeVisible();
+  // The notice: the line under the button says the same sentence before the click (L6).
+  await expect(page.getByRole("status").filter({ hasText: /A third pane needs at least 420 px/ })).toBeVisible();
   await expect(page.locator(".split-pane")).toHaveCount(2);
   await expect(page.locator(".research-aside")).toBeVisible();
   const seen = await look(page, "(h) 1240 refused");

@@ -63,7 +63,7 @@ export function collectionRow(
               () => [
                 { label: "Open", run: open },
                 ...(item.beside && props.onOpenBeside
-                  ? [{ label: "Open beside", run: () => props.onOpenBeside?.(item.beside!) }]
+                  ? [menu.openBesideItem(item.beside, () => props.onOpenBeside?.(item.beside!))]
                   : []),
                 ...(moves?.() ?? []),
                 ...(group === "research" && item.id !== "bibliography" && !item.beside && !item.detail && props.onDeleteSource

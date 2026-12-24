@@ -29,11 +29,13 @@ export const inTextField = (el: unknown) => fieldOf(el)?.matches(".writing-surfa
 // The browser keeps ONE undo list for the whole page. Its newest step may belong to the writing, or to another
 // field, and it announces that step there (`beforeinput`, historyUndo or historyRedo) wherever the focus is; the
 // editor would then undo its own typing, in the project too. So such a step may only change the field that has the
-// focus. While nothing that takes text has it, the writing on the page may answer, as before.
+// focus. While nothing that takes text has it, the writing on the page may answer, as before, but not from behind a
+// dialog that covers it.
 export function refuseStrayHistory(event: InputEvent): boolean {
   if (event.inputType !== "historyUndo" && event.inputType !== "historyRedo") return false;
   const [focus, target] = [fieldOf(document.activeElement), fieldOf(event.target)];
-  if (focus ? focus === target : !!target?.isConnected && target.matches(".writing-surface")) return false;
+  const covered = inside(document.activeElement, '[aria-modal="true"]');
+  if (focus ? focus === target : !covered && !!target?.isConnected && target.matches(".writing-surface")) return false;
   event.preventDefault();
   event.stopImmediatePropagation();
   return true;

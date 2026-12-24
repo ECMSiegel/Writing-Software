@@ -4,6 +4,7 @@ import { RECENT_CLEAR_ID, RECENT_PREFIX } from "../../actions/menuModel";
 import { setDockRecent } from "../../native/dock";
 import { onMenuClick } from "../../native/menu";
 import { storage } from "../../storage";
+import { capabilities } from "../../web/capabilities";
 import { defineOverlay } from "../overlays";
 import { announceRecentChanged, clearRecent, forgetRecent, noteOpened, pruneRecent, RECENT_CHANGED, recentProjects } from "../recent";
 
@@ -75,4 +76,4 @@ function RecentProjects({ ctx }: { ctx: AppContext }) {
   return null;
 }
 
-defineOverlay({ id: "recentProjects", render: (ctx) => <RecentProjects ctx={ctx} /> });
+defineOverlay({ id: "recentProjects", render: (ctx) => (capabilities.menuBar() ? <RecentProjects ctx={ctx} /> : null) });

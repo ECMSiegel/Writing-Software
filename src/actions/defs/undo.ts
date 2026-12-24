@@ -7,6 +7,7 @@ defineAction({
   group: "Edit",
   where: "editor",
   order: 10,
+  changesWriting: true,
   fixedChord: true,
   defaultChord: { key: "z", meta: true },
   enabled: (ctx) => undoAvailable(ctx.project?.id),

@@ -94,7 +94,7 @@ function FragmentAsideBody({
               ].filter((id): id is string => !!id)
             : undefined
         }
-        onEdit={(id, content, text) =>
+        onEdit={(id, content, text, transaction) =>
           !live() || current.current?.id !== project.id ? undefined : mutate((p) => ({
             ...p,
             entries: p.entries.map((e) =>
@@ -102,7 +102,7 @@ function FragmentAsideBody({
                 ? { ...e, content, text, updatedAt: now() }
                 : e,
             ),
-          }), undefined, { undo: false })
+          }), transaction && { entryId: id, transaction }, { undo: false })
         }
         onInsert={insertFragment}
         sections={sections.map((e) => ({ id: e.id, title: e.title }))}

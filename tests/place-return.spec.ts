@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
+import { goToComments } from "./helpers/goToComments";
 import { showTuckedSidebar } from "./helpers/settings";
 import { setPageView } from "./pages-helpers";
 
@@ -280,8 +281,7 @@ const PLACES: Record<string, { out(page: Page): Promise<void>; back(page: Page):
   },
   "the Comments page": {
     out: async (page) => {
-      await showTuckedSidebar(page);
-      await heading(page, "Comments").click();
+      await goToComments(page);
       await expect(page.locator(".writer")).toHaveCount(0);
     },
     back: (page) => openRow(page, "Section 1"),
@@ -431,14 +431,14 @@ test("(g) a comment's jump wins over the place the section was left at", async (
   await expect.poll(async () => { const { from, to } = await see(page); return to - from; }).toBe(4);
   const comment = await see(page);
   await page.getByRole("button", { name: "Comment on selection" }).click();
-  await page.getByLabel("Note", { exact: true }).fill("Look here");
+  await page.getByLabel("Comment", { exact: true }).fill("Look here");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByLabel("Comment", { exact: true })).toHaveCount(0);
   for (const from of ["another section", "the same section"]) {
     await back(page);
     await leaveAt(page, "Alpha 3", 0.05, "Alpha 50");
     if (from === "another section") await away(page);
-    await heading(page, "Comments").click();
+    await goToComments(page);
     await page.locator("article.feature-item").getByRole("button", { name: "Go to passage" }).click();
     await expect(editorOf(page)).toContainText("Alpha 1 ");
     await settle(page);
@@ -529,7 +529,7 @@ test("Scroll through sections waiting behind a split: a row pressed on the Comme
   await expect(page.locator(".split-pane")).toHaveCount(2);
   await settle(page);
   const was = await leaveAt(page, "Beta 30", 0.5, "Beta 30", 1);
-  await heading(page, "Comments").click();
+  await goToComments(page);
   await expect(page.locator(".writer")).toHaveCount(0);
   await openRow(page, "Section 2");
   await expect(editorOf(page, 1)).toContainText("Beta 1 ");

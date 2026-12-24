@@ -13,13 +13,14 @@ type Stood = {
   backedUp: () => void;
   /** What finish_quit answers with; the app never really goes. */
   refuses: string;
-  tell: (event: string) => void;
+  tell: (event: string, payload?: unknown) => void;
 };
 type Mac = Window & { __mac: Stood };
 const mac = <T>(page: Page, run: (m: Stood) => T) =>
   page.evaluate((body) => (0, eval)(`(${body})`)((window as unknown as Mac).__mac) as T, run.toString());
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor" });
+const commentBox = (page: Page) => page.locator(".comment-layer").getByRole("textbox", { name: "Comment", exact: true });
 const sent = (page: Page, name: string) => page.evaluate((n) => (window as unknown as Mac).__mac.sent.filter((c) => c === n).length, name);
 const stored = (page: Page) => mac(page, (m) => Object.values(m.disk).flatMap((p) => p.entries.map((e) => e.text)).join("|"));
 const inert = (page: Page) => page.locator("#root").evaluate((el) => el.hasAttribute("inert"));
@@ -31,7 +32,7 @@ test.beforeEach(async ({ page }) => {
     let next = 1;
     const m: Stood = {
       sent: [], disk: {}, full: false, backedUp: () => {}, refuses: "",
-      tell: (event) => heard.filter((h) => h.event === event).forEach((h) => calls.get(h.handler)?.({ event, id: h.handler, payload: null })),
+      tell: (event, payload = null) => heard.filter((h) => h.event === event).forEach((h) => calls.get(h.handler)?.({ event, id: h.handler, payload })),
     };
     const save = ({ header, entries }: { header: { id: string; entryIds: string[] }; entries: { id: string; text: string }[] }) => {
       if (m.full) throw "database or disk is full";
@@ -95,6 +96,47 @@ async function quit(page: Page, event: "folio:quit-requested" | "tauri://close-r
   await expect.poll(() => sent(page, "backup_now")).toBe(before + 1);
 }
 
+test("a Mac menu edit during a refused quit cannot replace selected words before the next save", async ({ page }) => {
+  const oldNotice = page.locator(".notice");
+  if (await oldNotice.count()) await oldNotice.getByRole("button", { name: "Dismiss notification" }).click();
+  await editor(page).evaluate((el: any) => el.editor.commands.setTextSelection({ from: 1, to: 6 }));
+  await quit(page, "folio:quit-requested");
+  await mac(page, (m) => {
+    m.full = true;
+    m.refuses = "The copies could not be written.";
+    m.tell("folio:menu", "insertTable");
+  });
+  const duringBackup = await editor(page).innerText();
+  const tablesDuringBackup = await editor(page).locator("table").count();
+
+  await mac(page, (m) => m.backedUp());
+  await expect(page.locator(".error-banner")).toContainText("The copies could not be written.");
+  await expect(page.getByText("A change made while your writing was being saved was not applied.", { exact: true })).toHaveCount(1);
+  await mac(page, (m) => { m.full = false; });
+  await editor(page).evaluate((el: any) => el.editor.commands.focus("end"));
+  await page.keyboard.type("Next.");
+  await expect.poll(() => stored(page)).toBe("Kept. Next.");
+  expect(duringBackup).toBe("Kept. ");
+  expect(tablesDuringBackup).toBe(0);
+});
+
+async function startComment(page: Page, text: string) {
+  await editor(page).evaluate((el: any) => {
+    let from = -1;
+    el.editor.state.doc.descendants((node: any, at: number) => {
+      if (from < 0 && node.isText) {
+        const found = node.text.indexOf("Kept.");
+        if (found >= 0) from = at + found;
+      }
+    });
+    if (from < 0) throw new Error("The saved passage was not found.");
+    el.editor.commands.setTextSelection({ from, to: from + "Kept.".length });
+  });
+  await page.getByRole("button", { name: "Comment on selection", exact: true }).click();
+  await expect(commentBox(page)).toBeFocused();
+  await page.keyboard.type(text);
+}
+
 for (const event of ["folio:quit-requested", "tauri://close-requested"] as const)
   test(`${event}: what is typed while the backup runs is refused, not lost, and a refused quit gives the page back`, async ({ page }) => {
     await page.keyboard.type("Last words.");
@@ -126,5 +168,24 @@ test("the Mac said yes: the page stays closed to typing until it is gone", async
   await page.waitForTimeout(100);
   await page.keyboard.type("LATE");
   await expect(editor(page)).toHaveText(/^Kept\. ?$/);
+  expect(await inert(page)).toBe(true);
+});
+
+test("Cmd+Q with half a comment says what is unsaved; Cancel then lets the quit go through", async ({ page }) => {
+  await startComment(page, "half a comment");
+  const before = await sent(page, "backup_now");
+  await page.evaluate(() => (window as unknown as Mac).__mac.tell("folio:quit-requested"));
+  await expect(page.locator(".error-banner")).toContainText(
+    "A comment typed in “Quit” is not saved yet. Turn on Comments in that project, save or cancel the comment, then quit again.",
+  );
+  expect([await inert(page), await sent(page, "backup_now"), await sent(page, "finish_quit")]).toEqual([false, before, 0]);
+  await expect(page.locator(".workspace")).toHaveAttribute("aria-busy", "false");
+  await expect(commentBox(page)).toHaveValue("half a comment");
+
+  await page.locator(".comment-layer").getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(commentBox(page)).toHaveCount(0);
+  await quit(page, "folio:quit-requested");
+  await mac(page, (m) => m.backedUp());
+  await expect.poll(() => sent(page, "finish_quit")).toBe(1);
   expect(await inert(page)).toBe(true);
 });

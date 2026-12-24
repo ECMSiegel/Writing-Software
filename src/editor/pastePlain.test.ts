@@ -61,6 +61,13 @@ describe("Paste without formatting", () => {
     expect(focus).toHaveBeenCalledOnce();
   });
 
+  it("does not focus the writing when the palette's former text field is gone", async () => {
+    focused("palette box");
+    await pasteWithoutFormatting(ctx, { openedFromTextField: true, openerConnected: false });
+    expect(focus).not.toHaveBeenCalled();
+    expect(clip.run.mock.calls).toEqual([["pastePlain", { refuseTarget: true }]]);
+  });
+
   it("leaves the focus where it is in the writing, a Fragment too", async () => {
     for (const kind of ["writing", "fragment"] as const) {
       clip.run.mockReset();

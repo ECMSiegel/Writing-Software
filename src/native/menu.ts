@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { desktop } from "../storage";
+import { home } from "../storeHomes/home";
 
 export type MenuItem = {
   id: string;
@@ -19,11 +20,13 @@ const listeners = new Set<(id: string) => void>();
 
 export async function setAppMenu(model: MenuModel): Promise<void> {
   if (desktop) return invoke("set_app_menu", { model });
+  if (home().kind === "web") return; // A browser has no menu bar of ours.
   previewMenu.model = model;
 }
 /** Calls `handler` with the item id whenever a menu item is clicked. Returns the way to stop. */
 export async function onMenuClick(handler: (id: string) => void): Promise<() => void> {
   if (desktop) return listen<string>("folio:menu", (event) => handler(event.payload));
+  if (home().kind === "web") return () => {};
   listeners.add(handler);
   return () => void listeners.delete(handler);
 }

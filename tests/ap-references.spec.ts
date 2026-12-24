@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { showTuckedSidebar } from "./helpers/settings";
+import { openPreview, savedPdfText, thumbCaptions } from "./helpers/previewPdf";
 
-// AP-12: a project made from "APA 7 student paper" is an APA project; the sidebar row, the list page and the Read view
+// AP-12: a project made from "APA 7 student paper" is an APA project; the sidebar row, the list page and the PDF
 // say "References" and show APA citations in the text, numbering only free notes; switching to Chicago gives every
 // "Bibliography" label back.
 
@@ -74,9 +75,8 @@ async function apaPaper(page: Page, title: string) {
 }
 
 const side = (page: Page) => page.getByRole("complementary", { name: "Project sidebar" });
-const read = (page: Page) => page.getByRole("button", { name: "Read manuscript", exact: true });
 
-test("APA template: References everywhere, APA Read view, Chicago gives Bibliography back", async ({ page }, testInfo) => {
+test("APA template: References everywhere, APA preview, Chicago gives Bibliography back", async ({ page }, testInfo) => {
   await create(page, "APA references", "APA 7 student paper");
   const row = await styleRow(page);
   await expect(row.getByRole("button", { name: "Citation style" })).toContainText("APA 7");
@@ -97,6 +97,7 @@ test("APA template: References everywhere, APA Read view, Chicago gives Bibliogr
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
   await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
   await expect(editor.locator("[data-footnote-id]:not(.cite-inline)")).toHaveText("1");
+  await page.getByLabel("Footnote 1 text").fill("A free note for this paper.");
   await page.getByRole("button", { name: "Close research" }).click();
 
   // The sidebar row and the list page say "References", entries in APA order (Adler before Okafor, though Okafor was cited first).
@@ -110,23 +111,25 @@ test("APA template: References everywhere, APA Read view, Chicago gives Bibliogr
   await expect(entries.nth(1)).toContainText("Okafor, T.");
   await page.screenshot({ path: testInfo.outputPath("apa-references-page.png") });
 
-  // Read: the citations in the sentence, a Notes list only for the free note, and the heading References.
-  await read(page).click();
-  const reader = page.locator(".manuscript-read");
-  await expect(reader).toContainText("(Okafor, 2019)");
-  await expect(reader).toContainText("(Adler, 2021)");
-  await expect(reader.getByRole("heading", { name: "Notes", exact: true })).toBeVisible();
-  // One number in the text (the free note) and one in the Notes list: the two citations take none.
-  await expect(reader.locator("sup")).toHaveCount(2);
-  await expect(reader.getByRole("heading", { name: "References", exact: true })).toBeVisible();
-  await expect(reader.getByRole("heading", { name: "Bibliography", exact: true })).toHaveCount(0);
-  await page.screenshot({ path: testInfo.outputPath("apa-read.png") });
+  // The PDF's text includes both in-line citations and the free note printed with the manuscript.
+  await openPreview(page);
+  await page.screenshot({ path: testInfo.outputPath("apa-preview.png") });
+  const apaPdf = await savedPdfText(page);
+  expect(apaPdf).toContain("(Okafor, 2019)");
+  expect(apaPdf).toContain("(Adler, 2021)");
+  const noteAt = apaPdf.indexOf("1. A free note for this paper.");
+  const referencesAt = apaPdf.indexOf("References");
+  expect(noteAt, "the free note is printed in the PDF").toBeGreaterThanOrEqual(0);
+  expect(referencesAt, "References follows the note").toBeGreaterThan(noteAt);
+  expect(apaPdf).not.toContain("Bibliography");
 
   // Back to Chicago: every label reads "Bibliography" again.
   await chooseStyle(page, "Chicago");
-  await expect(reader.getByRole("heading", { name: "Bibliography", exact: true })).toBeVisible();
-  await expect(reader.getByRole("heading", { name: "References", exact: true })).toHaveCount(0);
-  await expect(reader).not.toContainText("(Okafor, 2019)");
+  await openPreview(page);
+  const chicagoPdf = await savedPdfText(page);
+  expect(chicagoPdf).toContain("Bibliography");
+  expect(chicagoPdf).not.toContain("References");
+  expect(chicagoPdf).not.toContain("(Okafor, 2019)");
   await expect(side(page).getByRole("button", { name: "Bibliography", exact: true })).toBeVisible();
   await side(page).getByRole("button", { name: "Bibliography", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Bibliography", level: 1 })).toBeVisible();
@@ -202,10 +205,10 @@ for (const style of ["APA", "Chicago"] as const) {
   }
 }
 
-// SHOTS: the References page and the Read view of an APA paper, at rest, with the pointer over the sidebar row and with
+// SHOTS: the References page and the PDF preview of an APA paper, at rest, with the pointer over the sidebar row and with
 // keyboard focus on it, light and dark, at three window widths, in both palettes, and with Reduce Motion.
 for (const palette of ["Plain", "Color"] as const) {
-  test(`SHOTS: References page and Read view, ${palette} palette`, async ({ page }, testInfo) => {
+  test(`SHOTS: References page and PDF preview, ${palette} palette`, async ({ page }, testInfo) => {
     test.setTimeout(300_000);
     await apaPaper(page, `APA ref shots ${palette}`);
     await showTuckedSidebar(page);
@@ -235,12 +238,11 @@ for (const palette of ["Plain", "Color"] as const) {
           await page.keyboard.press("Shift"); // last, so the focus ring is drawn: the line above may click
           await sidebarRow.focus();
           await shoot("references", "focus-row", width, scheme, reduced);
-          await read(page).click();
+          await openPreview(page);
+          expect(await thumbCaptions(page), "the PDF preview has page captions").not.toHaveLength(0);
           await page.mouse.move(5, 5);
-          await shoot("read", "rest", width, scheme, reduced);
-          await page.getByRole("checkbox", { name: "Page view" }).uncheck();
-          await shoot("read-continuous", "rest", width, scheme, reduced);
-          await page.getByRole("checkbox", { name: "Page view" }).check();
+          await shoot("preview", "rest", width, scheme, reduced);
+          await page.getByRole("dialog", { name: "PDF preview" }).getByRole("button", { name: "Close", exact: true }).click();
           await showTuckedSidebar(page);
           await page.getByRole("button", { name: "Introduction", exact: true }).first().click();
         }

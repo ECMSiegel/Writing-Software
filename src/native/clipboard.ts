@@ -4,9 +4,11 @@ import { hintFor } from "../actions/registry";
 import { editsHeld, noteRefusedEdit } from "../app/saveGate";
 import { formatChord } from "../shortcuts/chords";
 import { desktop } from "../storage";
+import { timelineOf } from "../undo/timeline";
 
 export type ClipboardAction = "cut" | "copy" | "paste" | "pastePlain";
 export type ClipboardItemLike = Pick<ClipboardItem, "types" | "getType">;
+export type ClipboardOptions = { projectId?: string; refuseTarget?: boolean };
 
 /** Everything the four actions touch, so a test can stand in for the Mac and the browser. */
 export type ClipboardEnv = {
@@ -21,7 +23,7 @@ export type ClipboardEnv = {
    * Remembers where a paste would land now. Asked later, it answers that element, or null once it is gone or its text
    * or selection is not what it was.
    */
-  aim(): () => Element | null;
+  aim(options?: ClipboardOptions): () => Element | null;
   /** Fires a paste event with this data at `at`, or else at whatever has the focus. */
   deliver(data: { html?: string; text: string }, at?: Element): void;
   now(): number;
@@ -102,13 +104,17 @@ function arrive(place: () => Element | null): Element | null {
   return at;
 }
 
-async function runInBrowser(env: ClipboardEnv, action: ClipboardAction): Promise<void> {
+async function runInBrowser(env: ClipboardEnv, action: ClipboardAction, options?: ClipboardOptions): Promise<void> {
   if (action === "cut" || action === "copy") {
+    if (action === "cut" && editsHeld()) {
+      noteRefusedEdit();
+      return;
+    }
     if (!env.execCommand(action)) throw new Error(refusedMessage(action));
     return;
   }
   if (action === "paste") {
-    const place = env.aim();
+    const place = env.aim(options);
     // Never readText here: a paste that cannot keep its look is refused, not quietly made plain.
     const data = await readRich(env).catch(() => {
       throw new Error(pasteKeyMessage());
@@ -118,7 +124,7 @@ async function runInBrowser(env: ClipboardEnv, action: ClipboardAction): Promise
     return;
   }
   // A browser can take its time over the read, and the writer is free to go elsewhere meanwhile.
-  const place = env.aim();
+  const place = env.aim(options);
   let text: string;
   try {
     if (!env.readText) throw new Error("no clipboard.readText");
@@ -139,9 +145,10 @@ async function runInBrowser(env: ClipboardEnv, action: ClipboardAction): Promise
 }
 
 /** Nothing is awaited before the clipboard is asked: a browser answers only inside the click. */
-export async function runClipboardWith(env: ClipboardEnv, action: ClipboardAction): Promise<void> {
+export async function runClipboardWith(env: ClipboardEnv, action: ClipboardAction, options?: ClipboardOptions): Promise<void> {
   if (action === "paste" || action === "pastePlain") plainPending = null;
-  await (env.desktop ? runInMacApp(env, action) : runInBrowser(env, action));
+  if (env.desktop && options?.refuseTarget && (action === "paste" || action === "pastePlain")) throw new Error(MOVED);
+  await (env.desktop ? runInMacApp(env, action) : runInBrowser(env, action, options));
 }
 
 function realEnv(): ClipboardEnv {
@@ -156,7 +163,8 @@ function realEnv(): ClipboardEnv {
       : undefined,
     readText: clipboard?.readText ? () => clipboard.readText() : undefined,
     execCommand: (name) => document.execCommand(name),
-    aim: () => {
+    aim: (options) => {
+      if (options?.refuseTarget) return () => null;
       const target = document.activeElement ?? document.body;
       const editor = (target as Element & { editor?: Editor }).editor;
       if (!editor) {
@@ -170,7 +178,12 @@ function realEnv(): ClipboardEnv {
             : null;
       }
       const { doc, selection } = editor.state;
-      return () => (target.isConnected && editor.state.doc === doc && editor.state.selection.eq(selection) ? target : null);
+      const undoneBefore = new Set(options?.projectId ? timelineOf(options.projectId).undone.map((item) => item.id) : []);
+      return () => {
+        const newlyUndone = options?.projectId && timelineOf(options.projectId).undone.some((item) => !undoneBefore.has(item.id));
+        return target.isConnected && !editor.isDestroyed && !editor.view.isDestroyed && editor.isEditable && !editor.view.composing &&
+          !newlyUndone && editor.state.doc === doc && editor.state.selection.eq(selection) ? target : null;
+      };
     },
     deliver: ({ html, text }, at) => {
       const clipboardData = new DataTransfer();
@@ -180,6 +193,7 @@ function realEnv(): ClipboardEnv {
       const untaken = target.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
       // A made-up paste puts nothing into a text field by itself.
       if (untaken && text && target.matches("input, textarea")) document.execCommand("insertText", false, text);
+      else if (untaken && text && target.matches(".ProseMirror")) throw new Error(MOVED);
     },
     now: () => Date.now(),
     plainKeyHint: () => hintFor("pasteWithoutFormatting"),
@@ -190,8 +204,8 @@ function realEnv(): ClipboardEnv {
  * Cut, copy and both pastes from our own menus. Put the focus back in the text first and await nothing before
  * this. A rejection's message is written for the writer.
  */
-export function runClipboard(action: ClipboardAction): Promise<void> {
-  return runClipboardWith(realEnv(), action);
+export function runClipboard(action: ClipboardAction, options?: ClipboardOptions): Promise<void> {
+  return runClipboardWith(realEnv(), action, options);
 }
 
 // The browser preview only: lets a spec call it (never set in the Mac app).

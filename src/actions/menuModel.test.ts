@@ -9,6 +9,7 @@ import { formatChord } from "../shortcuts/chords";
 import { bindProject } from "../settings/store";
 import "../settings/registry";
 import type { Project } from "../model";
+import { setCommentView, setShowResolved } from "../comments/commentViewStore";
 
 const action = (overrides: Partial<ActionDef> = {}): ActionDef => ({
   id: "a",
@@ -454,6 +455,36 @@ describe("The View menu's Scroll through sections item (SC-18)", () => {
   });
 });
 
+describe("The View menu's comment rows (C13)", () => {
+  const project = (resolved: boolean) =>
+    ({ id: "P", title: "P", entries: [{ id: "s" }], order: ["s"], annotations: [{ id: "c", entryId: "s", resolved }] }) as unknown as Project;
+  const items = (p: Project | null) =>
+    buildMenuModel(allActions().filter((a) => a.group === "View"), { ...ctx, project: p } as AppContext).find((group) => group.title === "View")!.items;
+
+  it("are Comment view with its key, then Show resolved, after Toggle sidebar", () => {
+    const list = items(project(true));
+    const at = list.findIndex((i) => i.id === "toggleCommentView");
+    expect(list.slice(at - 1, at + 3).map((i) => i.id)).toEqual(["toggleSidebar", "toggleCommentView", "toggleShowResolved", "toggleAppearance"]);
+    expect(list[at]).toMatchObject({ label: "Comment view", accelerator: "Alt+Shift+Cmd+M", enabled: true, checked: false });
+    expect(list[at + 1]).toMatchObject({ label: "Show resolved", enabled: true, checked: false });
+  });
+  it("are ticked from the view's own state, and Show resolved is dimmed with no ticked comment", () => {
+    setCommentView(true);
+    setShowResolved(true);
+    expect(items(project(true)).find((i) => i.id === "toggleCommentView")!.checked).toBe(true);
+    expect(items(project(true)).find((i) => i.id === "toggleShowResolved")!.checked).toBe(true);
+    setCommentView(false);
+    setShowResolved(false);
+    expect(items(project(false)).find((i) => i.id === "toggleShowResolved")!.enabled).toBe(false);
+    expect(items(null).find((i) => i.id === "toggleCommentView")!.enabled).toBe(false);
+  });
+  it("keep next, previous and edit off the menu bar", () => {
+    const three = ["nextComment", "previousComment", "editComment"];
+    const all = buildMenuModel(allActions().filter((a) => three.includes(a.id)), { ...ctx, project: project(false) } as AppContext).flatMap((g) => g.items).map((i) => i.id);
+    expect(all.filter((id) => three.includes(id))).toEqual([]);
+  });
+});
+
 describe("The Insert menu (MN-11)", () => {
   const labels = (title: string) =>
     buildMenuModel(allActions(), ctx).find((group) => group.title === title)!.items.filter((i) => !i.separator).map((i) => i.label);
@@ -480,14 +511,15 @@ describe("The Format menu in groups (MN-12)", () => {
 
   it("shows the marks, lists, blocks, alignment and two colour submenus in blocks, not one flat list of 36", () => {
     const items = format();
-    // Card says "at most 14 top-level items"; the registry holds 6 marks + 2 lists + 4 blocks + 4 alignments + 2 submenus = 18.
-    expect(items.filter((i) => !i.separator)).toHaveLength(18);
-    expect(items.filter((i) => i.separator).map((i) => i.id)).toEqual([1, 2, 3, 4].map((n) => `separator.format.${n}`));
+    // Card says "at most 14 top-level items"; the registry holds 6 marks + 2 lists + 4 blocks + 4 alignments + 2 page rows (F8) + 2 submenus = 20.
+    expect(items.filter((i) => !i.separator)).toHaveLength(20);
+    expect(items.filter((i) => i.separator).map((i) => i.id)).toEqual([1, 2, 3, 4, 5].map((n) => `separator.format.${n}`));
     const labelAt = (n: number) => items[n].label;
     expect(labelAt(0)).toMatch(/^Bold/);
     const separators = items.map((i, n) => (i.separator ? n : -1)).filter((n) => n >= 0);
-    // Blocks of 6, 2, 4, 4 and 2 items between the separators.
-    expect(separators).toEqual([6, 9, 14, 19]);
+    // Blocks of 6, 2, 4, 4, 2 and 2 items between the separators.
+    expect(separators).toEqual([6, 9, 14, 19, 22]);
+    expect(items.slice(20, 22).map((i) => i.id)).toEqual(["page.editHeader", "page.editFooter"]);
     expect(items[items.length - 2].id).toBe("format.textColour");
     expect(items[items.length - 1].id).toBe("format.highlight");
   });

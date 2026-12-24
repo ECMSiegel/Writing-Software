@@ -46,7 +46,9 @@ import { composeHeld, heldRepair, holdOnMount, isHolding, isMountRepair, release
 import { passRiders } from "./projectRider";
 import type { SectionHistoryPort } from "./sectionHistory";
 import { edgeMove } from "./sectionEdgeKeys";
+import { withAppended } from "../organization/commentTransfer";
 import { liveExtensions } from "./live";
+import { pressedOnWords, wordsSelected } from "./live/selectionMenu";
 
 export type SectionEdge = "previous" | "next";
 export const SectionEdgeContext = createContext<((id: string, direction: SectionEdge) => void) | undefined>(undefined);
@@ -182,7 +184,8 @@ function sectionEditorParts(
           const target = mouse.target instanceof Element ? mouse.target : null;
           const cell = target?.closest("td, th");
           const root = writerRootRef.current;
-          if (!cell || !view.dom.contains(cell) || !root) return false;
+          // A right press on selected words opens their menu instead (live/selectionMenu.ts).
+          if (pressedOnWords(view) || !cell || !view.dom.contains(cell) || !root) return false;
           const position = menuPositionInCell(view, cell, mouse.clientX, mouse.clientY, ($p) => !!cellAround($p));
           const $position = view.state.doc.resolve(position);
           if (!cellAround($position)) return false;
@@ -231,6 +234,7 @@ function sectionEditorParts(
             (event.key === "F10" && event.shiftKey)) &&
           activeEditor &&
           cellAround(activeEditor.state.selection.$from) &&
+          !wordsSelected(activeEditor.state) &&
           writerRootRef.current
         ) {
           const coords = activeEditor.view.coordsAtPos(
@@ -296,7 +300,9 @@ function sectionCallbacks(get: () => SectionPorts, contentRef: { current: JSONCo
   return {
     onUpdate: ({ editor, transaction, appendedTransactions }: { editor: Editor; transaction: Transaction; appendedTransactions: Transaction[] }) => {
       const holding = isHolding(editor);
-      const sent = holding ? heldEdit(editor, transaction, appendedTransactions) : transaction.docChanged ? transaction : null;
+      // What the editor added to the change (a repaired table) is handed on with it, or the comments let go (C14).
+      const sent = holding ? heldEdit(editor, transaction, appendedTransactions)
+        : transaction.docChanged ? withAppended(transaction, appendedTransactions, editor.state.doc) : null;
       if (sent) {
         const { analysisRevisionRef, itemRef, onEdit } = get();
         const content = editor.getJSON();

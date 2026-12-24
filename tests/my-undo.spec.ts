@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
+import { showTuckedSidebar } from "./helpers/settings";
 
 async function createProject(page: Page) {
   await page.goto("/");
@@ -388,9 +389,11 @@ async function commentOnEvidence(page: Page, editor: ReturnType<Page["getByRole"
     .toBe("Evidence");
   await editorCaughtUp(editor);
   await page.getByRole("button", { name: "Comment on selection" }).click();
-  await page.getByLabel("Note", { exact: true }).fill("Keep these words");
+  await page.getByLabel("Comment", { exact: true }).fill("Keep these words");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
+  await showTuckedSidebar(page);
+  await page.locator(".group-title").filter({ hasText: /^Comments$/ }).click();
 }
 
 test("MY11d: a comment keeps its words after a footnote delete from Notes is undone from the notice", async ({ page }) => {

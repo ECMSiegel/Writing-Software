@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent } from "react";
 import { Check, type LucideIcon } from "lucide-react";
-import { animatesNow } from "../inputMode";
+import { animatesNow, lastInput } from "../inputMode";
 import { spacePx, usePresence } from "../motion";
 import { actionsFor, runAction, type ActionTarget } from "../actions/registry";
 import { useOptionalAppContext } from "../actions/context";
@@ -145,18 +145,19 @@ export function ContextMenuIcons({
     <div role="group" aria-label={item.label} className="row" onPointerDown={(e) => e.preventDefault()}>
       <div className="cluster gap-1 flush-start">
         {item.options.map((o, n) => (
-          <button
-            key={o.id}
-            ref={(el) => buttonRef?.(n, el)}
-            type="button"
-            aria-label={o.label}
-            aria-pressed={o.active}
-            tabIndex={n === at ? 0 : -1}
-            className="icon-button slot icon-grow"
-            onClick={() => onChoose?.(n)}
-          >
-            <o.icon size={16} aria-hidden="true" />
-          </button>
+          <OverflowTip key={o.id} label={o.label} always>
+            <button
+              ref={(el) => buttonRef?.(n, el)}
+              type="button"
+              aria-label={o.label}
+              aria-pressed={o.active}
+              tabIndex={n === at ? 0 : -1}
+              className="icon-button slot icon-grow"
+              onClick={() => onChoose?.(n)}
+            >
+              <o.icon size={16} aria-hidden="true" />
+            </button>
+          </OverflowTip>
         ))}
       </div>
     </div>
@@ -481,7 +482,8 @@ export function ContextMenu({
           iconColumn={iconColumn}
           highlighted={index === highlight}
           id={`${id}-${index}`}
-          onPointerEnter={() => !it.disabled && setHighlight(index)}
+          // Only a pointer that moves: one that rests where a menu opens by key would choose the row under it.
+          onPointerMove={() => !it.disabled && lastInput() === "pointer" && setHighlight(index)}
           onPointerDown={(e) => e.preventDefault()}
           onClick={() => choose(index)}
         />

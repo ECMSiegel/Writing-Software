@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { editorCaughtUp } from "./editor-sync";
+import { seedSections } from "./helpers/sectionScroll";
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor" });
 const rows = (page: Page) =>
@@ -79,4 +80,27 @@ test("merging two sections can be undone, and typing after the split is kept", a
   await editor(page).press("ControlOrMeta+z");
   await expect(rows(page)).toHaveText(["Opening", "New section"]);
   await expect.poll(() => stored(page)).toEqual([["Opening", "Alpha "], ["New section", "beta!"]]);
+});
+
+// SPLIT1: a cut through a table leaves uneven rows, and a half saved like that would stop the whole project saving.
+test("a split inside a table saves both sections, and they are there after a reload", async ({ page }) => {
+  const p = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+  const row = (...cells: string[]) => ({ type: "tableRow", content: cells.map((text) => ({ type: "tableCell", content: [p(text)] })) });
+  await seedSections(page, { count: 1, blocks: () => [{ type: "table", content: [row("alpha", "beta"), row("gamma", "delta")] }, p("Below words.")] });
+  await editor(page).focus();
+  await editorCaughtUp(editor(page));
+  await editor(page).evaluate((el: any) => {
+    el.editor.state.doc.descendants((node: { text?: string }, pos: number) => {
+      if (node.text === "gamma") el.editor.commands.setTextSelection(pos + 2); // "ga|mma"
+    });
+  });
+  await editorCaughtUp(editor(page));
+  await runPaletteAction(page, "Split section at cursor");
+  const saved = async () => (await stored(page)).map(([title, text]) => [title, text.split(/\s+/).filter(Boolean).join(" ")]);
+  const both = [["Section 1", "alpha beta ga"], ["New section", "mma delta Below words."]];
+  await expect.poll(saved).toEqual(both);
+  await expect(page.getByText("Save failed")).toHaveCount(0);
+  await page.reload();
+  await expect(rows(page)).toHaveText(["Section 1", "New section"]);
+  await expect.poll(saved).toEqual(both);
 });

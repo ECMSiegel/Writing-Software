@@ -6,6 +6,7 @@ import { closeSettings } from "./helpers/settings";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { setPageView } from "./pages-helpers";
 import { crawlControls, focusSample, hoverSample, type Control, type HoverSample } from "./hover-helpers";
+import { goToComments } from "./helpers/goToComments";
 
 const OUT = process.env.HOVER_OUT ?? "node_modules/.cache/personal-word-beta/ui4-h1";
 const pdfBytes = Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n", "ascii");
@@ -243,7 +244,8 @@ test("hover inventory: crawl controls across screens", async ({ page }) => {
   // 5. Comments, History, Read
   for (const [g, label] of [["Comments", "Comments"], ["Snapshots", "History"], ["Read", "Read manuscript"]] as const) {
     await step(label, async () => {
-      await group(page, g).click({ timeout: 6000 });
+      if (g === "Comments") await goToComments(page);
+      else await group(page, g).click({ timeout: 6000 });
       await page.waitForTimeout(300);
       await record(page, label);
     });

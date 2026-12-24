@@ -3,6 +3,8 @@ import { Editor, type JSONContent } from "@tiptap/react";
 import { undo } from "@tiptap/pm/history";
 import { documentExtensions } from "./extensions";
 import { cutForFragment } from "../app/useFragmentActions";
+import type { Annotation, Project } from "../model";
+import { createCommentAnchor, withCommentRevisions } from "./commentAnchors";
 
 // B4: the change Move to Fragments makes in the editor. A line it empties goes with it, in the same change.
 const editors: Editor[] = [];
@@ -91,6 +93,19 @@ describe("Move to Fragments leaves no empty line behind", () => {
     const e = make(p("Before."), { type: "blockquote", content: [p("Quoted.")] });
     cut(e, "Quoted.");
     expect(drawn(e)).toEqual(["paragraph:Before."]);
+  });
+
+  it("a cut that runs into a table is answered with the table's repair in it: the comments beside it stay (C14)", () => {
+    const row = (...texts: string[]) => ({ type: "tableRow", content: texts.map(cell) });
+    const e = make(p("Before."), { type: "table", content: [row("a", "b"), row("c", "Kept.")] }, p("After."));
+    const before = e.state.doc, [kept] = span(e, "Kept.");
+    const change = cutForFragment(e, span(e, "Before.")[0] + 3, span(e, "a")[1])!;
+    expect(change.before.eq(before)).toBe(true);
+    expect(change.doc.eq(e.state.doc)).toBe(true);
+    const comment = { id: "c", entryId: "s", quote: "Kept.", text: "", resolved: false, createdAt: "", kind: "comment", anchor: createCommentAnchor(before, kept, kept + 5, 0)! } as Annotation;
+    const project = { id: "p", entries: [{ id: "s", content: before.toJSON() }], annotations: [comment] } as unknown as Project;
+    const next = withCommentRevisions(project, { ...project, entries: [{ ...project.entries[0], content: e.getJSON() }] }, { entryId: "s", transaction: change });
+    expect(next.annotations![0].anchor).toMatchObject({ status: "attached", from: span(e, "Kept.")[0] });
   });
 
   it("a table cell keeps its line", () => {

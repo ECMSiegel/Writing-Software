@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight, Trash2 } from "lucide-react";
 import type { JSONContent } from "@tiptap/react";
+import type { Transaction } from "@tiptap/pm/state";
 import { entryWords, type Entry, type Project } from "../model";
 import { hintFor } from "../actions/registry";
 import { Dropdown } from "../components/Dropdown";
@@ -26,7 +27,7 @@ export function FragmentLibrary({
   onTags: (id: string, tags: string[]) => void;
   /** Entries currently open in an editor pane; shown read-only here. */
   activeIds?: string[];
-  onEdit?: (id: string, content: JSONContent, text: string) => void;
+  onEdit?: (id: string, content: JSONContent, text: string, change?: Transaction) => void;
   onInsert?: (fragment: Entry) => void;
   onAppend?: (fragment: Entry, sectionId: string) => void;
   sections?: Section[];
@@ -103,7 +104,7 @@ function FragmentItem({
   onToggle: () => void;
   onOpen: (id: string) => void;
   onTags: (id: string, tags: string[]) => void;
-  onEdit?: (id: string, content: JSONContent, text: string) => void;
+  onEdit?: (id: string, content: JSONContent, text: string, change?: Transaction) => void;
   onInsert?: (fragment: Entry) => void;
   onAppend?: (fragment: Entry, sectionId: string) => void;
   sections?: Section[];
@@ -170,7 +171,7 @@ function FragmentItem({
               editable={editable}
               onEdit={
                 editable && onEdit
-                  ? (content, text) => onEdit(entry.id, content, text)
+                  ? (content, text, change) => onEdit(entry.id, content, text, change)
                   : undefined
               }
             />

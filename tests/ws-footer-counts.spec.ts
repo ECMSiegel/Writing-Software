@@ -1,5 +1,7 @@
 import { expect, test, type Locator } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { goToComments } from "./helpers/goToComments";
+import { seedComments } from "./helpers/commentFixtures";
 
 const manuscript = Array.from({ length: 107 }, (_, i) => `word${i}`).join(" ");
 
@@ -32,7 +34,7 @@ test("section counts stay with sections, Read and non-section pages use their ow
 
   await page.setViewportSize({ width: 1240, height: 840 });
   await page.screenshot({ path: testInfo.outputPath("bibliography-1240-light.png") });
-  await page.getByRole("button", { name: "Comments", exact: true }).click();
+  await goToComments(page);
   await expect(page.getByRole("heading", { name: "Comments", exact: true })).toBeVisible();
   await expectNoSectionCounts(footer);
 
@@ -51,4 +53,32 @@ test("section counts stay with sections, Read and non-section pages use their ow
   await page.locator(".versions").getByRole("button", { name: /Count snapshot/ }).click();
   await expect(page.locator(".version-pages")).toBeVisible();
   await expectNoSectionCounts(footer);
+});
+
+// C13: the count of the viewed section's unticked comments, only while comment view is on.
+test("the footer counts the comments of the section on screen while comment view is on", async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1415 });
+  const ids = await seedComments(page);
+  const footer = page.locator(".pane-footer.bar");
+  const count = footer.getByText(/^\d+ comments? here$/);
+  await expect(footer).toContainText("words");
+  await expect(count).toHaveCount(0);
+  await page.keyboard.press("Alt+Shift+Meta+m");
+  await expect(count).toHaveText("4 comments here"); // not the ticked one, nor those of deleted sections
+  const tick = page.locator(`.comment-layer > article[data-comment="${ids.attached}"]`).getByRole("checkbox", { name: "Mark as done" });
+  await tick.click();
+  await expect(count).toHaveText("3 comments here");
+  // Another section with none: nothing is said, not "0 comments here".
+  await page.locator(".sidebar").getByRole("button", { name: "Section 2", exact: true }).click();
+  await expect(count).toHaveCount(0);
+  await page.locator(".sidebar").getByRole("button", { name: "Section 1", exact: true }).click();
+  await expect(count).toHaveText("3 comments here");
+  await page.keyboard.press("Alt+Shift+Meta+m");
+  await expect(count).toHaveCount(0);
+});
+
+test("one comment is said in the singular", async ({ page }) => {
+  await seedComments(page, ["attached"]);
+  await page.keyboard.press("Alt+Shift+Meta+m");
+  await expect(page.locator(".pane-footer.bar").getByText("1 comment here", { exact: true })).toBeVisible();
 });

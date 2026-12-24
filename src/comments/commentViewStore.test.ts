@@ -5,9 +5,10 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { createCommentAnchor } from "../editor/commentAnchors";
 import { recall } from "../editor/commentMemory";
 import { documentExtensions } from "../editor/extensions";
+import { newProject, type Annotation } from "../model";
 import {
   beginDraft, carryDraft, clearForProject, draftAnchorIn, endDraft, getCommentView, selectComment, setCardsMode, setCommentView,
-  setDraftPlace, setDraftText,
+  hasTypedComment, setDraftPlace, setDraftText, setEdit, typedCommentIn,
 } from "./commentViewStore";
 
 const schema = getSchema(documentExtensions());
@@ -69,6 +70,16 @@ describe("the comment view's draft", () => {
     expect(draft().text).toBe(was.text);
   });
 
+  it("near the end of a section that ends in a list its words are still found", () => {
+    // The editor keeps an empty last paragraph after a list that the saved words do not have.
+    const list = { type: "bulletList", content: [{ type: "listItem", content: [para("Hello brave")] }] };
+    const doc = schema.nodeFromJSON({ type: "doc", content: [list] });
+    const held = schema.nodeFromJSON({ type: "doc", content: [list, { type: "paragraph" }] });
+    beginDraft({ projectId: P, entryId: E, quote: "brave", anchor: createCommentAnchor(doc, 9, 14, 0)! });
+    expect(draft().anchor!.prefix).toBe("Hello ");
+    expect(draftAnchorIn(draft(), held)).not.toBeNull();
+  });
+
   it("a letter deleted and typed back brings its words back, kept under the draft's own key", () => {
     const doc = docOf("Hello brave new world");
     const d = draftOn(doc);
@@ -95,14 +106,38 @@ describe("the comment view's draft", () => {
     expect(draft().quote).toBe("world");
   });
 
-  it("another project clears the selection and the draft; the same project keeps the draft", () => {
-    draftOn(docOf("Hello brave new world"));
+  it("what is typed in a saved comment stays until it is saved or cancelled; opened and not typed in, it is null", () => {
+    setEdit("c1", "one");
+    setEdit("c2", "two");
+    setEdit("c3", null);
+    setCardsMode("slim");
+    setEdit("c1", undefined);
+    clearForProject(P);
+    expect(getCommentView().edits).toEqual({ c2: "two", c3: null });
+    setEdit("c2", undefined);
+    setEdit("c3", undefined);
+  });
+
+  it("another project clears the selection; what is typed waits for its own project, words and all", () => {
+    const doc = docOf("Hello brave new world");
+    draftOn(doc);
+    setDraftText("Check this.");
+    setEdit("c1", "one");
     selectComment("c1");
     clearForProject(P);
     expect(getCommentView().draft).not.toBeNull();
+    expect(getCommentView().selectedId).toBe("c1");
     clearForProject("p2");
-    expect(getCommentView().draft).toBeNull();
-    expect(getCommentView().selectedId).toBeNull();
+    expect(getCommentView()).toMatchObject({ draft: null, selectedId: null, edits: {} });
+    setEdit("c1", "the same id in a copy of the project");
+    clearForProject(P);
+    expect(getCommentView()).toMatchObject({ draft: { text: "Check this." }, selectedId: null, edits: { c1: "one" } });
+    expect(draftAnchorIn(draft(), doc)).not.toBeNull();
+    clearForProject("p2");
+    expect(getCommentView().edits).toEqual({ c1: "the same id in a copy of the project" });
+    setEdit("c1", undefined);
+    clearForProject(P);
+    setEdit("c1", undefined);
   });
 });
 
@@ -119,5 +154,74 @@ describe("window.__commentView", () => {
   it("is made only when the page set __COMMENT_VIEW_TEST__ before it loaded", async () => {
     expect(await made(true)).toBeDefined();
     expect(await made(false)).toBeUndefined();
+  });
+});
+
+describe("what a page that goes away would lose", () => {
+  const leftBehind = () => {
+    endDraft();
+    for (const id of Object.keys(getCommentView().edits)) setEdit(id, undefined);
+  };
+  /** What is stored: the projects by id, each with its comments' words by id. */
+  const typed = (kept: Record<string, Record<string, string>>) => typedCommentIn(async (id) => kept[id]
+    ? { ...newProject(id.toUpperCase()), annotations: Object.entries(kept[id]).map(([id, text]) => ({ id, text }) as Annotation) }
+    : null);
+
+  it("is nothing for a draft with no words, or a comment opened for Edit and not typed in, or put back as it was", async () => {
+    draftOn(docOf("Hello brave new world"));
+    setDraftText("  ");
+    setEdit("c1", null);
+    expect(await typed({ [P]: { c1: "said" } })).toBeUndefined();
+    setEdit("c1", "said");
+    expect(await typed({ [P]: { c1: "said" } })).toBeUndefined();
+    leftBehind();
+  });
+
+  it("is the words of a draft or of an open edit, in a project that is not on screen too: its title is told", async () => {
+    const kept = { [P]: { c1: "said" } };
+    draftOn(docOf("Hello brave new world"));
+    setDraftText("half");
+    expect(await typed(kept)).toBe(P.toUpperCase());
+    endDraft();
+    setEdit("c1", "half");
+    expect(await typed(kept)).toBe(P.toUpperCase());
+    clearForProject("p2");
+    expect(await typed(kept)).toBe(P.toUpperCase());
+    // Back again and closed: what was kept while it was away no longer counts.
+    clearForProject(P);
+    leftBehind();
+    expect(await typed(kept)).toBeUndefined();
+  });
+
+  it("is known at once, on screen or not, for a page that is just being left", () => {
+    expect(hasTypedComment()).toBe(false);
+    draftOn(docOf("Hello brave new world"));
+    setDraftText("  ");
+    setEdit("c1", null);
+    expect(hasTypedComment()).toBe(false);
+    setDraftText("half");
+    expect(hasTypedComment()).toBe(true);
+    clearForProject("p2");
+    expect(hasTypedComment()).toBe(true);
+    clearForProject(P);
+    endDraft();
+    setEdit("c1", "half");
+    expect(hasTypedComment()).toBe(true);
+    leftBehind();
+    expect(hasTypedComment()).toBe(false);
+  });
+
+  it("is nothing once the comment is gone, or the project, on screen or not", async () => {
+    draftOn(docOf("Hello brave new world"));
+    setDraftText("half");
+    setEdit("c1", "half");
+    for (const shown of [P, "p2"]) {
+      clearForProject(shown);
+      expect(await typed({})).toBeUndefined();
+    }
+    clearForProject(P);
+    endDraft();
+    expect(await typed({ [P]: { c2: "another" } })).toBeUndefined();
+    leftBehind();
   });
 });

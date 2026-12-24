@@ -8,7 +8,6 @@ const runs = (content: JSONContent) => (content.content![0].content ?? []).map((
 const comments = (count: number) => ({
   "word/comments.xml": `<w:comments xmlns:w="${W}">${Array.from({ length: count }, (_, i) => `<w:comment w:id="${i}">${p(r("Note"))}</w:comment>`).join("")}</w:comments>`,
 });
-const NOT_IMPORTED = /comments? (was|were) not imported/;
 
 describe("Word's raised and lowered text (D8)", () => {
   it("a run's vertAlign gives the mark, baseline gives none", async () => {
@@ -38,16 +37,17 @@ describe("Word's raised and lowered text (D8)", () => {
   });
 });
 
-describe("Word's comments are counted (D8)", () => {
-  it.each([[1, "1 comment was not imported."], [2, "2 comments were not imported."]])("%i", async (count, warning) => {
+describe("Word's comments (D9)", () => {
+  it.each([[1, "1 comment came in; 1 could not be placed on words."], [2, "2 comments came in; 2 could not be placed on words."]])("%i with no range", async (count, warning) => {
     const draft = await importDocx({ body: p(r("x")), extra: comments(count) });
     expect(draft.warnings).toContain(warning);
+    expect(draft.project.annotations).toHaveLength(count);
   });
 
   it("says nothing without comments", async () => {
     for (const extra of [undefined, comments(0)]) {
       const draft = await importDocx({ body: p(r("x")), extra });
-      expect(draft.warnings.filter((w) => NOT_IMPORTED.test(w))).toEqual([]);
+      expect(draft.warnings.filter((w) => /comment/i.test(w))).toEqual([]);
     }
   });
 });

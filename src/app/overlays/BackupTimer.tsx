@@ -4,6 +4,7 @@ import { backupError, backupNow, dailyBackupDue, listBackups } from "../../nativ
 import { backupFolder, backupKeep } from "../../settings/defs/backup";
 import { useSetting } from "../../settings/store";
 import { takeSetAside } from "../setAside";
+import { capabilities } from "../../web/capabilities";
 import { defineOverlay } from "../overlays";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -170,4 +171,4 @@ function BackupTimer({ ctx }: { ctx: AppContext }) {
   return null;
 }
 
-defineOverlay({ id: "backupTimer", render: (ctx) => <BackupTimer ctx={ctx} /> });
+defineOverlay({ id: "backupTimer", render: (ctx) => (capabilities.backupToFolder() ? <BackupTimer ctx={ctx} /> : null) });

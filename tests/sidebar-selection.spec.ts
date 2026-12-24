@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
+import { goToComments } from "./helpers/goToComments";
 import { backTabKey, tabKey } from "./helpers/tab";
 
 async function createProject(page: Page, title: string, template = "Blank") {
@@ -552,7 +553,8 @@ for (const [label, heading] of [
     await addSection(page, "Second section");
     await page.locator('.sidebar-group[data-group="manuscript"] .entry-main').first().click();
     await expectHeader(page, "manuscript", true);
-    await page.locator(".group-title").filter({ hasText: heading }).click();
+    if (label === "Comments") await goToComments(page);
+    else await page.locator(".group-title").filter({ hasText: heading }).click();
     await expectHeader(page, "manuscript", false);
     await expectHeader(page, "fragments", false);
     await expectHeader(page, "research", false);

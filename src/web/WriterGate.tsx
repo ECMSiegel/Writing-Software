@@ -10,9 +10,26 @@ import { initFonts, useInterfaceFont } from "../fonts/registry";
 import type { Summary } from "../model";
 import { wordsOf } from "../save-queue";
 import { storage } from "../storage";
+import { openWebDb } from "../storeHomes/web/idb";
+import { doneThisSession, isPrivateWindow, noteDone } from "./browserFacts";
 import { handOver, requestHandoff, serveHandoff } from "./handoff";
+import { BlockedStoragePage, PrivateWindowPage } from "./PrivateWindowPage";
 import { watchUpdates } from "./registerSw";
 import { acquireWriterLock, type WriterLock } from "./writerLock";
+
+const PRIVATE_SEEN = "folio.web.privateContinue";
+
+/** Throws when this browser refuses what the app cannot do without. It changes nothing. */
+async function askStorage(): Promise<void> {
+  localStorage.getItem("folio.workspace.appearance");
+  new BroadcastChannel("folio.handoff").close();
+  const opened = openWebDb().catch((e) => {
+    // Anything else, a full disk say, the app tells of itself.
+    if (e?.name === "SecurityError") throw e;
+  });
+  // A refusal comes at once; a slow database must not keep the page empty.
+  await Promise.race([opened, new Promise((go) => setTimeout(go, 1000))]);
+}
 
 /** The browser version's start-up (main.tsx). A page that reloads itself waits out its old self for a second. */
 export async function startWeb(root: HTMLElement): Promise<void> {
@@ -24,11 +41,19 @@ export async function startWeb(root: HTMLElement): Promise<void> {
     location.reload();
   };
   addEventListener("pageshow", (e) => void (e.persisted && leave()));
-  watchUpdates(leave);
-  const lock = await acquireWriterLock({ retryMs: 1000 });
+  let lock: Awaited<ReturnType<typeof acquireWriterLock>>;
+  try {
+    watchUpdates(leave);
+    await askStorage();
+    lock = await acquireWriterLock({ retryMs: 1000 });
+  } catch {
+    page.render(<StrictMode><BlockedStoragePage /></StrictMode>);
+    return;
+  }
+  const privateHint = await isPrivateWindow();
   page.render(
     <StrictMode>
-      <WebRoot lock={lock.held ? lock : null} />
+      <WebRoot lock={lock.held ? lock : null} privateHint={privateHint} />
     </StrictMode>,
   );
 }
@@ -41,8 +66,10 @@ function ready(lock: WriterLock): WriterLock {
 }
 
 /** The app in the one tab that holds the writer lock, the gate page in every other. */
-export function WebRoot({ lock }: { lock: WriterLock | null }) {
-  const [held, setHeld] = useState(() => lock && ready(lock));
+export function WebRoot({ lock, privateHint = false }: { lock: WriterLock | null; privateHint?: boolean }) {
+  // ---- private-window (card O14): show PrivateWindowPage before mounting App or running ready() ----
+  const [continued, setContinued] = useState(() => !privateHint || doneThisSession(PRIVATE_SEEN));
+  const [held, setHeld] = useState(() => (lock && continued ? ready(lock) : null));
   useEffect(() => {
     if (!held) return;
     return serveHandoff(handOver(() => {
@@ -53,6 +80,17 @@ export function WebRoot({ lock }: { lock: WriterLock | null }) {
       location.reload();
     }));
   }, [held]);
+  if (!continued) {
+    return (
+      <PrivateWindowPage
+        onContinue={() => {
+          noteDone(PRIVATE_SEEN);
+          setContinued(true);
+          if (lock) setHeld(ready(lock));
+        }}
+      />
+    );
+  }
   if (held) return <App />;
   return <WriterGate onHeld={(next) => setHeld(ready(next))} />;
 }

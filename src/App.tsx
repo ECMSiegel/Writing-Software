@@ -12,6 +12,7 @@ import {
   type Version,
   type Annotation,
 } from "./model";
+import { working } from "./app/atWork";
 import { makeCarryFile } from "./app/carryFile";
 import { useProjectActions } from "./app/useProjectActions";
 import { saveFile } from "./native/saveFile";
@@ -65,6 +66,7 @@ import { useSectionScroll, type KeptHistory } from "./app/useSectionScroll";
 import { useSectionJumps, type PendingReveal } from "./app/useSectionJumps";
 import { useContents } from "./app/useContents";
 import { makeCommentJump, resolvePendingJump } from "./app/commentJump";
+import { hasTypedComment, selectComment, setDeletedOpen } from "./comments/commentViewStore";
 import { claimSlot, type MountToken } from "./app/mountRegistry";
 import type { ScrollProps } from "./editor/WriterShell";
 import { WritingGoals } from "./components/WritingGoals";
@@ -92,14 +94,15 @@ import { OverlayHost } from "./app/OverlayHost";
 import { CommandPalette } from "./components/CommandPalette";
 import { landEditor, requestArrival } from "./editor/arrival";
 import { positionAfterOuterQuote } from "./editor/insertQuote";
-import { buildQuoteInsertion, createCommentAnchor } from "./editor/commentAnchors";
+import { buildQuoteInsertion, createCommentAnchor, resolveCommentAnchor } from "./editor/commentAnchors";
 import type { SourceFieldUpdate } from "./research/CslImportPreview";
 import type { CslImportResult } from "./research/cslImport";
 import { mergeSourceFields, validateSourceMergeUpdates } from "./research/sourceMerge";
 import { applyZoteroOutcome } from "./research/zoteroApply";
 import type { ZoteroImportResult } from "./research/zotero";
 import { ProjectTabs } from "./components/ProjectTabs";
-import { AsideHost } from "./app/AsideHost";
+import { AsideHost, slotOccupant } from "./app/AsideHost";
+import { closeDocumentSetup, useDocumentSetup } from "./app/useDocumentSetup";
 import type { ResearchMemory } from "./app/ResearchAside";
 import { isAside } from "./app/destinations";
 import { usePanels, useStepAside, type Panel } from "./app/panelRequest";
@@ -307,10 +310,13 @@ export default function App() {
   const [appearance, setAppearance] = useSetting(appearanceSetting);
   const [project, setProject] = useState<Project | null>(null);
   const { stoodAside, stepAside, bringBack } = useStepAside(project?.id);
-  // Asking for a panel shows it, also when it had stepped aside.
+  const docSetup = useDocumentSetup(project?.id);
+  // Asking for a panel shows it, also when it had stepped aside or Document setup had its place.
   const setDestination = useCallback<typeof go>((to) => {
     go(to);
-    if (typeof to === "string" && isAside(to)) bringBack();
+    if (typeof to !== "string" || !isAside(to)) return;
+    bringBack();
+    closeDocumentSetup(false);
   }, [bringBack]);
   // Header tints follow the open project (T12): its own built-in header colours, else the
   // app-wide legacy value, which nothing writes any more.
@@ -379,7 +385,7 @@ export default function App() {
   const run = useCallback(async (action: () => Promise<void>) => {
     setError("");
     try {
-      await action();
+      await working(action);
     } catch (e) {
       setError(wordsOf(e));
     }
@@ -405,7 +411,15 @@ export default function App() {
     const scan = scanJournals(recoveryEntries());
     for (const p of scan.recovered)
       if (!projects.some((s) => s.id === p.id))
-        projects.unshift({ id: p.id, title: p.title, updatedAt: p.updatedAt });
+        try {
+          recover(null, appStorage(), p.id);
+          projects.unshift({ id: p.id, title: p.title, updatedAt: p.updatedAt });
+        } catch (e) {
+          // It cannot make a project on its own and there is none stored: a row that hands over its words instead.
+          if (!(e instanceof DamagedJournal)) throw e;
+          e.message = `“${p.title}” is not among your projects. Export keeps a copy of what was not saved in it.`;
+          scan.damaged.push(e);
+        }
     setLibrary(projects);
     setLibraryListed(true);
     setDamagedJournals(scan.damaged);
@@ -545,7 +559,8 @@ export default function App() {
     };
     window.addEventListener("blur", before);
     const unload = (e: BeforeUnloadEvent) => {
-      if (status.state !== "saved") {
+      // The browser version asks about a typed comment too. Whoever holds the page has settled that before it leaves.
+      if (status.state !== "saved" || (import.meta.env.VITE_FOLIO_HOME === "web" && !editsHeld() && hasTypedComment())) {
         e.preventDefault();
       }
     };
@@ -914,7 +929,7 @@ export default function App() {
       setProject(null);
       resetPanels("manuscript");
     });
-  const addAnnotation = (kind: "comment" | "task" = "task") => {
+  const addAnnotation = () => {
     const editor = editorRef.current;
     const selectedEntry = current.current?.entries.find((e) => e.id === active);
     const projectId = current.current?.id;
@@ -931,7 +946,7 @@ export default function App() {
       ? createCommentAnchor(editor.state.doc, editor.state.selection.from, editor.state.selection.to, selectedEntry.contentRevision ?? 0)
       : undefined;
     setNameDialog({
-      title: kind === "comment" ? "Comment on selection" : "Add revision task",
+      title: "Add revision task",
       label: "Note",
       value: "",
       quote,
@@ -940,7 +955,7 @@ export default function App() {
           const live = p.entries.find((e) => e.id === entryId);
           if (p.id !== projectId || (capturedAnchor && (!live || (live.contentRevision ?? 0) !== capturedAnchor.entryRevision)))
             throw new Error("The passage changed while this comment was open. Select it again before adding a comment.");
-          return addComment(p, { entryId, quote, text, kind, anchor: capturedAnchor ?? undefined });
+          return addComment(p, { entryId, quote, text, kind: "task", anchor: capturedAnchor ?? undefined });
         }, undefined, { label: COMMENT_LABELS.add, undo: true, discrete: true }),
     });
   };
@@ -959,20 +974,23 @@ export default function App() {
     const p = current.current;
     const entry = p?.entries.find((e) => e.id === reattachment?.entryId);
     if (!editor || !p || !entry || !reattachment || editor.state.selection.empty) return;
-    if (p.id !== reattachment.projectId || (entry.contentRevision ?? 0) !== reattachment.entryRevision || !editor.state.doc.eq(editor.schema.nodeFromJSON(entry.content))) {
-      setReattachment(null);
-      setError("The passage changed during reattachment. Start again from Comments.");
-      return;
-    }
     const { from, to } = editor.state.selection;
     const quote = editor.state.doc.textBetween(from, to, "\n");
     if (!quote) return;
     const anchor = createCommentAnchor(editor.state.doc, from, to, entry.contentRevision ?? 0);
     if (!anchor) return;
-    const oldSection = p.annotations?.find((a) => a.id === reattachment.annotationId)?.entryId;
+    const annotation = p.annotations?.find((a) => a.id === reattachment.annotationId);
+    // The words must stand at that place in what is saved too; an empty last paragraph the editor added does not matter.
+    if (p.id !== reattachment.projectId || (entry.contentRevision ?? 0) !== reattachment.entryRevision ||
+      (annotation && !resolveCommentAnchor({ ...annotation, quote, anchor }, editor.schema.nodeFromJSON(entry.content)))) {
+      setReattachment(null);
+      setError("The passage changed during reattachment. Start again from Comments.");
+      return;
+    }
+    if (!annotation) return setReattachment(null); // deleted since, through its card
     mutate((project) => {
       // The writer chose new words: what was remembered of the old ones goes (K7.2), unless a hold refused the change.
-      if (oldSection) forget(project.id, oldSection, reattachment.annotationId);
+      forget(project.id, annotation.entryId, reattachment.annotationId);
       return reattachComment(project, reattachment.annotationId, entry.id, quote, anchor);
     }, undefined, { label: COMMENT_LABELS.attach, undo: true, discrete: true });
     setReattachment(null);
@@ -1101,7 +1119,7 @@ export default function App() {
   const renderWriter = (entry: Entry, pane?: { index: number; count: number }, scroll?: ScrollProps) =>
     renderPaneWriter({
       entry, pane, project, current, editorEpoch, editorEpochRef, pendingContentChange, pointerInput, mutate, notifyUndo,
-      extract, addAnnotation, callbacksFor, shortcuts, focusMode, proseCheck, setFocusMode, setProseCheck, resolveAsset,
+      extract, callbacksFor, shortcuts, focusMode, proseCheck, setFocusMode, setProseCheck, resolveAsset,
       onInsertImage, footnoteNumbers, inlineCitations, peekNote, writerFootnotes, focusedEntryId, splitOn, splitToolbar, cardFits, openCard,
       setDestination, setFullResearch, setFocusFootnote, setFocusSource, setResearchEpoch, setResearchTab, reattachment,
       setReattachment, setNameDialog, setPageStatus, scroll, pausedHistory: sectionScroll.pausedHistory, paneStatus: sectionScroll.paneStatus,
@@ -1133,22 +1151,22 @@ export default function App() {
   const { on: comments } = useCommentView();
   const held = useDividerDrag();
   const cardRoom = useRef<Room["cards"]>(undefined);
-  const { floatFitRaw, floatFit, cardFits, showCard, setCardLow, noticeClear } = useFloatLayout({
-    workspaceRef, mode, writing, preview: !!preview, historyOpen: !!versions, project, shown, stoodAside, active, focusMode, split, floating, asideWidth, fullResearch,
+  const { floatFitRaw, floatFit, cardFits, cardFace, showCard, setCardLow, noticeClear } = useFloatLayout({
+    workspaceRef, mode, writing, preview: !!preview, historyOpen: !!versions, project, shown, setupOpen: docSetup.open, stoodAside, active, focusMode, split, floating, asideWidth, fullResearch,
     sidebarMax: SIDEBAR_MAX, sidebarPinned: dock.pinned, comments, cardRoom, held,
   });
   const pageLayout = project?.pageLayout ?? defaultPageLayout;
   const workspace = useWorkspaceFit({
     rowRef: appRef, workspaceRef, dock, floatFits: floating && floatFit.fits, panes: panesOf(split),
-    pageWidth: paperGeometry(pageLayout).width, zoom: pageLayout.zoom, panelWidth: isAside(shown) && !showCard && !stoodAside ? asideWidth : null, stoodAside,
+    pageWidth: paperGeometry(pageLayout).width, zoom: pageLayout.zoom, panelWidth: slotOccupant(shown, docSetup.open, showCard) && (docSetup.open || !stoodAside) ? asideWidth : null, stoodAside,
     onPage: writing && !preview, cards: comments ? CARD_NEED : null, held,
   });
   cardRoom.current = (floatLeft, card) => {
-    const panel = isAside(shown) && !(card && shown === "research" && !fullResearch) ? asideWidth : null;
+    const panel = docSetup.open || (isAside(shown) && !(card && shown === "research" && !fullResearch)) ? asideWidth : null;
     const { cards } = workspace.predict(panesOf(null), panel, dock.pinned && !floatLeft);
     return cards === "wide" || cards === "slim" ? CARD_NEED[cards] : 0;
   };
-  const { openPdfBeside, refuseThirdPane } = useOpenBeside({ splitRef, active, splitRatio, panelWidth: request && !showCard ? asideWidth : null, stoodAside, stepAside, bringBack, workspace, setNotice, changeSplit, setPreview, setDestination, setMode });
+  const { openPdfBeside, refuseThirdPane, describeBeside } = useOpenBeside({ titleOf: (pane) => (pane.kind === "entry" ? project?.entries.find((e) => e.id === pane.id)?.title : splitSources(pane)?.pdf?.name) ?? "", splitRef, active, splitRatio, panelWidth: docSetup.open || (request && !showCard) ? asideWidth : null, stoodAside, stepAside: () => { stepAside(); closeDocumentSetup(false); }, bringBack, workspace, setNotice, changeSplit, setPreview, setDestination, setMode });
   const panelWidth = workspace.panelWidth ?? asideWidth;
   const pointerInput = usePointerInput();
   const { newFragmentId, extract, appendFragment, insertFragment } = useFragmentActions({
@@ -1202,8 +1220,10 @@ export default function App() {
     else goToDestination(id);
   };
   const snapshotNow = async (name: string, opts?: { quiet?: boolean }) => {
+    const id = current.current!.id; // taken before the wait: the copy is of the project it was asked for
     await queue.flush();
-    await storage.snapshot(current.current!.id, name);
+    if (current.current?.id !== id) throw new Error("Another project was opened before the copy was made.");
+    await storage.snapshot(id, name);
     if (!opts?.quiet) setNotice(`Snapshot “${name}” saved.`);
     if (versions) setVersions(await storage.versions(current.current!.id, history));
   };
@@ -1244,11 +1264,34 @@ export default function App() {
     addHeader: addTopSection,
     askSnapshot: () => { if (current.current) snapshot(); },
     openExport: () => { if (current.current) setExportMenuOpen(true); },
+    describeBeside,
     toggleAppearance: () =>
       setAppearance((a) => ({
         ...a,
         theme: nextTheme(a.theme, window.matchMedia("(prefers-color-scheme: dark)").matches),
       })),
+    goToComment: (id: string, quiet?: boolean) => {
+      const annotation = current.current?.annotations?.find((a) => a.id === id);
+      if (!annotation) return;
+      selectComment(id);
+      setPreview(null); // as choosing a section does: nothing of a comment shows on a version's pages
+      if (!current.current?.entries.some((e) => e.id === annotation.entryId)) {
+        setDeletedOpen(true);
+        // Its one card stands beside the manuscript: from Read or a page of its own, that is where to go.
+        if (!writing) { setMode("write"); setDestination("manuscript"); }
+        return;
+      }
+      // A comment from before anchors has none: its words are looked for on the way there.
+      if (annotation.quote && (!annotation.anchor || (annotation.anchor.status === "attached" && !annotation.anchor.lost))) {
+        commentJump(annotation, quiet);
+        return;
+      }
+      if (!openIds.has(annotation.entryId)) {
+        visitSection(annotation.entryId, "keep");
+        setMode("write");
+        setDestination("manuscript");
+      }
+    },
     togglePalette: () => {
       if (paletteOpen) setPaletteOpen(false);
       else if (!modalOpen) {
@@ -1372,6 +1415,7 @@ export default function App() {
             nameDialog={nameDialog}
             choice={choice}
             setError={setError}
+            setNotice={setNotice}
             setSettingsOpen={setSettingsOpen}
             damagedJournals={damagedJournals}
             download={download}
@@ -1401,7 +1445,7 @@ export default function App() {
               onGoToFootnote={goToFootnote}
               newFragmentId={newFragmentId}
               project={project}
-              activeDestination={destination === "history" && versions ? destination : shown} cardOpen={showCard} stoodAside={stoodAside && isAside(shown) ? shown : undefined}
+              activeDestination={destination === "history" && versions ? destination : shown} cardOpen={cardFace} stoodAside={stoodAside && isAside(shown) ? shown : undefined}
               openIds={openIds}
               readActiveId={readActiveId}
               {...makeSidebarHandlers({ project, preview, setPreview, scrollToSection, selectEntry, revealSection: sectionScroll.state === "on" ? sectionScroll.openSection : null, setSettingsOpen, openCard: () => openCard(undefined, document.querySelector('.group-title[data-row-id="research"]') ?? undefined), setDestination, setFocusSource, setMode, setFullResearch, setResearchTab, setFocusFootnote, setResearchEpoch, addAnnotation, snapshot, mutate })}
@@ -1540,8 +1584,9 @@ export default function App() {
                 />
               )}
               <CitationCardFloat
-                open={showCard}
-                instant={paletteWasOpen.current || (!showCard && isAside(shown))}
+                open={cardFace}
+                hidden={docSetup.open}
+                instant={paletteWasOpen.current || (!cardFace && isAside(shown))}
                 cardBox={cardBox}
                 cardEpoch={cardEpoch}
                 project={project}
@@ -1563,7 +1608,8 @@ export default function App() {
               palette={paletteWasOpen.current}
               destination={shown}
               standing={!stoodAside}
-              showCard={showCard}
+              showCard={cardFace}
+              setup={docSetup}
               closePanel={closePanel}
               asideWidth={panelWidth}
               onWidth={(width) => {

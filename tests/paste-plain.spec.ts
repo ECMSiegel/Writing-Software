@@ -72,7 +72,9 @@ async function open(page: Page, clip: Clip = RICH, blocks: unknown[] = [p()], se
 /** The palette's row, run by hand. The palette gives the focus back first, as a browser menu leaves it. */
 async function run(page: Page) {
   await page.keyboard.press("Meta+Shift+p");
-  await page.keyboard.type("Paste without formatting");
+  const search = palette(page).getByRole("combobox", { name: "Search commands" });
+  await expect(search).toBeFocused();
+  await search.fill("Paste without formatting");
   const row = palette(page).getByRole("option").first();
   await expect(row).toContainText("Paste without formatting");
   await expect(row.locator(".command-palette-hint")).toHaveText("⇧⌘V");
@@ -246,6 +248,32 @@ test(`a slow clipboard, and words selected in the other pane meanwhile: the ${ki
   await expect.poll(async () => (await stored(page)).text).toBe("Left words. Pasted."); // saved, not only shown
 });
 
+test("a slow paste does not clear Redo for a sentence undone in another pane meanwhile", async ({ page }) => {
+  await open(page, { text: " Pasted." }, [p("Left words.")], [p("Right words.")]);
+  await page.locator(".sidebar .entry-main").filter({ hasText: /^Section 2/ }).click({ modifiers: ["ControlOrMeta"] });
+  const left = page.locator('.split-pane[data-side="left"] .writing-surface');
+  const right = page.locator('.split-pane[data-side="right"] .writing-surface');
+  await right.evaluate((el: any) => el.editor.chain().focus("end").insertContent(" Added.").run());
+  await editorCaughtUp(right);
+  await expect(right).toHaveText("Right words. Added.");
+
+  await left.evaluate((el: any) => el.editor.commands.focus("end"));
+  await editorCaughtUp(left);
+  await runHeld(page);
+  await right.evaluate((el: any) => el.editor.view.focus());
+  await page.keyboard.press("Meta+z");
+  await editorCaughtUp(right);
+  await expect(right).toHaveText("Right words.");
+  await release(page);
+
+  await right.evaluate((el: any) => el.editor.view.focus());
+  await page.keyboard.press("Meta+Shift+z");
+  await editorCaughtUp(right);
+  await expect(right).toHaveText("Right words. Added.");
+  await expect(notice(page)).toContainText(CHANGED);
+  await expect(left).toHaveText("Left words.");
+});
+
 test("a slow clipboard and nothing touched meanwhile: the words come, and nothing is said", async ({ page }) => {
   await open(page, { text: " Pasted." }, [p("Page words.")]);
   await runHeld(page);
@@ -279,6 +307,23 @@ test("a slow clipboard, and another section opened meanwhile: nothing is pasted,
   await release(page);
   await expect(notice(page)).toContainText(CHANGED);
   await expect(editorOf(page)).toHaveText("Second.");
+});
+
+test("the palette does not focus the manuscript when the title field it opened from is gone", async ({ page }) => {
+  await open(page, { text: " Pasted." }, [p("Page words.")]);
+  await editorOf(page).evaluate((el: any) => el.editor.commands.setTextSelection({ from: 1, to: 5 }));
+  await editorCaughtUp(editorOf(page));
+  await page.getByTitle("Rename project").click();
+  await expect(page.getByRole("textbox", { name: "Project title" })).toBeFocused();
+
+  await runHeld(page);
+  await expect(page.getByRole("textbox", { name: "Project title" })).toHaveCount(0);
+  const editorTookFocus = await editorOf(page).evaluate((el) => el === document.activeElement);
+  await release(page);
+  await expect(notice(page)).toContainText(CHANGED);
+  await expect(editorOf(page)).toHaveText("Page words.");
+  expect((await stored(page)).text).toBe("Page words.");
+  expect(editorTookFocus).toBe(false);
 });
 
 // A field takes made words only while it has the focus, so here going elsewhere is a change too.
@@ -322,6 +367,30 @@ for (const action of ["paste", "pastePlain"] as const)
     await expect(editorOf(page)).toHaveText("Page words.");
     expect((await stored(page)).text).toBe("Page words.");
   });
+
+test("a slow paste into an editor that becomes read-only is refused and said", async ({ page }) => {
+  await open(page, { text: " Pasted." }, [p("Page words.")]);
+  const editor = editorOf(page);
+  await runHeld(page);
+  await editor.evaluate((el: any) => el.editor.setEditable(false));
+  await expect(editor).toHaveAttribute("contenteditable", "false");
+  await release(page);
+
+  await expect(notice(page)).toContainText(CHANGED);
+  await expect(editor).toHaveText("Page words.");
+  expect((await stored(page)).text).toBe("Page words.");
+});
+
+test("a slow paste into a composing editor is refused and said", async ({ page }) => {
+  await open(page, { text: " Pasted." }, [p("Page words.")]);
+  await runHeld(page);
+  await editorOf(page).dispatchEvent("compositionstart", { data: "あ" });
+  await expect.poll(() => editorOf(page).evaluate((el: any) => el.editor.view.composing)).toBe(true);
+  await release(page);
+  await expect(notice(page)).toContainText(CHANGED);
+  await expect(editorOf(page)).toHaveText("Page words.");
+  await editorOf(page).dispatchEvent("compositionend", { data: "あ" });
+});
 
 test("Settings > Shortcuts shows the key, and it cannot be changed", async ({ page }) => {
   await open(page);

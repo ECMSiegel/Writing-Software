@@ -290,10 +290,10 @@ for (const [name, button] of [["version", "Restore this version"], ["paragraph",
       const nativeSet = Storage.prototype.setItem;
       Storage.prototype.setItem = function (key: string, value: string) {
         nativeSet.call(this, key, value);
-        // The hold begins as the safety snapshot is written, after the click.
+        // The hold begins as the safety snapshot is written, after the click; the copy is done once the hold is on.
         if (key.startsWith("folio.preview.snapshots.") && (window as any).__holdNext) {
           (window as any).__holdNext = false;
-          void (window as any).__saveGate.holdEdits().then((release: () => void) => ((window as any).__release = release));
+          (window as any).__previewSnapshotHold = (window as any).__saveGate.holdEdits().then((release: () => void) => ((window as any).__release = release));
         }
       };
     });

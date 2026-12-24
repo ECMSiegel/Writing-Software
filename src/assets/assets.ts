@@ -246,6 +246,19 @@ export function createBrowserAssetStore(factory?: () => IdbLike | undefined) {
       await verifyPendingPdf(pdf);
       return pdf;
     },
+    // ---- remove-project (card O9): a failed import takes back the files it put in ----
+    async removeProject(projectId: string): Promise<void> {
+      const db = await open();
+      const tx = db.transaction(STORE, "readwrite");
+      const done = new Promise<void>((res, rej) => {
+        tx.oncomplete = () => res();
+        tx.onerror = () => rej(tx.error ?? new Error("IndexedDB write failed"));
+        tx.onabort = () => rej(tx.error ?? new Error("IndexedDB write aborted"));
+      });
+      // Every key of the project: its id, the separator, then the file's.
+      tx.objectStore(STORE).delete(IDBKeyRange.bound(`${projectId}\u0000`, `${projectId}\u0001`, false, true));
+      await done;
+    },
   };
 }
 

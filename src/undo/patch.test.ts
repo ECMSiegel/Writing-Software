@@ -81,6 +81,38 @@ describe("comments", () => {
     expect(step(stretched, diffProject(before, added), "undo").annotations).toEqual([]);
   });
 
+  it("a deleted comment comes back on its words after typing before them, after them, or right beside them", () => {
+    const one = section("One", "alpha beta gamma");
+    const before = { ...book(one), annotations: [comment(one, "beta", 7)] };
+    const deleted = change(before, (p) => ({ ...p, annotations: [] }));
+    for (const [text, from] of [["My alpha beta gamma", 10], ["alpha beta gamma, more", 7], ["alpha so beta gamma", 10], ["alpha beta, gamma", 7]] as const) {
+      const [back] = step(type(deleted, one.id, text), diffProject(before, deleted), "undo").annotations!;
+      expect(back.anchor, text).toMatchObject({ status: "attached", from, to: from + 4 });
+    }
+  });
+
+  it("a deleted comment comes back lost, never on other words, when its own were changed or it cannot be told which are its own", () => {
+    const one = section("One", "alpha beta gamma");
+    const before = { ...book(one), annotations: [comment(one, "beta", 7)] };
+    const deleted = change(before, (p) => ({ ...p, annotations: [] }));
+    for (const text of ["alpha bta gamma", "gamma beta alpha", "alpha beta beta gamma", "beta gamma"]) {
+      const [back] = step(type(deleted, one.id, text), diffProject(before, deleted), "undo").annotations!;
+      if (text === "beta gamma") expect(back.anchor).toMatchObject({ status: "attached", from: 1 });
+      else expect(back.anchor?.lost, text).toBe(true);
+    }
+  });
+
+  it("a comment that was lost when it was deleted comes back lost at its own spot", () => {
+    const one = section("One", "alpha gamma");
+    const lost = comment(one, "alpha", 1);
+    lost.quote = "beta";
+    lost.anchor = { ...lost.anchor!, from: 7, to: 7, status: "detached", lost: true };
+    const before = { ...book(one), annotations: [lost] };
+    const deleted = change(before, (p) => ({ ...p, annotations: [] }));
+    const [back] = step(type(deleted, one.id, "My alpha gamma"), diffProject(before, deleted), "undo").annotations!;
+    expect(back.anchor).toMatchObject({ from: 10, to: 10, status: "detached", lost: true });
+  });
+
   it("a comment attached by hand to the second of two equal passages goes back to its old place, and redo puts it on the second again", () => {
     const one = section("One", "same and same");
     const before = { ...book(one), annotations: [comment(one, "same", 1)] };
@@ -101,6 +133,18 @@ describe("comments", () => {
     const undone = step(moved, diffProject(before, moved), "undo");
     expect(undone.annotations![0]).toMatchObject({ entryId: one.id, anchor: { from: 7, to: 11, entryRevision: 4, status: "attached" } });
     expect(at(undone, two.id).text).toBe("");
+  });
+
+  it("a comment that lost letters since a step that wrote before it is whole again on undo and on redo", () => {
+    const one = section("One", "Here Kilo");
+    const before = { ...book(one), annotations: [comment(one, "Kilo", 6)] };
+    const after = type(before, one.id, "Echo, Kilo", 1);
+    /** Its letters went and came back, with nothing left to say which they were. */
+    const less = (p: Project): Project => ({ ...p, annotations: p.annotations!.map((a) => ({ ...a, quote: "o", anchor: { ...a.anchor!, to: a.anchor!.from, status: "detached", lost: true } })) });
+    const patch = diffProject(before, after);
+    const undone = step(less(after), patch, "undo");
+    expect(undone.annotations![0]).toMatchObject({ quote: "Kilo", anchor: { from: 6, to: 10, status: "attached" } });
+    expect(step(less(undone), patch, "redo").annotations![0]).toMatchObject({ quote: "Kilo", anchor: { from: 7, to: 11, status: "attached" } });
   });
 
   it("comments of a section come back attached when its words come back", () => {

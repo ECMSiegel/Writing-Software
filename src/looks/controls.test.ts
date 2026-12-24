@@ -85,6 +85,7 @@ describe("appearance control tokens", () => {
     expect(target.values.get("--page-text")).toBe("#ededf0");
     expect(target.values.get("--page-muted")).toBe("#a5a5af");
     expect(target.values.get("--page-scheme")).toBe("dark");
+    expect(target.values.get("--comment-hl-selected")).toBe("#ffd60a58");
     const light = root();
     applyAppearanceControls(light, { ...defaults, page: "#eeddcc" }, true);
     expect(light.values.get("--page-text")).toBe("#1d1d1f");

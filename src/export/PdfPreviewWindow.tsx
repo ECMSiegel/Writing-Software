@@ -1,13 +1,17 @@
 // The PDF preview (0.8.0): the real pages of the PDF that Save PDF would write, with small pages beside them.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, PanelLeft, PanelRight } from "lucide-react";
+import { isTauri } from "@tauri-apps/api/core";
 import { ModalFrame } from "../app/ProjectDialogs";
 import { OverflowTip } from "../components/OverflowTip";
 import { useScrollFade } from "../components/scrollFade";
 import { indexForLabel } from "../research/pdf/pageLabels";
+import { pdfEngineSetting } from "../settings/defs/pdfEngine";
+import { readSetting } from "../settings/store";
 import { PdfPageView } from "../research/pdf/PdfPageView";
 import { PdfPageBox, PdfZoomGroup } from "../research/pdf/PdfToolbar";
 import { usePdfPages } from "../research/pdf/usePdfPages";
+import { pdfFontNote } from "./pdf/fontNote";
 import { PdfThumbs, PLAIN_PAGE } from "./preview/PdfThumbs";
 import "../research/pdf/pdf.css";
 import "./pdf-preview.css";
@@ -33,8 +37,9 @@ export type PdfPreviewWindowProps = {
 /** How far Page Up and Page Down go, as a share of what is on screen. */
 const PAGE_STEP = 0.875;
 
-export function PdfPreviewWindow({ status, bytes, error, message, printedNumber, onBack, onSave, onClose, onOpenDocumentSetup }: PdfPreviewWindowProps) {
+export function PdfPreviewWindow({ status, bytes, error, message, typeface, printedNumber, onBack, onSave, onClose, onOpenDocumentSetup }: PdfPreviewWindowProps) {
   const [unshown, setUnshown] = useState(false);
+  const [fontNote, setFontNote] = useState<{ used: string; reason: string } | null>(null);
   const { doc, count, base, zoom, nearestPage, drawn, regionRef, listRef, register, goToPage } = usePdfPages({ bytes, onUnavailable: () => setUnshown(true) });
   const [rail, setRail] = useState(true);
   // The thumbnails are on, but the window is too narrow for their column (layout.css decides the width).
@@ -45,6 +50,10 @@ export function PdfPreviewWindow({ status, bytes, error, message, printedNumber,
   useScrollFade(thumbsRef);
   useScrollFade(regionRef);
   useEffect(() => setUnshown(false), [bytes]);
+  const engine = readSetting(pdfEngineSetting) === "typst" && isTauri() ? "typst" : "classic";
+  useEffect(() => {
+    void pdfFontNote(typeface, engine).then(setFontNote);
+  }, [typeface, engine]);
 
   // Whether the column has a box is read from the column itself, now and whenever it changes size.
   useLayoutEffect(() => {
@@ -70,6 +79,9 @@ export function PdfPreviewWindow({ status, bytes, error, message, printedNumber,
     const onKey = (event: KeyboardEvent) => {
       const region = regionRef.current;
       const target = event.target as Element;
+      const inWindow = () => !!region?.closest("[role='dialog']")?.contains(document.activeElement);
+      // On plain Tab WebKit passes over buttons, so it can step past the window's first control and out of it.
+      if (region && event.key === "Tab" && inWindow()) setTimeout(() => inWindow() || region.focus());
       if (!region || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (target === region || target.closest("input, [role='listbox']")) return;
       if (target !== document.body && !region.closest("[role='dialog']")?.contains(target)) return;
@@ -89,7 +101,7 @@ export function PdfPreviewWindow({ status, bytes, error, message, printedNumber,
   const printed = useMemo(() => Array.from({ length: count }, (_, index) => printedNumber?.(index) ?? ""), [count, printedNumber]);
   const caption = (index: number) => printed[index] || String(index + 1);
   const ready = doc !== null && base !== null;
-  const lines = [status === "making" ? "Making the PDF…" : null, status === "error" ? error : null, unshown ? "This PDF could not be shown." : null, message].filter((line): line is string => !!line);
+  const lines = [status === "making" ? "Making the PDF…" : null, status === "error" ? error : null, unshown ? "This PDF could not be shown." : null, message, fontNote ? `The PDF will use ${fontNote.used} instead: ${fontNote.reason}${fontNote.reason.endsWith(".") ? "" : "."}` : null].filter((line): line is string => !!line);
 
   return (
     <ModalFrame

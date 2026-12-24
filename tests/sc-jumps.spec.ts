@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
+import { goToComments } from "./helpers/goToComments";
 
 const footnote = "00000000-0000-4000-9000-000000000025";
 const editor = (page: Page, n: number) => page.getByRole("textbox", { name: `Writing editor, Section ${n}`, exact: true });
@@ -12,7 +13,7 @@ const top = (page: Page, id: string) => page.evaluate((entryId) => {
   return slot.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
 }, id);
 const openComments = async (page: Page) => {
-  await page.locator(".group-title").filter({ hasText: /^Comments$/ }).click();
+  await goToComments(page);
 };
 async function selectText(page: Page, n: number) {
   await editor(page, n).locator("p").first().click();
@@ -22,7 +23,7 @@ async function selectText(page: Page, n: number) {
 async function commentOn(page: Page, n: number) {
   await selectText(page, n);
   await page.getByRole("button", { name: "Comment on selection" }).click();
-  await page.getByLabel("Note", { exact: true }).fill("A passage to revisit");
+  await page.getByLabel("Comment", { exact: true }).fill("A passage to revisit");
   await page.getByRole("button", { name: "Save", exact: true }).click();
 }
 

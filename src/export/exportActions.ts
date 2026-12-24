@@ -1,6 +1,7 @@
 import { saveExport, safeFilename, type ExportProject } from "./document";
 import { projectMarkdown, projectPlainText } from "./textExport";
 import { citationStyleOf } from "../research/citationStyle";
+import { working } from "../app/atWork";
 import { storage } from "../storage";
 import { collectAssetIds } from "../assets/assets";
 import type { AssetId, PendingAsset } from "../assets/types";
@@ -54,10 +55,10 @@ async function formattedForText(project: ExportProject): Promise<ExportProject> 
 /** Builds the chosen export and hands it to the save dialog (or download).
  * Resolves "canceled" when the user dismisses the dialog; throws an Error with
  * a readable message on failure. */
-export async function exportProject(
-  project: ExportProject,
-  format: ExportFormat,
-): Promise<"saved" | "canceled"> {
+export const exportProject = (project: ExportProject, format: ExportFormat): Promise<"saved" | "canceled"> =>
+  working(() => makeExport(project, format));
+
+async function makeExport(project: ExportProject, format: ExportFormat): Promise<"saved" | "canceled"> {
   const assets = await collectAndResolveAssets(project);
   let blob: Blob;
   let name: string;

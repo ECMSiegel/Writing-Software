@@ -5,7 +5,7 @@ import { seedSections } from "./helpers/sectionScroll";
 // Browser preview storage only; it proves nothing about the Mac's store.
 
 type Gate = {
-  saveEverything(): Promise<{ saved: true; revisions: Record<string, number> } | { saved: false; message: string }>;
+  saveEverything(): Promise<{ saved: true; revisions: Record<string, number> } | { saved: false; message: string; unsaved: string[] }>;
   holdEdits(): Promise<(() => void) | null>;
   editsHeld(): boolean;
 };
@@ -392,6 +392,21 @@ test("a change that gets past the page is refused by the app, and that is said o
   expect(await stored(page, "Gate")).toBe("KeptQ!");
 });
 
+test("a letter typed while a hold rests before it is taken is saved", async ({ page }) => {
+  await page.keyboard.type("one");
+  await caretSettles(page);
+  const answer = await (await win(page)).evaluate(async (w) => {
+    const asked = w.__saveGate.holdEdits();
+    setTimeout(() => document.execCommand("insertText", false, "Z"), 20);
+    w.__release = await asked;
+    return w.__saveGate.saveEverything();
+  });
+  expect(answer).toMatchObject({ saved: true });
+  expect(await stored(page, "Gate")).toBe("oneZ");
+  await release(page);
+  await expect(page.getByText("was not applied")).toHaveCount(0);
+});
+
 test("a new name still being typed when the hold comes is kept and saved", async ({ page }) => {
   await page.locator("button.project-switch").click();
   await page.keyboard.press("ControlOrMeta+a");
@@ -544,5 +559,5 @@ test("an open tab whose recovery header is empty text: not everything is saved",
     const { id } = JSON.parse(localStorage.getItem("personal-word.tabs")!).find((t: { title: string }) => t.title === "Gate");
     localStorage.setItem("folio.recovery." + id, "");
   });
-  expect(await saveEverything(page)).toEqual({ saved: false, message: "“Gate” has changes that are not saved yet." });
+  expect(await saveEverything(page)).toEqual({ saved: false, message: "“Gate” has changes that are not saved yet.", unsaved: [expect.any(String)] });
 });

@@ -57,7 +57,7 @@
     el.dispatchEvent(new Event("input", { bubbles: true }));
     await delay(50);
   };
-  const editor = () => document.querySelector('[aria-label="Writing editor"]');
+  const editor = () => document.querySelector('[aria-label^="Writing editor"]');
   const type = async (text) => {
     const el = await wait(editor, "editor");
     el.focus();

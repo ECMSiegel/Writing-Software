@@ -1,4 +1,6 @@
 import { useCallback, useRef, useState, type MutableRefObject, type RefObject } from "react";
+import { useOptionalAppContext } from "../../actions/context";
+import type { PaneContent } from "../../split";
 import type { ContextMenuItem } from "../ContextMenu";
 import { keyboardMove } from "../dragReorder";
 import { focusByKey } from "../focusByKey";
@@ -57,6 +59,12 @@ export function useSidebarMenu({
     pendingFocus.current = focusId;
     announce(`Moved ${title} to position ${to + 1} of ${all.length}`);
   };
+  const describeBeside = useOptionalAppContext()?.app.describeBeside;
+  /** A row's "Open beside". A menu row has no second line, so the label itself names what it would replace. */
+  const openBesideItem = (target: PaneContent, run: () => void, disabled?: boolean): ContextMenuItem => {
+    const replaced = /^Replaces (.*) (?:on|in) the (?:left|middle|right)$/.exec(describeBeside?.(target) ?? "")?.[1];
+    return { label: replaced ? `Open beside -- replaces ${replaced}` : "Open beside", disabled, run };
+  };
   // Right-click / Shift+F10 / ContextMenu-key menu on rows and group headings (wave 5, E4).
   const [menu, setMenu] = useState<{
     x: number;
@@ -114,5 +122,5 @@ export function useSidebarMenu({
       onKeyDown?.(e);
     },
   });
-  return { menu, setMenu, closeMenu, chord, moveItems, menuProps };
+  return { menu, setMenu, closeMenu, chord, moveItems, menuProps, openBesideItem };
 }

@@ -38,6 +38,12 @@ const EXPECTED_FRESH: string[] = [
   "Save⌘S",
   "Take snapshot⌥⌘S",
   "Export...⇧⌘E",
+  "Document setup...",
+  "Document setup: Paper and margins",
+  "Document setup: Text",
+  "Document setup: Header and footer",
+  "Document setup: Page numbers",
+  "Document setup: Writing view",
   "New section⇧⌘N",
   "New fragment",
   "Add header",
@@ -52,12 +58,14 @@ const EXPECTED_FRESH: string[] = [
   "Page view",
   "Scroll through sections", // SC-18 (absent from a build with VITE_SC_DISABLED=1)
   "Toggle sidebar⌘\\",
+  "Comment view⌥⇧⌘M", // C13 (the other four comment commands are offered only when there are comments)
   "Switch light or dark⇧⌘L",
   "Zoom in⌘=",
   "Zoom out⌘-",
   "Add link",
   "Insert table", // MN-11
   "Insert page break⇧↩",
+  "Insert footnote", // K9
   "Bold⌘B",
   "Italic⌘I",
   "Underline⌘U",
@@ -74,6 +82,8 @@ const EXPECTED_FRESH: string[] = [
   "Align centre",
   "Align right",
   "Justify",
+  "Edit page header", // F8
+  "Edit page footer",
   "Text colour red",
   "Text colour orange",
   "Text colour yellow",
@@ -116,6 +126,12 @@ const EXPECTED_AFTER_RUN: string[] = [
   "Save⌘S",
   "Take snapshot⌥⌘S",
   "Export...⇧⌘E",
+  "Document setup...",
+  "Document setup: Paper and margins",
+  "Document setup: Text",
+  "Document setup: Header and footer",
+  "Document setup: Page numbers",
+  "Document setup: Writing view",
   "New section⇧⌘N",
   "New fragment",
   "Add header",
@@ -130,12 +146,14 @@ const EXPECTED_AFTER_RUN: string[] = [
   "Page view",
   "Scroll through sections", // SC-18 (absent from a build with VITE_SC_DISABLED=1)
   "Toggle sidebar⌘\\",
+  "Comment view⌥⇧⌘M", // C13 (the other four comment commands are offered only when there are comments)
   "Switch light or dark⇧⌘L",
   "Zoom in⌘=",
   "Zoom out⌘-",
   "Add link",
   "Insert table", // MN-11
   "Insert page break⇧↩",
+  "Insert footnote", // K9
   "Bold⌘B",
   "Italic⌘I",
   "Underline⌘U",
@@ -152,6 +170,8 @@ const EXPECTED_AFTER_RUN: string[] = [
   "Align centre",
   "Align right",
   "Justify",
+  "Edit page header", // F8
+  "Edit page footer",
   "Text colour red",
   "Text colour orange",
   "Text colour yellow",
