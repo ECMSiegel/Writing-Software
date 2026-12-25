@@ -1,7 +1,9 @@
 name: Pre-publication CI
 
 on:
+  # main only: a pull request already runs its branch, and a release tag names a commit main has run.
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
