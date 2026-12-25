@@ -2,7 +2,7 @@
 # Run one command while holding one of five test slots (bash 3.2 compatible).
 usage() {
   cat <<'USAGE'
-Usage: scripts/test-slot.sh [--slot1] "<label>" -- <command...>
+Usage: scripts/test-slot.sh [--quick | --slot1] "<label>" -- <command...>
 
 Takes a test slot, runs the command, and gives the slot back when the command
 ends (normal exit, failure, Ctrl-C or TERM: it stops your command, clears the
@@ -20,6 +20,11 @@ Slot 1 is the same lock the old way (mkdir serial-check.lock) uses, so old
 and new callers keep each other out. Callers without --slot1 try slots 2 to
 5, then slot 1 (so slot 1 stays free for cargo); waiters poll about every 5
 seconds with a little random jitter.
+
+--quick  USE IT FOR A RUN OF UNDER ABOUT 2 MINUTES (a few spec files). When every
+         slot is taken, waiting quick runs get the next free one before the others;
+         among equals the oldest goes first. A run that has waited 10 minutes counts
+         as quick, so a long run is never passed over for ever.
 
 --slot1  wait for slot 1 only. USE IT FOR CARGO TESTS AND DEBUG APP BUILDS:
          they must never run twice at once, so they never use slots 2 to 5.
@@ -56,8 +61,10 @@ USAGE
 }
 
 force1=0
+class=1 # 0 = quick, 1 = any other run
 if [ "$1" = "-h" ] || [ "$1" = "--help" ]; then usage; exit 0; fi
-if [ "$1" = "--slot1" ]; then force1=1; shift; fi
+if [ "$1" = "--slot1" ]; then force1=1; shift
+elif [ "$1" = "--quick" ]; then class=0; shift; fi
 if [ $# -lt 3 ] || [ "$2" != "--" ]; then usage >&2; exit 2; fi
 label=$1
 shift 2
@@ -70,6 +77,7 @@ child=""
 napper=""
 ready=""
 before=""
+ticket=""
 
 alive() { # running and not a zombie
   local s
@@ -122,6 +130,7 @@ clear_port() { # only this slot's own port, only listeners the command started
   kill -KILL $(new_listeners) 2>/dev/null
 }
 release() {
+  [ -n "$ticket" ] && rm -f "$ticket"
   clear_port
   if [ -n "$held" ]; then
     # only remove a lock whose owner.txt names this run; never one without it
@@ -154,16 +163,42 @@ try() { # $1 = folder; held is set only after mkdir succeeded
   return 1
 }
 
+# The line of waiting runs: one empty file each, <class>-<start>-<pid>.
+line=$base/slot-line
+if [ "$force1" = 0 ]; then
+  mkdir -p "$line"
+  ticket=$line/$class-$(date +%s)-$$
+  : > "$ticket"
+fi
+my_turn() { # true when no more runs are ahead of this one than there are free slots
+  [ "$force1" = 1 ] && return 0
+  local n free=0 ahead
+  for n in "" -2 -3 -4 -5; do
+    [ -d "$base/serial-check.lock$n" ] || free=$(( free + 1 ))
+  done
+  ahead=$(
+    now=$(date +%s)
+    ls "$line" | while IFS=- read -r c t p; do
+      if ! kill -0 "$p" 2>/dev/null; then rm -f "$line/$c-$t-$p"; continue; fi
+      [ $(( now - t )) -ge 600 ] && c=0
+      echo "$c $t $p"
+    done | sort -n -k1,1 -k2,2 -k3,3 | awk -v me=$$ '$3 == me { exit } { n++ } END { print n + 0 }'
+  )
+  [ "$ahead" -lt "$free" ]
+}
+
 announced=0
 while [ -z "$held" ]; do
-  if [ "$force1" = 0 ]; then
+  turn=0
+  my_turn && turn=1
+  if [ "$turn" = 1 ] && [ "$force1" = 0 ]; then
     for n in 2 3 4 5; do
       if try "$base/serial-check.lock-$n"; then slot=$n; break; fi
     done
   fi
   if [ -n "$held" ]; then
     :
-  elif try "$base/serial-check.lock"; then
+  elif [ "$turn" = 1 ] && try "$base/serial-check.lock"; then
     slot=1
   else
     if [ "$announced" = 0 ]; then
@@ -177,6 +212,7 @@ while [ -z "$held" ]; do
   fi
 done
 echo "$label $(date) pid=$$" > "$held/owner.txt"
+[ -n "$ticket" ] && rm -f "$ticket"
 
 if [ "$slot" = 1 ]; then
   export PLAYWRIGHT_PORT=1420 PW_OUTDIR=dist
