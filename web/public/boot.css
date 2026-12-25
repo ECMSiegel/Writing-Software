@@ -21,8 +21,10 @@ body {
   color: var(--text);
   background: var(--paper);
 }
-/* The message of a browser that is too old: a column with room round it. Old, plain CSS only. */
-#root.too-old {
+/* The message of a browser that is too old, and the line of a page that is still loading: a column with room round it.
+   Old, plain CSS only. */
+#root.too-old,
+#starting {
   max-width: 30em;
   margin: 0 auto;
   padding: 48px 24px;
