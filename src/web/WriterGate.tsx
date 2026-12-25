@@ -12,6 +12,7 @@ import { storage } from "../storage";
 import { openWebDb } from "../storeHomes/web/idb";
 import { doneThisSession, isPrivateWindow, noteDone } from "./browserFacts";
 import { handOver, requestHandoff, serveHandoff } from "./handoff";
+import { lateParts } from "./lateParts";
 import { BlockedStoragePage, PrivateWindowPage } from "./PrivateWindowPage";
 import { mayShowApp, watchUpdates } from "./registerSw";
 import { acquireWriterLock, type WriterLock } from "./writerLock";
@@ -55,6 +56,7 @@ export async function startWeb(root: HTMLElement): Promise<void> {
       <WebRoot lock={lock.held ? lock : null} privateHint={privateHint} />
     </StrictMode>,
   );
+  void lateParts();
 }
 
 /** The start-up work of the tab that is about to show the app; the gate page has no use for it. */

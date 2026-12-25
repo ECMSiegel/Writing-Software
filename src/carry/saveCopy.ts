@@ -5,13 +5,13 @@ import { saveFile, type SaveResult } from "../native/saveFile";
 import { readStoredBundle } from "./bundle";
 import { writeLastCopy } from "./lastCopy";
 import { CARRY_EXTENSION } from "./manifest";
-import { packCarryFile } from "./pack";
 import { readSync, writeSync } from "./sync";
 
 type Wanted = { id: string; title: string; record: boolean };
 type Made = { result: SaveResult; missing: string[] };
 
-const IO = { read: readStoredBundle, pack: packCarryFile, save: saveFile };
+const pack = async (...what: Parameters<typeof import("./pack").packCarryFile>) => (await import("./pack")).packCarryFile(...what);
+const IO = { read: readStoredBundle, pack, save: saveFile };
 
 /** What a copy was made without, as every screen that makes or opens one says it: "" when it lacks nothing. */
 export const lackedWords = (names: string[]) => (names.length ? ` The project itself lacked: ${names.join(", ")}.` : "");

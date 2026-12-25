@@ -11,7 +11,15 @@ export default defineConfig(({ mode }) => {
     server: { port: isWeb ? 1430 : 1420, strictPort: true },
     clearScreen: false,
     build: {
-      ...(isWeb ? { outDir: process.env.WEB_OUTDIR || "dist-web" } : {}),
+      ...(isWeb ? {
+        outDir: process.env.WEB_OUTDIR || "dist-web",
+        // Code that is loaded late is not preloaded: WebKit keeps a preloaded file that failed, also when the page is
+        // loaded anew. WriterGate is part of the first screen.
+        modulePreload: {
+          resolveDependencies: (file: string, deps: string[], { hostType }: { hostType: "html" | "js" }) =>
+            hostType === "html" || file.includes("WriterGate") ? deps : [],
+        },
+      } : {}),
       rollupOptions: {
         output: {
           manualChunks(id) {

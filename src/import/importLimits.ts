@@ -4,6 +4,7 @@ import { emptyResearch, type Footnote } from "../research/types";
 import { createPendingAsset, inspectImage } from "../assets/assets";
 import type { PendingAsset } from "../assets/types";
 
+export const MAX_MANUSCRIPT_BYTES = 5 * 1024 * 1024; // 5 MiB Markdown or plain text
 export const MAX_TEXT_IMPORT_BYTES = 20 * 1024 * 1024; // 20 MiB
 export const MAX_DOCX_COMPRESSED_BYTES = 20 * 1024 * 1024; // 20 MiB compressed DOCX
 export const MAX_INFLATED_BYTES = 100 * 1024 * 1024; // 100 MiB total uncompressed

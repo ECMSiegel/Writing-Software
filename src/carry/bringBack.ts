@@ -13,7 +13,7 @@ import { type Here, mapIds, pairIds } from "./idmap";
 import { classify, type Local, type Match } from "./matchOrigin";
 import { lackedWords } from "./saveCopy";
 import { readSync, writeSync } from "./sync";
-import { type Unpacked, unpackCarryFile } from "./unpack";
+import type { Unpacked } from "./unpack";
 
 export const SAFETY = "Before replacing with a carried copy";
 
@@ -126,6 +126,7 @@ async function replace(file: Unpacked, id: string): Promise<void> {
 
 export async function bringBack(source: File, open: (id: string) => Promise<void>, ui: BringBackUi): Promise<void> {
   try {
+    const { unpackCarryFile } = await import("./unpack");
     const file = await unpackCarryFile(source);
     const { match, titles } = await look(file);
     // It is in place by now: a failure to open it must not look like one to try again.

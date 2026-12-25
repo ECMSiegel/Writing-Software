@@ -1,6 +1,6 @@
 import { FoldSection } from "../../components/FoldSection";
 import { FilePicker } from "../../components/controls/FilePicker";
-import { MAX_MANUSCRIPT_BYTES } from "../../import/manuscript";
+import { MAX_MANUSCRIPT_BYTES } from "../../import/importLimits";
 import { acceptPdf } from "../SourceForm";
 import { parseCslJson, type CslImportResult } from "../cslImport";
 import { parseBibtex } from "../bibtexImport";
