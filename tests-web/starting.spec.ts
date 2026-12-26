@@ -80,6 +80,20 @@ test("the part that the first script asks for is missed in the same way", async 
   await usable(page);
 });
 
+test("a host that is out of order: the page waits, and does not open anew into its error page", async ({ page }) => {
+  const count = loads(page);
+  let broken = true;
+  await page.route(APP, (route) => broken ? route.fulfill({ status: 503 }) : route.continue());
+  await page.goto("/", { waitUntil: "commit" });
+  await expect(line(page)).toHaveText(LOST);
+  await page.waitForTimeout(7500);
+  expect(count()).toBe(1);
+  await expect(line(page)).toHaveText(LOST);
+  broken = false;
+  await usable(page);
+  expect(count()).toBe(2);
+});
+
 test("a file that is gone for good makes no loop: one new try, then the writer is asked", async ({ page }) => {
   const count = loads(page);
   await page.route(APP, (route) => route.fulfill({ status: 404 }));

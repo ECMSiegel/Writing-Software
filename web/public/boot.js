@@ -53,7 +53,10 @@
       setTimeout(function () {
         var files = document.querySelectorAll("script[src], link[rel=modulepreload]");
         Promise.all([].map.call(files, function (file) {
-          return fetch(file.src || file.href).then(function (answer) { return answer.arrayBuffer(); });
+          return fetch(file.src || file.href).then(function (answer) {
+            if (answer.status >= 500) throw answer; // the host is out of order: wait on
+            return answer.arrayBuffer();
+          });
         })).then(function () { if (line.isConnected) location.reload(); }, look);
       }, 3000);
     })();
