@@ -94,6 +94,22 @@ test("a host that is out of order: the page waits, and does not open anew into i
   expect(count()).toBe(2);
 });
 
+test("a host that gives the files again but not yet the page: the page waits for both", async ({ page }) => {
+  const count = loads(page);
+  let [files, itself] = [true, false];
+  await page.route(APP, (route) => files ? route.fulfill({ status: 503 }) : route.continue());
+  await page.route((url) => url.pathname === "/", (route) => itself ? route.fulfill({ status: 503, body: "host error" }) : route.continue());
+  await page.goto("/", { waitUntil: "commit" });
+  await expect(line(page)).toHaveText(LOST);
+  [files, itself] = [false, true];
+  await page.waitForTimeout(7500);
+  expect(count()).toBe(1);
+  await expect(line(page)).toHaveText(LOST);
+  itself = false;
+  await usable(page);
+  expect(count()).toBe(2);
+});
+
 test("a file that is gone for good makes no loop: one new try, then the writer is asked", async ({ page }) => {
   const count = loads(page);
   await page.route(APP, (route) => route.fulfill({ status: 404 }));

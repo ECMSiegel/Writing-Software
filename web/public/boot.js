@@ -52,8 +52,9 @@
     (function look() {
       setTimeout(function () {
         var files = document.querySelectorAll("script[src], link[rel=modulepreload]");
-        Promise.all([].map.call(files, function (file) {
-          return fetch(file.src || file.href).then(function (answer) {
+        // The page itself too, and each from the host: an answer of its bad minutes may have been kept.
+        Promise.all([location.href].concat([].map.call(files, function (file) { return file.src || file.href; })).map(function (address) {
+          return fetch(address, { cache: "no-cache" }).then(function (answer) {
             if (answer.status >= 500) throw answer; // the host is out of order: wait on
             return answer.arrayBuffer();
           });
